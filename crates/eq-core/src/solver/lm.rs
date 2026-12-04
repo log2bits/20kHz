@@ -33,29 +33,61 @@ impl State {
 	}
 }
 
-/// Called with the cost and parameters after every accepted step. Returning false stops.
-pub(crate) type Watch<'a> = &'a mut dyn FnMut(f64, &[f64]) -> bool;
+/// LM that runs one iteration per `step`, so a caller can stop, report or yield between them.
+pub(crate) struct Minimizer {
+	state: State,
+	active: Option<Vec<bool>>,
+	damping: f64,
+	tiny_steps: usize,
+	iterations_left: usize,
+	jacobian: Vec<Vec<f64>>,
+	finished: bool,
+}
 
-/// Returns the final cost and parameters. Parameters marked false in `active` stay put.
-pub(crate) fn minimize(
-	problem: &Problem,
-	start: &[f64],
-	max_iterations: usize,
-	active: Option<&[bool]>,
-	mut watch: Option<Watch>,
-) -> (f64, Vec<f64>) {
-	let clamped: Vec<f64> = start.iter().enumerate().map(|(j, p)| p.clamp(problem.lower[j], problem.upper[j])).collect();
-	let mut state = State::new(problem, clamped);
-	let count = state.params.len();
-	let mut damping = INITIAL_DAMPING;
-	let mut tiny_steps = 0;
-	let mut jacobian = Vec::new();
-	for _ in 0..max_iterations {
-		fill_jacobian(problem, &mut state, active, &mut jacobian);
-		let gradient: Vec<f64> = jacobian.iter().map(|column| dot(column, &state.residuals)).collect();
-		let free: Vec<usize> = (0..count)
+impl Minimizer {
+	/// Parameters marked false in `active`, or fixed by equal bounds, stay put.
+	pub(crate) fn new(problem: &Problem, start: &[f64], max_iterations: usize, active: Option<Vec<bool>>) -> Minimizer {
+		let clamped: Vec<f64> = start.iter().enumerate().map(|(j, p)| p.clamp(problem.lower[j], problem.upper[j])).collect();
+		Minimizer {
+			state: State::new(problem, clamped),
+			active,
+			damping: INITIAL_DAMPING,
+			tiny_steps: 0,
+			iterations_left: max_iterations,
+			jacobian: Vec::new(),
+			finished: max_iterations == 0,
+		}
+	}
+
+	pub(crate) fn cost(&self) -> f64 {
+		self.state.cost
+	}
+
+	pub(crate) fn params(&self) -> &[f64] {
+		&self.state.params
+	}
+
+	pub(crate) fn is_finished(&self) -> bool {
+		self.finished
+	}
+
+	pub(crate) fn into_result(self) -> (f64, Vec<f64>) {
+		(self.state.cost, self.state.params)
+	}
+
+	/// One iteration. Returns whether the parameters moved.
+	pub(crate) fn step(&mut self, problem: &Problem) -> bool {
+		if self.finished {
+			return false;
+		}
+		self.iterations_left -= 1;
+		let active = self.active.as_deref();
+		let state = &mut self.state;
+		fill_jacobian(problem, state, active, &mut self.jacobian);
+		let gradient: Vec<f64> = self.jacobian.iter().map(|column| dot(column, &state.residuals)).collect();
+		let free: Vec<usize> = (0..state.params.len())
 			.filter(|&j| {
-				if active.is_some_and(|active| !active[j]) {
+				if active.is_some_and(|active| !active[j]) || problem.is_fixed(j) {
 					return false;
 				}
 				let pinned_low = state.params[j] <= problem.lower[j] + 1e-12 && gradient[j] > 0.0;
@@ -64,15 +96,16 @@ pub(crate) fn minimize(
 			})
 			.collect();
 		if free.iter().map(|&j| gradient[j].abs()).fold(0.0, f64::max) < GRADIENT_TOLERANCE {
-			break;
+			self.finished = true;
+			return false;
 		}
-		let normal = normal_matrix(&jacobian, &free);
+		let normal = normal_matrix(&self.jacobian, &free);
 		let rhs: Vec<f64> = free.iter().map(|&j| -gradient[j]).collect();
 		let mut accepted = false;
-		while damping < MAX_DAMPING {
+		while self.damping < MAX_DAMPING {
 			let mut damped = normal.clone();
 			for (i, row) in damped.iter_mut().enumerate() {
-				row[i] += damping * row[i].max(1e-9);
+				row[i] += self.damping * row[i].max(1e-9);
 			}
 			if let Some(step) = cholesky_solve(damped, rhs.clone()) {
 				let mut params = state.params.clone();
@@ -82,25 +115,27 @@ pub(crate) fn minimize(
 				let candidate = State::new(problem, params);
 				if candidate.cost < state.cost {
 					let improvement = (state.cost - candidate.cost) / state.cost;
-					state = candidate;
-					damping = (damping / DAMPING_DOWN).max(MIN_DAMPING);
-					tiny_steps = if improvement < TINY_STEP { tiny_steps + 1 } else { 0 };
+					*state = candidate;
+					self.damping = (self.damping / DAMPING_DOWN).max(MIN_DAMPING);
+					self.tiny_steps = if improvement < TINY_STEP { self.tiny_steps + 1 } else { 0 };
 					accepted = true;
 					break;
 				}
 			}
-			damping *= DAMPING_UP;
+			self.damping *= DAMPING_UP;
 		}
-		if !accepted || tiny_steps >= TINY_STEPS_TO_STOP {
-			break;
-		}
-		if let Some(watch) = watch.as_mut() {
-			if !watch(state.cost, &state.params) {
-				break;
-			}
-		}
+		self.finished = !accepted || self.tiny_steps >= TINY_STEPS_TO_STOP || self.iterations_left == 0;
+		accepted
 	}
-	(state.cost, state.params)
+}
+
+/// Runs LM to the end. Returns the final cost and parameters.
+pub(crate) fn minimize(problem: &Problem, start: &[f64], max_iterations: usize, active: Option<&[bool]>) -> (f64, Vec<f64>) {
+	let mut minimizer = Minimizer::new(problem, start, max_iterations, active.map(<[bool]>::to_vec));
+	while !minimizer.is_finished() {
+		minimizer.step(problem);
+	}
+	minimizer.into_result()
 }
 
 /// Exact Jacobian from each filter's derivatives. Also refreshes the residuals, which come
@@ -112,7 +147,8 @@ fn fill_jacobian(problem: &Problem, state: &mut State, active: Option<&[bool]>, 
 		.map(|slot| {
 			let base = slot * PARAMS_PER_FILTER;
 			let mut gradient = [vec![0.0; points], vec![0.0; points], vec![0.0; points]];
-			if active.is_some_and(|active| !active[base..base + PARAMS_PER_FILTER].contains(&true)) {
+			let moves = |j: usize| active.is_none_or(|active| active[j]) && !problem.is_fixed(j);
+			if !(base..base + PARAMS_PER_FILTER).any(moves) {
 				return gradient;
 			}
 			let params = [state.params[base], state.params[base + 1], state.params[base + 2]];

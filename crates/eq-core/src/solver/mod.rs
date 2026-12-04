@@ -17,6 +17,10 @@
 //!    then the answer is snapped to the device's grid if it has one.
 //!
 //! Every random draw comes from the seed, so results are reproducible.
+//!
+//! `Solver` runs the same stages one small step at a time, so a browser can yield between
+//! steps, stop early, or throw a solve away when the user drags a filter. `Refitter` is the
+//! quick LM used while a filter is dragged. Locked filters stay where the user put them.
 
 mod cost;
 mod lm;
@@ -26,9 +30,11 @@ mod quantize;
 mod report;
 mod rng;
 mod search;
+mod stepper;
 
 use problem::Problem;
 pub use report::{FilterReport, Report, ShapeStats};
+pub use stepper::{Refitter, Solver};
 
 use crate::curve::Curve;
 use crate::filter::Filter;
@@ -37,17 +43,6 @@ use crate::profile::DeviceProfile;
 use crate::smoothing::Smoothing;
 use serde::{Deserialize, Serialize};
 use std::ops::ControlFlow;
-
-/// LM iterations for the fit after the pursuit. It usually stops well before this.
-const FIT_ITERATIONS: usize = 300;
-/// The search runs on a coarser grid than the polish. After 1 ERB smoothing nothing in the
-/// curves is narrower than about 1/5 octave, and every LM step costs time in proportion to
-/// the points.
-const SEARCH_GRID_POINTS: usize = 160;
-/// At most this many basin-hopping rounds, each screening this many reseeded variants. It
-/// stops sooner once rounds stop paying off, usually after 3 to 5.
-const HOP_ROUNDS: usize = 8;
-const HOP_TRIES: usize = 16;
 
 /// What the EQ should aim for. Curves must be in the same domain as the measurement once DF
 /// compensation is applied: a curve marked `Domain::Raw` gets the DF subtracted, one marked
@@ -235,6 +230,17 @@ pub struct Progress {
 	pub offset_db: f64,
 }
 
+/// A filter the user placed by hand. The solver keeps it there, snapped to the device grid,
+/// and fits the other slots around it.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Lock {
+	/// Index into the profile's slots, the same order as `Progress::filters`.
+	pub slot: usize,
+	pub frequency: f64,
+	pub gain: f64,
+	pub q: f64,
+}
+
 /// Full solve, no progress reports.
 pub fn solve(request: &SolveRequest) -> Result<Solution, SolveError> {
 	solve_watched(request, |_| ControlFlow::Continue(()))
@@ -243,89 +249,15 @@ pub fn solve(request: &SolveRequest) -> Result<Solution, SolveError> {
 /// Full solve, reporting every pursuit pick, every accepted LM step of the fit and polish,
 /// and every basin-hopping improvement. Returning `Break` stops the search early, and the
 /// best answer so far is still snapped and reported.
-pub fn solve_watched(request: &SolveRequest, on_progress: impl FnMut(&Progress) -> ControlFlow<()>) -> Result<Solution, SolveError> {
-	let coarse = Problem::with_grid(request, SEARCH_GRID_POINTS)?;
-	let problem = Problem::new(request)?;
-	let mut on_progress = on_progress;
-	let mut watcher = Watcher { problem: &problem, callback: &mut on_progress, stopped: false };
-
-	let mut best = fit_starts(request, &coarse, &mut watcher)?;
-	if !watcher.stopped {
-		best = search::basin_hop(&coarse, best.1, best.0, HOP_ROUNDS, HOP_TRIES, |_, params| watcher.show(Stage::Refine, params));
-	}
-	if !watcher.stopped {
-		best = search::polish(&problem, &best.1, Some(&mut |_, params| watcher.show(Stage::Polish, params)));
-	}
-	let (cost, params, continuous_cost) = snap(&problem, best.0, best.1);
-	watcher.stopped = false;
-	watcher.show(Stage::Done, &params);
-	Ok(build_solution(&problem, cost, params, continuous_cost))
-}
-
-/// Pursuit then fit, once per way of scoring picks. Returns the best cost and parameters.
-fn fit_starts(request: &SolveRequest, coarse: &Problem, watcher: &mut Watcher) -> Result<(f64, Vec<f64>), SolveError> {
-	// Zero-mean can't be met one filter at a time (a bass cut only pays with a broad boost to
-	// balance it), so the pursuit runs without it and the fit brings it in.
-	let relaxed_storage;
-	let relaxed = if coarse.zero_mean {
-		let mut relaxed = Problem::with_grid(request, coarse.frequencies.len())?;
-		relaxed.zero_mean = false;
-		relaxed_storage = relaxed;
-		&relaxed_storage
-	} else {
-		coarse
-	};
-	let dictionary = pursuit::Dictionary::new(relaxed);
-	let mut best: Option<(f64, Vec<f64>)> = None;
-	for scoring in pursuit::Scoring::all_for(coarse) {
-		let start = pursuit::pursue(relaxed, &dictionary, scoring, &mut |params| watcher.show(Stage::Pursuit, params));
-		let fitted = lm::minimize(coarse, &start, FIT_ITERATIONS, None, Some(&mut |_, params| watcher.show(Stage::Fit, params)));
-		if best.as_ref().is_none_or(|best| fitted.0 < best.0) {
-			best = Some(fitted);
-		}
-		if watcher.stopped {
-			break;
+pub fn solve_watched(request: &SolveRequest, mut on_progress: impl FnMut(&Progress) -> ControlFlow<()>) -> Result<Solution, SolveError> {
+	let mut solver = Solver::new(request, &[], None)?;
+	while !solver.is_done() {
+		let Some(progress) = solver.step() else { continue };
+		if on_progress(&progress).is_break() && !solver.is_done() {
+			let _ = on_progress(&solver.stop());
 		}
 	}
-	Ok(best.expect("at least one scoring"))
-}
-
-struct Watcher<'a> {
-	problem: &'a Problem,
-	callback: &'a mut dyn FnMut(&Progress) -> ControlFlow<()>,
-	stopped: bool,
-}
-
-impl Watcher<'_> {
-	/// Reports a step, scored on the full grid so every stage's cost compares directly.
-	/// Returns false once the callback has asked to stop.
-	fn show(&mut self, stage: Stage, params: &[f64]) -> bool {
-		if self.stopped {
-			return false;
-		}
-		let problem = self.problem;
-		let filters = (0..problem.filter_count()).map(|slot| problem.filter_from_params(params, slot)).collect();
-		let progress = Progress { stage, cost: cost::cost_of(problem, params), filters, offset_db: params[problem.offset_index()] };
-		self.stopped = (self.callback)(&progress).is_break();
-		!self.stopped
-	}
-}
-
-/// Snaps to the device grid if it has one. Returns the cost, the parameters and the cost
-/// before snapping.
-fn snap(problem: &Problem, cost: f64, params: Vec<f64>) -> (f64, Vec<f64>, Option<f64>) {
-	if problem.is_quantized() {
-		let (snapped_cost, snapped) = quantize::quantize(problem, &params);
-		(snapped_cost, snapped, Some(cost))
-	} else {
-		(cost, params, None)
-	}
-}
-
-fn build_solution(problem: &Problem, cost: f64, params: Vec<f64>, continuous_cost: Option<f64>) -> Solution {
-	let filters = problem.output_filters(&params);
-	let report = report::build(problem, &params);
-	Solution { preamp: report.preamp, filters, cost, continuous_cost, report }
+	Ok(solver.into_solution().expect("the solver is done"))
 }
 
 /// Scores an existing preset (say, someone else's EQ) against the same goal, without solving.

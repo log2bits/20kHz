@@ -1,7 +1,7 @@
 //! Basin hopping and the final polish.
 
 use super::cost::{summed_eq, IDLE_GAIN_DB, MIN_SEPARATION_OCTAVES};
-use super::lm::{minimize, Watch};
+use super::lm::{minimize, Minimizer};
 use super::problem::{Problem, PARAMS_PER_FILTER};
 use super::rng::Rng;
 use crate::filter::{bandwidth_octaves, FilterType};
@@ -88,23 +88,70 @@ fn wasted(problem: &Problem, params: &[f64]) -> Vec<usize> {
 /// Each round frees the wasted filters plus the weakest working ones, reseeds them among the
 /// worst-fit points (gain sign taken from the residual), refits several variants, and keeps
 /// the best if the cost drops. Ranks by cost only; idle filters are retried, never forced.
-pub(crate) fn basin_hop(
-	problem: &Problem,
-	mut best: Vec<f64>,
-	mut best_cost: f64,
+/// Locked slots are never freed.
+pub(crate) struct BasinHop {
+	best: Vec<f64>,
+	best_cost: f64,
+	round: usize,
 	rounds: usize,
 	tries: usize,
-	mut on_improvement: impl FnMut(f64, &[f64]) -> bool,
-) -> (f64, Vec<f64>) {
-	let mut stale = 0;
-	for round in 1..=rounds {
-		let wasted = wasted(problem, &best);
-		let working: Vec<usize> = (0..problem.filter_count()).filter(|s| !wasted.contains(s)).collect();
-		// Each try frees the wasted filters plus one or two working ones of its own, reseeds them
-		// where the fit is worst, and gets a short LM that only moves them. The best try gets a
-		// full fit.
-		let tries_start = round * tries;
-		let screened = best_of(tries_start..tries_start + tries.max(1), |stream| {
+	stale: usize,
+	/// The full fit of this round's best try, run one LM iteration per step.
+	fitting: Option<Minimizer>,
+	finished: bool,
+}
+
+impl BasinHop {
+	pub(crate) fn new(best: Vec<f64>, best_cost: f64, rounds: usize, tries: usize) -> BasinHop {
+		BasinHop { best, best_cost, round: 1, rounds, tries, stale: 0, fitting: None, finished: rounds == 0 }
+	}
+
+	pub(crate) fn best(&self) -> (f64, &[f64]) {
+		(self.best_cost, &self.best)
+	}
+
+	pub(crate) fn is_finished(&self) -> bool {
+		self.finished
+	}
+
+	/// Screens a round's tries, or runs one LM iteration of the winner's fit. Returns whether
+	/// the best answer improved.
+	pub(crate) fn step(&mut self, problem: &Problem) -> bool {
+		if self.finished {
+			return false;
+		}
+		let Some(fitting) = self.fitting.as_mut() else {
+			let screened = self.screen(problem);
+			self.fitting = Some(Minimizer::new(problem, &screened, HOP_ITERATIONS, None));
+			return false;
+		};
+		fitting.step(problem);
+		if !fitting.is_finished() {
+			return false;
+		}
+		let (attempt_cost, attempt) = self.fitting.take().expect("checked above").into_result();
+		let improved = attempt_cost < self.best_cost;
+		if improved {
+			// Gains this small don't change the EQ audibly, so they don't keep the search going.
+			let worthwhile = attempt_cost < self.best_cost * (1.0 - WORTHWHILE_IMPROVEMENT);
+			self.stale = if worthwhile { 0 } else { self.stale + 1 };
+			(self.best_cost, self.best) = (attempt_cost, attempt);
+		} else {
+			self.stale += 1;
+		}
+		self.round += 1;
+		self.finished = self.stale >= STALE_ROUNDS_TO_STOP || self.round > self.rounds;
+		improved
+	}
+
+	/// Each try frees the wasted filters plus one or two working ones of its own, reseeds them
+	/// where the fit is worst, and gets a short LM that only moves them. Returns the best try.
+	fn screen(&self, problem: &Problem) -> Vec<f64> {
+		let movable = |slot: &usize| !problem.locked[*slot];
+		let wasted: Vec<usize> = wasted(problem, &self.best).into_iter().filter(movable).collect();
+		let working: Vec<usize> = (0..problem.filter_count()).filter(movable).filter(|s| !wasted.contains(s)).collect();
+		let tries_start = self.round * self.tries;
+		let screened = best_of(tries_start..tries_start + self.tries.max(1), |stream| {
 			let mut rng = Rng::new(problem.seed, stream as u64);
 			let mut free = wasted.clone();
 			for _ in 0..(1 + stream % 2).min(working.len()) {
@@ -113,37 +160,21 @@ pub(crate) fn basin_hop(
 					free.push(pick);
 				}
 			}
-			let start = reseed_worst(problem, &best, &free, &mut rng);
+			let start = reseed_worst(problem, &self.best, &free, &mut rng);
 			let mut moving = vec![false; problem.param_count()];
 			moving[problem.offset_index()] = true;
 			for &slot in &free {
 				moving[slot * PARAMS_PER_FILTER..(slot + 1) * PARAMS_PER_FILTER].fill(true);
 			}
-			minimize(problem, &start, SCREEN_ITERATIONS, Some(&moving), None)
+			minimize(problem, &start, SCREEN_ITERATIONS, Some(&moving))
 		});
-		let (attempt_cost, attempt) = minimize(problem, &screened.params, HOP_ITERATIONS, None, None);
-		if attempt_cost < best_cost {
-			// Gains this small don't change the EQ audibly, so they don't keep the search going.
-			let worthwhile = attempt_cost < best_cost * (1.0 - WORTHWHILE_IMPROVEMENT);
-			stale = if worthwhile { 0 } else { stale + 1 };
-			best = attempt;
-			best_cost = attempt_cost;
-			if !on_improvement(best_cost, &best) {
-				break;
-			}
-		} else {
-			stale += 1;
-		}
-		if stale >= STALE_ROUNDS_TO_STOP {
-			break;
-		}
+		screened.params
 	}
-	(best_cost, best)
 }
 
-/// One tight LM run on the winner.
-pub(crate) fn polish(problem: &Problem, params: &[f64], watch: Option<Watch>) -> (f64, Vec<f64>) {
-	minimize(problem, params, POLISH_ITERATIONS, None, watch)
+/// Polishes the winner on the full grid, one LM iteration per step.
+pub(crate) fn polish(problem: &Problem, params: &[f64]) -> Minimizer {
+	Minimizer::new(problem, params, POLISH_ITERATIONS, None)
 }
 
 /// Moves the `free` filters to random spots among the worst-fit points of what the other

@@ -2,7 +2,8 @@
 //!
 //! Parameters are `[log10 fc, gain dB, log10 q]` per slot, then the level offset in dB.
 
-use super::{Goal, Regularization, SolveError, SolveRequest, TrebleQCap};
+use super::quantize::snap_slot;
+use super::{Goal, Lock, Regularization, SolveError, SolveRequest, TrebleQCap};
 use crate::curve::{Curve, Domain};
 use crate::filter::{Filter, FilterType, FrequencyBasis};
 use crate::grid::{interp_log, log_grid, AUDIBLE_MAX_HZ, AUDIBLE_MIN_HZ};
@@ -54,8 +55,11 @@ pub struct Problem {
 	/// Every pair of peak slots, for the repulsion terms.
 	pub(crate) peak_pairs: Vec<(usize, usize)>,
 	pub(crate) sort_output: bool,
+	/// Bounds per parameter. A locked filter's parameters have equal bounds.
 	pub(crate) lower: Vec<f64>,
 	pub(crate) upper: Vec<f64>,
+	/// Slots holding a filter the user placed. The solver works around them.
+	pub(crate) locked: Vec<bool>,
 	pub(crate) initial_offset: f64,
 	pub(crate) seed: u64,
 	/// Whether the goal is a band (bounds) rather than a target with a tolerance. Only changes labels.
@@ -169,6 +173,7 @@ impl Problem {
 			treble_q_cap: options.treble_q_cap,
 			sort_output: matches!(profile.slots, Slots::Uniform { .. }),
 			slots,
+			locked: vec![false; filter_types.len()],
 			peak_pairs: peak_pairs(&filter_types),
 			filter_types,
 			lower,
@@ -189,6 +194,39 @@ impl Problem {
 
 	pub(crate) fn offset_index(&self) -> usize {
 		self.param_count() - 1
+	}
+
+	pub(crate) fn is_fixed(&self, param: usize) -> bool {
+		self.lower[param] == self.upper[param]
+	}
+
+	/// Holds each locked filter where it is, on the device grid, by pinning its bounds.
+	pub(crate) fn lock(&mut self, locks: &[Lock]) -> Result<(), SolveError> {
+		for lock in locks {
+			if lock.slot >= self.filter_count() {
+				return Err(SolveError(format!("can't lock filter {}, the profile has {}", lock.slot + 1, self.filter_count())));
+			}
+			let params = self.locked_params(lock);
+			let base = lock.slot * PARAMS_PER_FILTER;
+			for (k, value) in params.into_iter().enumerate() {
+				self.lower[base + k] = value;
+				self.upper[base + k] = value;
+			}
+			self.locked[lock.slot] = true;
+		}
+		Ok(())
+	}
+
+	/// A lock's parameters, inside the slot's limits and snapped to the device grid.
+	pub(crate) fn locked_params(&self, lock: &Lock) -> [f64; PARAMS_PER_FILTER] {
+		let base = lock.slot * PARAMS_PER_FILTER;
+		let mut params = vec![0.0; self.param_count()];
+		let wanted = [lock.frequency.max(f64::MIN_POSITIVE).log10(), lock.gain, lock.q.max(f64::MIN_POSITIVE).log10()];
+		for (k, value) in wanted.into_iter().enumerate() {
+			params[base + k] = value.clamp(self.lower[base + k], self.upper[base + k]);
+		}
+		snap_slot(self, &mut params, lock.slot);
+		[params[base], params[base + 1], params[base + 2]]
 	}
 
 	pub(crate) fn is_quantized(&self) -> bool {
