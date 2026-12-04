@@ -2,7 +2,7 @@
 
 import { checkProfile, placePreset, preview, profileWithSlotType, Session } from './core';
 import { defaultFilters, idleFilterFor, rangeMax, rangeMin, slotsOf } from './profileEdit';
-import { buildRequest, withDomain, type Inputs } from './request';
+import { buildRequest, DEFAULT_FIT_LIMITS, withDomain, type Inputs } from './request';
 import { SolverClient } from './solverClient';
 import type { SolveMode } from './solverMessages';
 import type { DeviceProfile, EqCurves, Filter, Preview, ValueRange, Lock, LockKind, Progress, Report, Solution, SlotType, SolveRequest, Stage } from './types';
@@ -50,6 +50,7 @@ export function initialInputs(): Inputs {
 		fitMaxHz: 20000,
 		zeroMean: false,
 		seed: 0,
+		fitLimits: { ...DEFAULT_FIT_LIMITS },
 	};
 }
 

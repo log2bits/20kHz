@@ -1,0 +1,18 @@
+{
+	"name": "Apple Music and iTunes",
+	"sample_rate": 48000,
+	"preamp": true,
+	"notes": "Bands at 32 Hz to 16 kHz in octaves, per Apple's forums. AutoEQ uses its generic 10-band layout instead. Apple doesn't document the Q or the gain range, so Q 1.41 and +-12 dB are assumptions.",
+	"slots": [
+		{"type": "peak", "fc": {"values": [32]}, "gain": [-12, 12], "q": {"values": [1.4142]}},
+		{"type": "peak", "fc": {"values": [64]}, "gain": [-12, 12], "q": {"values": [1.4142]}},
+		{"type": "peak", "fc": {"values": [128]}, "gain": [-12, 12], "q": {"values": [1.4142]}},
+		{"type": "peak", "fc": {"values": [256]}, "gain": [-12, 12], "q": {"values": [1.4142]}},
+		{"type": "peak", "fc": {"values": [512]}, "gain": [-12, 12], "q": {"values": [1.4142]}},
+		{"type": "peak", "fc": {"values": [1024]}, "gain": [-12, 12], "q": {"values": [1.4142]}},
+		{"type": "peak", "fc": {"values": [2048]}, "gain": [-12, 12], "q": {"values": [1.4142]}},
+		{"type": "peak", "fc": {"values": [4096]}, "gain": [-12, 12], "q": {"values": [1.4142]}},
+		{"type": "peak", "fc": {"values": [8192]}, "gain": [-12, 12], "q": {"values": [1.4142]}},
+		{"type": "peak", "fc": {"values": [16384]}, "gain": [-12, 12], "q": {"values": [1.4142]}}
+	]
+}

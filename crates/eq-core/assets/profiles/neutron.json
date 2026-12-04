@@ -1,0 +1,23 @@
+{
+	"name": "Neutron Music Player",
+	"sample_rate": 48000,
+	"preamp": true,
+	"type_choices": [
+		"peak",
+		"low_shelf",
+		"high_shelf"
+	],
+	"notes": "Neutron allows 4 to 60 bands. Layout and limits from AutoEQ's config for this app. I couldn't confirm the limits in the app's own docs.",
+	"slots": [
+		{"type": "low_shelf", "fc": [20, 20000], "gain": [-12, 12], "q": [0.1, 5]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-12, 12], "q": [0.1, 5]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-12, 12], "q": [0.1, 5]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-12, 12], "q": [0.1, 5]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-12, 12], "q": [0.1, 5]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-12, 12], "q": [0.1, 5]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-12, 12], "q": [0.1, 5]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-12, 12], "q": [0.1, 5]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-12, 12], "q": [0.1, 5]},
+		{"type": "high_shelf", "fc": [20, 20000], "gain": [-12, 12], "q": [0.1, 5]}
+	]
+}

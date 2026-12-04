@@ -2,7 +2,7 @@
 // CLI's job files: bounds are always DF-compensated, a target is raw only if the user says
 // so, and the other headphone in match mode is in the same domain as the measurement.
 
-import type { Curve, DeviceProfile, Goal, SolveRequest, Tolerance } from './types';
+import type { Curve, DeviceProfile, FitLimits, Goal, SolveRequest, Tolerance } from './types';
 
 export type GoalMode = 'bounds_center' | 'keep_shape' | 'target' | 'match';
 
@@ -12,6 +12,9 @@ export const GOAL_LABELS: Record<GoalMode, string> = {
 	target: 'Target curve',
 	match: 'Match another headphone',
 };
+
+/** Matches eq-core's defaults. */
+export const DEFAULT_FIT_LIMITS: FitLimits = { peak_q_min: 0.2, peak_q_max: 6, shelf_q_min: 0.4, shelf_q_max: 1, shelf_split_hz: 1000 };
 
 export const DEFAULT_TOLERANCE: Tolerance = { base_db: 1.5, wide_db: 3.0, widen_from_hz: 6000, widen_to_hz: 16000 };
 
@@ -28,6 +31,7 @@ export interface Inputs {
 	fitMaxHz: number;
 	zeroMean: boolean;
 	seed: number;
+	fitLimits: FitLimits;
 }
 
 const AUDIBLE_MIN_HZ = 20;
@@ -63,7 +67,7 @@ export function buildRequest(inputs: Inputs): { request: SolveRequest } | { miss
 			compensation: inputs.compensation,
 			goal,
 			profile: inputs.profile,
-			options: { seed: inputs.seed, fit_range: [AUDIBLE_MIN_HZ, inputs.fitMaxHz], zero_mean: inputs.zeroMean },
+			options: { seed: inputs.seed, fit_range: [AUDIBLE_MIN_HZ, inputs.fitMaxHz], zero_mean: inputs.zeroMean, fit_limits: inputs.fitLimits },
 		},
 	};
 }

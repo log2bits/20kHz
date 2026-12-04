@@ -1,0 +1,18 @@
+{
+	"name": "10-band graphic EQ",
+	"sample_rate": 48000,
+	"preamp": true,
+	"notes": "Fixed bands an octave apart from 31.25 Hz at Q 1.41 and +-12 dB, AutoEQ's generic 10-band layout. Check your app's band frequencies.",
+	"slots": [
+		{"type": "peak", "fc": {"values": [31.25]}, "gain": [-12, 12], "q": {"values": [1.4142]}},
+		{"type": "peak", "fc": {"values": [62.5]}, "gain": [-12, 12], "q": {"values": [1.4142]}},
+		{"type": "peak", "fc": {"values": [125.0]}, "gain": [-12, 12], "q": {"values": [1.4142]}},
+		{"type": "peak", "fc": {"values": [250.0]}, "gain": [-12, 12], "q": {"values": [1.4142]}},
+		{"type": "peak", "fc": {"values": [500.0]}, "gain": [-12, 12], "q": {"values": [1.4142]}},
+		{"type": "peak", "fc": {"values": [1000.0]}, "gain": [-12, 12], "q": {"values": [1.4142]}},
+		{"type": "peak", "fc": {"values": [2000.0]}, "gain": [-12, 12], "q": {"values": [1.4142]}},
+		{"type": "peak", "fc": {"values": [4000.0]}, "gain": [-12, 12], "q": {"values": [1.4142]}},
+		{"type": "peak", "fc": {"values": [8000.0]}, "gain": [-12, 12], "q": {"values": [1.4142]}},
+		{"type": "peak", "fc": {"values": [16000.0]}, "gain": [-12, 12], "q": {"values": [1.4142]}}
+	]
+}

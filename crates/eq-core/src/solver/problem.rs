@@ -3,11 +3,11 @@
 //! Parameters are `[log10 fc, gain dB, log10 q]` per slot, then the level offset in dB.
 
 use super::quantize::snap_slot;
-use super::{Goal, Lock, LockKind, Regularization, SolveError, SolveRequest, TrebleQCap};
+use super::{FitLimits, Goal, Lock, LockKind, Regularization, SolveError, SolveRequest, TrebleQCap};
 use crate::curve::{Curve, Domain};
 use crate::filter::{Filter, FilterType, FrequencyBasis};
 use crate::grid::{interp_log, log_grid, AUDIBLE_MAX_HZ, AUDIBLE_MIN_HZ};
-use crate::profile::Slot;
+use crate::profile::{Slot, SlotType};
 use crate::smoothing::{smooth_onto, Smoothing};
 
 /// Points on the grid the answer is polished and reported on, log spaced from 20 Hz to 20 kHz.
@@ -58,9 +58,13 @@ pub struct Problem {
 	pub(crate) filter_types: Vec<FilterType>,
 	/// Every pair of peak slots, for the repulsion terms.
 	pub(crate) peak_pairs: Vec<(usize, usize)>,
-	/// Bounds per parameter. A locked filter's parameters have equal bounds.
+	/// Bounds per parameter: the device's, narrowed by the fit limits. A locked filter's
+	/// parameters have equal bounds.
 	pub(crate) lower: Vec<f64>,
 	pub(crate) upper: Vec<f64>,
+	/// The device's own bounds, which a lock is held to.
+	device_lower: Vec<f64>,
+	device_upper: Vec<f64>,
 	/// Slots holding a filter the user placed. The solver works around them.
 	pub(crate) locked: Vec<bool>,
 	pub(crate) initial_offset: f64,
@@ -147,7 +151,8 @@ impl Problem {
 
 		let slots = profile.slots();
 		let filter_types: Vec<FilterType> = slots.iter().map(|s| s.slot_type.into()).collect();
-		let (lower, upper) = parameter_bounds(&slots, profile.cuts_only);
+		let (device_lower, device_upper) = parameter_bounds(&slots, profile.cuts_only);
+		let (lower, upper) = fit_bounds(&slots, &device_lower, &device_upper, &options.fit_limits);
 		let mut offsets: Vec<f64> = center.iter().zip(&response).map(|(c, r): (&f64, &f64)| c - r).collect();
 		offsets.sort_by(f64::total_cmp);
 		let middle = offsets.len() / 2;
@@ -181,6 +186,8 @@ impl Problem {
 			filter_types,
 			lower,
 			upper,
+			device_lower: device_lower.clone(),
+			device_upper: device_upper.clone(),
 			initial_offset,
 			seed: options.seed,
 			is_bounds,
@@ -239,7 +246,7 @@ impl Problem {
 		let mut params = vec![0.0; self.param_count()];
 		let wanted = [lock.frequency.max(f64::MIN_POSITIVE).log10(), lock.gain, lock.q.max(f64::MIN_POSITIVE).log10()];
 		for (k, value) in wanted.into_iter().enumerate() {
-			params[base + k] = value.clamp(self.lower[base + k], self.upper[base + k]);
+			params[base + k] = value.clamp(self.device_lower[base + k], self.device_upper[base + k]);
 		}
 		snap_slot(self, &mut params, lock.slot);
 		[params[base], params[base + 1], params[base + 2]]
@@ -362,6 +369,37 @@ fn parameter_bounds(slots: &[Slot], cuts_only: bool) -> (Vec<f64>, Vec<f64>) {
 		upper.extend([slot.fc.max().log10(), gain_max, slot.q.max().log10()]);
 	}
 	(lower, upper)
+}
+
+/// The device's bounds narrowed by the fit limits on Q and shelf frequency, all in log10.
+fn fit_bounds(slots: &[Slot], device_lower: &[f64], device_upper: &[f64], limits: &FitLimits) -> (Vec<f64>, Vec<f64>) {
+	let (mut lower, mut upper) = (device_lower.to_vec(), device_upper.to_vec());
+	let split = limits.shelf_split_hz.log10();
+	for (index, slot) in slots.iter().enumerate() {
+		let base = index * PARAMS_PER_FILTER;
+		let (q_wanted, fc_wanted) = match slot.slot_type {
+			SlotType::Peak => ((limits.peak_q_min.log10(), limits.peak_q_max.log10()), (f64::NEG_INFINITY, f64::INFINITY)),
+			SlotType::LowShelf => ((limits.shelf_q_min.log10(), limits.shelf_q_max.log10()), (f64::NEG_INFINITY, split)),
+			SlotType::HighShelf => ((limits.shelf_q_min.log10(), limits.shelf_q_max.log10()), (split, f64::INFINITY)),
+		};
+		for (param, wanted) in [(base, fc_wanted), (base + 2, q_wanted)] {
+			(lower[param], upper[param]) = narrow((lower[param], upper[param]), wanted);
+		}
+	}
+	(lower, upper)
+}
+
+/// `device` narrowed to `wanted`. Where they don't overlap (a device whose shelves only go to
+/// Q 2, say), the device value nearest `wanted` wins.
+fn narrow(device: (f64, f64), wanted: (f64, f64)) -> (f64, f64) {
+	let (low, high) = (device.0.max(wanted.0), device.1.min(wanted.1));
+	if low <= high {
+		(low, high)
+	} else if device.1 < wanted.0 {
+		(device.1, device.1)
+	} else {
+		(device.0, device.0)
+	}
 }
 
 /// Weight of each log-spaced grid point on the ERB-number axis, summing to 1.

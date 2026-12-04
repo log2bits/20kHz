@@ -150,12 +150,11 @@ pub struct DeviceProfile {
 	/// frequency in the answer, with unused ones last.
 	#[serde(default, skip_serializing_if = "std::ops::Not::not")]
 	pub keep_order: bool,
+	/// Where the limits came from and how sure they are.
+	#[serde(default, skip_serializing_if = "String::is_empty")]
+	pub notes: String,
 	pub slots: Slots,
 }
-
-/// Highest Q a slot switched to a shelf may use. Above about 1 a shelf overshoots, and the
-/// built-in shelf slots stop there too.
-const SHELF_MAX_Q: f64 = 1.0;
 
 fn default_sample_rate() -> f64 {
 	crate::filter::DEFAULT_SAMPLE_RATE
@@ -200,7 +199,8 @@ impl DeviceProfile {
 	}
 
 	/// Switches one slot's type. A uniform profile becomes per-slot, keeping the slot order.
-	/// A slot switched to a shelf gets its Q range capped at `SHELF_MAX_Q`.
+	/// The limits stay, since an app's limits don't change with the type. The solver's fit
+	/// limits keep a free shelf's Q sensible.
 	pub fn with_slot_type(&self, index: usize, slot_type: SlotType) -> Result<DeviceProfile, ProfileError> {
 		if !self.type_choices.contains(&slot_type) {
 			return Err(ProfileError(format!("{} doesn't offer that filter type", self.name)));
@@ -208,13 +208,6 @@ impl DeviceProfile {
 		let mut slots = self.slots();
 		let slot = slots.get_mut(index).ok_or_else(|| ProfileError(format!("{} has no filter {}", self.name, index + 1)))?;
 		slot.slot_type = slot_type;
-		if slot_type != SlotType::Peak && slot.q.min() <= SHELF_MAX_Q {
-			slot.q = match &slot.q {
-				ValueRange::Continuous { min, .. } => ValueRange::Continuous { min: *min, max: SHELF_MAX_Q },
-				ValueRange::Stepped { min, step, .. } => ValueRange::Stepped { min: *min, max: SHELF_MAX_Q, step: *step },
-				ValueRange::List(values) => ValueRange::List(values.iter().copied().filter(|&q| q <= SHELF_MAX_Q).collect()),
-			};
-		}
 		Ok(DeviceProfile { slots: Slots::PerSlot(slots), ..self.clone() })
 	}
 
@@ -249,12 +242,34 @@ impl DeviceProfile {
 	}
 }
 
+/// Equalizer APO first, so a search for "equalizer apo" finds the plain one. Most of the rest
+/// follow AutoEQ's list of EQ apps, and each says in `notes` where its limits came from.
 const BUILTIN_PROFILES: &[&str] = &[
 	include_str!("../assets/profiles/equalizer_apo.json"),
 	include_str!("../assets/profiles/equalizer_apo_shelves.json"),
+	include_str!("../assets/profiles/equalizer_apo_12.json"),
+	include_str!("../assets/profiles/peace.json"),
 	include_str!("../assets/profiles/nothing_x.json"),
 	include_str!("../assets/profiles/logitech_g_hub.json"),
-	include_str!("../assets/profiles/equalizer_apo_12.json"),
+	include_str!("../assets/profiles/aunbandeq.json"),
+	include_str!("../assets/profiles/easyeffects.json"),
+	include_str!("../assets/profiles/ears.json"),
+	include_str!("../assets/profiles/eqmac_expert.json"),
+	include_str!("../assets/profiles/minidsp_2x4hd.json"),
+	include_str!("../assets/profiles/minidsp_il_dsp.json"),
+	include_str!("../assets/profiles/moondrop_free_dsp.json"),
+	include_str!("../assets/profiles/neutron.json"),
+	include_str!("../assets/profiles/poweramp.json"),
+	include_str!("../assets/profiles/qudelix_5k.json"),
+	include_str!("../assets/profiles/rockbox.json"),
+	include_str!("../assets/profiles/soundsource.json"),
+	include_str!("../assets/profiles/usb_audio_player_pro.json"),
+	include_str!("../assets/profiles/voicemeeter.json"),
+	include_str!("../assets/profiles/graphic_10.json"),
+	include_str!("../assets/profiles/graphic_31.json"),
+	include_str!("../assets/profiles/itunes.json"),
+	include_str!("../assets/profiles/eqmac_advanced.json"),
+	include_str!("../assets/profiles/spotify.json"),
 ];
 
 pub fn builtin_profiles() -> Vec<DeviceProfile> {
@@ -296,7 +311,7 @@ mod tests {
 		let slots = switched.slots();
 		assert_eq!(slots.len(), 10);
 		assert_eq!(slots[0].slot_type, SlotType::LowShelf);
-		assert_eq!(slots[0].q, ValueRange::Continuous { min: 0.2, max: SHELF_MAX_Q });
+		assert_eq!(slots[0].q, apo.slots()[0].q);
 		assert_eq!(slots[1], apo.slots()[1]);
 		assert!(switched.with_slot_type(0, SlotType::Peak).unwrap().slots()[0].slot_type == SlotType::Peak);
 		assert!(builtin_profile("nothing x").unwrap().with_slot_type(0, SlotType::LowShelf).is_err());

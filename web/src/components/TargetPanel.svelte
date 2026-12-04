@@ -6,10 +6,17 @@
 	import { GOAL_LABELS, type GoalMode } from '../lib/request';
 	import type { Setup } from '../lib/setup.svelte';
 	import type { Studio } from '../lib/studio.svelte';
+	import type { FitLimits } from '../lib/types';
 
 	let { studio, setup }: { studio: Studio; setup: Setup } = $props();
 
 	const FIT_LIMITS_HZ = [20000, 16000, 10000, 8000];
+
+	function setFitLimit(key: keyof FitLimits, text: string) {
+		const value = Number(text);
+		if (!Number.isFinite(value) || value <= 0) return;
+		studio.update({ fitLimits: { ...studio.inputs.fitLimits, [key]: value } });
+	}
 
 	const isBounds = $derived(studio.inputs.goalMode === 'bounds_center' || studio.inputs.goalMode === 'keep_shape');
 </script>
@@ -59,6 +66,31 @@
 				/>
 			</label>
 		</div>
+		<div class="row">
+			<label class="field">
+				<span>Peak Q from</span>
+				<input inputmode="decimal" aria-label="Lowest peak Q" value={studio.inputs.fitLimits.peak_q_min} onchange={(event) => setFitLimit('peak_q_min', event.currentTarget.value)} />
+			</label>
+			<label class="field">
+				<span>to</span>
+				<input inputmode="decimal" aria-label="Highest peak Q" value={studio.inputs.fitLimits.peak_q_max} onchange={(event) => setFitLimit('peak_q_max', event.currentTarget.value)} />
+			</label>
+		</div>
+		<div class="row">
+			<label class="field">
+				<span>Shelf Q from</span>
+				<input inputmode="decimal" aria-label="Lowest shelf Q" value={studio.inputs.fitLimits.shelf_q_min} onchange={(event) => setFitLimit('shelf_q_min', event.currentTarget.value)} />
+			</label>
+			<label class="field">
+				<span>to</span>
+				<input inputmode="decimal" aria-label="Highest shelf Q" value={studio.inputs.fitLimits.shelf_q_max} onchange={(event) => setFitLimit('shelf_q_max', event.currentTarget.value)} />
+			</label>
+			<label class="field">
+				<span>Shelves split at, Hz</span>
+				<input inputmode="decimal" aria-label="Shelf split frequency" value={studio.inputs.fitLimits.shelf_split_hz} onchange={(event) => setFitLimit('shelf_split_hz', event.currentTarget.value)} />
+			</label>
+		</div>
+		<p class="hint">These keep free filters sensible, inside what the device allows. Narrow peaks chase measurement noise, shelves overshoot past Q 1, and the split keeps a low shelf low and a high shelf high. Pinned filters only follow the device.</p>
 		<label class="check">
 			<input type="checkbox" checked={studio.inputs.zeroMean} onchange={(event) => studio.update({ zeroMean: event.currentTarget.checked })} />
 			Keep loudness the same (zero-mean EQ)
@@ -106,6 +138,11 @@
 	}
 	.row input {
 		width: 5.5em;
+	}
+	.hint {
+		margin: 0;
+		font-size: 12px;
+		color: var(--muted);
 	}
 	.check {
 		display: flex;

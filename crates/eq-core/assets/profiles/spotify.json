@@ -1,0 +1,14 @@
+{
+	"name": "Spotify",
+	"sample_rate": 48000,
+	"preamp": false,
+	"notes": "The 6 bands are confirmed. The Q of 1 is AutoEQ's guess, and Spotify doesn't document the gain range, so +-12 dB is an assumption.",
+	"slots": [
+		{"type": "peak", "fc": {"values": [60]}, "gain": [-12, 12], "q": {"values": [1.0]}},
+		{"type": "peak", "fc": {"values": [150]}, "gain": [-12, 12], "q": {"values": [1.0]}},
+		{"type": "peak", "fc": {"values": [400]}, "gain": [-12, 12], "q": {"values": [1.0]}},
+		{"type": "peak", "fc": {"values": [1000]}, "gain": [-12, 12], "q": {"values": [1.0]}},
+		{"type": "peak", "fc": {"values": [2400]}, "gain": [-12, 12], "q": {"values": [1.0]}},
+		{"type": "peak", "fc": {"values": [15000]}, "gain": [-12, 12], "q": {"values": [1.0]}}
+	]
+}

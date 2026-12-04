@@ -70,3 +70,25 @@ The graph and the filter table are always on screen now.
 - Fira Sans for text and Fira Code for numbers, self-hosted from Fontsource 5.3.0, so the page makes no font requests to Google.
 
 Checked in headless Chromium: Logitech.txt draws with no target, a hand-dragged and pinned filter keeps its values through the first solve after FT1 loads as the match target, both themes at 1300 and 390 px with no sideways scroll, the theme survives a reload, and a saved SVG carries the Latte colors.
+
+## Device limits are the app's limits
+
+The Equalizer APO profiles used to hold the low shelf to 20 to 400 Hz, the high shelf to 1 to 16 kHz, and shelf Q to 0.4 to 1. Equalizer APO has none of those limits. They were fitting preferences sitting in the device profile. Now they're split:
+
+- **Device profiles** say what the app allows. Equalizer APO's are open: 20 Hz to 20 kHz, +-30 dB and Q 0.05 to 20 on every filter, shelves included.
+- **Fit limits** are new solve options for free filters only, shown under Target as Fit: peak Q 0.2 to 6, shelf Q 0.4 to 1, and a 1 kHz split that keeps a low shelf below it and a high shelf above it. Without the split, one fit put a low shelf cutting at 2.1 kHz and a high shelf cutting at 40 Hz. That's the same curve, but nonsense to read. Pinned filters follow only the device. Switching a slot to a shelf no longer caps its Q.
+
+On the three fixtures the open limits fit the same as the old ones, with error SD within 0.04 dB.
+
+## Profiles from AutoEQ
+
+autoeq.app lists 28 EQ apps. The 21 that take filters are built in now, plus a generic 31-band graphic EQ and Apple Music. Profiles have a `notes` field saying where the limits came from, shown under the device menu, which now groups parametric and fixed-band EQs. Fixed bands are slots whose frequency and Q are one-value lists, and the solver handles them as they are.
+
+I checked AutoEQ's numbers against the apps where I could find a source:
+
+- **Confirmed:** Equalizer APO has no limits (its configuration reference). Poweramp is +-15 dB, and presets with Q over 10 get ignored even though the app takes 12, so the profile stops at 10 (Poweramp forum). Moondrop Free DSP gives at most +3 dB per filter (reviews). Qudelix-5K has 10 bands per channel (Qudelix). Spotify's 6 bands are 60, 150, 400, 1k, 2.4k and 15k Hz. AUNBandEQ gain is -96 to +24 dB (Apple's AVAudioUnitEQ docs).
+- **Different from AutoEQ:** Apple Music's bands are 32 Hz to 16 kHz in octaves, per Apple's forums, where AutoEQ uses its generic 31.25 Hz layout. Moondrop's lowest frequency is 40 Hz per AutoEQ and 60 Hz per one review.
+- **Not app limits:** AutoEQ fixes shelves at 105 Hz and 10 kHz at Q 0.7 and stops peaks at 10 kHz in most configs. Those are its own fitting choices, so the profiles leave them out.
+- **Unconfirmed:** the gain and Q ranges for miniDSP, Neutron, Qudelix, USB Audio Player PRO and the Q of Spotify's bands. Their notes say so.
+
+The convolution apps (JamesDSP, Viper4Android) and the GraphicEQ curve formats (Wavelet, Equalizer APO GraphicEq) aren't filter sets, so they aren't profiles. Wavelet export already exists.

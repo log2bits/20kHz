@@ -77,6 +77,8 @@ export interface DeviceProfile {
 	type_choices?: SlotType[];
 	/** Keep filters in slot order instead of listing same-limit slots by frequency. */
 	keep_order?: boolean;
+	/** Where the limits came from and how sure they are. */
+	notes?: string;
 	slots: Slot[] | (Slot & { count: number });
 }
 
@@ -93,7 +95,17 @@ export type Goal =
 	| { mode: 'bounds_center'; upper: Curve; lower: Curve }
 	| { mode: 'keep_shape'; upper: Curve; lower: Curve };
 
+/** Limits the solver puts on free filters on top of the device's. */
+export interface FitLimits {
+	peak_q_min: number;
+	peak_q_max: number;
+	shelf_q_min: number;
+	shelf_q_max: number;
+	shelf_split_hz: number;
+}
+
 export interface SolveOptions {
+	fit_limits?: FitLimits;
 	seed?: number;
 	fit_range?: [number, number];
 	zero_mean?: boolean;

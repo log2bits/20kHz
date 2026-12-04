@@ -155,6 +155,32 @@ pub struct SolveOptions {
 	/// Soft cap on Q above a frequency, so filters don't chase narrow treble detail.
 	pub treble_q_cap: Option<TrebleQCap>,
 	pub regularization: Option<Regularization>,
+	/// What the fit lets free filters do, inside what the device allows.
+	pub fit_limits: FitLimits,
+}
+
+/// Limits the solver puts on free filters on top of the device's, because past them filters
+/// sound or behave badly, not because the app can't do it. Pinned filters only follow the device.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FitLimits {
+	/// Wider peaks act like tilts spread over most of the range.
+	pub peak_q_min: f64,
+	/// Narrower peaks chase measurement detail that moves with every reseat.
+	pub peak_q_max: f64,
+	/// A shelf overshoots above about Q 1 and gets too gradual to place below about 0.4.
+	pub shelf_q_min: f64,
+	pub shelf_q_max: f64,
+	/// Keeps a low shelf below and a high shelf above this, in Hz. Otherwise a fit can swap
+	/// them (a low shelf cutting at 2 kHz with a high shelf cutting at 40 Hz), which sums to
+	/// the same curve but reads as nonsense.
+	pub shelf_split_hz: f64,
+}
+
+impl Default for FitLimits {
+	fn default() -> FitLimits {
+		FitLimits { peak_q_min: 0.2, peak_q_max: 6.0, shelf_q_min: 0.4, shelf_q_max: 1.0, shelf_split_hz: 1000.0 }
+	}
 }
 
 impl Default for SolveOptions {
@@ -168,6 +194,7 @@ impl Default for SolveOptions {
 			boost_penalty: None,
 			treble_q_cap: None,
 			regularization: None,
+			fit_limits: FitLimits::default(),
 		}
 	}
 }
@@ -298,11 +325,27 @@ pub fn evaluate(request: &SolveRequest, preset: &ParsedPreset) -> Result<Report,
 pub(crate) mod tests {
 	use super::*;
 	use crate::curve::{Curve, Domain};
-	use crate::profile::builtin_profile;
 
 	/// A made-up measurement with a bass bump, a 3 kHz dip and a treble peak, fitted to flat
-	/// bounds on Equalizer APO with shelves. `keep_shape` switches the goal and turns on zero
+	/// bounds on a shelves-and-peaks profile. `keep_shape` switches the goal and turns on zero
 	/// mean and a max boost, so every cost term shows up in one of the two.
+	const TEST_PROFILE: &str = r#"{
+		"name": "Test shelves and peaks",
+		"preamp": true,
+		"slots": [
+			{ "type": "low_shelf", "fc": [20, 400], "gain": [-12, 12], "q": [0.4, 1] },
+			{ "type": "peak", "fc": [20, 20000], "gain": [-12, 12], "q": [0.2, 6] },
+			{ "type": "peak", "fc": [20, 20000], "gain": [-12, 12], "q": [0.2, 6] },
+			{ "type": "peak", "fc": [20, 20000], "gain": [-12, 12], "q": [0.2, 6] },
+			{ "type": "peak", "fc": [20, 20000], "gain": [-12, 12], "q": [0.2, 6] },
+			{ "type": "peak", "fc": [20, 20000], "gain": [-12, 12], "q": [0.2, 6] },
+			{ "type": "peak", "fc": [20, 20000], "gain": [-12, 12], "q": [0.2, 6] },
+			{ "type": "peak", "fc": [20, 20000], "gain": [-12, 12], "q": [0.2, 6] },
+			{ "type": "peak", "fc": [20, 20000], "gain": [-12, 12], "q": [0.2, 6] },
+			{ "type": "high_shelf", "fc": [1000, 16000], "gain": [-12, 12], "q": [0.4, 1] }
+		]
+	}"#;
+
 	pub(crate) fn small_problem(keep_shape: bool) -> Problem {
 		let frequencies = crate::grid::log_grid(120, 20.0, 20000.0);
 		let bump = |f: f64, center: f64, octaves: f64, db: f64| db * (-((f / center).log2() / octaves).powi(2)).exp();
@@ -314,7 +357,8 @@ pub(crate) mod tests {
 			curve
 		};
 		let (upper, lower) = (curve(vec![2.0; frequencies.len()]), curve(vec![-2.0; frequencies.len()]));
-		let mut profile = builtin_profile("equalizer apo with shelves").unwrap();
+		// Its own limits, so the tests don't move when a built-in profile changes.
+		let mut profile = DeviceProfile::from_json(TEST_PROFILE).unwrap();
 		let goal = if keep_shape {
 			profile.max_boost = Some(4.0);
 			Goal::KeepShape { upper, lower }
