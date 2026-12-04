@@ -82,7 +82,11 @@
 		return series;
 	});
 	const mainDomain = $derived.by((): [number, number] => {
-		if (report && band) return niceDomain([report.before, band.upper, band.lower], 5, 2);
+		if (report && band) {
+			// The original target can sit far off the tweaked one after a big tweak, so it counts too.
+			const original = hasTweaks ? (studio.baseCenter ?? []) : [];
+			return niceDomain([report.before, band.upper, band.lower, curves?.after ?? [], original], 5, 2);
+		}
 		if (mainSeries.length > 0) return niceDomain([...mainSeries.map((series) => series.values), [-10, 10]], 5, 2);
 		return [-10, 10];
 	});

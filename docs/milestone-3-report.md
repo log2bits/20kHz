@@ -108,3 +108,8 @@ I also tried forcing every filter into use by changing the gain cost. On the 31-
 ## Filter graph range
 
 The filter graph used the device's largest gain limit plus 2 dB as its range. With Equalizer APO's +-30 dB that squashed everything, and stacked filters could still sum past one filter's limit and leave the graph. Now the range fits every filter curve, the combined EQ and the handles, with 1.5 dB to spare and never less than +-6 dB. It eases to each new range over 300 ms. My first try rounded it to 3 dB steps, and that jumped around during solves. While a handle is being dragged the range holds still, so the scale doesn't move under the pointer, and it refits on release.
+
+## Hover box and the original target
+
+- The hover box on the graphs was a fixed 122 px, so "Original bounds center: -5.6" ran past its edge. It's now measured from its text, at least 100 px, and flips to the left of the cursor when it would run off the right side.
+- After a tweak, the main graph draws the goal before the tweak as a thin dashed "Original target". The range only covered the measurement and the band, so after a big tweak (a -24 dB high shelf, say) the original sat mostly off the top and only a piece of it showed in the corner. The range now covers it and the after curve too.

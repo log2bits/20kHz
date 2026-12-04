@@ -81,12 +81,22 @@
 	/** Below this many pixels a region's name is left out rather than overlap its neighbors. */
 	const MIN_PX_PER_CHARACTER = 6.5;
 	const HANDLE_RADIUS = 9;
+	const MIN_HOVER_BOX_WIDTH = 100;
+	const HOVER_BOX_PADDING = 8;
 	const WHEEL_Q_STEP = 1.08;
 
 	let width = $state(600);
 	let hidden = $state<Set<string>>(new Set());
 	let hoverIndex = $state<number | null>(null);
 	let dragging = $state<number | null>(null);
+	let hoverText = $state<SVGGElement | null>(null);
+	/** The hover box fits its longest line, measured once it's drawn. */
+	let hoverTextWidth = $state(0);
+	$effect(() => {
+		if (hoverIndex === null || !hoverText) return;
+		hoverTextWidth = hoverText.getBBox().width;
+	});
+	const hoverBoxWidth = $derived(Math.max(MIN_HOVER_BOX_WIDTH, hoverTextWidth + 2 * HOVER_BOX_PADDING));
 	/** Pointer minus handle position at the grab, so a handle grabbed off-center doesn't jump. */
 	let grabOffset: [number, number] = [0, 0];
 
@@ -287,27 +297,22 @@
 			{/each}
 			{#if hoverIndex !== null && dragging === null && frequencies.length > 0}
 				{@const hx = x(frequencies[hoverIndex])}
-				{@const flip = hx > plotWidth - 130}
+				{@const flip = hx > plotWidth - hoverBoxWidth - 8}
 				<line x1={hx} x2={hx} y1="0" y2={plotHeight} style:stroke="var(--muted)" stroke-width="1" pointer-events="none" />
-				<g transform="translate({flip ? hx - 8 : hx + 8},4)" pointer-events="none">
-					<rect
-						x={flip ? -122 : 0}
-						width="122"
-						height={18 + 15 * visibleSeries.length}
-						rx="4"
-						style:fill="var(--panel)"
-						style:stroke="var(--border)"
-					/>
-					<text x={flip ? -114 : 8} y="14" style:fill="var(--text)" font-size="11" font-weight="700">
-						{frequencies[hoverIndex] >= 1000
-							? `${(frequencies[hoverIndex] / 1000).toFixed(2)} kHz`
-							: `${frequencies[hoverIndex].toFixed(0)} Hz`}
-					</text>
-					{#each visibleSeries as s, row (s.id)}
-						<text x={flip ? -114 : 8} y={29 + 15 * row} style:fill={s.color} font-size="11">
-							{s.label}: {readout(s.values[hoverIndex] ?? NaN)}
+				<g transform="translate({flip ? hx - 8 - hoverBoxWidth : hx + 8},4)" pointer-events="none">
+					<rect width={hoverBoxWidth} height={18 + 15 * visibleSeries.length} rx="4" style:fill="var(--panel)" style:stroke="var(--border)" />
+					<g bind:this={hoverText}>
+						<text x={HOVER_BOX_PADDING} y="14" style:fill="var(--text)" font-size="11" font-weight="700">
+							{frequencies[hoverIndex] >= 1000
+								? `${(frequencies[hoverIndex] / 1000).toFixed(2)} kHz`
+								: `${frequencies[hoverIndex].toFixed(0)} Hz`}
 						</text>
-					{/each}
+						{#each visibleSeries as s, row (s.id)}
+							<text x={HOVER_BOX_PADDING} y={29 + 15 * row} style:fill={s.color} font-size="11">
+								{s.label}: {readout(s.values[hoverIndex] ?? NaN)}
+							</text>
+						{/each}
+					</g>
 				</g>
 			{/if}
 		</g>
