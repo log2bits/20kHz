@@ -7,6 +7,7 @@ use super::problem::{Problem, PARAMS_PER_FILTER};
 use super::pursuit::{Dictionary, Pursuit, Scoring};
 use super::search::{polish, BasinHop};
 use super::{quantize, report, Lock, Progress, Report, Solution, SolveError, SolveRequest, Stage};
+use serde::{Deserialize, Serialize};
 
 /// LM iterations for the fit after the pursuit. It usually stops well before this.
 const FIT_ITERATIONS: usize = 300;
@@ -188,7 +189,19 @@ fn report_on(fine: &Problem, stage: Stage, params: &[f64]) -> Progress {
 	progress_of(fine, stage, cost_of(fine, params), params)
 }
 
-/// Quick refits while a filter is dragged, on a problem built once per drag.
+/// Curves for drawing an EQ, on the report's frequency grid.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct EqCurves {
+	/// Summed EQ in dB.
+	pub eq: Vec<f64>,
+	/// Smoothed response with the EQ and level offset applied, as `Report::after`.
+	pub after: Vec<f64>,
+	/// Each filter's own curve, in slot order.
+	pub filters: Vec<Vec<f64>>,
+}
+
+/// Quick refits while a filter is dragged, plus the curves a UI draws for any EQ. The
+/// problem is built once, so each call is cheap.
 pub struct Refitter {
 	problem: Problem,
 }
@@ -219,6 +232,16 @@ impl Refitter {
 	/// Curves and statistics for an EQ in slot order, as `refit` returns it.
 	pub fn report(&self, current: &Progress) -> Report {
 		report::build(&self.problem, &params_of(&self.problem, current))
+	}
+
+	/// Just the curves, without the statistics. Cheap enough to call every animation frame.
+	pub fn curves(&self, current: &Progress) -> EqCurves {
+		let problem = &self.problem;
+		let params = params_of(problem, current);
+		let eq = problem.eq_curve(&params);
+		let offset = params[problem.offset_index()];
+		let after = problem.response.iter().zip(&eq).map(|(response, eq)| response + eq + offset).collect();
+		EqCurves { eq, after, filters: problem.filter_curves(&params) }
 	}
 }
 

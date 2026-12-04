@@ -1,0 +1,17 @@
+[package]
+name = "eq-wasm"
+description = "wasm-bindgen wrappers over eq-core. Everything goes in and out as JSON strings."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+eq-core = { path = "../eq-core" }
+serde.workspace = true
+serde_json.workspace = true
+# Pinned exactly: the generated JS glue has to match the wasm-bindgen CLI version.
+wasm-bindgen = "=0.2.130"
+console_error_panic_hook = "0.1.7"

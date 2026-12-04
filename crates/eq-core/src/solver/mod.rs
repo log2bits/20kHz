@@ -34,7 +34,7 @@ mod stepper;
 
 use problem::Problem;
 pub use report::{FilterReport, Report, ShapeStats};
-pub use stepper::{Refitter, Solver};
+pub use stepper::{EqCurves, Refitter, Solver};
 
 use crate::curve::Curve;
 use crate::filter::Filter;

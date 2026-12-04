@@ -1,0 +1,166 @@
+// Mirrors of the eq-core types as serde writes them. Only the fields the UI uses are listed.
+
+export type Rig = 'bk5128' | 'iec711' | 'gras43ag' | 'gras45ca' | 'gras45cc' | 'other';
+export type Domain = 'raw' | 'compensated';
+export type DeviceKind = 'over_ear' | 'iem';
+
+export interface CurveMeta {
+	name: string;
+	rig: Rig;
+	domain: Domain;
+	kind: DeviceKind;
+	channel: 'left' | 'right' | 'average';
+	coupling: string;
+	source: string;
+	measurer: string;
+	date: string;
+}
+
+export interface Curve {
+	frequencies: number[];
+	values: number[];
+	meta: CurveMeta;
+	history: string[];
+}
+
+export interface ParseReport {
+	format: 'Table' | 'Json';
+	decimal_comma: boolean;
+	delimiter: string;
+	header_lines: number;
+	skipped_lines: number;
+	columns: { index: number; label: string; kind: string }[];
+	frequency_unit: 'hz' | 'k_hz';
+	value_unit: 'db' | 'linear' | 'pascal';
+	json_path: string | null;
+	warnings: string[];
+}
+
+export interface Parsed {
+	curves: Curve[];
+	report: ParseReport;
+}
+
+export type FilterType = 'peak' | 'low_shelf' | 'high_shelf' | 'low_pass' | 'high_pass';
+
+export interface Filter {
+	type: FilterType;
+	frequency: number;
+	gain: number;
+	q: number;
+}
+
+export interface Preset {
+	preamp: number;
+	filters: Filter[];
+}
+
+/** `[min, max]`, `[min, max, step]` or `{values: [...]}`. */
+export type ValueRange = number[] | { values: number[] };
+
+export interface Slot {
+	type: 'peak' | 'low_shelf' | 'high_shelf';
+	fc: ValueRange;
+	gain: ValueRange;
+	q: ValueRange;
+}
+
+export interface DeviceProfile {
+	name: string;
+	sample_rate: number;
+	preamp: boolean;
+	max_boost?: number;
+	cuts_only: boolean;
+	slots: Slot[] | (Slot & { count: number });
+}
+
+export interface Tolerance {
+	base_db: number;
+	wide_db: number;
+	widen_from_hz: number;
+	widen_to_hz: number;
+}
+
+export type Goal =
+	| { mode: 'target'; target: Curve; tolerance: Tolerance }
+	| { mode: 'match'; target: Curve; tolerance: Tolerance }
+	| { mode: 'bounds_center'; upper: Curve; lower: Curve }
+	| { mode: 'keep_shape'; upper: Curve; lower: Curve };
+
+export interface SolveOptions {
+	seed?: number;
+	fit_range?: [number, number];
+	zero_mean?: boolean;
+}
+
+export interface SolveRequest {
+	measurement: Curve;
+	compensation: Curve | null;
+	goal: Goal;
+	profile: DeviceProfile;
+	options: SolveOptions;
+}
+
+export type Stage = 'pursuit' | 'fit' | 'refine' | 'polish' | 'done';
+
+export interface Progress {
+	stage: Stage;
+	cost: number;
+	/** Slot order, so index i is always the same filter. */
+	filters: Filter[];
+	offset_db: number;
+}
+
+export interface Lock {
+	slot: number;
+	frequency: number;
+	gain: number;
+	q: number;
+}
+
+export interface ShapeStats {
+	outside_percent: number;
+	rms_z: number;
+	error_sd_db: number;
+	error_slope_db_per_decade: number;
+}
+
+export interface Report {
+	frequencies: number[];
+	before: number[];
+	after: number[];
+	before_unsmoothed: number[];
+	after_unsmoothed: number[];
+	eq: number[];
+	center: number[];
+	half_width: number[];
+	is_bounds: boolean;
+	before_stats: ShapeStats;
+	after_stats: ShapeStats;
+	offset_before_db: number;
+	offset_after_db: number;
+	preamp: number;
+	max_eq_db: number;
+	eq_erb_mean_db: number;
+	filters: { filter: Filter; knockout_rms_z: number }[];
+}
+
+export interface Solution {
+	filters: Filter[];
+	preamp: number;
+	cost: number;
+	continuous_cost: number | null;
+	report: Report;
+}
+
+export interface EqCurves {
+	eq: number[];
+	after: number[];
+	filters: number[][];
+}
+
+export interface NamedCurve {
+	id: string;
+	name: string;
+	curve: Curve;
+}
