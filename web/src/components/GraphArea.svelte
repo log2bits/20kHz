@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import Graph, { type Band, type Handle, type Series, type ThinLine } from './Graph.svelte';
 	import KnockoutChart from './KnockoutChart.svelte';
 	import Planned from './Planned.svelte';
@@ -13,7 +14,8 @@
 	import { viewport } from '../lib/viewport.svelte';
 	import type { CurveMeta, ShapeStats } from '../lib/types';
 
-	let { studio, library }: { studio: Studio; library: Library } = $props();
+	/** `belowMain` goes under the main graph, sharing the first screen with it. */
+	let { studio, library, belowMain }: { studio: Studio; library: Library; belowMain?: Snippet } = $props();
 
 	type View = 'response' | 'band' | 'difference' | 'knockout' | 'channels';
 	const VIEW_LABELS: Record<View, string> = {
@@ -276,7 +278,10 @@
 		{#if eqOn}{@render chips(PHONE_VIEWS, phoneView, (next) => (phoneView = next))}{/if}
 		{@render view(eqOn ? phoneView : 'response', PHONE_HEIGHT)}
 	{:else}
-		<div class="main-slot">{@render mainGraph()}</div>
+		<div class="first-screen" class:shared={belowMain !== undefined}>
+			<div class="main-slot">{@render mainGraph()}</div>
+			{#if belowMain}<div class="below-main">{@render belowMain()}</div>{/if}
+		</div>
 		{#if eqOn}
 			{@render chips(LOWER_VIEWS, lowerView, (next) => (lowerView = next))}
 			{@render view(lowerView, LOWER_HEIGHT)}
@@ -309,10 +314,35 @@
 		border-color: var(--after);
 		color: var(--text);
 	}
-	/* The main graph fills the window under the top bar. The lower views and filters scroll in below it. */
-	.main-slot {
+	/* The main graph fills the window under the top bar, sharing it with the filters when the EQ
+	   is on. The lower views scroll in below. */
+	.first-screen {
 		height: calc(100dvh - var(--top-bar-height, 80px) - var(--page-padding, 14px) * 2);
 		min-height: var(--main-graph-min-height);
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+	}
+	.first-screen.shared {
+		min-height: calc(var(--shared-graph-min-height) * 2);
+	}
+	.main-slot {
+		flex: 1 1 0;
+		min-height: 0;
+	}
+	.shared .main-slot {
+		min-height: var(--shared-graph-min-height);
+	}
+	/* At most this share of the screen. More filters than fit scroll inside the panel. */
+	.below-main {
+		flex: 0 1 auto;
+		max-height: 42%;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+	}
+	.below-main > :global(*) {
+		flex: 1 1 auto;
 	}
 	.graphs :global(.actions button) {
 		font-size: 12px;

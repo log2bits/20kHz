@@ -175,3 +175,14 @@ The page was capped at 1500 px wide and the main graph was a fixed 420 px tall, 
 
 Checked in headless Chromium: at 2000 by 1630 the plot is 1588 by 1439 px with the legend still on screen, at 1300 by 820 it's 888 by 629, making the window 180 px taller grows it by 180, and the side column stays put when scrolling. No console errors and no sideways scroll, phone included.
 
+## Filters under the graph
+
+Turning on the EQ now puts the filters in a dark panel right under the graph, and the graph shrinks to make room, so both fit on the first screen without scrolling.
+
+- The panel's top row has the device or app menu, the filter count, and the Has a preamp, Cuts only and List by frequency boxes. They moved out of the Device tab, which keeps the rarer settings: sample rate, max boost, filter types, limits for every filter, and profile upload and save.
+- The panel takes up to 42% of the first screen. With more filters than fit, the table scrolls inside the panel. The graph keeps at least 300 px.
+- The lower views (Position in band and the rest) sit below, a scroll away.
+- On a phone the panel goes below the graph as before.
+
+Checked in headless Chromium with the 10-filter Logitech example. At 2000 by 1630 the plot is 993 px tall and all 10 filters show. At 1300 by 820 the plot is 318 px and the panel shows 7 filters with the rest scrolling. At 1300 by 700 it's 252 and 252. Switching to Equalizer APO from the panel gives 12 rows, and Cuts only leaves no boosts. No console errors and no sideways scroll.
+

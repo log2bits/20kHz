@@ -3,7 +3,7 @@
 	import CurvesPanel from './components/CurvesPanel.svelte';
 	import EqPanel from './components/EqPanel.svelte';
 	import ExportTab from './components/ExportTab.svelte';
-	import FilterTable from './components/FilterTable.svelte';
+	import FiltersPanel from './components/FiltersPanel.svelte';
 	import GraphArea from './components/GraphArea.svelte';
 	import ImportTab from './components/ImportTab.svelte';
 	import ListenTab from './components/ListenTab.svelte';
@@ -13,6 +13,7 @@
 	import { Library } from './lib/library.svelte';
 	import { DEFAULT_PROFILE, Setup } from './lib/setup.svelte';
 	import { STAGE_LABELS, Studio } from './lib/studio.svelte';
+	import { viewport } from './lib/viewport.svelte';
 
 	type Tab = 'device' | 'import' | 'export' | 'listen';
 	const TAB_LABELS: Record<Tab, string> = { device: 'Device', import: 'Import', export: 'Export', listen: 'Listen' };
@@ -74,6 +75,10 @@
 	}
 </script>
 
+{#snippet filtersPanel()}
+	<FiltersPanel {studio} {setup} />
+{/snippet}
+
 <svelte:window ondragover={dragOver} ondragleave={(event) => event.relatedTarget === null && (draggingFile = false)} ondrop={drop} />
 
 <div bind:clientHeight={topBarHeight}>
@@ -112,18 +117,11 @@
 	</div>
 
 	<div class="graph-column">
-		<GraphArea {studio} {library} />
+		<GraphArea {studio} {library} belowMain={library.eq.enabled && !viewport.isPhone ? filtersPanel : undefined} />
 	</div>
 
-	{#if library.eq.enabled}
-		<section class="filters" aria-label="Filters">
-			<h2>EQ filters</h2>
-			{#if setup.profile}
-				<FilterTable {studio} {setup} />
-			{:else}
-				<p class="muted">Pick a device under Device, or start a custom one, and the filters show up here.</p>
-			{/if}
-		</section>
+	{#if library.eq.enabled && viewport.isPhone}
+		<div class="filters">{@render filtersPanel()}</div>
 	{/if}
 </main>
 
@@ -136,6 +134,7 @@
 	main {
 		--page-padding: 14px;
 		--main-graph-min-height: 420px;
+		--shared-graph-min-height: 300px;
 		display: grid;
 		grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
 		grid-template-areas: 'side graph' 'side filters';
@@ -151,10 +150,6 @@
 	.filters {
 		grid-area: filters;
 		min-width: 0;
-	}
-	.filters h2 {
-		font-size: 15px;
-		margin-bottom: 6px;
 	}
 	/* Stays in view with its own scroll while the graph column scrolls down to the filters. */
 	.side-column {

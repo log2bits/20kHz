@@ -1,18 +1,10 @@
 <script lang="ts">
 	import SlotLimits from './SlotLimits.svelte';
-	import { sameSlot, SLOT_TYPE_LABELS, SLOT_TYPES, slotsOf } from '../lib/profileEdit';
-	import { CUSTOM_PROFILE, type Setup } from '../lib/setup.svelte';
-	import type { DeviceProfile, SlotType } from '../lib/types';
+	import { sameSlot, SLOT_TYPE_LABELS, SLOT_TYPES } from '../lib/profileEdit';
+	import type { Setup } from '../lib/setup.svelte';
+	import type { SlotType } from '../lib/types';
 
 	let { setup }: { setup: Setup } = $props();
-
-	const MAX_FILTERS = 31;
-	/** A graphic EQ's every band has one frequency it can't leave. */
-	const isFixedBands = (candidate: DeviceProfile) => slotsOf(candidate).every((slot) => !Array.isArray(slot.fc) && slot.fc.values.length === 1);
-	const PROFILE_GROUPS = [
-		{ label: 'Parametric', matches: (candidate: DeviceProfile) => !isFixedBands(candidate) },
-		{ label: 'Fixed bands (graphic EQ)', matches: isFixedBands },
-	];
 
 	const profile = $derived(setup.profile);
 	const slots = $derived(setup.slots);
@@ -41,28 +33,9 @@
 </script>
 
 <div class="device">
-	<div class="row">
-		<label class="field grow">
-			<span>Fill in from</span>
-			<select value={setup.profileName} onchange={(event) => setup.chooseProfile(event.currentTarget.value)}>
-				<option value="" disabled>Pick a device or app</option>
-				{#each PROFILE_GROUPS as group (group.label)}
-					<optgroup label={group.label}>
-						{#each setup.allProfiles.filter(group.matches) as option (option.name)}
-							<option value={option.name}>{option.name}</option>
-						{/each}
-					</optgroup>
-				{/each}
-				<option value={CUSTOM_PROFILE}>{profile && setup.profileName === CUSTOM_PROFILE ? 'Custom' : 'Custom, start blank'}</option>
-			</select>
-		</label>
-		{#if profile}
-			<label class="field">
-				<span>Filters</span>
-				<input class="count" type="number" min="1" max={MAX_FILTERS} value={slots.length} onchange={(event) => setup.setFilterCount(Number(event.currentTarget.value))} />
-			</label>
-		{/if}
-	</div>
+	{#if !profile}
+		<p class="note">Pick a device or app in the EQ panel under the graph, or start a custom one there.</p>
+	{/if}
 
 	{#if profile?.notes}
 		<p class="note">{profile.notes}</p>
@@ -91,14 +64,6 @@
 					value={profile.max_boost ?? ''}
 					onchange={(event) => setup.editDevice({ max_boost: numberFrom(event.currentTarget.value) ?? undefined })}
 				/>
-			</label>
-		</div>
-
-		<div class="checks">
-			<label><input type="checkbox" checked={profile.preamp} onchange={(event) => setup.editDevice({ preamp: event.currentTarget.checked })} /> Has a preamp</label>
-			<label><input type="checkbox" checked={profile.cuts_only} onchange={(event) => setup.editDevice({ cuts_only: event.currentTarget.checked })} /> Cuts only</label>
-			<label title="Off keeps the order you drag them into">
-				<input type="checkbox" checked={!profile.keep_order} onchange={(event) => setup.editDevice({ keep_order: !event.currentTarget.checked })} /> List filters by frequency
 			</label>
 		</div>
 
@@ -152,18 +117,10 @@
 		font-size: 12px;
 		color: var(--text-secondary);
 	}
-	.grow {
-		flex: 1;
-		min-width: 0;
-	}
-	.row select,
 	.row input {
 		height: 32px;
 		box-sizing: border-box;
 		font-size: 14px;
-	}
-	.count {
-		width: 4.5em;
 	}
 	.number {
 		width: 7em;
