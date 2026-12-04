@@ -100,14 +100,24 @@ fn parse_graphic_eq(line: &str) -> Result<Curve, ParseError> {
 	Ok(curve)
 }
 
+/// Rounded to 0.1 dB, so a gain like -0.04 prints as 0.0 rather than -0.0.
+fn tenths(db: f64) -> f64 {
+	let rounded = (db * 10.0).round() / 10.0;
+	if rounded == 0.0 {
+		0.0
+	} else {
+		rounded
+	}
+}
+
 /// Equalizer APO text. Peace, AutoEQ ParametricEQ.txt and squig.link read the same format.
 pub fn to_equalizer_apo(preset: &Preset) -> String {
-	let mut out = format!("Preamp: {:.1} dB\n", preset.preamp);
+	let mut out = format!("Preamp: {:.1} dB\n", tenths(preset.preamp));
 	for (i, filter) in preset.filters.iter().enumerate() {
 		let code = filter.filter_type.apo_code();
 		let frequency = format_frequency(filter.frequency);
 		if filter.filter_type.has_gain() {
-			out += &format!("Filter {}: ON {code} Fc {frequency} Hz Gain {:.1} dB Q {:.2}\n", i + 1, filter.gain, filter.q);
+			out += &format!("Filter {}: ON {code} Fc {frequency} Hz Gain {:.1} dB Q {:.2}\n", i + 1, tenths(filter.gain), filter.q);
 		} else {
 			out += &format!("Filter {}: ON {code} Fc {frequency} Hz Q {:.2}\n", i + 1, filter.q);
 		}
@@ -119,7 +129,7 @@ pub fn to_equalizer_apo(preset: &Preset) -> String {
 pub fn to_graphic_eq(preset: &Preset, sample_rate: f64) -> String {
 	let frequencies = log_grid(WAVELET_BANDS, crate::grid::AUDIBLE_MIN_HZ, crate::grid::AUDIBLE_MAX_HZ);
 	let eq = FrequencyBasis::new(&frequencies, sample_rate).chain_db(&preset.filters);
-	let bands: Vec<String> = frequencies.iter().zip(&eq).map(|(f, g)| format!("{} {:.1}", f.round(), g + preset.preamp)).collect();
+	let bands: Vec<String> = frequencies.iter().zip(&eq).map(|(f, g)| format!("{} {:.1}", f.round(), tenths(g + preset.preamp))).collect();
 	format!("GraphicEQ: {}\n", bands.join("; "))
 }
 
@@ -134,11 +144,16 @@ pub fn to_table(preset: &Preset) -> String {
 			FilterType::LowPass => "low pass",
 			FilterType::HighPass => "high pass",
 		};
-		out +=
-			&format!("{:<3} {kind:<11} {:>6} Hz   {:>+5.1} dB  {:.2}\n", i + 1, format_frequency(filter.frequency), filter.gain, filter.q);
+		out += &format!(
+			"{:<3} {kind:<11} {:>6} Hz   {:>+5.1} dB  {:.2}\n",
+			i + 1,
+			format_frequency(filter.frequency),
+			tenths(filter.gain),
+			filter.q
+		);
 	}
 	if preset.preamp != 0.0 {
-		out += &format!("Preamp {:.1} dB\n", preset.preamp);
+		out += &format!("Preamp {:.1} dB\n", tenths(preset.preamp));
 	}
 	out
 }

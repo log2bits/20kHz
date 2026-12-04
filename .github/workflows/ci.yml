@@ -17,3 +17,23 @@ jobs:
       - run: cargo clippy --all-targets --release -- -D warnings
       - run: cargo test --release
       - run: cargo build -p eq-core --release --target wasm32-unknown-unknown
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
+      - run: npm ci
+      - run: npm run wasm
+      - run: npm run check
+      - run: npx vite build
+      - run: node scripts/bench-wasm.mjs

@@ -179,63 +179,104 @@ fn dot(a: &[f64], b: &[f64]) -> f64 {
 	a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
-/// Picks the best shape for a free slot, refits the gains, and repeats. Returns full solver
-/// parameters. `watch` sees the parameters after every pick and can stop the pursuit early.
-pub(crate) fn pursue(problem: &Problem, dictionary: &Dictionary, scoring: Scoring, watch: &mut dyn FnMut(&[f64]) -> bool) -> Vec<f64> {
-	let mut active = vec![false; problem.param_count()];
-	active[problem.offset_index()] = true;
-	let (mut cost, mut params) = minimize(problem, &idle_params(problem), OFFSET_ITERATIONS, Some(&active), None);
+/// Picks the best shape for a free slot, refits the gains, and repeats, one pick per `step`.
+/// Locked slots are never picked and never move.
+pub(crate) struct Pursuit {
+	scoring: Scoring,
+	cost: f64,
+	params: Vec<f64>,
+	active: Vec<bool>,
+	free: Vec<bool>,
+	used_or_rejected: Vec<bool>,
+	rejections: usize,
+	linearized: Linearized,
+	starting_error: f64,
+	finished: bool,
+}
 
-	let mut free = vec![true; problem.filter_count()];
-	let mut used_or_rejected = vec![false; dictionary.atoms.len()];
-	let mut rejections = 0;
-	let mut linearized = Linearized::new(problem, &params, scoring);
-	let starting_error = linearized.squared_error;
-	while free.iter().any(|&f| f) && rejections < problem.filter_count() {
+impl Pursuit {
+	pub(crate) fn new(problem: &Problem, dictionary: &Dictionary, scoring: Scoring) -> Pursuit {
+		let mut active = vec![false; problem.param_count()];
+		active[problem.offset_index()] = true;
+		let (cost, params) = minimize(problem, &idle_params(problem), OFFSET_ITERATIONS, Some(&active));
+		let linearized = Linearized::new(problem, &params, scoring);
+		Pursuit {
+			scoring,
+			cost,
+			starting_error: linearized.squared_error,
+			linearized,
+			params,
+			active,
+			free: problem.locked.iter().map(|&locked| !locked).collect(),
+			used_or_rejected: vec![false; dictionary.atoms.len()],
+			rejections: 0,
+			finished: false,
+		}
+	}
+
+	/// Full solver parameters as they stand.
+	pub(crate) fn params(&self) -> &[f64] {
+		&self.params
+	}
+
+	pub(crate) fn is_finished(&self) -> bool {
+		self.finished
+	}
+
+	/// Tries one pick. Returns whether it was kept.
+	pub(crate) fn step(&mut self, problem: &Problem, dictionary: &Dictionary) -> bool {
+		if !self.free.contains(&true) || self.rejections >= problem.filter_count() {
+			self.finished = true;
+		}
+		if self.finished {
+			return false;
+		}
 		let best = dictionary
 			.atoms
 			.iter()
 			.enumerate()
-			.filter(|(index, _)| !used_or_rejected[*index])
+			.filter(|(index, _)| !self.used_or_rejected[*index])
 			.filter_map(|(index, atom)| {
-				let slot = *atom.slots.iter().find(|&&s| free[s])?;
-				let (removed, gain) = linearized.score(atom);
+				let slot = *atom.slots.iter().find(|&&s| self.free[s])?;
+				let (removed, gain) = self.linearized.score(atom);
 				let base = slot * PARAMS_PER_FILTER;
 				// A shape whose best gain has a sign the slot can't do is useless.
 				let gain = gain.clamp(problem.lower[base + 1], problem.upper[base + 1]);
 				(gain != 0.0).then_some((removed, index, slot, gain))
 			})
 			.max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.cmp(&a.1)));
-		let Some((removed, atom, slot, gain)) = best else { break };
-		if removed < STOP_FRACTION * starting_error {
-			break;
+		let Some((removed, atom, slot, gain)) = best else {
+			self.finished = true;
+			return false;
+		};
+		if removed < STOP_FRACTION * self.starting_error {
+			self.finished = true;
+			return false;
 		}
 		let base = slot * PARAMS_PER_FILTER;
-		let mut trial = params.clone();
+		let mut trial = self.params.clone();
 		trial[base] = dictionary.atoms[atom].log_fc;
 		trial[base + 1] = gain;
 		trial[base + 2] = dictionary.atoms[atom].log_q;
-		let mut trial_active = active.clone();
+		let mut trial_active = self.active.clone();
 		trial_active[base + 1] = true;
-		let (trial_cost, trial) = minimize(problem, &trial, PICK_ITERATIONS, Some(&trial_active), None);
+		let (trial_cost, trial) = minimize(problem, &trial, PICK_ITERATIONS, Some(&trial_active));
 		// The linear prediction can be wrong. Then the shape is ruled out and the next best
 		// tried. A shape is used at most once either way.
-		used_or_rejected[atom] = true;
-		if trial_cost >= cost {
-			rejections += 1;
-			continue;
+		self.used_or_rejected[atom] = true;
+		if trial_cost >= self.cost {
+			self.rejections += 1;
+			return false;
 		}
-		(cost, params, active) = (trial_cost, trial, trial_active);
-		free[slot] = false;
-		linearized = Linearized::new(problem, &params, scoring);
-		if !watch(&params) {
-			break;
-		}
+		(self.cost, self.params, self.active) = (trial_cost, trial, trial_active);
+		self.free[slot] = false;
+		self.linearized = Linearized::new(problem, &self.params, self.scoring);
+		true
 	}
-	params
 }
 
-/// Every slot at 0 dB and its lowest Q, spread across its frequency range.
+/// Every slot at 0 dB and its lowest Q, spread across its frequency range. Locked slots get
+/// their locked values when the bounds clamp them.
 fn idle_params(problem: &Problem) -> Vec<f64> {
 	let mut params = vec![0.0; problem.param_count()];
 	let count = problem.filter_count();

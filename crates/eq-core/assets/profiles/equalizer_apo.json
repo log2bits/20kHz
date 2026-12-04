@@ -2,5 +2,6 @@
 	"name": "Equalizer APO",
 	"sample_rate": 48000,
 	"preamp": true,
+	"type_choices": ["peak", "low_shelf", "high_shelf"],
 	"slots": { "count": 10, "type": "peak", "fc": [20, 20000], "gain": [-12, 12], "q": [0.2, 6] }
 }

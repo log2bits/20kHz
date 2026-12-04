@@ -1,0 +1,91 @@
+:root {
+	--background: #1a1a19;
+	--panel: #222220;
+	--text: #f0efec;
+	--text-secondary: #c3c2b7;
+	--muted: #8a8980;
+	--grid: #2c2c2a;
+	--border: #3a3a37;
+	--band: rgba(107, 106, 99, 0.35);
+	--before: #d95926;
+	--after: #3987e5;
+	--series-1: #199e70;
+	--series-2: #c98500;
+	--series-3: #d55181;
+	--series-4: #9085e9;
+	--danger: #e5534b;
+	--radius: 6px;
+	font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+	font-size: 14px;
+	line-height: 1.4;
+	color: var(--text);
+	background: var(--background);
+	color-scheme: dark;
+}
+
+* {
+	box-sizing: border-box;
+}
+
+body {
+	margin: 0;
+	background: var(--background);
+	min-width: 320px;
+}
+
+button,
+select,
+input,
+textarea {
+	font: inherit;
+	color: var(--text);
+	background: var(--panel);
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	padding: 5px 8px;
+}
+
+button {
+	cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+	border-color: var(--muted);
+}
+
+button:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+button.primary {
+	background: var(--after);
+	border-color: var(--after);
+	color: #fff;
+}
+
+input[type='checkbox'],
+input[type='range'] {
+	padding: 0;
+	accent-color: var(--after);
+}
+
+label {
+	color: var(--text-secondary);
+}
+
+h1,
+h2,
+h3 {
+	margin: 0;
+	font-weight: 700;
+}
+
+.muted {
+	color: var(--muted);
+}
+
+.mono {
+	font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+	font-variant-numeric: tabular-nums;
+}

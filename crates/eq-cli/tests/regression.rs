@@ -182,9 +182,7 @@ fn progress_runs_through_the_stages_in_order() {
 	assert!(stages.contains(&Stage::Fit));
 	let last = last.unwrap();
 	assert_eq!(last.cost, solution.cost);
-	let mut reported = last.filters.clone();
-	reported.sort_by(|a, b| a.frequency.total_cmp(&b.frequency));
-	assert_eq!(reported, solution.filters);
+	assert_eq!(last.filters, solution.filters);
 }
 
 #[test]

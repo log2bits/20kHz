@@ -1,16 +1,18 @@
 # EQ Studio
 
-A browser app for headphone EQ work: fitting to a target, to preference bounds, or to another headphone, under the limits of a real EQ app. `APP_SPEC.md` has the full plan. This is milestone 1, the Rust core and a native CLI.
+A browser app for headphone EQ work: fitting to a target, to preference bounds, or to another headphone, under the limits of a real EQ app. `APP_SPEC.md` has the full plan. Milestones 1 and 2 are done: the Rust core, a native CLI, the wasm bindings and a first web app.
 
 ## Layout
 
 ```
 crates/eq-core/   curves, parsers, smoothing, curve math, filters, device profiles, solver
 crates/eq-cli/    the `eq` command, a JSON job format, and the regression tests
+crates/eq-wasm/   wasm-bindgen wrappers over eq-core, JSON strings in and out
+web/              Vite, TypeScript and Svelte front end, with the solver in a Web Worker
 fixtures/         prototype inputs, job files with expected results, and the prototype's EQ curves
 ```
 
-`eq-wasm` comes with milestone 2 and `dbtool` with milestone 6, so they aren't in the workspace yet.
+`dbtool` comes with milestone 6, so it isn't in the workspace yet.
 
 ## Running it
 
@@ -40,6 +42,26 @@ RAYON_NUM_THREADS=1 cargo run --release --bin eq-bench
 
 That times the solver on 9 cases and compares each answer with the old 128-multistart solver's, saved in `fixtures/bench_reference.json`. The latest results are in [docs/solver-benchmark.md](docs/solver-benchmark.md).
 
+### The web app
+
+It needs `wasm-bindgen-cli` at the same version as the crate:
+
+```bash
+cargo install wasm-bindgen-cli --version 0.2.130 --locked
+```
+
+```bash
+cd web && npm install && npm run dev
+```
+
+Then open http://localhost:5173. `npm run dev` builds the wasm first. While developing, the inputs panel has buttons that load the fixtures' data, which the dev server serves from `fixtures/data`. A production build (`npm run build`) leaves them out, so the traced bounds never ship.
+
+```bash
+cd web && node scripts/bench-wasm.mjs
+```
+
+That times the wasm build under Node (the same V8 as Chrome) on 4 fixtures, including drag refits.
+
 ## Results against the prototype
 
 | Fixture | Prototype cost | eq-core cost | Outside bounds | Time, one thread |
@@ -53,7 +75,7 @@ The tests fail if a cost goes more than 3% over the prototype's or the summed EQ
 
 ## How the solver works
 
-One solver, in four stages. `solve_watched` reports every step, so a UI can draw the filters moving.
+One solver, in four stages. `Solver` runs them one small step per call (a pursuit pick, an LM iteration, or a round of hop screening), so the browser worker can yield between steps and drop a solve when the user grabs a filter. `solve_watched` wraps it and reports every step.
 
 1. **Pursuit.** Pick filters one at a time from a dictionary of shapes (1/12 octave centers times 8 Q values). Each pick is the shape whose best gain lowers the linearized cost the most. After each pick a short LM refits every picked gain on the real cost.
 2. **Fit.** Levenberg-Marquardt moves every frequency, gain and Q at once. Steps 1 and 2 run twice, scoring picks against the real cost and against least squares toward the band's center, and the better fit goes on.
@@ -61,6 +83,8 @@ One solver, in four stages. `solve_watched` reports every step, so a UI can draw
 4. **Polish and snap.** Steps 1 to 3 run on a 160-point grid. The polish refits on the full 320 points, then the answer snaps to the device's grid.
 
 On the 9 benchmark cases it takes a median of 80 ms on one thread (worst 190 ms) and 41 ms on 16. The answer shown is within 1% of the final cost after a median of 14 ms. The old solver ran 128 random multistarts plus heavy basin hopping and took 6 to 66 s on one thread. The new one's costs are a median of 0.5% higher, and its summed EQ is within 0.31 dB SD of the old one's on every case. The worst cost is a synthetic V shape at 30% higher, where the new EQ cuts up to 2 dB less above 8 kHz.
+
+Dragging uses two more pieces. A `Lock` holds a slot where the user put it, snapped to the device grid, so every stage works around it. A pin lock is fitted around. A tweak lock also moves the target or bounds by its own curve, so the other filters leave its effect alone. Dragging makes tweaks. `Refitter` runs 12 LM iterations with the locked filters held, which takes about 1 ms in wasm. Letting go runs `Solver::settle`, which only polishes and snaps from the dragged EQ.
 
 ## Decisions and differences from the prototype
 

@@ -1,0 +1,360 @@
+<script lang="ts" module>
+	export interface Series {
+		id: string;
+		label: string;
+		color: string;
+		values: number[];
+		dashed?: boolean;
+		width?: number;
+	}
+
+	/** A thin gray line with a number at its biggest point, for one filter. */
+	export interface ThinLine {
+		label: string;
+		values: number[];
+		highlighted?: boolean;
+	}
+
+	export interface Handle {
+		slot: number;
+		label: string;
+		frequency: number;
+		gain: number;
+		locked: boolean;
+	}
+
+	export type DragPhase = 'start' | 'move' | 'end';
+</script>
+
+<script lang="ts">
+	import { line } from 'd3-shape';
+	import { FREQUENCY_TICKS, COLORS, formatFrequency, frequencyScale, levelScale, nearestIndex } from '../lib/plot';
+
+	interface Props {
+		title: string;
+		stats?: string;
+		frequencies: number[];
+		series: Series[];
+		band?: { upper: number[]; lower: number[] } | null;
+		guides?: number[];
+		thinLines?: ThinLine[];
+		handles?: Handle[];
+		selectedSlot?: number | null;
+		yDomain: [number, number];
+		yUnit?: string;
+		height?: number;
+		onHandleDrag?: (slot: number, phase: DragPhase, frequency: number, gain: number) => void;
+		onHandleWheel?: (slot: number, qFactor: number) => void;
+		onSelect?: (slot: number | null) => void;
+		svgElement?: SVGSVGElement | null;
+	}
+
+	let {
+		title,
+		stats = '',
+		frequencies,
+		series,
+		band = null,
+		guides = [],
+		thinLines = [],
+		handles = [],
+		selectedSlot = null,
+		yDomain,
+		yUnit = 'dB',
+		height = 280,
+		onHandleDrag,
+		onHandleWheel,
+		onSelect,
+		svgElement = $bindable(null),
+	}: Props = $props();
+
+	const uid = $props.id();
+	const clipId = `plot-${uid}`;
+	const MARGIN = { top: 8, right: 12, bottom: 22, left: 36 };
+	const HANDLE_RADIUS = 9;
+	const WHEEL_Q_STEP = 1.08;
+
+	let width = $state(600);
+	let hidden = $state<Set<string>>(new Set());
+	let hoverIndex = $state<number | null>(null);
+	let dragging = $state<number | null>(null);
+	/** Pointer minus handle position at the grab, so a handle grabbed off-center doesn't jump. */
+	let grabOffset: [number, number] = [0, 0];
+
+	const plotWidth = $derived(Math.max(width - MARGIN.left - MARGIN.right, 10));
+	const plotHeight = $derived(height - MARGIN.top - MARGIN.bottom);
+	const x = $derived(frequencyScale(plotWidth));
+	const y = $derived(levelScale(yDomain, plotHeight));
+	const yTicks = $derived(y.ticks(Math.max(3, Math.round(plotHeight / 45))));
+	const path = $derived(
+		line<number>()
+			.x((_, i) => x(frequencies[i]))
+			.y((value) => y(Math.max(yDomain[0] - 50, Math.min(yDomain[1] + 50, value)))),
+	);
+	const bandPath = $derived.by(() => {
+		if (!band) return '';
+		const top = frequencies.map((f, i) => `${x(f)},${y(band.upper[i])}`);
+		const bottom = frequencies.map((f, i) => `${x(f)},${y(band.lower[i])}`).reverse();
+		return `M${top.join('L')}L${bottom.join('L')}Z`;
+	});
+	const visibleSeries = $derived(series.filter((s) => !hidden.has(s.id)));
+	const peakLabels = $derived(
+		thinLines.map((thin) => {
+			let best = 0;
+			thin.values.forEach((value, i) => {
+				if (Math.abs(value) > Math.abs(thin.values[best])) best = i;
+			});
+			return { label: thin.label, x: x(frequencies[best]), y: y(thin.values[best]), up: thin.values[best] >= 0 };
+		}),
+	);
+
+	function toggle(id: string) {
+		const next = new Set(hidden);
+		if (next.has(id)) next.delete(id);
+		else next.add(id);
+		hidden = next;
+	}
+
+	function pointerPosition(event: PointerEvent | WheelEvent, element: Element): [number, number] {
+		const box = element.getBoundingClientRect();
+		return [event.clientX - box.left - MARGIN.left, event.clientY - box.top - MARGIN.top];
+	}
+
+	function hover(event: PointerEvent) {
+		if (frequencies.length === 0) return;
+		const [px] = pointerPosition(event, event.currentTarget as Element);
+		hoverIndex = px < 0 || px > plotWidth ? null : nearestIndex(frequencies, x.invert(px));
+	}
+
+	function startDrag(event: PointerEvent, handle: Handle) {
+		event.stopPropagation();
+		event.preventDefault();
+		(event.currentTarget as Element).setPointerCapture(event.pointerId);
+		const [px, py] = pointerPosition(event, (event.currentTarget as SVGGraphicsElement).ownerSVGElement!);
+		grabOffset = [px - x(handle.frequency), py - y(handle.gain)];
+		dragging = handle.slot;
+		onSelect?.(handle.slot);
+		onHandleDrag?.(handle.slot, 'start', handle.frequency, handle.gain);
+	}
+
+	function moveDrag(event: PointerEvent) {
+		if (dragging === null) return;
+		const [frequency, gain] = draggedTo(event);
+		onHandleDrag?.(dragging, 'move', frequency, gain);
+	}
+
+	/** Where the held handle goes for this pointer position, kept inside the plot. */
+	function draggedTo(event: PointerEvent): [number, number] {
+		const [px, py] = pointerPosition(event, (event.currentTarget as SVGGraphicsElement).ownerSVGElement!);
+		const clampedY = Math.max(0, Math.min(plotHeight, py - grabOffset[1]));
+		return [x.invert(px - grabOffset[0]), y.invert(clampedY)];
+	}
+
+	function endDrag(event: PointerEvent) {
+		if (dragging === null) return;
+		const slot = dragging;
+		dragging = null;
+		const [frequency, gain] = draggedTo(event);
+		onHandleDrag?.(slot, 'end', frequency, gain);
+	}
+
+	function wheel(event: WheelEvent, handle: Handle) {
+		if (!onHandleWheel) return;
+		event.preventDefault();
+		// Mid-drag the pointer can pass over another handle. The wheel belongs to the held one.
+		onHandleWheel(dragging ?? handle.slot, event.deltaY < 0 ? WHEEL_Q_STEP : 1 / WHEEL_Q_STEP);
+	}
+
+	function readout(value: number): string {
+		return `${value >= 0 ? '+' : ''}${value.toFixed(1)}`;
+	}
+</script>
+
+<figure class="graph" bind:clientWidth={width}>
+	<figcaption>
+		<h3>{title}</h3>
+		{#if stats}<div class="stats">{stats}</div>{/if}
+	</figcaption>
+	<svg
+		bind:this={svgElement}
+		{width}
+		{height}
+		role="img"
+		aria-label={title}
+		onpointermove={hover}
+		onpointerleave={() => (hoverIndex = null)}
+		onpointerdown={() => onSelect?.(null)}
+		font-family="system-ui, sans-serif"
+	>
+		<rect {width} {height} fill="#1a1a19" />
+		<defs>
+			<clipPath id={clipId}><rect x="0" y="0" width={plotWidth} height={plotHeight} /></clipPath>
+		</defs>
+		<g transform="translate({MARGIN.left},{MARGIN.top})">
+			{#each yTicks as tick (tick)}
+				<line x1="0" x2={plotWidth} y1={y(tick)} y2={y(tick)} stroke="#2c2c2a" />
+				<text x="-6" y={y(tick)} dy="0.32em" text-anchor="end" fill="#8a8980" font-size="11">{tick}</text>
+			{/each}
+			{#each FREQUENCY_TICKS as tick (tick)}
+				<line x1={x(tick)} x2={x(tick)} y1="0" y2={plotHeight} stroke="#2c2c2a" />
+				<text x={x(tick)} y={plotHeight + 15} text-anchor="middle" fill="#8a8980" font-size="11">{formatFrequency(tick)}</text>
+			{/each}
+			<text x="-30" y="-1" fill="#8a8980" font-size="10">{yUnit}</text>
+			<g clip-path="url(#{clipId})">
+			{#if band && frequencies.length > 0}
+				<path d={bandPath} fill="#6b6a63" fill-opacity="0.35" />
+			{/if}
+			{#each guides as guide (guide)}
+				<line x1="0" x2={plotWidth} y1={y(guide)} y2={y(guide)} stroke="#8a8980" stroke-dasharray="4 4" stroke-width="1" />
+			{/each}
+			{#each thinLines as thin, i (i)}
+				<path
+					d={path(thin.values)}
+					fill="none"
+					stroke={thin.highlighted ? '#c3c2b7' : '#8a8980'}
+					stroke-width={thin.highlighted ? 1.6 : 1}
+					opacity={thin.highlighted ? 1 : 0.8}
+				/>
+			{/each}
+			{#each peakLabels as peak, i (i)}
+				{#if handles.length === 0}
+					<text x={peak.x} y={peak.y + (peak.up ? -5 : 13)} text-anchor="middle" fill="#c3c2b7" font-size="11" font-weight="700">
+						{peak.label}
+					</text>
+				{/if}
+			{/each}
+			{#each visibleSeries as s (s.id)}
+				{#if s.values.length === frequencies.length}
+					<path
+						d={path(s.values)}
+						fill="none"
+						stroke={s.color}
+						stroke-width={s.width ?? 1.8}
+						stroke-dasharray={s.dashed ? '6 4' : undefined}
+						stroke-linejoin="round"
+					/>
+				{/if}
+			{/each}
+			</g>
+			{#each handles as handle (handle.slot)}
+				{@const hx = x(handle.frequency)}
+				{@const hy = y(Math.max(yDomain[0], Math.min(yDomain[1], handle.gain)))}
+				<g
+					class="handle"
+					class:selected={selectedSlot === handle.slot}
+					transform="translate({hx},{hy})"
+					role="slider"
+					tabindex="-1"
+					aria-label="Filter {handle.label}"
+					aria-valuenow={handle.gain}
+					onpointerdown={(event) => startDrag(event, handle)}
+					onpointermove={moveDrag}
+					onpointerup={endDrag}
+					onpointercancel={endDrag}
+					onwheel={(event) => wheel(event, handle)}
+				>
+					<circle r={HANDLE_RADIUS + 8} fill="transparent" />
+					<circle
+						r={HANDLE_RADIUS}
+						fill={handle.locked ? COLORS.locked : '#2c2c2a'}
+						stroke={selectedSlot === handle.slot ? '#f0efec' : '#c3c2b7'}
+						stroke-width="1.5"
+					/>
+					<text dy="0.35em" text-anchor="middle" fill={handle.locked ? '#1a1a19' : '#f0efec'} font-size="10" font-weight="700">
+						{handle.label}
+					</text>
+				</g>
+			{/each}
+			{#if hoverIndex !== null && dragging === null && frequencies.length > 0}
+				{@const hx = x(frequencies[hoverIndex])}
+				{@const flip = hx > plotWidth - 130}
+				<line x1={hx} x2={hx} y1="0" y2={plotHeight} stroke="#8a8980" stroke-width="1" pointer-events="none" />
+				<g transform="translate({flip ? hx - 8 : hx + 8},4)" pointer-events="none">
+					<rect
+						x={flip ? -122 : 0}
+						width="122"
+						height={18 + 15 * visibleSeries.length}
+						rx="4"
+						fill="#222220"
+						stroke="#3a3a37"
+					/>
+					<text x={flip ? -114 : 8} y="14" fill="#f0efec" font-size="11" font-weight="700">
+						{frequencies[hoverIndex] >= 1000
+							? `${(frequencies[hoverIndex] / 1000).toFixed(2)} kHz`
+							: `${frequencies[hoverIndex].toFixed(0)} Hz`}
+					</text>
+					{#each visibleSeries as s, row (s.id)}
+						<text x={flip ? -114 : 8} y={29 + 15 * row} fill={s.color} font-size="11">
+							{s.label}: {readout(s.values[hoverIndex] ?? NaN)}
+						</text>
+					{/each}
+				</g>
+			{/if}
+		</g>
+	</svg>
+	{#if series.length > 1}
+		<div class="legend">
+			{#each series as s (s.id)}
+				<button class="key" class:off={hidden.has(s.id)} onclick={() => toggle(s.id)} aria-pressed={!hidden.has(s.id)}>
+					<span class="swatch" style:background={s.color} class:dashed={s.dashed}></span>{s.label}
+				</button>
+			{/each}
+		</div>
+	{/if}
+</figure>
+
+<style>
+	.graph {
+		margin: 0;
+		min-width: 0;
+	}
+	figcaption {
+		margin-bottom: 4px;
+	}
+	h3 {
+		font-size: 15px;
+	}
+	.stats {
+		color: var(--text-secondary);
+		font-size: 12px;
+	}
+	svg {
+		display: block;
+		touch-action: pan-y;
+		user-select: none;
+	}
+	.handle {
+		cursor: grab;
+		touch-action: none;
+	}
+	.handle:active {
+		cursor: grabbing;
+	}
+	.legend {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px 12px;
+		margin-top: 4px;
+	}
+	.key {
+		background: none;
+		border: none;
+		padding: 2px 0;
+		color: var(--text-secondary);
+		font-size: 12px;
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+	}
+	.key.off {
+		opacity: 0.4;
+	}
+	.swatch {
+		width: 16px;
+		height: 3px;
+		border-radius: 2px;
+	}
+	.swatch.dashed {
+		background: repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 7px) !important;
+	}
+</style>

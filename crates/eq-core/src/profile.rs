@@ -142,8 +142,16 @@ pub struct DeviceProfile {
 	pub max_boost: Option<f64>,
 	#[serde(default)]
 	pub cuts_only: bool,
+	/// Types the user may switch any slot to, for apps that let you pick a filter's type.
+	/// Empty when every slot's type is fixed.
+	#[serde(default, skip_serializing_if = "Vec::is_empty")]
+	pub type_choices: Vec<SlotType>,
 	pub slots: Slots,
 }
+
+/// Highest Q a slot switched to a shelf may use. Above about 1 a shelf overshoots, and the
+/// built-in shelf slots stop there too.
+const SHELF_MAX_Q: f64 = 1.0;
 
 fn default_sample_rate() -> f64 {
 	crate::filter::DEFAULT_SAMPLE_RATE
@@ -185,6 +193,25 @@ impl DeviceProfile {
 			Slots::Uniform { slot, .. } => Ok(DeviceProfile { slots: Slots::Uniform { count, slot: slot.clone() }, ..self.clone() }),
 			Slots::PerSlot(_) => Err(ProfileError(format!("{} has a fixed set of slots", self.name))),
 		}
+	}
+
+	/// Switches one slot's type. A uniform profile becomes per-slot, keeping the slot order.
+	/// A slot switched to a shelf gets its Q range capped at `SHELF_MAX_Q`.
+	pub fn with_slot_type(&self, index: usize, slot_type: SlotType) -> Result<DeviceProfile, ProfileError> {
+		if !self.type_choices.contains(&slot_type) {
+			return Err(ProfileError(format!("{} doesn't offer that filter type", self.name)));
+		}
+		let mut slots = self.slots();
+		let slot = slots.get_mut(index).ok_or_else(|| ProfileError(format!("{} has no filter {}", self.name, index + 1)))?;
+		slot.slot_type = slot_type;
+		if slot_type != SlotType::Peak && slot.q.min() <= SHELF_MAX_Q {
+			slot.q = match &slot.q {
+				ValueRange::Continuous { min, .. } => ValueRange::Continuous { min: *min, max: SHELF_MAX_Q },
+				ValueRange::Stepped { min, step, .. } => ValueRange::Stepped { min: *min, max: SHELF_MAX_Q, step: *step },
+				ValueRange::List(values) => ValueRange::List(values.iter().copied().filter(|&q| q <= SHELF_MAX_Q).collect()),
+			};
+		}
+		Ok(DeviceProfile { slots: Slots::PerSlot(slots), ..self.clone() })
 	}
 
 	pub fn validate(&self) -> Result<(), ProfileError> {
@@ -253,6 +280,19 @@ mod tests {
 		assert_eq!(slots[0].fc, ValueRange::Continuous { min: 20.0, max: 100.0 });
 		assert_eq!(slots[0].gain, ValueRange::Stepped { min: -6.0, max: 6.0, step: 0.5 });
 		assert_eq!(builtin_profile("logitech").unwrap().slots().len(), 10);
+	}
+
+	#[test]
+	fn switching_a_slot_to_a_shelf() {
+		let apo = builtin_profile("equalizer apo").unwrap();
+		let switched = apo.with_slot_type(0, SlotType::LowShelf).unwrap();
+		let slots = switched.slots();
+		assert_eq!(slots.len(), 10);
+		assert_eq!(slots[0].slot_type, SlotType::LowShelf);
+		assert_eq!(slots[0].q, ValueRange::Continuous { min: 0.2, max: SHELF_MAX_Q });
+		assert_eq!(slots[1], apo.slots()[1]);
+		assert!(switched.with_slot_type(0, SlotType::Peak).unwrap().slots()[0].slot_type == SlotType::Peak);
+		assert!(builtin_profile("nothing x").unwrap().with_slot_type(0, SlotType::LowShelf).is_err());
 	}
 
 	#[test]

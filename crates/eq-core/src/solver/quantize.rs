@@ -17,11 +17,12 @@ const CONTINUOUS_Q_STEP: f64 = 0.05;
 const OFFSET_WINDOW_DB: f64 = 3.0;
 const GOLDEN_ITERATIONS: usize = 40;
 
-#[allow(clippy::needless_range_loop)] // `slot` indexes params, curves and the profile together.
 pub(crate) fn quantize(problem: &Problem, continuous: &[f64]) -> (f64, Vec<f64>) {
 	let mut params = continuous.to_vec();
-	for slot in 0..problem.filter_count() {
-		snap(problem, &mut params, slot);
+	// Locked filters were snapped when they were locked.
+	let movable: Vec<usize> = (0..problem.filter_count()).filter(|&slot| !problem.locked[slot]).collect();
+	for &slot in &movable {
+		snap_slot(problem, &mut params, slot);
 	}
 	let points = problem.frequencies.len();
 	let mut curves = problem.filter_curves(&params);
@@ -32,14 +33,14 @@ pub(crate) fn quantize(problem: &Problem, continuous: &[f64]) -> (f64, Vec<f64>)
 	let mut trial_eq = vec![0.0; points];
 	for _ in 0..MAX_SWEEPS {
 		let mut improved = false;
-		for slot in 0..problem.filter_count() {
+		for &slot in &movable {
 			let base = slot * PARAMS_PER_FILTER;
 			for (frequency, gain, q) in moves(problem, &params, slot) {
 				let mut trial = params.clone();
 				trial[base] = frequency.max(1.0).log10();
 				trial[base + 1] = gain;
 				trial[base + 2] = q.max(1e-3).log10();
-				snap(problem, &mut trial, slot);
+				snap_slot(problem, &mut trial, slot);
 				if trial[base..base + PARAMS_PER_FILTER] == params[base..base + PARAMS_PER_FILTER] {
 					continue;
 				}
@@ -91,7 +92,7 @@ fn moves(problem: &Problem, params: &[f64], slot: usize) -> Vec<(f64, f64, f64)>
 }
 
 /// Puts one slot on the device grid. Continuous frequencies go to whole Hz inside the range.
-fn snap(problem: &Problem, params: &mut [f64], slot: usize) {
+pub(crate) fn snap_slot(problem: &Problem, params: &mut [f64], slot: usize) {
 	let base = slot * PARAMS_PER_FILTER;
 	let limits = &problem.slots[slot];
 	let frequency = 10f64.powf(params[base]);

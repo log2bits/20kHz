@@ -2,15 +2,18 @@
 //!
 //! Parameters are `[log10 fc, gain dB, log10 q]` per slot, then the level offset in dB.
 
-use super::{Goal, Regularization, SolveError, SolveRequest, TrebleQCap};
+use super::quantize::snap_slot;
+use super::{Goal, Lock, LockKind, Regularization, SolveError, SolveRequest, TrebleQCap};
 use crate::curve::{Curve, Domain};
 use crate::filter::{Filter, FilterType, FrequencyBasis};
 use crate::grid::{interp_log, log_grid, AUDIBLE_MAX_HZ, AUDIBLE_MIN_HZ};
-use crate::profile::{Slot, Slots};
+use crate::profile::Slot;
 use crate::smoothing::{smooth_onto, Smoothing};
 
 /// Points on the grid the answer is polished and reported on, log spaced from 20 Hz to 20 kHz.
 pub const GRID_POINTS: usize = 320;
+/// A filter with less gain than this, in dB, does nothing audible.
+pub const IDLE_GAIN_DB: f64 = 0.05;
 pub const PARAMS_PER_FILTER: usize = 3;
 /// How far the level offset may move from its starting guess, in dB.
 const OFFSET_SEARCH_DB: f64 = 30.0;
@@ -28,6 +31,7 @@ pub(crate) enum BandCost {
 	KeepShape,
 }
 
+#[derive(Clone)]
 pub struct Problem {
 	pub(crate) frequencies: Vec<f64>,
 	pub(crate) basis: FrequencyBasis,
@@ -53,9 +57,11 @@ pub struct Problem {
 	pub(crate) filter_types: Vec<FilterType>,
 	/// Every pair of peak slots, for the repulsion terms.
 	pub(crate) peak_pairs: Vec<(usize, usize)>,
-	pub(crate) sort_output: bool,
+	/// Bounds per parameter. A locked filter's parameters have equal bounds.
 	pub(crate) lower: Vec<f64>,
 	pub(crate) upper: Vec<f64>,
+	/// Slots holding a filter the user placed. The solver works around them.
+	pub(crate) locked: Vec<bool>,
 	pub(crate) initial_offset: f64,
 	pub(crate) seed: u64,
 	/// Whether the goal is a band (bounds) rather than a target with a tolerance. Only changes labels.
@@ -167,8 +173,8 @@ impl Problem {
 			max_boost: profile.max_boost,
 			has_preamp: profile.preamp,
 			treble_q_cap: options.treble_q_cap,
-			sort_output: matches!(profile.slots, Slots::Uniform { .. }),
 			slots,
+			locked: vec![false; filter_types.len()],
 			peak_pairs: peak_pairs(&filter_types),
 			filter_types,
 			lower,
@@ -189,6 +195,52 @@ impl Problem {
 
 	pub(crate) fn offset_index(&self) -> usize {
 		self.param_count() - 1
+	}
+
+	pub(crate) fn is_fixed(&self, param: usize) -> bool {
+		self.lower[param] == self.upper[param]
+	}
+
+	/// Holds each locked filter where it is, on the device grid, by pinning its bounds.
+	pub(crate) fn lock(&mut self, locks: &[Lock]) -> Result<(), SolveError> {
+		for lock in locks {
+			if lock.slot >= self.filter_count() {
+				return Err(SolveError(format!("can't lock filter {}, the profile has {}", lock.slot + 1, self.filter_count())));
+			}
+			let params = self.locked_params(lock);
+			let base = lock.slot * PARAMS_PER_FILTER;
+			for (k, value) in params.into_iter().enumerate() {
+				self.lower[base + k] = value;
+				self.upper[base + k] = value;
+			}
+			self.locked[lock.slot] = true;
+			if lock.kind == LockKind::Tweak {
+				self.move_goal_by(lock.slot);
+			}
+		}
+		Ok(())
+	}
+
+	/// Adds a locked slot's curve to the center, which moves the target or both bounds.
+	fn move_goal_by(&mut self, slot: usize) {
+		let mut curve = vec![0.0; self.frequencies.len()];
+		// A locked slot's bounds are its values.
+		self.filter_curve_into(&self.lower, slot, &mut curve);
+		for (center, shift) in self.center.iter_mut().zip(curve) {
+			*center += shift;
+		}
+	}
+
+	/// A lock's parameters, inside the slot's limits and snapped to the device grid.
+	pub(crate) fn locked_params(&self, lock: &Lock) -> [f64; PARAMS_PER_FILTER] {
+		let base = lock.slot * PARAMS_PER_FILTER;
+		let mut params = vec![0.0; self.param_count()];
+		let wanted = [lock.frequency.max(f64::MIN_POSITIVE).log10(), lock.gain, lock.q.max(f64::MIN_POSITIVE).log10()];
+		for (k, value) in wanted.into_iter().enumerate() {
+			params[base + k] = value.clamp(self.lower[base + k], self.upper[base + k]);
+		}
+		snap_slot(self, &mut params, lock.slot);
+		[params[base], params[base + 1], params[base + 2]]
 	}
 
 	pub(crate) fn is_quantized(&self) -> bool {
@@ -238,11 +290,37 @@ impl Problem {
 	}
 
 	pub(crate) fn output_filters(&self, params: &[f64]) -> Vec<Filter> {
-		let mut filters: Vec<Filter> = (0..self.filter_count()).map(|slot| self.filter_from_params(params, slot)).collect();
-		if self.sort_output {
-			filters.sort_by(|a, b| a.frequency.total_cmp(&b.frequency));
+		(0..self.filter_count()).map(|slot| self.filter_from_params(params, slot)).collect()
+	}
+
+	/// The order the answer lists slots in, as solver slot indices. Identical slots are
+	/// interchangeable, so each group of them is sorted by frequency with unused ones last,
+	/// within the positions the group already holds. Filter numbers then read left to right
+	/// on a graph, and a shelf or a slot with its own limits keeps its number.
+	pub(crate) fn output_order(&self, params: &[f64]) -> Vec<usize> {
+		let is_idle = |slot: usize| params[slot * PARAMS_PER_FILTER + 1].abs() < IDLE_GAIN_DB;
+		let mut order: Vec<usize> = (0..self.filter_count()).collect();
+		let mut grouped = vec![false; self.filter_count()];
+		for first in 0..self.filter_count() {
+			if grouped[first] {
+				continue;
+			}
+			let positions: Vec<usize> = (first..self.filter_count()).filter(|&slot| self.slots[slot] == self.slots[first]).collect();
+			let mut members = positions.clone();
+			members.sort_by(|&a, &b| is_idle(a).cmp(&is_idle(b)).then(params[a * PARAMS_PER_FILTER].total_cmp(&params[b * PARAMS_PER_FILTER])));
+			for (&position, &member) in positions.iter().zip(&members) {
+				order[position] = member;
+				grouped[position] = true;
+			}
 		}
-		filters
+		order
+	}
+
+	/// `params` with the slots moved into `order`.
+	pub(crate) fn reorder_slots(&self, params: &[f64], order: &[usize]) -> Vec<f64> {
+		let mut reordered: Vec<f64> = order.iter().flat_map(|&slot| params[slot * PARAMS_PER_FILTER..(slot + 1) * PARAMS_PER_FILTER].iter().copied()).collect();
+		reordered.push(params[self.offset_index()]);
+		reordered
 	}
 
 	/// Indices of points inside the fit range.
