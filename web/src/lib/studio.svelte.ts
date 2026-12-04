@@ -1,8 +1,8 @@
 // App state and what the user can do with it: load inputs, solve, drag filters.
 
-import { checkProfile, placePreset, preview, profileWithSlotType, Session } from './core';
+import { checkProfile, placePreset, preview, Session } from './core';
 import { defaultFilters, idleFilterFor, rangeMax, rangeMin, slotsOf } from './profileEdit';
-import { buildRequest, DEFAULT_FIT_LIMITS, withDomain, type Inputs } from './request';
+import { buildRequest, DEFAULT_FIT_LIMITS, FILTER_MIXES, withDomain, type Inputs } from './request';
 import { SolverClient } from './solverClient';
 import type { SolveMode } from './solverMessages';
 import type { DeviceProfile, EqCurves, Filter, Preview, ValueRange, Lock, Progress, Report, Solution, SlotType, SolveRequest, Stage } from './types';
@@ -50,6 +50,7 @@ export function initialInputs(): Inputs {
 		volume: 'avoid_clipping',
 		seed: 0,
 		fitLimits: { ...DEFAULT_FIT_LIMITS },
+		typeLimits: { ...FILTER_MIXES[0].limits },
 	};
 }
 
@@ -231,10 +232,22 @@ export class Studio {
 		this.message = error instanceof Error ? error.message : String(error);
 	}
 
-	private upsertLock(lock: Lock): void {
+	/** Locks also hold the filter's type, which matters when the solver picks types. */
+	private upsertLock(values: Omit<Lock, 'type'> & { type?: Filter['type'] }): void {
+		const type = values.type ?? this.shown?.filters[values.slot]?.type;
+		const lock: Lock = { slot: values.slot, frequency: values.frequency, gain: values.gain, q: values.q };
+		if (type === 'peak' || type === 'low_shelf' || type === 'high_shelf') lock.type = type;
 		const index = this.locks.findIndex((existing) => existing.slot === lock.slot);
 		if (index >= 0) this.locks[index] = lock;
 		else this.locks.push(lock);
+	}
+
+	/** A filter the solver left unused, which the list leaves out. Only once there's a target,
+	 *  since by hand every filter is the user's. A fixed band, like a graphic EQ's, always shows. */
+	isSpare(slot: number, filter: Filter): boolean {
+		const limits = this.inputs.profile ? slotsOf(this.inputs.profile)[slot] : undefined;
+		const fixedBand = limits !== undefined && rangeMin(limits.fc) === rangeMax(limits.fc);
+		return this.request !== null && isIdle(filter) && !this.isLocked(slot) && !fixedBand;
 	}
 
 	isLocked(slot: number): boolean {
@@ -318,35 +331,32 @@ export class Studio {
 		this.setFilter(slot, this.shown.filters[slot]);
 	}
 
-	/** Switches a filter's type, then solves again with the other filters' locks kept. */
+	/** Switches a filter's type and pins it, since the type is now the user's choice. The
+	 *  others settle around it. */
 	setSlotType(slot: number, type: SlotType): void {
-		const profile = this.inputs.profile;
-		if (!profile) return;
-		let switched;
-		try {
-			switched = profileWithSlotType($state.snapshot(profile) as typeof profile, slot, type);
-		} catch (error) {
-			this.fail(error);
-			return;
-		}
-		const kept = this.locks.filter((lock) => lock.slot !== slot);
-		const start = this.shown && { ...this.shown, filters: this.shown.filters.map((filter, index) => (index === slot ? { ...filter, type } : filter)) };
-		this.update({ profile: switched });
-		this.locks = kept;
-		if (!start) return;
-		if (this.request) {
-			this.solve({ kind: 'full', warmStart: start });
-			return;
-		}
-		this.show(start);
+		if (!this.shown) return;
+		const filter = { ...this.shown.filters[slot], type };
+		this.pinAt(slot, filter);
 		// A shelf has a smaller Q range, so pull the filter inside it.
-		this.setByHand(slot, {});
+		if (!this.session) this.setByHand(slot, {});
+	}
+
+	/** Puts `filter` in a slot and pins it there. */
+	pinAt(slot: number, filter: Filter): void {
+		if (!this.shown) return;
+		const filters = [...this.shown.filters];
+		filters[slot] = filter;
+		this.solver.cancel();
+		this.show({ ...this.shown, filters });
+		this.upsertLock({ slot, ...filter });
+		if (this.session) this.solve({ kind: 'settle', start: { ...this.shown, filters } });
 	}
 
 	/** Applies a hand-edited profile. `sources[i]` is the old slot new slot i came from, or null
 	 *  for an added one. Pins and the EQ on screen follow their slots. A reorder only needs a
-	 *  settle. Other edits search again from where the filters are. */
-	editProfile(profile: DeviceProfile, sources: (number | null)[], mode: 'settle' | 'full'): void {
+	 *  settle. Other edits search again from where the filters are. `added`, when given, goes
+	 *  in the new slot pinned, as a filter someone added by hand. */
+	editProfile(profile: DeviceProfile, sources: (number | null)[], mode: 'settle' | 'full', added?: Filter): void {
 		// The core turns down a device with no filters, but here that's just a device not set up yet.
 		if (slotsOf(profile).length > 0) {
 			try {
@@ -361,12 +371,14 @@ export class Studio {
 		const selected = this.selectedSlot === null || newIndex(this.selectedSlot) < 0 ? null : newIndex(this.selectedSlot);
 		const shown = this.shown;
 		const slots = slotsOf(profile);
+		const addedSlot = added ? sources.indexOf(null) : -1;
 		const start: Progress | null = shown && {
 			...shown,
-			filters: sources.map((old, index) => (old === null ? idleFilterFor(slots[index]) : shown.filters[old])),
+			filters: sources.map((old, index) => (index === addedSlot && added ? added : old === null ? idleFilterFor(slots[index]) : shown.filters[old])),
 		};
 		this.update({ profile });
 		this.locks = locks;
+		if (added && addedSlot >= 0) this.upsertLock({ slot: addedSlot, ...added });
 		this.selectedSlot = selected;
 		if (!start) return;
 		this.show(start);

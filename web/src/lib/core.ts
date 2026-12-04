@@ -48,9 +48,6 @@ export function parsePreset(text: string): ParsedPreset {
 	return JSON.parse(wasm.parse_preset(text));
 }
 
-export function profileWithSlotType(profile: DeviceProfile, slot: number, type: SlotType): DeviceProfile {
-	return JSON.parse(wasm.profile_with_slot_type(JSON.stringify(profile), slot, type));
-}
 
 export function preview(request: PreviewRequest): Preview {
 	return JSON.parse(wasm.preview(JSON.stringify(request)));

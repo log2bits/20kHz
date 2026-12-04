@@ -7,12 +7,15 @@
 //! refits every picked gain and the level offset on the real cost. Frequencies and Qs stay on
 //! the dictionary's grid until the fit. Letting them move after every pick made the first
 //! filters stretch to the widest Q and the gain limit, and the rest built around that.
+//!
+//! When the solver picks types, every type is in the dictionary and a pick also sets the
+//! slot's type, as long as that type has room under its limit. Unpicked slots start parked.
 
 use super::cost::{eq_linearization, Slope};
 use super::lm::minimize;
 use super::problem::{BandCost, Problem, PARAMS_PER_FILTER};
 use crate::filter::FilterType;
-use crate::profile::ValueRange;
+use crate::profile::{SlotType, ValueRange};
 use std::collections::HashMap;
 
 const CENTERS_PER_OCTAVE: f64 = 12.0;
@@ -28,6 +31,7 @@ const PICK_ITERATIONS: usize = 20;
 const OFFSET_ITERATIONS: usize = 20;
 
 struct Atom {
+	slot_type: SlotType,
 	log_fc: f64,
 	log_q: f64,
 	/// Slots that can hold this shape.
@@ -48,19 +52,27 @@ impl Dictionary {
 		let mut atoms: Vec<Atom> = Vec::new();
 		let mut index_of: HashMap<(FilterType, u64, u64), usize> = HashMap::new();
 		for (slot, limits) in problem.slots.iter().enumerate() {
-			let filter_type: FilterType = limits.slot_type.into();
-			for fc in center_grid(&limits.fc) {
-				for q in q_grid(&limits.q) {
-					let key = (filter_type, fc.to_bits(), q.to_bits());
-					let index = *index_of.entry(key).or_insert_with(|| {
-						let mut shape = vec![0.0; points];
-						problem.basis.magnitude_db_into(filter_type, fc, REFERENCE_GAIN_DB, q, &mut shape);
-						shape.iter_mut().for_each(|value| *value /= REFERENCE_GAIN_DB);
-						let erb_mean = dot(&shape, &problem.erb_weights);
-						atoms.push(Atom { log_fc: fc.log10(), log_q: q.log10(), slots: Vec::new(), shape, erb_mean });
-						atoms.len() - 1
-					});
-					atoms[index].slots.push(slot);
+			for slot_type in problem.type_options(slot) {
+				let filter_type: FilterType = slot_type.into();
+				let (centers, qs) = if problem.picks_types() {
+					let [fc_range, _, q_range] = problem.fit_range(slot, slot_type);
+					(centers_within(&limits.fc, fc_range), qs_within(&limits.q, q_range))
+				} else {
+					(center_grid(&limits.fc), q_grid(&limits.q))
+				};
+				for &fc in &centers {
+					for &q in &qs {
+						let key = (filter_type, fc.to_bits(), q.to_bits());
+						let index = *index_of.entry(key).or_insert_with(|| {
+							let mut shape = vec![0.0; points];
+							problem.basis.magnitude_db_into(filter_type, fc, REFERENCE_GAIN_DB, q, &mut shape);
+							shape.iter_mut().for_each(|value| *value /= REFERENCE_GAIN_DB);
+							let erb_mean = dot(&shape, &problem.erb_weights);
+							atoms.push(Atom { slot_type, log_fc: fc.log10(), log_q: q.log10(), slots: Vec::new(), shape, erb_mean });
+							atoms.len() - 1
+						});
+						atoms[index].slots.push(slot);
+					}
 				}
 			}
 		}
@@ -163,6 +175,29 @@ fn center_grid(range: &ValueRange) -> Vec<f64> {
 	}
 }
 
+/// Centers on the device's grid inside `log_range`, or the nearest one to its middle.
+fn centers_within(range: &ValueRange, log_range: (f64, f64)) -> Vec<f64> {
+	let inside: Vec<f64> = center_grid(range).into_iter().filter(|fc| (log_range.0..=log_range.1).contains(&fc.log10())).collect();
+	if inside.is_empty() {
+		vec![range.snap(10f64.powf((log_range.0 + log_range.1) / 2.0))]
+	} else {
+		inside
+	}
+}
+
+/// Q values spread over `log_range` and snapped to the device.
+fn qs_within(range: &ValueRange, log_range: (f64, f64)) -> Vec<f64> {
+	q_grid(&ValueRange::Continuous { min: 10f64.powf(log_range.0), max: 10f64.powf(log_range.1) }).into_iter().map(|q| range.snap(q)).fold(
+		Vec::new(),
+		|mut values, q| {
+			if values.last() != Some(&q) {
+				values.push(q);
+			}
+			values
+		},
+	)
+}
+
 fn q_grid(range: &ValueRange) -> Vec<f64> {
 	let (low, high) = (range.min(), range.max());
 	let mut values: Vec<f64> = (0..Q_VALUES)
@@ -182,6 +217,8 @@ fn dot(a: &[f64], b: &[f64]) -> f64 {
 /// Picks the best shape for a free slot, refits the gains, and repeats, one pick per `step`.
 /// Locked slots are never picked and never move.
 pub(crate) struct Pursuit {
+	/// Its own copy, since picks set slot types.
+	problem: Problem,
 	scoring: Scoring,
 	cost: f64,
 	params: Vec<f64>,
@@ -196,18 +233,23 @@ pub(crate) struct Pursuit {
 
 impl Pursuit {
 	pub(crate) fn new(problem: &Problem, dictionary: &Dictionary, scoring: Scoring) -> Pursuit {
+		let mut problem = problem.clone();
+		if problem.picks_types() {
+			problem.park_unlocked();
+		}
 		let mut active = vec![false; problem.param_count()];
 		active[problem.offset_index()] = true;
-		let (cost, params) = minimize(problem, &idle_params(problem), OFFSET_ITERATIONS, Some(&active));
-		let linearized = Linearized::new(problem, &params, scoring);
+		let (cost, params) = minimize(&problem, &idle_params(&problem), OFFSET_ITERATIONS, Some(&active));
+		let linearized = Linearized::new(&problem, &params, scoring);
 		Pursuit {
+			free: problem.locked.iter().map(|&locked| !locked).collect(),
+			problem,
 			scoring,
 			cost,
 			starting_error: linearized.squared_error,
 			linearized,
 			params,
 			active,
-			free: problem.locked.iter().map(|&locked| !locked).collect(),
 			used_or_rejected: vec![false; dictionary.atoms.len()],
 			rejections: 0,
 			finished: false,
@@ -223,36 +265,60 @@ impl Pursuit {
 		self.finished
 	}
 
-	/// Tries one pick. Returns whether it was kept.
-	pub(crate) fn step(&mut self, problem: &Problem, dictionary: &Dictionary) -> bool {
-		if !self.free.contains(&true) || self.rejections >= problem.filter_count() {
-			self.finished = true;
+	/// Each slot's type as picked so far, None for a parked slot.
+	pub(crate) fn typing(&self) -> Vec<Option<SlotType>> {
+		self.problem.typing()
+	}
+
+	/// Unpicked slots get whatever type still has room, so later stages can use them.
+	fn finish(&mut self) {
+		self.finished = true;
+		if self.problem.picks_types() {
+			self.problem.fill_parked_slots();
 		}
+	}
+
+	/// Tries one pick. Returns whether it was kept.
+	pub(crate) fn step(&mut self, dictionary: &Dictionary) -> bool {
 		if self.finished {
 			return false;
 		}
+		if !self.free.contains(&true) || self.rejections >= self.problem.filter_count() {
+			self.finish();
+			return false;
+		}
+		let problem = &self.problem;
 		let best = dictionary
 			.atoms
 			.iter()
 			.enumerate()
 			.filter(|(index, _)| !self.used_or_rejected[*index])
 			.filter_map(|(index, atom)| {
-				let slot = *atom.slots.iter().find(|&&s| self.free[s])?;
+				let fits = |slot: usize| {
+					(problem.slots[slot].slot_type == atom.slot_type && !problem.parked[slot]) || problem.has_room_for(atom.slot_type)
+				};
+				let slot = *atom.slots.iter().find(|&&s| self.free[s] && fits(s))?;
 				let (removed, gain) = self.linearized.score(atom);
-				let base = slot * PARAMS_PER_FILTER;
-				// A shape whose best gain has a sign the slot can't do is useless.
-				let gain = gain.clamp(problem.lower[base + 1], problem.upper[base + 1]);
+				// A shape whose best gain has a sign the slot can't do is useless. A parked slot
+				// is held at 0 dB, so this goes by what it allows once it's in use.
+				let (gain_min, gain_max) = problem.gain_range(slot);
+				let gain = gain.clamp(gain_min, gain_max);
 				(gain != 0.0).then_some((removed, index, slot, gain))
 			})
 			.max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.cmp(&a.1)));
 		let Some((removed, atom, slot, gain)) = best else {
-			self.finished = true;
+			self.finish();
 			return false;
 		};
 		if removed < STOP_FRACTION * self.starting_error {
-			self.finished = true;
+			self.finish();
 			return false;
 		}
+		let typing_before = self.problem.typing();
+		if self.problem.picks_types() {
+			self.problem.retype(slot, dictionary.atoms[atom].slot_type);
+		}
+		let problem = &self.problem;
 		let base = slot * PARAMS_PER_FILTER;
 		let mut trial = self.params.clone();
 		trial[base] = dictionary.atoms[atom].log_fc;
@@ -266,11 +332,12 @@ impl Pursuit {
 		self.used_or_rejected[atom] = true;
 		if trial_cost >= self.cost {
 			self.rejections += 1;
+			self.problem.set_typing(&typing_before);
 			return false;
 		}
 		(self.cost, self.params, self.active) = (trial_cost, trial, trial_active);
 		self.free[slot] = false;
-		self.linearized = Linearized::new(problem, &self.params, self.scoring);
+		self.linearized = Linearized::new(&self.problem, &self.params, self.scoring);
 		true
 	}
 }

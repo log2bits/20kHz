@@ -107,8 +107,17 @@ export interface FitLimits {
 	shelf_split_hz: number;
 }
 
+/** The most filters of each type a solve may use. Null or missing is no limit. */
+export interface TypeLimits {
+	peak?: number | null;
+	low_shelf?: number | null;
+	high_shelf?: number | null;
+}
+
 export interface SolveOptions {
 	fit_limits?: FitLimits;
+	/** Lets the solver pick each filter's type, for a profile with type choices. */
+	free_types?: TypeLimits;
 	seed?: number;
 	fit_range?: [number, number];
 	volume?: Volume;
@@ -140,6 +149,8 @@ export interface Lock {
 	frequency: number;
 	gain: number;
 	q: number;
+	/** Held too when the solver picks types. */
+	type?: SlotType;
 }
 
 export interface ShapeStats {

@@ -88,7 +88,7 @@ fn wasted(problem: &Problem, params: &[f64]) -> Vec<usize> {
 /// Each round frees the wasted filters plus the weakest working ones, reseeds them among the
 /// worst-fit points (gain sign taken from the residual), refits several variants, and keeps
 /// the best if the cost drops. Ranks by cost only; idle filters are retried, never forced.
-/// Locked slots are never freed.
+/// Locked and parked slots are never freed.
 pub(crate) struct BasinHop {
 	best: Vec<f64>,
 	best_cost: f64,
@@ -147,7 +147,7 @@ impl BasinHop {
 	/// Each try frees the wasted filters plus one or two working ones of its own, reseeds them
 	/// where the fit is worst, and gets a short LM that only moves them. Returns the best try.
 	fn screen(&self, problem: &Problem) -> Vec<f64> {
-		let movable = |slot: &usize| !problem.locked[*slot];
+		let movable = |slot: &usize| !problem.locked[*slot] && !problem.parked[*slot];
 		let wasted: Vec<usize> = wasted(problem, &self.best).into_iter().filter(movable).collect();
 		let working: Vec<usize> = (0..problem.filter_count()).filter(movable).filter(|s| !wasted.contains(s)).collect();
 		let tries_start = self.round * self.tries;

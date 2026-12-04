@@ -44,7 +44,7 @@ use crate::curve::Curve;
 use crate::filter::Filter;
 use crate::grid::interp_log;
 use crate::parse::preset::{ParsedPreset, Preset};
-use crate::profile::DeviceProfile;
+use crate::profile::{DeviceProfile, SlotType};
 use crate::smoothing::Smoothing;
 use serde::{Deserialize, Serialize};
 use std::ops::ControlFlow;
@@ -156,6 +156,29 @@ pub struct SolveOptions {
 	pub regularization: Option<Regularization>,
 	/// What the fit lets free filters do, inside what the device allows.
 	pub fit_limits: FitLimits,
+	/// When set, and the profile has `type_choices`, the solver picks each filter's type itself,
+	/// using at most this many of each. Otherwise every slot keeps its profile type.
+	pub free_types: Option<TypeLimits>,
+}
+
+/// The most filters of each type a solve may use. `None` is no limit beyond the slot count.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TypeLimits {
+	pub peak: Option<usize>,
+	pub low_shelf: Option<usize>,
+	pub high_shelf: Option<usize>,
+}
+
+impl TypeLimits {
+	pub fn limit(&self, slot_type: SlotType) -> usize {
+		let limit = match slot_type {
+			SlotType::Peak => self.peak,
+			SlotType::LowShelf => self.low_shelf,
+			SlotType::HighShelf => self.high_shelf,
+		};
+		limit.unwrap_or(usize::MAX)
+	}
 }
 
 /// What the EQ does to loudness. Loudness is the EQ's ERB-weighted average, a rough guide.
@@ -209,6 +232,7 @@ impl Default for SolveOptions {
 			treble_q_cap: None,
 			regularization: None,
 			fit_limits: FitLimits::default(),
+			free_types: None,
 		}
 	}
 }
@@ -292,6 +316,9 @@ pub struct Lock {
 	pub frequency: f64,
 	pub gain: f64,
 	pub q: f64,
+	/// The type to hold it at, when the solver picks types. Left out, the slot's type stays.
+	#[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
+	pub filter_type: Option<SlotType>,
 }
 
 /// Full solve, no progress reports.

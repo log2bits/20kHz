@@ -19,8 +19,8 @@ const GOLDEN_ITERATIONS: usize = 40;
 
 pub(crate) fn quantize(problem: &Problem, continuous: &[f64]) -> (f64, Vec<f64>) {
 	let mut params = continuous.to_vec();
-	// Locked filters were snapped when they were locked.
-	let movable: Vec<usize> = (0..problem.filter_count()).filter(|&slot| !problem.locked[slot]).collect();
+	// Locked filters were snapped when they were locked. Parked ones stay at 0 dB.
+	let movable: Vec<usize> = (0..problem.filter_count()).filter(|&slot| !problem.locked[slot] && !problem.parked[slot]).collect();
 	for &slot in &movable {
 		snap_slot(problem, &mut params, slot);
 	}

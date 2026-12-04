@@ -27,7 +27,7 @@ export function withSlots(profile: DeviceProfile, slots: Slot[]): DeviceProfile 
 }
 
 export function blankProfile(): DeviceProfile {
-	return { name: 'Custom', sample_rate: DEFAULT_SAMPLE_RATE, preamp: true, cuts_only: false, slots: [] };
+	return { name: 'Custom', sample_rate: DEFAULT_SAMPLE_RATE, preamp: true, cuts_only: false, type_choices: [...SLOT_TYPES], slots: [] };
 }
 
 /** A new slot with the same limits as `like`, or the defaults. */
@@ -92,4 +92,19 @@ export function defaultFilters(slots: Slot[]): Filter[] {
 		const frequency = shared ? clampTo(slot.fc, spread) : Math.sqrt(rangeMin(slot.fc) * rangeMax(slot.fc));
 		return { type: 'peak', frequency, gain: 0, q: clampTo(slot.q, PEAK_Q) };
 	});
+}
+
+/** A 0 dB filter of `type` for a new slot, in the middle (on a log scale) of the widest gap
+ *  between `filters`, inside what the slot allows. */
+export function filterForNewSlot(slot: Slot, filters: Filter[], type: SlotType): Filter {
+	const low = Math.log(Math.max(rangeMin(slot.fc), LOWEST_PEAK_HZ));
+	const high = Math.log(Math.min(rangeMax(slot.fc), HIGHEST_PEAK_HZ));
+	const taken = filters.map((filter) => Math.log(filter.frequency)).filter((position) => position > low && position < high);
+	const edges = [low, ...taken.sort((a, b) => a - b), high];
+	let widest = 0;
+	for (let index = 1; index < edges.length - 1; index++) {
+		if (edges[index + 1] - edges[index] > edges[widest + 1] - edges[widest]) widest = index;
+	}
+	const frequency = clampTo(slot.fc, Math.exp((edges[widest] + edges[widest + 1]) / 2));
+	return { type, frequency, gain: 0, q: clampTo(slot.q, type === 'peak' ? PEAK_Q : SHELF_Q) };
 }

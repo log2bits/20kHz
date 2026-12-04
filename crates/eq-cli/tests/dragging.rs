@@ -27,7 +27,7 @@ fn run(mut solver: Solver) -> (Solver, Vec<Progress>) {
 }
 
 fn lock_at(frequency: f64, gain: f64, q: f64) -> Lock {
-	Lock { slot: LOCKED_SLOT, frequency, gain, q }
+	Lock { slot: LOCKED_SLOT, frequency, gain, q, filter_type: None }
 }
 
 #[test]
@@ -144,7 +144,7 @@ fn stopping_mid_solve_gives_the_best_so_far() {
 #[test]
 fn a_lock_on_a_missing_slot_is_an_error() {
 	let request = request("logitech_bounds", None);
-	let lock = Lock { slot: 99, frequency: 1000.0, gain: 0.0, q: 1.0 };
+	let lock = Lock { slot: 99, frequency: 1000.0, gain: 0.0, q: 1.0, filter_type: None };
 	assert!(Solver::new(&request, &[lock], None).is_err());
 	assert!(Refitter::new(&request)
 		.unwrap()

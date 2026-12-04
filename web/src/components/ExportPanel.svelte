@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { exportPreset, type ExportFormat } from '../lib/core';
+	import { isIdle } from '../lib/studio.svelte';
 	import type { Solution } from '../lib/types';
 
 	let { solution, sampleRate, name }: { solution: Solution; sampleRate: number; name: string } = $props();
@@ -14,7 +15,9 @@
 	let format = $state<ExportFormat>('apo');
 	let copied = $state(false);
 
-	const text = $derived(exportPreset({ preamp: solution.preamp, filters: solution.filters }, format, sampleRate));
+	/** Unused filters are left out. At 0 dB they'd do nothing anyway. */
+	const usedFilters = $derived(solution.filters.filter((filter) => !isIdle(filter)));
+	const text = $derived(exportPreset({ preamp: solution.preamp, filters: usedFilters }, format, sampleRate));
 
 	async function copy() {
 		await navigator.clipboard.writeText(text);

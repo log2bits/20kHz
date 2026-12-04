@@ -3,7 +3,7 @@
 //! Parameters are `[log10 fc, gain dB, log10 q]` per slot, then the level offset in dB.
 
 use super::quantize::snap_slot;
-use super::{FitLimits, Goal, Lock, Regularization, SolveError, SolveRequest, TrebleQCap, Volume};
+use super::{FitLimits, Goal, Lock, Regularization, SolveError, SolveRequest, TrebleQCap, TypeLimits, Volume};
 use crate::curve::{Curve, Domain};
 use crate::filter::{Filter, FilterType, FrequencyBasis};
 use crate::grid::{interp_log, log_grid, AUDIBLE_MAX_HZ, AUDIBLE_MIN_HZ};
@@ -56,7 +56,15 @@ pub struct Problem {
 	pub(crate) treble_q_cap: Option<TrebleQCap>,
 	pub(crate) slots: Vec<Slot>,
 	pub(crate) keep_order: bool,
+	/// Each slot's current type. When the solver picks types, it changes as filters are placed.
 	pub(crate) filter_types: Vec<FilterType>,
+	/// Types the solver may put in any unlocked slot. Empty when every slot keeps its type.
+	pub(crate) type_choices: Vec<SlotType>,
+	pub(crate) type_limits: TypeLimits,
+	/// Slots held at 0 dB because no type has room left for them. They don't count toward
+	/// the type limits.
+	pub(crate) parked: Vec<bool>,
+	fit_limits: FitLimits,
 	/// Every pair of peak slots, for the repulsion terms.
 	pub(crate) peak_pairs: Vec<(usize, usize)>,
 	/// Bounds per parameter: the device's, narrowed by the fit limits. A locked filter's
@@ -192,6 +200,10 @@ impl Problem {
 			treble_q_cap: options.treble_q_cap,
 			keep_order: profile.keep_order,
 			slots,
+			type_choices: if options.free_types.is_some() { profile.type_choices.clone() } else { Vec::new() },
+			type_limits: options.free_types.unwrap_or_default(),
+			parked: vec![false; filter_types.len()],
+			fit_limits: options.fit_limits,
 			locked: vec![false; filter_types.len()],
 			peak_pairs: peak_pairs(&filter_types),
 			filter_types,
@@ -222,10 +234,15 @@ impl Problem {
 	}
 
 	/// Holds each locked filter where it is, on the device grid, by pinning its bounds.
+	/// When the solver picks types, a lock's type is held too, and the other slots are parked
+	/// and refilled within the type limits.
 	pub(crate) fn lock(&mut self, locks: &[Lock]) -> Result<(), SolveError> {
 		for lock in locks {
 			if lock.slot >= self.filter_count() {
 				return Err(SolveError(format!("can't lock filter {}, the profile has {}", lock.slot + 1, self.filter_count())));
+			}
+			if let Some(slot_type) = lock.filter_type.filter(|slot_type| self.type_choices.contains(slot_type)) {
+				self.retype(lock.slot, slot_type);
 			}
 			let params = self.locked_params(lock);
 			let base = lock.slot * PARAMS_PER_FILTER;
@@ -235,7 +252,146 @@ impl Problem {
 			}
 			self.locked[lock.slot] = true;
 		}
+		if self.picks_types() {
+			self.park_unlocked();
+			self.fill_parked_slots();
+		}
 		Ok(())
+	}
+
+	pub(crate) fn picks_types(&self) -> bool {
+		!self.type_choices.is_empty()
+	}
+
+	/// The types a slot could hold: its own, unless the solver picks types and it isn't locked.
+	pub(crate) fn type_options(&self, slot: usize) -> Vec<SlotType> {
+		if self.picks_types() && !self.locked[slot] {
+			self.type_choices.clone()
+		} else {
+			vec![self.slots[slot].slot_type]
+		}
+	}
+
+	/// Whether one more filter of this type fits under its limit.
+	pub(crate) fn has_room_for(&self, slot_type: SlotType) -> bool {
+		let in_use = (0..self.filter_count()).filter(|&slot| !self.parked[slot] && self.slots[slot].slot_type == slot_type).count();
+		in_use < self.type_limits.limit(slot_type)
+	}
+
+	/// Each slot's type, or None for a parked one.
+	pub(crate) fn typing(&self) -> Vec<Option<SlotType>> {
+		(0..self.filter_count()).map(|slot| (!self.parked[slot]).then_some(self.slots[slot].slot_type)).collect()
+	}
+
+	/// Sets every unlocked slot's type, or parks it for None.
+	pub(crate) fn set_typing(&mut self, typing: &[Option<SlotType>]) {
+		for (slot, &wanted) in typing.iter().enumerate() {
+			if self.locked[slot] {
+				continue;
+			}
+			match wanted {
+				Some(slot_type) => self.retype(slot, slot_type),
+				None => self.park(slot),
+			}
+		}
+	}
+
+	/// Types to match `filters`, as drawn on screen. Filters doing something keep their
+	/// type. Idle ones are parked and refilled within the limits.
+	pub(crate) fn type_from_filters(&mut self, filters: &[Filter]) {
+		if !self.picks_types() {
+			return;
+		}
+		let typing: Vec<Option<SlotType>> = (0..self.filter_count())
+			.map(|slot| {
+				let filter = filters.get(slot)?;
+				let slot_type = SlotType::from_filter_type(filter.filter_type)?;
+				(filter.gain.abs() >= IDLE_GAIN_DB && self.type_choices.contains(&slot_type)).then_some(slot_type)
+			})
+			.collect();
+		self.set_typing(&typing);
+		self.fill_parked_slots();
+	}
+
+	pub(crate) fn park_unlocked(&mut self) {
+		for slot in 0..self.filter_count() {
+			if !self.locked[slot] {
+				self.park(slot);
+			}
+		}
+	}
+
+	/// Gives each parked slot the first type with room, peaks first, so a later fit can still
+	/// use it. A slot no type has room for stays parked.
+	pub(crate) fn fill_parked_slots(&mut self) {
+		for slot in 0..self.filter_count() {
+			if !self.parked[slot] || self.locked[slot] {
+				continue;
+			}
+			let preferred = [SlotType::Peak, SlotType::LowShelf, SlotType::HighShelf];
+			if let Some(slot_type) = preferred.into_iter().find(|&t| self.type_choices.contains(&t) && self.has_room_for(t)) {
+				self.retype(slot, slot_type);
+			}
+		}
+	}
+
+	/// Switches a slot's type, with the fit limits for the new type.
+	pub(crate) fn retype(&mut self, slot: usize, slot_type: SlotType) {
+		let base = slot * PARAMS_PER_FILTER;
+		self.slots[slot].slot_type = slot_type;
+		self.filter_types[slot] = slot_type.into();
+		self.parked[slot] = false;
+		if !self.locked[slot] {
+			let bounds = slot_fit_bounds(&self.device_lower[base..], &self.device_upper[base..], slot_type, &self.fit_limits);
+			for (k, (low, high)) in bounds.into_iter().enumerate() {
+				(self.lower[base + k], self.upper[base + k]) = (low, high);
+			}
+		}
+		self.peak_pairs = peak_pairs(&self.filter_types);
+	}
+
+	fn park(&mut self, slot: usize) {
+		let base = slot * PARAMS_PER_FILTER;
+		self.parked[slot] = true;
+		self.lower[base + 1] = 0.0;
+		self.upper[base + 1] = 0.0;
+	}
+
+	/// The gains a slot allows when in use, even while it's parked. A lock pins it.
+	pub(crate) fn gain_range(&self, slot: usize) -> (f64, f64) {
+		let gain = slot * PARAMS_PER_FILTER + 1;
+		if self.locked[slot] {
+			(self.lower[gain], self.upper[gain])
+		} else {
+			(self.device_lower[gain], self.device_upper[gain])
+		}
+	}
+
+	/// Where a slot's frequency and Q may go with this type, in log10. Lets the pursuit only
+	/// offer shapes a slot could take.
+	pub(crate) fn fit_range(&self, slot: usize, slot_type: SlotType) -> [(f64, f64); PARAMS_PER_FILTER] {
+		let base = slot * PARAMS_PER_FILTER;
+		slot_fit_bounds(&self.device_lower[base..], &self.device_upper[base..], slot_type, &self.fit_limits)
+	}
+
+	/// The same problem with its slots moved into `order`, as `reorder_slots` moves parameters.
+	pub(crate) fn with_slot_order(&self, order: &[usize]) -> Problem {
+		let mut reordered = self.clone();
+		for (position, &slot) in order.iter().enumerate() {
+			reordered.slots[position] = self.slots[slot].clone();
+			reordered.filter_types[position] = self.filter_types[slot];
+			reordered.parked[position] = self.parked[slot];
+			reordered.locked[position] = self.locked[slot];
+			for k in 0..PARAMS_PER_FILTER {
+				let (to, from) = (position * PARAMS_PER_FILTER + k, slot * PARAMS_PER_FILTER + k);
+				reordered.lower[to] = self.lower[from];
+				reordered.upper[to] = self.upper[from];
+				reordered.device_lower[to] = self.device_lower[from];
+				reordered.device_upper[to] = self.device_upper[from];
+			}
+		}
+		reordered.peak_pairs = peak_pairs(&reordered.filter_types);
+		reordered
 	}
 
 	/// A lock's parameters, inside the slot's limits and snapped to the device grid.
@@ -315,7 +471,7 @@ impl Problem {
 			if grouped[first] {
 				continue;
 			}
-			let positions: Vec<usize> = (first..self.filter_count()).filter(|&slot| self.slots[slot] == self.slots[first]).collect();
+			let positions: Vec<usize> = (first..self.filter_count()).filter(|&slot| self.interchangeable(slot, first)).collect();
 			let mut members = positions.clone();
 			members.sort_by(|&a, &b| {
 				is_idle(a).cmp(&is_idle(b)).then(params[a * PARAMS_PER_FILTER].total_cmp(&params[b * PARAMS_PER_FILTER]))
@@ -326,6 +482,12 @@ impl Problem {
 			}
 		}
 		order
+	}
+
+	/// Slots with the same limits. When the solver picks types, the type doesn't matter.
+	fn interchangeable(&self, a: usize, b: usize) -> bool {
+		let (a, b) = (&self.slots[a], &self.slots[b]);
+		(self.picks_types() || a.slot_type == b.slot_type) && a.fc == b.fc && a.gain == b.gain && a.q == b.q
 	}
 
 	/// `params` with the slots moved into `order`.
@@ -375,19 +537,30 @@ fn parameter_bounds(slots: &[Slot], cuts_only: bool) -> (Vec<f64>, Vec<f64>) {
 /// The device's bounds narrowed by the fit limits on Q and shelf frequency, all in log10.
 fn fit_bounds(slots: &[Slot], device_lower: &[f64], device_upper: &[f64], limits: &FitLimits) -> (Vec<f64>, Vec<f64>) {
 	let (mut lower, mut upper) = (device_lower.to_vec(), device_upper.to_vec());
-	let split = limits.shelf_split_hz.log10();
 	for (index, slot) in slots.iter().enumerate() {
 		let base = index * PARAMS_PER_FILTER;
-		let (q_wanted, fc_wanted) = match slot.slot_type {
-			SlotType::Peak => ((limits.peak_q_min.log10(), limits.peak_q_max.log10()), (f64::NEG_INFINITY, f64::INFINITY)),
-			SlotType::LowShelf => ((limits.shelf_q_min.log10(), limits.shelf_q_max.log10()), (f64::NEG_INFINITY, split)),
-			SlotType::HighShelf => ((limits.shelf_q_min.log10(), limits.shelf_q_max.log10()), (split, f64::INFINITY)),
-		};
-		for (param, wanted) in [(base, fc_wanted), (base + 2, q_wanted)] {
-			(lower[param], upper[param]) = narrow((lower[param], upper[param]), wanted);
+		let bounds = slot_fit_bounds(&device_lower[base..], &device_upper[base..], slot.slot_type, limits);
+		for (k, (low, high)) in bounds.into_iter().enumerate() {
+			(lower[base + k], upper[base + k]) = (low, high);
 		}
 	}
 	(lower, upper)
+}
+
+/// One slot's bounds for a type: the device's (starting at `device_lower[0]`), narrowed by the
+/// fit limits on Q and shelf frequency.
+fn slot_fit_bounds(device_lower: &[f64], device_upper: &[f64], slot_type: SlotType, limits: &FitLimits) -> [(f64, f64); PARAMS_PER_FILTER] {
+	let split = limits.shelf_split_hz.log10();
+	let (q_wanted, fc_wanted) = match slot_type {
+		SlotType::Peak => ((limits.peak_q_min.log10(), limits.peak_q_max.log10()), (f64::NEG_INFINITY, f64::INFINITY)),
+		SlotType::LowShelf => ((limits.shelf_q_min.log10(), limits.shelf_q_max.log10()), (f64::NEG_INFINITY, split)),
+		SlotType::HighShelf => ((limits.shelf_q_min.log10(), limits.shelf_q_max.log10()), (split, f64::INFINITY)),
+	};
+	[
+		narrow((device_lower[0], device_upper[0]), fc_wanted),
+		(device_lower[1], device_upper[1]),
+		narrow((device_lower[2], device_upper[2]), q_wanted),
+	]
 }
 
 /// `device` narrowed to `wanted`. Where they don't overlap (a device whose shelves only go to

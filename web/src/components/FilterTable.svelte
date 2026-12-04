@@ -53,10 +53,13 @@
 	const slots = $derived(setup.slots);
 	const filters = $derived(studio.shown?.filters ?? []);
 	const typeChoices = $derived(studio.inputs.profile?.type_choices ?? []);
+	/** The slots listed: all of them, minus filters the solver left unused. */
+	const rows = $derived(slots.map((_, slot) => slot).filter((slot) => !filters[slot] || !studio.isSpare(slot, filters[slot])));
+	const spareCount = $derived(slots.length - rows.length);
 	let openLimits = $state<number | null>(null);
 	const limitsPanelId = (slot: number) => `filter-limits-${slot}`;
 	let tbody = $state<HTMLTableSectionElement | null>(null);
-	/** A row being dragged by its grip, and the position it would land in. */
+	/** A row being dragged by its grip (a slot), and the row position it would land in. */
 	let moving = $state<{ from: number; to: number } | null>(null);
 
 	/** The report lists filters by frequency for some profiles, so match them up by value. */
@@ -74,37 +77,44 @@
 		studio.setFilter(slot, { frequency: current.frequency, gain: current.gain, q: current.q, [field]: value });
 	}
 
-	function grab(index: number, event: PointerEvent & { currentTarget: HTMLElement }) {
+	function grab(slot: number, event: PointerEvent & { currentTarget: HTMLElement }) {
 		event.preventDefault();
 		event.currentTarget.setPointerCapture(event.pointerId);
-		moving = { from: index, to: index };
+		moving = { from: slot, to: rows.indexOf(slot) };
 	}
 
 	/** The landing position is how many other rows sit above the pointer. */
 	function dragRow(event: PointerEvent) {
 		if (!moving || !tbody) return;
 		const from = moving.from;
-		const rows = [...tbody.querySelectorAll<HTMLElement>('tr.filter')];
-		const above = rows.filter((row, index) => {
-			if (index === from) return false;
+		const rowElements = [...tbody.querySelectorAll<HTMLElement>('tr.filter')];
+		const above = rowElements.filter((row, index) => {
+			if (rows[index] === from) return false;
 			const box = row.getBoundingClientRect();
 			return box.top + box.height / 2 < event.clientY;
 		});
 		moving = { from, to: above.length };
 	}
 
+	/** Drops the row before the listed row it landed on, or after the last one. Unlisted slots
+	 *  sit at the end and stay there. */
 	function dropRow() {
-		if (moving) setup.moveFilter(moving.from, moving.to);
+		if (moving) {
+			const others = rows.filter((slot) => slot !== moving!.from);
+			const allOthers = slots.map((_, slot) => slot).filter((slot) => slot !== moving!.from);
+			const to = moving.to < others.length ? allOthers.indexOf(others[moving.to]) : allOthers.indexOf(others[others.length - 1]) + 1;
+			if (to >= 0 && to !== moving.from) setup.moveFilter(moving.from, to);
+		}
 		moving = null;
 		openLimits = null;
 	}
 
 	/** Where the drop line goes: above row `to` once the dragged row is taken out. */
-	function dropLine(index: number): 'above' | 'below' | null {
-		if (!moving || moving.from === moving.to) return null;
-		const others = slots.map((_, slot) => slot).filter((slot) => slot !== moving!.from);
-		if (moving.to < others.length) return others[moving.to] === index ? 'above' : null;
-		return others[others.length - 1] === index ? 'below' : null;
+	function dropLine(slot: number): 'above' | 'below' | null {
+		if (!moving || rows.indexOf(moving.from) === moving.to) return null;
+		const others = rows.filter((row) => row !== moving!.from);
+		if (moving.to < others.length) return others[moving.to] === slot ? 'above' : null;
+		return others[others.length - 1] === slot ? 'below' : null;
 	}
 
 	function remove(index: number) {
@@ -114,8 +124,10 @@
 </script>
 
 <div class="table-wrap">
-	{#if slots.length === 0}
-		<p class="empty">No filters yet. Add some to fit an EQ, or pick a device or app with its own set.</p>
+	{#if rows.length === 0}
+		<p class="empty">
+			{slots.length === 0 ? 'No filters yet. Raise the most filters, add one by hand, or pick a device or app with its own set.' : 'The EQ has no filters in use yet.'}
+		</p>
 	{:else}
 		<table class="mono">
 			<thead>
@@ -132,7 +144,8 @@
 				</tr>
 			</thead>
 			<tbody bind:this={tbody}>
-				{#each slots as slotLimits, slot (slot)}
+				{#each rows as slot (slot)}
+					{@const slotLimits = slots[slot]}
 					{@const filter = filters[slot] as Filter | undefined}
 					{@const pinned = studio.isLocked(slot)}
 					{@const knock = filter ? knockout(filter) : null}
@@ -234,7 +247,10 @@
 	{/each}
 </div>
 <div class="table-actions">
-	<button onclick={() => setup.addFilter()} disabled={!setup.profile}>Add a filter</button>
+	<button onclick={() => setup.addFilter()} disabled={!setup.profile} title="Add a peak by hand. It's pinned, so drag it where you want it.">Add a filter</button>
+	{#if spareCount > 0}
+		<span class="spare">{rows.length} of up to {slots.length} filters in use</span>
+	{/if}
 	{#if studio.locks.length > 0 && studio.request}
 		<button onclick={() => studio.unlockAll()}>Unlock all and re-solve</button>
 		<button onclick={() => studio.solveFromScratch()} title="Search again with the pins held. Other filters may move a lot.">Re-solve from scratch</button>
@@ -377,6 +393,11 @@
 	}
 	.table-actions button {
 		font-size: 12px;
+	}
+	.spare {
+		align-self: center;
+		font-size: 12px;
+		color: var(--muted);
 	}
 	.sr-only {
 		position: absolute;

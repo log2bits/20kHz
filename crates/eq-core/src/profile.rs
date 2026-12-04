@@ -97,6 +97,18 @@ pub enum SlotType {
 	HighShelf,
 }
 
+impl SlotType {
+	/// The slot type that holds this filter, if any does.
+	pub fn from_filter_type(filter_type: FilterType) -> Option<SlotType> {
+		match filter_type {
+			FilterType::Peak => Some(SlotType::Peak),
+			FilterType::LowShelf => Some(SlotType::LowShelf),
+			FilterType::HighShelf => Some(SlotType::HighShelf),
+			FilterType::LowPass | FilterType::HighPass => None,
+		}
+	}
+}
+
 impl From<SlotType> for FilterType {
 	fn from(slot: SlotType) -> FilterType {
 		match slot {

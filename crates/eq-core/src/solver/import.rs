@@ -71,7 +71,7 @@ pub fn place_preset(profile: &DeviceProfile, preset: &Preset) -> Result<Placemen
 	let mut warnings = Vec::new();
 	for (filter, slot) in filters.iter().zip(placed.into_iter().flatten()) {
 		slot_filters[slot] = *filter;
-		locks.push(Lock { slot, frequency: filter.frequency, gain: filter.gain, q: filter.q });
+		locks.push(Lock { slot, frequency: filter.frequency, gain: filter.gain, q: filter.q, filter_type: Some(slots[slot].slot_type) });
 		warnings.extend(limit_warnings(filter, &slots[slot], slot));
 	}
 	Ok(Placement { profile, locks, filters: slot_filters, warnings })

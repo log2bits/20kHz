@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { slotsOf } from '../lib/profileEdit';
-	import { VOLUME_LABELS, type AppVolume } from '../lib/request';
+	import { FILTER_MIXES, VOLUME_LABELS, type AppVolume } from '../lib/request';
 	import { CUSTOM_PROFILE, type Setup } from '../lib/setup.svelte';
 	import type { Studio } from '../lib/studio.svelte';
-	import type { DeviceProfile } from '../lib/types';
+	import type { DeviceProfile, SlotType, TypeLimits } from '../lib/types';
 
 	let { studio, setup }: { studio: Studio; setup: Setup } = $props();
 
@@ -32,6 +32,34 @@
 	const volume = $derived(studio.inputs.volume);
 	const hint = $derived(profile ? VOLUME_HINTS[volume][profile.preamp ? 'preamp' : 'none'] : '');
 
+	const CUSTOM_MIX = 'custom';
+	const TYPE_LIMIT_FIELDS: { type: SlotType; label: string }[] = [
+		{ type: 'peak', label: 'Peaks' },
+		{ type: 'low_shelf', label: 'Low shelves' },
+		{ type: 'high_shelf', label: 'High shelves' },
+	];
+	const typeLimits = $derived(studio.inputs.typeLimits);
+	const picksTypes = $derived((profile?.type_choices?.length ?? 0) > 0);
+	const sameLimits = (a: Required<TypeLimits>, b: Required<TypeLimits>) => TYPE_LIMIT_FIELDS.every(({ type }) => a[type] === b[type]);
+	/** Custom stays open once picked, even when its numbers happen to match a preset. */
+	let customPicked = $state(false);
+	const mixChoice = $derived.by(() => {
+		const index = FILTER_MIXES.findIndex((mix) => sameLimits(mix.limits, typeLimits));
+		return customPicked || index < 0 ? CUSTOM_MIX : String(index);
+	});
+
+	function chooseMix(value: string) {
+		customPicked = value === CUSTOM_MIX;
+		if (!customPicked) studio.update({ typeLimits: { ...FILTER_MIXES[Number(value)].limits } });
+	}
+
+	/** Empty means no limit. */
+	function setTypeLimit(type: SlotType, text: string) {
+		const value = text.trim() === '' ? null : Math.max(0, Math.floor(Number(text)));
+		if (value !== null && !Number.isFinite(value)) return;
+		studio.update({ typeLimits: { ...typeLimits, [type]: value } });
+	}
+
 	function decibels(value: number | undefined): string {
 		if (value === undefined) return '-';
 		const rounded = Math.round(value * 10) / 10;
@@ -55,10 +83,36 @@
 		</select>
 	</label>
 	{#if profile}
-		<label class="field">
-			<span>Filters</span>
+		<label class="field" title="The solver uses as few as it needs, up to this many">
+			<span>Most filters</span>
 			<input class="count" type="number" min="0" max={MAX_FILTERS} value={setup.slots.length} onchange={(event) => setup.setFilterCount(Number(event.currentTarget.value))} />
 		</label>
+		{#if picksTypes}
+			<label class="field">
+				<span>Filter types</span>
+				<select class="mix" value={mixChoice} onchange={(event) => chooseMix(event.currentTarget.value)}>
+					{#each FILTER_MIXES as mix, index (mix.label)}
+						<option value={String(index)}>{mix.label}</option>
+					{/each}
+					<option value={CUSTOM_MIX}>Custom</option>
+				</select>
+			</label>
+			{#if mixChoice === CUSTOM_MIX}
+				{#each TYPE_LIMIT_FIELDS as field (field.type)}
+					<label class="field">
+						<span>{field.label}</span>
+						<input
+							class="count"
+							type="number"
+							min="0"
+							placeholder="any"
+							value={typeLimits[field.type] ?? ''}
+							onchange={(event) => setTypeLimit(field.type, event.currentTarget.value)}
+						/>
+					</label>
+				{/each}
+			{/if}
+		{/if}
 		<label class="field">
 			<span>Volume</span>
 			<select class="volume" value={volume} title={hint} onchange={(event) => studio.update({ volume: event.currentTarget.value as AppVolume })}>
@@ -123,7 +177,8 @@
 		padding-bottom: 6px;
 		font-size: 13px;
 	}
-	.volume {
+	.volume,
+	.mix {
 		width: auto;
 	}
 	.readouts {

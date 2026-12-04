@@ -236,3 +236,35 @@ The app starts on a blank Custom device with 0 filters, so nothing solves until 
 Each curve row now has two icon buttons. A cog opens its settings. A flat line makes that curve the reference. The reference is drawn at 0 dB and every other curve, band and the After EQ line is drawn as its difference from it. That's handy for comparing two headphones, or for seeing the result relative to the target. The EQ line, the filter lines and the handles don't move, since they're already changes. Turning it on, off or onto another curve eases over 300 ms with the same easing as the range. Gaps where the reference curve has no data take the nearest value it does have.
 
 Checked in headless Chromium at 1500 by 950: the page opens on 0 filters with the hint in the table. Two curves added show up in both menus. Picking Logitech and FT1 dashes only FT1, and setting 6 filters solves it. Pressing FT1's flat button slides its line to one height across the graph, with a frame in between. Removing FT1 clears the target and the dash. Both dev examples load with the right picks and solve. No console errors and no sideways scroll at 390 px.
+
+## Smoother lines
+
+Lines looked jagged in places. Most of it was the source files themselves. A measurement has a data point every 1/24 or 1/48 octave, and resampling drew straight lines between them, so each point was a small corner. Now curves are resampled with a monotone cubic (Fritsch and Carlson), which bends through every point without overshooting, and the graph draws its paths with d3's monotone curve. New curves also start with 1/24 octave smoothing, and smoothing runs a moving average twice for a triangle window instead of a box. Smoothing None and a new 1/48 are in each curve's settings.
+
+## The solver picks filter types
+
+On a device that lets any filter be any type, the solver now picks each filter's type itself. The Filters box is now Most filters, and a Filter types menu next to it sets the mix:
+
+- **Any mix.** As many shelves of either kind as help.
+- **Peaks, up to 1 shelf each.**
+- **Peaks only.**
+- **Custom.** Three boxes for the most peaks, low shelves and high shelves. Empty means no limit.
+
+The solver uses as few filters as it needs, so unused ones drop out of the list after a solve and a line says "7 of up to 10 filters in use". The export leaves them out too. A graphic EQ's fixed bands always stay. Add a filter now puts a peak at 0 dB in the widest gap between the filters in use and pins it there, so you drag it where you want it. It takes an unused slot if there is one and only raises Most filters when there isn't. Removing a filter also removes the unused ones, so the list loses exactly that filter and the solver doesn't just refill it. Changing a filter's type in the table pins it with that type.
+
+In eq-core, `SolveOptions` has a new `free_types` with a most-of-each limit per type. Without it every slot keeps its profile type, so the regression fixtures and the CLI don't change. With it, the matching pursuit is where types get chosen. Its dictionary holds every type's shapes for every free slot, inside the fit limits for that type, so a low shelf is only offered below the 1 kHz split. A pick also sets the slot's type, as long as that type has room. Slots the pursuit doesn't use are parked at 0 dB, then given whatever type still has room so the fit can still use them. A slot no type has room for stays parked. The fit, basin hopping and polish keep the types the winning pursuit chose, and each candidate carries its types along with its parameters. A lock has an optional `type` now, and a pinned filter keeps its type. The answer is sorted by frequency across types, and the problem is reordered along with the filters so each keeps its type. The wasm `profile_with_slot_type` is gone, since a type change is a pin now.
+
+Two new regression tests solve the Logitech bounds and the FT1 match on plain Equalizer APO with 10 filters under each preset mix:
+
+| Goal | Mix | Cost | Peaks | Low shelves | High shelves |
+| --- | --- | --- | --- | --- | --- |
+| Bounds | Any mix | 0.00395 | 3 | 2 | 1 |
+| Bounds | 1 shelf each | 0.00392 | 5 | 1 | 0 |
+| Bounds | Peaks only | 0.00410 | 5 | 0 | 0 |
+| FT1 | Any mix | 0.01424 | 7 | 2 | 1 |
+| FT1 | 1 shelf each | 0.01456 | 8 | 1 | 1 |
+| FT1 | Peaks only | 0.01477 | 10 | 0 | 0 |
+
+Every mix stays inside its limits. The bounds need 5 or 6 filters, so the rest are left out. The bounds with 1 shelf each cost the same as the fixed 2-shelf Equalizer APO profile. Any mix comes out a hair worse there, because the pursuit picks greedily and basin hopping never changes a type. Letting basin hopping try other types is the obvious next step. All the Rust tests pass.
+
+Checked in headless Chromium on a blank Custom device fitting Logitech to the FT1. Any mix used 2 low shelves and a high shelf. Peaks only listed 9 of 10. Custom with no low shelves and 3 high shelves stayed inside both. Add a filter added a pinned peak, and switching a row's type pinned it. Removing a row took Most filters from 11 to 10. Logitech G Hub has fixed types, so it shows no Filter types menu, and its bounds solve lists 7 of 10. No console errors.

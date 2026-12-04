@@ -7,6 +7,7 @@ use super::problem::{Problem, PARAMS_PER_FILTER};
 use super::pursuit::{Dictionary, Pursuit, Scoring};
 use super::search::{polish, BasinHop};
 use super::{quantize, report, Lock, Progress, Report, Solution, SolveError, SolveRequest, Stage};
+use crate::profile::SlotType;
 use serde::{Deserialize, Serialize};
 
 /// LM iterations for the fit after the pursuit. It usually stops well before this.
@@ -32,6 +33,15 @@ enum Phase {
 	Done(Box<(Solution, Progress)>),
 }
 
+/// A fit and the slot types it was made with. Types only differ between candidates when the
+/// solver picks them.
+#[derive(Clone)]
+struct Candidate {
+	cost: f64,
+	params: Vec<f64>,
+	typing: Vec<Option<SlotType>>,
+}
+
 /// A solve that runs one step per `step` call: a pursuit pick, an LM iteration, or a round of
 /// basin-hopping screening. The steps and the answer match `solve` exactly.
 pub struct Solver {
@@ -43,7 +53,7 @@ pub struct Solver {
 	scorings: Vec<Scoring>,
 	next_scoring: usize,
 	/// Best fit so far, on the coarse grid.
-	best: Option<(f64, Vec<f64>)>,
+	best: Option<Candidate>,
 	phase: Phase,
 }
 
@@ -69,7 +79,12 @@ impl Solver {
 		let dictionary = Dictionary::new(pursuit_problem);
 		let scorings = Scoring::all_for(&coarse);
 		let pursuit = Pursuit::new(pursuit_problem, &dictionary, scorings[0]);
-		let best = warm_start.map(|progress| minimize(&coarse, &params_of(&coarse, progress), FIT_ITERATIONS, None));
+		let best = warm_start.map(|progress| {
+			let mut typed = coarse.clone();
+			typed.type_from_filters(&progress.filters);
+			let (cost, params) = minimize(&typed, &params_of(&typed, progress), FIT_ITERATIONS, None);
+			Candidate { cost, params, typing: typed.typing() }
+		});
 		Ok(Solver { coarse, fine, relaxed, dictionary, scorings, next_scoring: 1, best, phase: Phase::Pursuit(pursuit) })
 	}
 
@@ -77,6 +92,9 @@ impl Solver {
 	/// settles the filters where they are instead of searching again, so nothing jumps.
 	pub fn settle(request: &SolveRequest, locks: &[Lock], start: &Progress) -> Result<Solver, SolveError> {
 		let mut solver = Solver::new(request, locks, None)?;
+		solver.fine.type_from_filters(&start.filters);
+		let typing = solver.fine.typing();
+		solver.set_typing(&typing);
 		let params = params_of(&solver.fine, start);
 		solver.phase = Phase::Polish(polish(&solver.fine, &params));
 		Ok(solver)
@@ -106,11 +124,16 @@ impl Solver {
 	pub fn step(&mut self) -> Option<Progress> {
 		match &mut self.phase {
 			Phase::Pursuit(pursuit) => {
-				let problem = self.relaxed.as_ref().unwrap_or(&self.coarse);
-				let picked = pursuit.step(problem, &self.dictionary);
-				let progress = picked.then(|| report_on(&self.fine, Stage::Pursuit, pursuit.params()));
-				if pursuit.is_finished() {
-					self.phase = Phase::Fit(Minimizer::new(&self.coarse, pursuit.params(), FIT_ITERATIONS, None));
+				let picked = pursuit.step(&self.dictionary);
+				let finished = pursuit.is_finished();
+				let params = pursuit.params().to_vec();
+				if picked || finished {
+					let typing = pursuit.typing();
+					self.set_typing(&typing);
+				}
+				let progress = picked.then(|| report_on(&self.fine, Stage::Pursuit, &params));
+				if finished {
+					self.phase = Phase::Fit(Minimizer::new(&self.coarse, &params, FIT_ITERATIONS, None));
 				}
 				progress
 			}
@@ -118,7 +141,7 @@ impl Solver {
 				let moved = fitting.step(&self.coarse);
 				let progress = moved.then(|| report_on(&self.fine, Stage::Fit, fitting.params()));
 				if fitting.is_finished() {
-					let fitted = (fitting.cost(), fitting.params().to_vec());
+					let fitted = Candidate { cost: fitting.cost(), params: fitting.params().to_vec(), typing: self.coarse.typing() };
 					self.keep_if_best(fitted);
 					self.phase = self.after_fit();
 				}
@@ -156,18 +179,31 @@ impl Solver {
 		};
 		if let Some(current) = current {
 			let current_cost = cost_of(&self.coarse, &current);
-			self.keep_if_best((current_cost, current));
+			self.keep_if_best(Candidate { cost: current_cost, params: current, typing: self.coarse.typing() });
 		}
-		let params = match &self.phase {
+		let best = match &self.phase {
 			Phase::Done(done) => return done.1.clone(),
-			_ => self.best.take().expect("set just above").1,
+			_ => self.best.take().expect("set just above"),
 		};
-		self.finish(cost_of(&self.fine, &params), params)
+		self.set_typing(&best.typing);
+		self.finish(cost_of(&self.fine, &best.params), best.params)
 	}
 
-	fn keep_if_best(&mut self, candidate: (f64, Vec<f64>)) {
-		if self.best.as_ref().is_none_or(|best| candidate.0 < best.0) {
+	fn keep_if_best(&mut self, candidate: Candidate) {
+		if self.best.as_ref().is_none_or(|best| candidate.cost < best.cost) {
 			self.best = Some(candidate);
+		}
+	}
+
+	/// Puts every problem on the same slot types.
+	fn set_typing(&mut self, typing: &[Option<SlotType>]) {
+		if !self.coarse.picks_types() {
+			return;
+		}
+		self.coarse.set_typing(typing);
+		self.fine.set_typing(typing);
+		if let Some(relaxed) = self.relaxed.as_mut() {
+			relaxed.set_typing(typing);
 		}
 	}
 
@@ -178,17 +214,19 @@ impl Solver {
 			let problem = self.relaxed.as_ref().unwrap_or(&self.coarse);
 			return Phase::Pursuit(Pursuit::new(problem, &self.dictionary, scoring));
 		}
-		let (cost, params) = self.best.clone().expect("a fit just finished");
-		Phase::Refine(BasinHop::new(params, cost, HOP_ROUNDS, HOP_TRIES))
+		let best = self.best.clone().expect("a fit just finished");
+		self.set_typing(&best.typing);
+		Phase::Refine(BasinHop::new(best.params, best.cost, HOP_ROUNDS, HOP_TRIES))
 	}
 
 	fn finish(&mut self, cost: f64, params: Vec<f64>) -> Progress {
 		let (cost, snapped, continuous_cost) = snap(&self.fine, cost, params);
 		let slot_order = self.fine.output_order(&snapped);
 		let params = self.fine.reorder_slots(&snapped, &slot_order);
-		let filters = self.fine.output_filters(&params);
-		let report = report::build(&self.fine, &params);
-		let progress = progress_of(&self.fine, Stage::Done, cost, &params);
+		let output = self.fine.with_slot_order(&slot_order);
+		let filters = output.output_filters(&params);
+		let report = report::build(&output, &params);
+		let progress = progress_of(&output, Stage::Done, cost, &params);
 		let solution = Solution { preamp: report.preamp, filters, slot_order, cost, continuous_cost, report };
 		self.phase = Phase::Done(Box::new((solution, progress.clone())));
 		progress
@@ -224,30 +262,32 @@ impl Refitter {
 		Ok(Refitter { problem: Problem::new(request)? })
 	}
 
-	/// The problem with `locks` applied. Copying it is cheap next to an LM iteration.
-	fn locked(&self, locks: &[Lock]) -> Result<Problem, SolveError> {
+	/// The problem with `locks` applied, on the slot types of `current`. Copying it is cheap
+	/// next to an LM iteration.
+	fn locked(&self, current: &Progress, locks: &[Lock]) -> Result<Problem, SolveError> {
 		let mut problem = self.problem.clone();
 		problem.lock(locks)?;
+		problem.type_from_filters(&current.filters);
 		Ok(problem)
 	}
 
 	/// A few LM iterations from `current` with the locked filters held. Nothing new is picked
 	/// or reseeded, so filters move smoothly from one call to the next.
 	pub fn refit(&self, current: &Progress, locks: &[Lock]) -> Result<Progress, SolveError> {
-		let problem = self.locked(locks)?;
+		let problem = self.locked(current, locks)?;
 		let (cost, params) = minimize(&problem, &params_of(&problem, current), REFIT_ITERATIONS, None);
 		Ok(progress_of(&problem, Stage::Fit, cost, &params))
 	}
 
 	/// Curves and statistics for an EQ in slot order, as `refit` returns it.
 	pub fn report(&self, current: &Progress, locks: &[Lock]) -> Result<Report, SolveError> {
-		let problem = self.locked(locks)?;
+		let problem = self.locked(current, locks)?;
 		Ok(report::build(&problem, &params_of(&problem, current)))
 	}
 
 	/// Just the curves, without the statistics. Cheap enough to call every animation frame.
 	pub fn curves(&self, current: &Progress, locks: &[Lock]) -> Result<EqCurves, SolveError> {
-		let problem = self.locked(locks)?;
+		let problem = self.locked(current, locks)?;
 		let params = params_of(&problem, current);
 		let eq = problem.eq_curve(&params);
 		let offset = params[problem.offset_index()];

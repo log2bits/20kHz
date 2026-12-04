@@ -2,8 +2,9 @@
 //! the prototype's cost, land inside the bounds or tolerance, and produce an EQ of the same shape.
 
 use eq_cli::job::{load_curve, Job};
+use eq_core::filter::FilterType;
 use eq_core::profile::ValueRange;
-use eq_core::solver::{self, Report, Solution, Stage, Volume};
+use eq_core::solver::{self, Report, Solution, Stage, TypeLimits, Volume};
 use serde::Deserialize;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
@@ -326,4 +327,57 @@ fn keeping_the_volume_without_a_preamp_fits_filters_that_average_0_db() {
 	let solution = solve_with_volume(Volume::KeepVolume, false);
 	assert_eq!(solution.preamp, 0.0);
 	assert!(solution.report.volume_change_db.abs() < 0.1);
+}
+
+/// Solves the Logitech bounds on plain Equalizer APO with 10 filters, letting the solver pick
+/// each type under `limits`. Returns the solution and how many of each type it used.
+fn solve_with_free_types(fixture: &str, limits: TypeLimits) -> (Solution, [usize; 3]) {
+	let (mut job, _) = load(fixture);
+	job.profile = "Equalizer APO".into();
+	job.filter_count = Some(10);
+	let mut request = job.request().unwrap();
+	request.options.free_types = Some(limits);
+	let solution = solver::solve(&request).unwrap();
+	let used = |filter_type: FilterType| solution.filters.iter().filter(|f| f.filter_type == filter_type && f.gain.abs() >= 0.05).count();
+	let counts = [used(FilterType::Peak), used(FilterType::LowShelf), used(FilterType::HighShelf)];
+	println!(
+		"{fixture} {limits:?}: cost {:.5}, outside {:.1}%, error SD {:.2} dB, {} peaks, {} low shelves, {} high shelves",
+		solution.cost,
+		solution.report.after_stats.outside_percent,
+		solution.report.after_stats.error_sd_db,
+		counts[0],
+		counts[1],
+		counts[2]
+	);
+	(solution, counts)
+}
+
+const ANY_MIX: TypeLimits = TypeLimits { peak: None, low_shelf: None, high_shelf: None };
+const ONE_SHELF_EACH: TypeLimits = TypeLimits { peak: None, low_shelf: Some(1), high_shelf: Some(1) };
+const PEAKS_ONLY: TypeLimits = TypeLimits { peak: None, low_shelf: Some(0), high_shelf: Some(0) };
+
+#[test]
+fn picking_types_stays_inside_the_limits() {
+	for fixture in ["logitech_bounds", "logitech_to_ft1"] {
+		let (_, any) = solve_with_free_types(fixture, ANY_MIX);
+		assert!(any.iter().sum::<usize>() <= 10);
+		let (one_each, counts) = solve_with_free_types(fixture, ONE_SHELF_EACH);
+		assert!(counts[1] <= 1 && counts[2] <= 1);
+		let (peaks_only, counts) = solve_with_free_types(fixture, PEAKS_ONLY);
+		assert_eq!(counts[1] + counts[2], 0);
+		for solution in [&one_each, &peaks_only] {
+			assert_eq!(solution.filters.len(), 10);
+		}
+	}
+}
+
+#[test]
+fn picking_types_fits_about_as_well_as_fixed_shelves() {
+	let (mut job, _) = load("logitech_bounds");
+	job.profile = "Equalizer APO with shelves".into();
+	let fixed = solver::solve(&job.request().unwrap()).unwrap();
+	let (picked, _) = solve_with_free_types("logitech_bounds", ONE_SHELF_EACH);
+	println!("fixed shelves cost {:.5}, picked {:.5}", fixed.cost, picked.cost);
+	assert!(picked.report.after_stats.outside_percent <= 1.0);
+	assert!(picked.cost <= fixed.cost * 1.1);
 }

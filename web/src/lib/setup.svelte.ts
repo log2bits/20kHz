@@ -3,8 +3,8 @@
 
 import { checkProfile } from './core';
 import type { Studio } from './studio.svelte';
-import { blankProfile, moveItem, slotLike, slotsOf, withSlots } from './profileEdit';
-import type { DeviceProfile, NamedCurve, Slot } from './types';
+import { blankProfile, filterForNewSlot, moveItem, slotLike, slotsOf, withSlots } from './profileEdit';
+import type { DeviceProfile, Filter, NamedCurve, Slot } from './types';
 
 /** The device menu's entry for a profile built or changed by hand. */
 export const CUSTOM_PROFILE = 'custom';
@@ -45,10 +45,10 @@ export class Setup {
 	}
 
 	/** Applies a hand edit. `sources[i]` is the old slot new slot i came from, or null. */
-	private edit(next: DeviceProfile, sources: (number | null)[], mode: 'settle' | 'full' = 'full'): void {
+	private edit(next: DeviceProfile, sources: (number | null)[], mode: 'settle' | 'full' = 'full', added?: Filter): void {
 		const name = this.profileName === CUSTOM_PROFILE || next.name.endsWith(EDITED_SUFFIX) ? next.name : next.name + EDITED_SUFFIX;
 		this.profileName = CUSTOM_PROFILE;
-		this.studio.editProfile({ ...next, name }, sources, mode);
+		this.studio.editProfile({ ...next, name }, sources, mode, added);
 	}
 
 	private unchangedSlots(): number[] {
@@ -80,15 +80,33 @@ export class Setup {
 		this.edit(withSlots(this.profile, [...kept, ...added]), sources);
 	}
 
+	/** Adds a peak by hand, pinned in the widest gap between the filters in use. It takes an
+	 *  unused slot when the solver left one, so the most filters only grows when it has to. */
 	addFilter(): void {
-		this.setFilterCount(this.slots.length + 1);
+		const profile = this.profile;
+		if (!profile) return;
+		const filters = this.studio.shown?.filters ?? [];
+		const inUse = filters.filter((filter, slot) => !this.studio.isSpare(slot, filter));
+		const spare = filters.findIndex((filter, slot) => this.studio.isSpare(slot, filter));
+		const typeFor = (slot: Slot) => (profile.type_choices?.includes('peak') ? 'peak' : slot.type);
+		if (spare >= 0) {
+			const slot = this.slots[spare];
+			this.studio.pinAt(spare, filterForNewSlot(slot, inUse, typeFor(slot)));
+			return;
+		}
+		const slots = this.slots;
+		const slot = slotLike(slots[slots.length - 1]);
+		this.edit(withSlots(profile, [...slots, slot]), [...slots.map((_, index) => index), null], 'full', filterForNewSlot(slot, inUse, typeFor(slot)));
 	}
 
+	/** Takes a filter out, along with any the solver left unused, so the list loses exactly
+	 *  that one and the solver doesn't just refill it. */
 	removeFilter(index: number): void {
 		const slots = this.slots;
 		if (!this.profile || slots.length === 0) return;
-		const sources = this.unchangedSlots().filter((slot) => slot !== index);
-		this.edit(withSlots(this.profile, sources.map((slot) => slots[slot])), sources);
+		const filters = this.studio.shown?.filters ?? [];
+		const kept = this.unchangedSlots().filter((slot) => slot !== index && !(filters[slot] && this.studio.isSpare(slot, filters[slot])));
+		this.edit(withSlots(this.profile, kept.map((slot) => slots[slot])), kept);
 	}
 
 	/** Moves a filter in the list. Sorting by frequency would undo it, so that turns off. */
