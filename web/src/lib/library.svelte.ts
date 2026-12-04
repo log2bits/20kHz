@@ -13,7 +13,9 @@ import type { Curve } from './types';
 export const NO_COMPENSATION = 'none';
 export const CUSTOM_COMPENSATION = 'custom';
 /** 1/N octave. 0 is no smoothing. */
-export const SMOOTHING_CHOICES = [0, 3, 6, 12, 24];
+export const SMOOTHING_CHOICES = [0, 3, 6, 12, 24, 48];
+/** Light enough to keep every real feature, enough to take the measurement noise off. */
+const DEFAULT_SMOOTHING = 24;
 
 export type BoundsMode = 'bounds_center' | 'keep_shape';
 
@@ -133,7 +135,7 @@ export class Library {
 			visible: true,
 			df: NO_COMPENSATION,
 			customDf: null,
-			smoothing: 0,
+			smoothing: DEFAULT_SMOOTHING,
 			leveled: true,
 			catalogId: null,
 		};

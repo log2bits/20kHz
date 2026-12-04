@@ -15,23 +15,60 @@ const OCTAVES_PER_STEP = Math.log2(FREQUENCY_RANGE[1] / FREQUENCY_RANGE[0]) / (D
 export const LEVEL_FROM_HZ = 200;
 export const LEVEL_TO_HZ = 2000;
 
-/** `values` at `frequencies`, read at each of `at` on a log axis. Holds the end values outside. */
+/** `values` at `frequencies`, read at each of `at` on a log axis. Holds the end values outside.
+ *  Between points it follows a monotone cubic (Fritsch and Carlson), so a curve bends smoothly
+ *  through its data points without overshooting them. Straight lines left a corner at each one. */
 export function resample(frequencies: number[], values: number[], at: number[] = DISPLAY_GRID): number[] {
 	if (frequencies.length === 0) return at.map(() => NaN);
+	const positions = frequencies.map(Math.log);
+	const slopes = monotoneSlopes(positions, values);
 	let upper = 0;
 	return at.map((frequency) => {
 		while (upper < frequencies.length && frequencies[upper] < frequency) upper++;
 		if (upper === 0) return values[0];
 		if (upper === frequencies.length) return values[values.length - 1];
 		const lower = upper - 1;
-		const share = Math.log(frequency / frequencies[lower]) / Math.log(frequencies[upper] / frequencies[lower]);
-		return values[lower] + share * (values[upper] - values[lower]);
+		const width = positions[upper] - positions[lower];
+		const share = (Math.log(frequency) - positions[lower]) / width;
+		const squared = share * share;
+		const cubed = squared * share;
+		return (
+			(2 * cubed - 3 * squared + 1) * values[lower] +
+			(cubed - 2 * squared + share) * width * slopes[lower] +
+			(-2 * cubed + 3 * squared) * values[upper] +
+			(cubed - squared) * width * slopes[upper]
+		);
 	});
 }
 
-/** Averages each point with its neighbors within 1/`fraction` octave, on the display grid. */
+/** The slope at each point that keeps a cubic through them from overshooting. */
+function monotoneSlopes(positions: number[], values: number[]): number[] {
+	const count = values.length;
+	const secants = Array.from({ length: Math.max(0, count - 1) }, (_, index) => (values[index + 1] - values[index]) / (positions[index + 1] - positions[index]));
+	return values.map((_, index) => {
+		if (count < 2) return 0;
+		if (index === 0) return secants[0];
+		if (index === count - 1) return secants[count - 2];
+		const before = secants[index - 1];
+		const after = secants[index];
+		if (before * after <= 0) return 0;
+		const widthBefore = positions[index] - positions[index - 1];
+		const widthAfter = positions[index + 1] - positions[index];
+		const weightBefore = 2 * widthAfter + widthBefore;
+		const weightAfter = widthAfter + 2 * widthBefore;
+		return (weightBefore + weightAfter) / (weightBefore / before + weightAfter / after);
+	});
+}
+
+/** Smooths over about 1/`fraction` octave on the display grid. Two passes of a moving average
+ *  make a triangle-shaped window, which rounds peaks off where one pass left them flat-topped
+ *  with corners. */
 export function smooth(values: number[], fraction: number): number[] {
-	const reach = Math.max(1, Math.round(1 / fraction / 2 / OCTAVES_PER_STEP));
+	const reach = Math.max(1, Math.round(1 / fraction / 4 / OCTAVES_PER_STEP));
+	return movingAverage(movingAverage(values, reach), reach);
+}
+
+function movingAverage(values: number[], reach: number): number[] {
 	const sums = [0];
 	values.forEach((value) => sums.push(sums[sums.length - 1] + value));
 	return values.map((_, index) => {

@@ -39,7 +39,7 @@
 
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { line } from 'd3-shape';
+	import { curveMonotoneX, line } from 'd3-shape';
 	import { FREQUENCY_REGIONS, FREQUENCY_TICKS, COLORS, formatFrequency, frequencyScale, levelScale, nearestIndex } from '../lib/plot';
 
 	interface Props {
@@ -163,7 +163,8 @@
 	const path = $derived(
 		line<number>()
 			.x((_, i) => x(frequencies[i]))
-			.y((value) => y(Math.max(yDomain[0] - 50, Math.min(yDomain[1] + 50, value)))),
+			.y((value) => y(Math.max(yDomain[0] - 50, Math.min(yDomain[1] + 50, value))))
+			.curve(curveMonotoneX),
 	);
 	function bandPath(band: Band): string {
 		const top = frequencies.map((f, i) => `${x(f)},${y(band.upper[i])}`);
@@ -181,7 +182,8 @@
 	function partialPath(values: number[], indices: number[]): string {
 		const partial = line<number>()
 			.x((index) => x(frequencies[index]))
-			.y((index) => y(Math.max(yDomain[0] - 50, Math.min(yDomain[1] + 50, values[index]))));
+			.y((index) => y(Math.max(yDomain[0] - 50, Math.min(yDomain[1] + 50, values[index]))))
+			.curve(curveMonotoneX);
 		return partial(indices) ?? '';
 	}
 
