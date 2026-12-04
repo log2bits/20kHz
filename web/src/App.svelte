@@ -25,6 +25,8 @@
 	let loadFailed = $state('');
 	let tab = $state<Tab>('device');
 	let draggingFile = $state(false);
+	/** The main graph fills the window below this. */
+	let topBarHeight = $state(0);
 
 	loadCore()
 		.then(() => {
@@ -74,9 +76,11 @@
 
 <svelte:window ondragover={dragOver} ondragleave={(event) => event.relatedTarget === null && (draggingFile = false)} ondrop={drop} />
 
-<TopBar {library} status={statusLine} isError={studio.status === 'error' || loadFailed !== ''} />
+<div bind:clientHeight={topBarHeight}>
+	<TopBar {library} status={statusLine} isError={studio.status === 'error' || loadFailed !== ''} />
+</div>
 
-<main>
+<main style:--top-bar-height="{topBarHeight}px">
 	<div class="side-column">
 		{#if coreReady}
 			<CurvesPanel {library} compensations={setup.compensations} />
@@ -128,14 +132,16 @@
 {/if}
 
 <style>
+	/* Uses the whole window. The side column is a fixed width and the graph takes the rest. */
 	main {
+		--page-padding: 14px;
+		--main-graph-min-height: 420px;
 		display: grid;
-		grid-template-columns: minmax(340px, 420px) minmax(0, 1fr);
+		grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
 		grid-template-areas: 'side graph' 'side filters';
 		grid-template-rows: auto 1fr;
 		gap: 16px 20px;
-		padding: 14px 16px;
-		max-width: 1500px;
+		padding: var(--page-padding) 16px;
 		align-items: start;
 	}
 	.graph-column {
@@ -150,12 +156,18 @@
 		font-size: 15px;
 		margin-bottom: 6px;
 	}
+	/* Stays in view with its own scroll while the graph column scrolls down to the filters. */
 	.side-column {
 		grid-area: side;
 		display: flex;
 		flex-direction: column;
 		gap: 14px;
 		min-width: 0;
+		position: sticky;
+		top: var(--page-padding);
+		max-height: calc(100dvh - var(--page-padding) * 2);
+		overflow-y: auto;
+		scrollbar-width: thin;
 	}
 	.load-error {
 		color: var(--danger);
@@ -209,6 +221,11 @@
 			grid-template-rows: auto;
 			gap: 12px;
 			padding: 0 12px 24px;
+		}
+		.side-column {
+			position: static;
+			max-height: none;
+			overflow-y: visible;
 		}
 		.graph-column {
 			position: sticky;

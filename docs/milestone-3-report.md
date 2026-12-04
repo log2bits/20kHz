@@ -162,3 +162,16 @@ Until the database has measurements, the results end with a note that it isn't f
 
 Checked in headless Chromium: / focuses the search, "ear3", "5128" and "bounds over" find what they should, Enter adds the top result, the Logitech arrives with the 5128 DF picked and credited, the DF filter and Escape work, and the EQ picks the searched curves. No console errors and no sideways scroll at 390 px.
 
+## The whole window
+
+The page was capped at 1500 px wide and the main graph was a fixed 420 px tall, so on a big screen most of it was empty. Now:
+
+- The page uses the full width. The side column is 300 to 360 px and the graph column takes the rest.
+- The main graph fills the window under the top bar, at least 420 px tall, and follows the window when it's resized. A graph without a set height measures its container and sizes the plot to whatever the title, credit and legend leave.
+- Save SVG and Save PNG moved up into the graph's title row.
+- The lower views and the filter table sit below the graph, so the graph gets the whole first screen and you scroll for the rest.
+- The side column sticks to the top with its own scroll, so the curve and EQ panels stay in reach while you scroll down to the filters.
+- Phones keep the old layout, with the 230 px graph stuck to the top.
+
+Checked in headless Chromium: at 2000 by 1630 the plot is 1588 by 1439 px with the legend still on screen, at 1300 by 820 it's 888 by 629, making the window 180 px taller grows it by 180, and the side column stays put when scrolling. No console errors and no sideways scroll, phone included.
+

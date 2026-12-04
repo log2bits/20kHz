@@ -26,7 +26,6 @@
 	/** On a phone the main graph is one of the views. Elsewhere it's always shown. */
 	const LOWER_VIEWS: View[] = ['band', 'difference', 'knockout', 'channels'];
 	const PHONE_VIEWS: View[] = ['response', ...LOWER_VIEWS];
-	const MAIN_HEIGHT = 420;
 	const LOWER_HEIGHT = 230;
 	const PHONE_HEIGHT = 230;
 	/** z beyond this is drawn at the edge of the band view. */
@@ -193,7 +192,12 @@
 	const title = $derived(eqOn && measurementItem ? `${measurementItem.name}, ${studio.inputs.profile?.name ?? ''}` : 'Frequency response');
 </script>
 
-{#snippet mainGraph(height: number)}
+{#snippet saveButtons()}
+	<button onclick={() => mainSvg && saveSvg(mainSvg, measurementName)}>Save SVG</button>
+	<button onclick={() => mainSvg && savePng(mainSvg, measurementName)}>Save PNG</button>
+{/snippet}
+
+{#snippet mainGraph(height?: number)}
 	<Graph
 		{title}
 		stats={mainStats}
@@ -207,6 +211,7 @@
 		yDomain={mainDomain.current}
 		showBandNames
 		{height}
+		actions={saveButtons}
 		bind:svgElement={mainSvg}
 		onLegendToggle={toggleSeries}
 		onHandleDrag={dragHandle}
@@ -271,11 +276,7 @@
 		{#if eqOn}{@render chips(PHONE_VIEWS, phoneView, (next) => (phoneView = next))}{/if}
 		{@render view(eqOn ? phoneView : 'response', PHONE_HEIGHT)}
 	{:else}
-		{@render mainGraph(MAIN_HEIGHT)}
-		<div class="save">
-			<button onclick={() => mainSvg && saveSvg(mainSvg, measurementName)}>Save SVG</button>
-			<button onclick={() => mainSvg && savePng(mainSvg, measurementName)}>Save PNG</button>
-		</div>
+		<div class="main-slot">{@render mainGraph()}</div>
 		{#if eqOn}
 			{@render chips(LOWER_VIEWS, lowerView, (next) => (lowerView = next))}
 			{@render view(lowerView, LOWER_HEIGHT)}
@@ -308,13 +309,12 @@
 		border-color: var(--after);
 		color: var(--text);
 	}
-	.save {
-		display: flex;
-		gap: 4px;
-		justify-content: flex-end;
-		margin-top: -8px;
+	/* The main graph fills the window under the top bar. The lower views and filters scroll in below it. */
+	.main-slot {
+		height: calc(100dvh - var(--top-bar-height, 80px) - var(--page-padding, 14px) * 2);
+		min-height: var(--main-graph-min-height);
 	}
-	.save button {
+	.graphs :global(.actions button) {
 		font-size: 12px;
 		padding: 2px 8px;
 	}

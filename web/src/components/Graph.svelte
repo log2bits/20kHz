@@ -39,6 +39,7 @@
 </script>
 
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { line } from 'd3-shape';
 	import { FREQUENCY_REGIONS, FREQUENCY_TICKS, COLORS, formatFrequency, frequencyScale, levelScale, nearestIndex } from '../lib/plot';
 
@@ -58,7 +59,10 @@
 		showBandNames?: boolean;
 		/** Who measured it, on what, shown under the graph. */
 		credit?: string;
+		/** The plot's height in pixels. Left out, the graph fills its container's height. */
 		height?: number;
+		/** Buttons at the right end of the title row. */
+		actions?: Snippet;
 		onHandleDrag?: (slot: number, phase: DragPhase, frequency: number, gain: number) => void;
 		onHandleWheel?: (slot: number, qFactor: number) => void;
 		onSelect?: (slot: number | null) => void;
@@ -81,7 +85,8 @@
 		yUnit = 'dB',
 		showBandNames = false,
 		credit = '',
-		height = 280,
+		height,
+		actions,
 		onHandleDrag,
 		onHandleWheel,
 		onSelect,
@@ -103,6 +108,7 @@
 	/** Below this many pixels a region's name is left out rather than overlap its neighbors. */
 	const MIN_PX_PER_CHARACTER = 6.5;
 	const HANDLE_RADIUS = 9;
+	const MIN_FILL_HEIGHT = 200;
 	/** A filter's top is where it's at least this share of its peak. Below that it's faded out. */
 	const FILTER_TOP_SHARE = 0.3;
 	/** Filters smaller than this (dB) don't get a top drawn. */
@@ -113,6 +119,9 @@
 	const WHEEL_Q_STEP = 1.08;
 
 	let width = $state(600);
+	/** The plot area's height when the graph fills its container. */
+	let measuredHeight = $state(0);
+	const svgHeight = $derived(height ?? Math.max(measuredHeight, MIN_FILL_HEIGHT));
 	let hidden = $state<Set<string>>(new Set());
 	const isHidden = (s: Series) => (onLegendToggle ? (s.hidden ?? false) : hidden.has(s.id));
 	let hoverIndex = $state<number | null>(null);
@@ -129,7 +138,7 @@
 	let grabOffset: [number, number] = [0, 0];
 
 	const plotWidth = $derived(Math.max(width - MARGIN.left - MARGIN.right, 10));
-	const plotHeight = $derived(height - MARGIN.top - MARGIN.bottom - (showBandNames ? BAND_NAMES_ROW : 0));
+	const plotHeight = $derived(svgHeight - MARGIN.top - MARGIN.bottom - (showBandNames ? BAND_NAMES_ROW : 0));
 	const x = $derived(frequencyScale(plotWidth));
 	const y = $derived(levelScale(yDomain, plotHeight));
 	const yTicks = $derived(y.ticks(Math.max(3, Math.round(plotHeight / 45))));
@@ -284,15 +293,19 @@
 	}
 </script>
 
-<figure class="graph" bind:clientWidth={width}>
-	<figcaption>
-		<h3>{title}</h3>
-		{#if stats}<div class="stats">{stats}</div>{/if}
+<figure class="graph" class:fill={height === undefined} bind:clientWidth={width}>
+	<figcaption class="caption-row">
+		<div class="title">
+			<h3>{title}</h3>
+			{#if stats}<div class="stats">{stats}</div>{/if}
+		</div>
+		{#if actions}<div class="actions">{@render actions()}</div>{/if}
 	</figcaption>
+	<div class="plot" bind:clientHeight={measuredHeight}>
 	<svg
 		bind:this={svgElement}
 		{width}
-		{height}
+		height={svgHeight}
 		role="img"
 		aria-label={title}
 		onpointermove={hover}
@@ -300,7 +313,7 @@
 		onpointerdown={() => onSelect?.(null)}
 		font-family="'Fira Sans', system-ui, sans-serif"
 	>
-		<rect {width} {height} style:fill="var(--background)" />
+		<rect {width} height={svgHeight} style:fill="var(--background)" />
 		<defs>
 			<clipPath id={clipId}><rect x="0" y="0" width={plotWidth} height={plotHeight} /></clipPath>
 		</defs>
@@ -413,6 +426,7 @@
 			{/if}
 		</g>
 	</svg>
+	</div>
 	{#if credit}<div class="credit">{credit}</div>{/if}
 	{#if series.length > 1}
 		<div class="legend">
@@ -430,8 +444,35 @@
 		margin: 0;
 		min-width: 0;
 	}
-	figcaption {
+	/* Fills its container. The plot takes whatever height the title, credit and legend leave. */
+	.graph.fill {
+		height: 100%;
+		display: flex;
+		flex-direction: column;
+	}
+	.graph.fill .plot {
+		flex: 1 1 0;
+		min-height: 0;
+		position: relative;
+	}
+	.graph.fill svg {
+		position: absolute;
+		inset: 0;
+	}
+	.caption-row {
+		display: flex;
+		align-items: flex-start;
+		gap: 12px;
 		margin-bottom: 4px;
+	}
+	.title {
+		flex: 1;
+		min-width: 0;
+	}
+	.actions {
+		flex: none;
+		display: flex;
+		gap: 4px;
 	}
 	h3 {
 		font-size: 15px;
