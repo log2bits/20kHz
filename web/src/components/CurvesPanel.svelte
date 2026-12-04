@@ -40,7 +40,7 @@
 <Panel title="Curves">
 	{#if library.items.length === 0}
 		<p class="hint">
-			Add a headphone measurement or a target to draw it on the graph. Pick two files for left and right and they get averaged. Add as many as you like to compare them.
+			Search above for headphones, targets, bounds and DF curves, or add your own files here. Pick two files for left and right and they get averaged. Add as many as you like to compare them.
 		</p>
 	{:else}
 		<ul class="items">

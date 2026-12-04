@@ -142,3 +142,23 @@ The Measurement and Target panels are gone. The app now works like peqDB: you ad
 Every curve is resampled onto one 480-point log grid for drawing, with its DF taken off and smoothing applied there (`lib/curveMath.ts`). The EQ's measurement is shifted to where the solver put it against the goal, so the After EQ line starts from it. The other curves line up on their own level. Curve colors are 8 Catppuccin colors with blue left out for After EQ, and targets start on the old gray.
 
 Checked in headless Chromium: two files compared with the EQ off, DF and smoothing changed in settings, the EQ turned on with the FT1 picked as a match goal, the bounds example solved with both results added as curves, a curve hidden from the legend, and the EQ turned back off. No console errors and no sideways scroll at 390 px.
+
+## Search
+
+The top bar has one big search box now, with Upload built into its right end. Most people will find curves there, and Upload, the Curves panel buttons and dropping files cover everyone with their own. Press / anywhere to jump to it.
+
+- It searches measurements, targets, bounds and DF curves together. The filter buttons narrow it to one kind, and an empty search lists everything with headphones first.
+- Words match the start of any word in the name, keywords, source, measurer, kind or rig. Run-together text also matches, so "ear3" finds Nothing Ear (3).
+- Arrow keys move through the results, Enter adds one, Escape closes the list. It stays open after adding, so you can add a few in a row, and anything already on the graph says so.
+- A result arrives with its DF already picked from its rig, its name, and its source and measurer in the credit line under the graph. A DF curve from the search is added as a plain curve to look at.
+
+The entries come from three places (`lib/catalog.ts`):
+
+- `web/public/catalog/index.json`, the static database. It's empty. The spec says third-party measurements only go in with permission from each measurer, and with credit on each one, so I didn't fill it from squig.link or AutoEQ. Each entry is a name, a kind, the rig, the DF a raw curve loses, the source and measurer, and the paths of its files. The compressed per-brand format from the spec can replace the plain files once there's enough data for size to matter.
+- The four built-in DF curves.
+- In dev only, the fixtures' measurements and the traced bounds, so the bounds still never reach a build.
+
+Until the database has measurements, the results end with a note that it isn't filled in yet and that you can upload your own.
+
+Checked in headless Chromium: / focuses the search, "ear3", "5128" and "bounds over" find what they should, Enter adds the top result, the Logitech arrives with the 5128 DF picked and credited, the DF filter and Escape work, and the EQ picks the searched curves. No console errors and no sideways scroll at 390 px.
+

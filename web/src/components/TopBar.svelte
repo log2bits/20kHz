@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SearchBar from './SearchBar.svelte';
 	import { EXAMPLES } from '../lib/loading';
 	import type { Library } from '../lib/library.svelte';
 	import { theme } from '../lib/theme.svelte';
@@ -10,21 +11,11 @@
 		if (!example) return;
 		await library.loadExample(example);
 	}
-
-	function openFiles(event: Event & { currentTarget: HTMLInputElement }) {
-		const files = [...(event.currentTarget.files ?? [])];
-		event.currentTarget.value = '';
-		library.addFiles(files);
-	}
 </script>
 
 <header>
 	<h1>EQ Studio</h1>
-	<label class="open" title="Pick one file, or two for left and right. You can also drop files anywhere on the page.">
-		<span>Add a curve</span>
-		<input type="file" accept=".txt,.csv,.json,.tsv,.dat,text/*" multiple onchange={openFiles} />
-	</label>
-	<span class="planned" title="Searching a measurement database comes in milestone 6">Search headphones, planned</span>
+	<div class="search-area"><SearchBar {library} /></div>
 	{#if import.meta.env.DEV}
 		<select class="examples" value="" onchange={(event) => pickExample(event.currentTarget.value)} aria-label="Dev examples">
 			<option value="" disabled>Dev examples</option>
@@ -45,8 +36,8 @@
 	   dragged handle. */
 	header {
 		display: grid;
-		grid-template-columns: auto auto auto 1fr auto auto;
-		grid-template-areas: 'title open search examples share theme' 'status status status status status status';
+		grid-template-columns: auto minmax(0, 640px) auto 1fr auto auto;
+		grid-template-areas: 'title search examples gap share theme' 'status status status status status status';
 		align-items: center;
 		gap: 6px 12px;
 		padding: 10px 16px;
@@ -57,27 +48,11 @@
 		font-size: 17px;
 		white-space: nowrap;
 	}
-	.open {
-		grid-area: open;
-		position: relative;
-		padding: 5px 12px;
-		border: 1px solid var(--after);
-		border-radius: var(--radius);
-		color: var(--text);
-		cursor: pointer;
-		white-space: nowrap;
-	}
-	.open:hover {
-		background: var(--selected);
-	}
-	.open input {
-		position: absolute;
-		inset: 0;
-		opacity: 0;
-		cursor: pointer;
+	.search-area {
+		grid-area: search;
+		min-width: 0;
 	}
 	.planned {
-		grid-area: search;
 		padding: 5px 10px;
 		border: 1px dashed var(--border);
 		border-radius: var(--radius);
@@ -114,8 +89,8 @@
 	}
 	@media (max-width: 800px) {
 		header {
-			grid-template-columns: auto 1fr auto auto;
-			grid-template-areas: 'title examples open theme' 'status status status status';
+			grid-template-columns: auto 1fr auto;
+			grid-template-areas: 'title examples theme' 'search search search' 'status status status';
 			padding: 8px 12px;
 		}
 		.planned,

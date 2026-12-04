@@ -2,6 +2,7 @@
 	import Graph, { type Band, type Handle, type Series, type ThinLine } from './Graph.svelte';
 	import KnockoutChart from './KnockoutChart.svelte';
 	import Planned from './Planned.svelte';
+	import { RIG_NAMES } from '../lib/catalog';
 	import { savePng, saveSvg } from '../lib/imageExport';
 	import { DISPLAY_GRID, levelOf, resample, shift } from '../lib/curveMath';
 	import { COLORS, niceDomain } from '../lib/plot';
@@ -10,7 +11,7 @@
 	import type { Library, LibraryItem } from '../lib/library.svelte';
 	import { isIdle, type Studio } from '../lib/studio.svelte';
 	import { viewport } from '../lib/viewport.svelte';
-	import type { CurveMeta, Rig, ShapeStats } from '../lib/types';
+	import type { CurveMeta, ShapeStats } from '../lib/types';
 
 	let { studio, library }: { studio: Studio; library: Library } = $props();
 
@@ -25,14 +26,6 @@
 	/** On a phone the main graph is one of the views. Elsewhere it's always shown. */
 	const LOWER_VIEWS: View[] = ['band', 'difference', 'knockout', 'channels'];
 	const PHONE_VIEWS: View[] = ['response', ...LOWER_VIEWS];
-	const RIG_NAMES: Record<Rig, string> = {
-		bk5128: 'B&K 5128',
-		iec711: 'IEC 711',
-		gras43ag: 'GRAS 43AG',
-		gras45ca: 'GRAS 45CA',
-		gras45cc: 'GRAS 45CC',
-		other: 'other rig',
-	};
 	const MAIN_HEIGHT = 420;
 	const LOWER_HEIGHT = 230;
 	const PHONE_HEIGHT = 230;

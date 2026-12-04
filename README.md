@@ -54,7 +54,7 @@ cargo install wasm-bindgen-cli --version 0.2.130 --locked
 cd web && npm install && npm run dev
 ```
 
-Then open http://localhost:5173. `npm run dev` builds the wasm first. Add curves with the Curves panel or by dropping files on the page, and turn on the EQ panel to fit one to another. While developing, the Dev examples menu loads the fixtures' data, which the dev server serves from `fixtures/data`. A production build (`npm run build`) leaves them out, so the traced bounds never ship.
+Then open http://localhost:5173. `npm run dev` builds the wasm first. Add curves with the search box at the top, the Curves panel, or by dropping files on the page, and turn on the EQ panel to fit one to another. While developing, the Dev examples menu loads the fixtures' data, which the dev server serves from `fixtures/data`. A production build (`npm run build`) leaves them out, so the traced bounds never ship.
 
 ```bash
 cd web && node scripts/bench-wasm.mjs

@@ -2,7 +2,8 @@
 // compensated and smoothed. The EQ picks one as the measurement and another as the goal.
 
 import { resample, smooth, subtract } from './curveMath';
-import { curveFromFiles, fetchExampleCurve, type Example, type LoadedCurve } from './loading';
+import type { CatalogEntry } from './catalog';
+import { curveFromFiles, fetchCurve, fetchExampleCurve, type Example, type LoadedCurve } from './loading';
 import type { Inputs } from './request';
 import type { Setup } from './setup.svelte';
 import type { Studio } from './studio.svelte';
@@ -28,6 +29,8 @@ interface ItemCommon {
 	smoothing: number;
 	/** Shifted so it averages 0 dB from 200 Hz to 2 kHz, to line up with the others. */
 	leveled: boolean;
+	/** The search entry it came from, if any. */
+	catalogId: string | null;
 }
 export interface CurveItem extends ItemCommon {
 	kind: 'curve';
@@ -71,6 +74,10 @@ export class Library {
 	/** The item whose settings are open, if any. */
 	openId = $state<string | null>(null);
 	error = $state('');
+	/** Everything the search can find. */
+	catalog = $state.raw<CatalogEntry[]>([]);
+	/** Search entries being fetched. */
+	loading = $state<string[]>([]);
 	private nextId = 1;
 
 	constructor(
@@ -118,7 +125,17 @@ export class Library {
 	}
 
 	private common(name: string, palette: string[]): ItemCommon {
-		return { id: `curve-${this.nextId++}`, name, color: this.nextColor(palette), visible: true, df: NO_COMPENSATION, customDf: null, smoothing: 0, leveled: true };
+		return {
+			id: `curve-${this.nextId++}`,
+			name,
+			color: this.nextColor(palette),
+			visible: true,
+			df: NO_COMPENSATION,
+			customDf: null,
+			smoothing: 0,
+			leveled: true,
+			catalogId: null,
+		};
 	}
 
 	private addItem(item: LibraryItem): LibraryItem {
@@ -138,6 +155,44 @@ export class Library {
 			this.openId = item.id;
 		} catch (error) {
 			this.error = `${files[0].name}: ${errorText(error)}`;
+		}
+	}
+
+	isAdded(entry: CatalogEntry): boolean {
+		return this.items.some((item) => item.catalogId === entry.id);
+	}
+
+	/** Adds a search result, with its DF picked and its source credited. */
+	async addEntry(entry: CatalogEntry): Promise<void> {
+		if (this.loading.includes(entry.id)) return;
+		this.error = '';
+		this.loading = [...this.loading, entry.id];
+		try {
+			const credited = (loaded: LoadedCurve): LoadedCurve => {
+				const meta = loaded.curve.meta;
+				Object.assign(meta, { name: entry.name, source: entry.source ?? meta.source, measurer: entry.measurer ?? meta.measurer });
+				if (entry.rig) meta.rig = entry.rig;
+				if (entry.deviceKind) meta.kind = entry.deviceKind;
+				return loaded;
+			};
+			const fromEntry = { catalogId: entry.id, df: entry.df ?? NO_COMPENSATION };
+			if (entry.kind === 'bounds') {
+				const [upper, lower] = await Promise.all([fetchCurve([entry.upper!]), fetchCurve([entry.lower!])]);
+				this.addItem({ ...this.common(entry.name, TARGET_COLORS), ...fromEntry, kind: 'bounds', upper: credited(upper), lower: credited(lower) });
+			} else if (entry.kind === 'compensation') {
+				const builtin = this.setup.compensations.find((compensation) => compensation.id === entry.builtinId);
+				if (!builtin) throw new Error(`${entry.name} isn't built in`);
+				const source = { curve: structuredClone($state.snapshot(builtin.curve)) as Curve, note: builtin.note ?? 'Built in', warnings: [] };
+				this.addItem({ ...this.common(entry.name, RESPONSE_COLORS), catalogId: entry.id, kind: 'curve', role: 'response', source: credited(source) });
+			} else {
+				const role: CurveRole = entry.kind === 'target' ? 'target' : 'response';
+				const source = credited(await fetchCurve(entry.files ?? []));
+				this.addItem({ ...this.common(entry.name, role === 'target' ? TARGET_COLORS : RESPONSE_COLORS), ...fromEntry, kind: 'curve', role, source });
+			}
+		} catch (error) {
+			this.error = `${entry.name}: ${errorText(error)}`;
+		} finally {
+			this.loading = this.loading.filter((id) => id !== entry.id);
 		}
 	}
 

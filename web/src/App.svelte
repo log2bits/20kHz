@@ -9,6 +9,7 @@
 	import ListenTab from './components/ListenTab.svelte';
 	import TopBar from './components/TopBar.svelte';
 	import { builtinCompensations, builtinProfiles, loadCore } from './lib/core';
+	import { loadCatalog } from './lib/catalog';
 	import { Library } from './lib/library.svelte';
 	import { DEFAULT_PROFILE, Setup } from './lib/setup.svelte';
 	import { STAGE_LABELS, Studio } from './lib/studio.svelte';
@@ -31,6 +32,7 @@
 			setup.compensations = builtinCompensations();
 			setup.chooseProfile(DEFAULT_PROFILE);
 			coreReady = true;
+			return loadCatalog().then((entries) => (library.catalog = entries));
 		})
 		.catch((error) => (loadFailed = String(error)));
 
