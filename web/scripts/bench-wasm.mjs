@@ -90,10 +90,10 @@ for (const [name, request] of Object.entries(cases)) {
 	const dragged = current.filters[2];
 	const refitTimes = [];
 	for (let i = 1; i <= REFIT_DRAGS; i++) {
-		const lock = [{ slot: 2, frequency: dragged.frequency * 2 ** (i / REFIT_DRAGS), gain: dragged.gain, q: dragged.q }];
+		const lock = [{ slot: 2, frequency: dragged.frequency * 2 ** (i / REFIT_DRAGS), gain: dragged.gain, q: dragged.q, kind: 'tweak' }];
 		const started = performance.now();
 		current = JSON.parse(session.refit(JSON.stringify(current), JSON.stringify(lock)));
-		JSON.parse(session.curves(JSON.stringify(current)));
+		JSON.parse(session.curves(JSON.stringify(current), JSON.stringify(lock)));
 		refitTimes.push(performance.now() - started);
 	}
 	session.free();

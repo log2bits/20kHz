@@ -4,7 +4,7 @@ import { Session } from './core';
 import { buildRequest, type Inputs } from './request';
 import { SolverClient } from './solverClient';
 import type { SolveMode } from './solverMessages';
-import type { EqCurves, Filter, Lock, Progress, Report, Solution, SolveRequest, Stage } from './types';
+import type { EqCurves, Filter, Lock, LockKind, Progress, Report, Solution, SolveRequest, Stage } from './types';
 
 /** Wait this long after the last wheel notch before re-solving. */
 const WHEEL_SETTLE_MS = 350;
@@ -64,6 +64,8 @@ export class Studio {
 	curves = $state<EqCurves | null>(null);
 	/** Statistics for `shown`, refreshed when it settles (not every drag frame). */
 	report = $state<Report | null>(null);
+	/** The target or bounds center before any tweaks. */
+	baseCenter = $state<number[] | null>(null);
 	solution = $state<Solution | null>(null);
 	locks = $state<Lock[]>([]);
 	selectedSlot = $state<number | null>(null);
@@ -113,7 +115,8 @@ export class Studio {
 		}
 		this.clearResults();
 		// Before and band curves to draw while the first solve runs.
-		this.report = this.session.report({ stage: 'fit', cost: 0, filters: [], offset_db: 0 });
+		this.report = this.session.report({ stage: 'fit', cost: 0, filters: [], offset_db: 0 }, []);
+		this.baseCenter = this.report.center;
 		this.solve({ kind: 'full', warmStart: null });
 	}
 
@@ -121,6 +124,7 @@ export class Studio {
 		this.shown = null;
 		this.curves = null;
 		this.report = null;
+		this.baseCenter = null;
 		this.solution = null;
 		this.frames = [];
 		this.timing = null;
@@ -175,8 +179,13 @@ export class Studio {
 		this.drawQueued = true;
 		requestAnimationFrame(() => {
 			this.drawQueued = false;
-			if (this.session && this.shown) this.curves = this.session.curves($state.snapshot(this.shown) as Progress);
+			this.drawShown();
 		});
+	}
+
+	/** Recomputes the curves for the EQ on screen. */
+	private drawShown(): void {
+		if (this.session && this.shown) this.curves = this.session.curves($state.snapshot(this.shown) as Progress, $state.snapshot(this.locks));
 	}
 
 	private fail(error: unknown): void {
@@ -194,8 +203,12 @@ export class Studio {
 		return this.locks.some((lock) => lock.slot === slot);
 	}
 
-	/** A filter handle was grabbed, moved or let go. Moving refits the rest around it; letting
-	 *  go runs a full solve with it locked. */
+	lockKind(slot: number): LockKind | null {
+		return this.locks.find((lock) => lock.slot === slot)?.kind ?? null;
+	}
+
+	/** A filter handle was grabbed, moved or let go. The dragged filter becomes a tweak: the goal
+	 *  moves with it and the rest keep fitting the original goal. Letting go settles them. */
 	drag(slot: number, phase: 'start' | 'move' | 'end', frequency: number, gain: number): void {
 		if (!this.shown || !this.session) return;
 		const q = this.shown.filters[slot].q;
@@ -206,7 +219,7 @@ export class Studio {
 			this.selectedSlot = slot;
 			return;
 		}
-		this.pendingDrag = { slot, frequency, gain, q };
+		this.pendingDrag = { slot, frequency, gain, q, kind: 'tweak' };
 		if (phase === 'move') {
 			this.queueRefit();
 			return;
@@ -222,18 +235,18 @@ export class Studio {
 		this.solver.cancel();
 		this.stopReplay();
 		this.status = 'dragging';
-		this.pendingDrag = { slot, frequency: filter.frequency, gain: filter.gain, q: filter.q * factor };
+		this.pendingDrag = { slot, frequency: filter.frequency, gain: filter.gain, q: filter.q * factor, kind: 'tweak' };
 		this.applyRefit();
 		clearTimeout(this.wheelTimer);
 		this.wheelTimer = setTimeout(() => this.settle(), WHEEL_SETTLE_MS);
 	}
 
-	/** Typed values from the filter table. */
-	setFilter(slot: number, values: { frequency: number; gain: number; q: number }): void {
+	/** Typed values from the filter table, or a pin where the filter already is. */
+	setFilter(slot: number, values: { frequency: number; gain: number; q: number }, kind: LockKind): void {
 		if (!this.shown) return;
 		this.solver.cancel();
 		this.stopReplay();
-		this.pendingDrag = { slot, ...values };
+		this.pendingDrag = { slot, ...values, kind };
 		this.applyRefit();
 		this.settle();
 	}
@@ -264,7 +277,7 @@ export class Studio {
 		requestAnimationFrame(() => {
 			this.drawQueued = false;
 			this.applyRefit();
-			if (this.session && this.shown) this.curves = this.session.curves($state.snapshot(this.shown) as Progress);
+			this.drawShown();
 		});
 	}
 
@@ -274,7 +287,7 @@ export class Studio {
 		this.pendingDrag = null;
 		try {
 			this.shown = this.session.refit($state.snapshot(this.shown) as Progress, $state.snapshot(this.locks));
-			this.curves = this.session.curves($state.snapshot(this.shown) as Progress);
+			this.drawShown();
 		} catch (error) {
 			this.fail(error);
 		}
@@ -283,7 +296,7 @@ export class Studio {
 	/** After a drag: show the refit's statistics, then polish and snap where the filters are. */
 	private settle(): void {
 		if (!this.session || !this.shown) return;
-		this.report = this.session.report($state.snapshot(this.shown) as Progress);
+		this.report = this.session.report($state.snapshot(this.shown) as Progress, $state.snapshot(this.locks));
 		this.settleFromShown();
 	}
 

@@ -70,12 +70,12 @@ export class Session {
 		return JSON.parse(this.inner.refit(JSON.stringify(current), JSON.stringify(locks)));
 	}
 
-	report(current: Progress): Report {
-		return JSON.parse(this.inner.report(JSON.stringify(current)));
+	report(current: Progress, locks: Lock[]): Report {
+		return JSON.parse(this.inner.report(JSON.stringify(current), JSON.stringify(locks)));
 	}
 
-	curves(current: Progress): EqCurves {
-		return JSON.parse(this.inner.curves(JSON.stringify(current)));
+	curves(current: Progress, locks: Lock[]): EqCurves {
+		return JSON.parse(this.inner.curves(JSON.stringify(current), JSON.stringify(locks)));
 	}
 
 	free(): void {

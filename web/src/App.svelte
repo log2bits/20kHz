@@ -32,18 +32,21 @@
 	const curves = $derived(studio.curves);
 	const frequencies = $derived(report?.frequencies ?? []);
 	const isBounds = $derived(report?.is_bounds ?? true);
-	const bandLabel = $derived(isBounds ? 'Bounds center' : 'Target');
+	const hasTweaks = $derived(studio.locks.some((lock) => lock.kind === 'tweak'));
+	const bandLabel = $derived(`${isBounds ? 'Bounds center' : 'Target'}${hasTweaks ? ' with tweaks' : ''}`);
+	// Tweaks move the goal, and the curves follow them every drag frame. The report only
+	// updates when a drag settles.
+	const center = $derived(curves?.center ?? report?.center ?? []);
 	const band = $derived(
-		report
-			? { upper: report.center.map((c, i) => c + report.half_width[i]), lower: report.center.map((c, i) => c - report.half_width[i]) }
-			: null,
+		report ? { upper: center.map((c, i) => c + report.half_width[i]), lower: center.map((c, i) => c - report.half_width[i]) } : null,
 	);
 	const mainSeries = $derived.by((): Series[] => {
 		if (!report) return [];
-		const series: Series[] = [
-			{ id: 'center', label: bandLabel, color: COLORS.center, values: report.center, dashed: true, width: 1.3 },
-			{ id: 'before', label: 'Before', color: COLORS.before, values: report.before },
-		];
+		const series: Series[] = [{ id: 'center', label: bandLabel, color: COLORS.center, values: center, dashed: true, width: 1.3 }];
+		if (hasTweaks && studio.baseCenter) {
+			series.push({ id: 'original', label: isBounds ? 'Original center' : 'Original target', color: COLORS.center, values: studio.baseCenter, dashed: true, width: 0.8 });
+		}
+		series.push({ id: 'before', label: 'Before', color: COLORS.before, values: report.before });
 		if (curves) series.push({ id: 'after', label: 'After EQ', color: COLORS.after, values: curves.after, width: 2.1 });
 		return series;
 	});
@@ -51,7 +54,7 @@
 
 	const zSeries = $derived.by((): Series[] => {
 		if (!report) return [];
-		const z = (values: number[]) => values.map((v, i) => (v - report.center[i]) / report.half_width[i]);
+		const z = (values: number[]) => values.map((v, i) => (v - center[i]) / report.half_width[i]);
 		const series: Series[] = [{ id: 'before', label: 'Before', color: COLORS.before, values: z(report.before), width: 1.5 }];
 		if (curves) series.push({ id: 'after', label: 'After EQ', color: COLORS.after, values: z(curves.after), width: 1.8 });
 		return series;
@@ -104,7 +107,7 @@
 			case 'solving':
 				return studio.shown ? `${STAGE_LABELS[studio.shown.stage]}...` : 'Solving...';
 			case 'dragging':
-				return 'Dragging. The other filters refit as you go, and letting go settles them where they are.';
+				return 'Dragging. The goal moves with your filter, and the others keep fitting the original.';
 			case 'error':
 				return studio.message;
 			default:
@@ -160,7 +163,7 @@
 			{#if curves}
 				<Graph
 					title="Filters"
-					stats="{filterStats}. Drag a number to move a filter, scroll on it to change Q.{idleCount > 0 ? ` ${idleCount} unused, set them in the table.` : ''}"
+					stats="{filterStats}. Drag a number to tweak a filter on top of the fit, scroll on it to change Q.{idleCount > 0 ? ` ${idleCount} unused, set them in the table.` : ''}"
 					{frequencies}
 					series={[{ id: 'eq', label: 'Combined EQ', color: COLORS.after, values: curves.eq, width: 2 }]}
 					{thinLines}

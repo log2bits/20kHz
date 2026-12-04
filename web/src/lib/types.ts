@@ -111,11 +111,16 @@ export interface Progress {
 	offset_db: number;
 }
 
+/** `pin` keeps a filter where it is and fits the others around it. `tweak` also moves the
+ *  goal by the filter's curve, so the others leave its effect alone. */
+export type LockKind = 'pin' | 'tweak';
+
 export interface Lock {
 	slot: number;
 	frequency: number;
 	gain: number;
 	q: number;
+	kind: LockKind;
 }
 
 export interface ShapeStats {
@@ -157,6 +162,8 @@ export interface Solution {
 
 export interface EqCurves {
 	eq: number[];
+	/** The target or bounds center, moved by any tweaks. */
+	center: number[];
 	after: number[];
 	filters: number[][];
 }

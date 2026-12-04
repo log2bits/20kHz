@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { isIdle, type Studio } from '../lib/studio.svelte';
-	import type { Filter } from '../lib/types';
+	import type { Filter, LockKind } from '../lib/types';
 
 	let { studio }: { studio: Studio } = $props();
 
@@ -10,6 +10,11 @@
 		high_shelf: 'High shelf',
 		low_pass: 'Low pass',
 		high_pass: 'High pass',
+	};
+	const LOCK_LABELS: Record<LockKind, string> = { pin: 'Pinned', tweak: 'Tweak' };
+	const LOCK_HELP: Record<LockKind, string> = {
+		pin: 'Pinned. The others fit around it. Click to let the solver move it.',
+		tweak: 'A tweak on top of the fit. The others ignore its effect. Click to let the solver move it.',
 	};
 	/** Knockouts below this rms z change are shown as a dash. */
 	const NEGLIGIBLE_KNOCKOUT = 0.005;
@@ -28,7 +33,7 @@
 		const value = Number(text);
 		if (!Number.isFinite(value) || (field !== 'gain' && value <= 0)) return;
 		const current = filters[slot];
-		studio.setFilter(slot, { frequency: current.frequency, gain: current.gain, q: current.q, [field]: value });
+		studio.setFilter(slot, { frequency: current.frequency, gain: current.gain, q: current.q, [field]: value }, 'tweak');
 	}
 </script>
 
@@ -42,12 +47,12 @@
 				<th>dB</th>
 				<th>Q</th>
 				<th title="How much the rms error grows with this filter off">Knockout</th>
-				<th><span class="sr-only">Lock</span></th>
+				<th><span class="sr-only">Pin or tweak</span></th>
 			</tr>
 		</thead>
 		<tbody>
 			{#each filters as filter, slot (slot)}
-				{@const locked = studio.isLocked(slot)}
+				{@const kind = studio.lockKind(slot)}
 				{@const knock = knockout(filter)}
 				<tr class:selected={studio.selectedSlot === slot} class:idle={isIdle(filter)}>
 					<td>{slot + 1}</td>
@@ -59,11 +64,11 @@
 					<td>
 						<button
 							class="lock"
-							class:on={locked}
-							onclick={() => (locked ? studio.unlock(slot) : studio.setFilter(slot, filter))}
-							title={locked ? 'Locked. Click to let the solver move it.' : 'Lock where it is'}
+							class:on={kind !== null}
+							onclick={() => (kind ? studio.unlock(slot) : studio.setFilter(slot, filter, 'pin'))}
+							title={kind ? LOCK_HELP[kind] : 'Pin it here and fit the others around it'}
 						>
-							{locked ? 'Locked' : 'Lock'}
+							{kind ? LOCK_LABELS[kind] : 'Pin'}
 						</button>
 					</td>
 				</tr>
@@ -74,7 +79,7 @@
 {#if studio.locks.length > 0}
 	<div class="lock-actions">
 		<button onclick={() => studio.unlockAll()}>Unlock all and re-solve</button>
-		<button onclick={() => studio.solveFromScratch()} title="Search again with the locks held. Other filters may move a lot.">Re-solve around locks</button>
+		<button onclick={() => studio.solveFromScratch()} title="Search again with pins and tweaks held. Other filters may move a lot.">Re-solve from scratch</button>
 	</div>
 {/if}
 

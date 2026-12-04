@@ -84,7 +84,7 @@ One solver, in four stages. `Solver` runs them one small step per call (a pursui
 
 On the 9 benchmark cases it takes a median of 80 ms on one thread (worst 190 ms) and 41 ms on 16. The answer shown is within 1% of the final cost after a median of 14 ms. The old solver ran 128 random multistarts plus heavy basin hopping and took 6 to 66 s on one thread. The new one's costs are a median of 0.5% higher, and its summed EQ is within 0.31 dB SD of the old one's on every case. The worst cost is a synthetic V shape at 30% higher, where the new EQ cuts up to 2 dB less above 8 kHz.
 
-Dragging uses two more pieces. A `Lock` pins a slot's bounds to where the user put it, snapped to the device grid, so every stage works around it. `Refitter` runs 12 LM iterations with the locked filters held, which takes about 1 ms in wasm, so the other filters follow the pointer. Letting go runs a full solve with the lock, warm-started from the dragged EQ.
+Dragging uses two more pieces. A `Lock` holds a slot where the user put it, snapped to the device grid, so every stage works around it. A pin lock is fitted around. A tweak lock also moves the target or bounds by its own curve, so the other filters leave its effect alone. Dragging makes tweaks. `Refitter` runs 12 LM iterations with the locked filters held, which takes about 1 ms in wasm. Letting go runs `Solver::settle`, which only polishes and snaps from the dragged EQ.
 
 ## Decisions and differences from the prototype
 
