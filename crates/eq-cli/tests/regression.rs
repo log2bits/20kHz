@@ -308,7 +308,8 @@ fn avoiding_clipping_without_a_preamp_only_cuts() {
 #[test]
 fn avoiding_clipping_with_a_preamp_lowers_the_peak_to_0_db() {
 	let solution = solve_with_volume(Volume::AvoidClipping, true);
-	assert!(solution.filters.iter().any(|filter| filter.gain > 0.0));
+	// Boosts cost nothing extra here, so the EQ should use them and lean on the preamp.
+	assert!(solution.report.max_eq_db > 1.0);
 	assert!((solution.preamp + solution.report.max_eq_db.max(0.0)).abs() < 1e-9);
 }
 

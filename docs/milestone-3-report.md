@@ -210,9 +210,9 @@ On the Logitech bounds with a shelves-and-peaks profile:
 | Mode | Preamp | EQ peak | Preamp | Volume change |
 | --- | --- | --- | --- | --- |
 | Avoid clipping | no | -0.4 dB | 0 | -3.7 dB |
-| Avoid clipping | yes | -0.2 dB | 0 | -3.3 dB |
+| Avoid clipping | yes | +4.1 dB | -4.1 dB | -3.2 dB |
 | Keep volume | no | +3.3 dB | 0 | 0.0 dB |
 | Keep volume | yes | +4.1 dB | -0.85 dB | 0.0 dB |
 
-Avoid clipping with a preamp still ends up mostly cutting, because the boost cost that comes with a preamp makes boosts expensive. So the preamp often lands near 0. Four new regression tests check each case, and all the Rust tests pass. In the browser the four cases match, with no console errors and no sideways scroll.
+At first Avoid clipping with a preamp still mostly cut, because a preamp also turned on a small cost for every dB of boost. The preamp landed near 0 and the mode barely differed from cuts only. That cost now only applies in the free mode, since the other two set the preamp from the result. Four new regression tests check each case, and all the Rust tests pass. In the browser the four cases match, with no console errors and no sideways scroll.
 

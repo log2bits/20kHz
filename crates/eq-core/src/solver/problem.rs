@@ -167,7 +167,10 @@ impl Problem {
 		upper.push(initial_offset + OFFSET_SEARCH_DB);
 
 		let keep_volume = options.volume == Volume::KeepVolume;
-		let boost_penalty = options.boost_penalty.unwrap_or(if profile.preamp && !keep_volume { DEFAULT_BOOST_PENALTY } else { 0.0 });
+		// Only the free mode keeps the old cost on boosts with a preamp. The other modes set the
+		// preamp from the result, so boosts cost nothing extra.
+		let boost_penalty =
+			options.boost_penalty.unwrap_or(if profile.preamp && options.volume == Volume::Free { DEFAULT_BOOST_PENALTY } else { 0.0 });
 		Ok(Problem {
 			basis: FrequencyBasis::new(&frequencies, profile.sample_rate),
 			erb_weights: erb_weights(&frequencies),

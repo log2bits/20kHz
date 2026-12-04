@@ -149,8 +149,7 @@ pub struct SolveOptions {
 	pub weighting: Option<Curve>,
 	/// What the EQ does to loudness, and how the preamp is set.
 	pub volume: Volume,
-	/// Cost on positive EQ. `None`: 0.1 when the profile has a preamp and the volume isn't
-	/// kept, otherwise 0. With no preamp and a DSP that handles boosts there's nothing to save.
+	/// Cost on positive EQ. `None`: 0.1 with a preamp in the free mode, otherwise 0.
 	pub boost_penalty: Option<f64>,
 	/// Soft cap on Q above a frequency, so filters don't chase narrow treble detail.
 	pub treble_q_cap: Option<TrebleQCap>,
