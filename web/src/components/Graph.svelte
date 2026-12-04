@@ -68,6 +68,8 @@
 		svgElement = $bindable(null),
 	}: Props = $props();
 
+	const uid = $props.id();
+	const clipId = `plot-${uid}`;
 	const MARGIN = { top: 8, right: 12, bottom: 22, left: 36 };
 	const HANDLE_RADIUS = 9;
 	const WHEEL_Q_STEP = 1.08;
@@ -176,6 +178,9 @@
 		font-family="system-ui, sans-serif"
 	>
 		<rect {width} {height} fill="#1a1a19" />
+		<defs>
+			<clipPath id={clipId}><rect x="0" y="0" width={plotWidth} height={plotHeight} /></clipPath>
+		</defs>
 		<g transform="translate({MARGIN.left},{MARGIN.top})">
 			{#each yTicks as tick (tick)}
 				<line x1="0" x2={plotWidth} y1={y(tick)} y2={y(tick)} stroke="#2c2c2a" />
@@ -186,6 +191,7 @@
 				<text x={x(tick)} y={plotHeight + 15} text-anchor="middle" fill="#8a8980" font-size="11">{formatFrequency(tick)}</text>
 			{/each}
 			<text x="-30" y="-1" fill="#8a8980" font-size="10">{yUnit}</text>
+			<g clip-path="url(#{clipId})">
 			{#if band && frequencies.length > 0}
 				<path d={bandPath} fill="#6b6a63" fill-opacity="0.35" />
 			{/if}
@@ -220,6 +226,7 @@
 					/>
 				{/if}
 			{/each}
+			</g>
 			{#each handles as handle (handle.slot)}
 				{@const hx = x(handle.frequency)}
 				{@const hy = y(Math.max(yDomain[0], Math.min(yDomain[1], handle.gain)))}
