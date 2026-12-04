@@ -1,0 +1,295 @@
+//! Everything a solve needs, resampled onto one grid, plus the parameter layout.
+//!
+//! Parameters are `[log10 fc, gain dB, log10 q]` per slot, then the level offset in dB.
+
+use super::{Goal, Regularization, SolveError, SolveRequest, TrebleQCap};
+use crate::curve::{Curve, Domain};
+use crate::filter::{Filter, FilterType, FrequencyBasis};
+use crate::grid::{interp_log, log_grid, AUDIBLE_MAX_HZ, AUDIBLE_MIN_HZ};
+use crate::profile::{Slot, Slots};
+use crate::smoothing::{smooth_onto, Smoothing};
+
+/// Points on the grid the answer is polished and reported on, log spaced from 20 Hz to 20 kHz.
+pub const GRID_POINTS: usize = 320;
+pub const PARAMS_PER_FILTER: usize = 3;
+/// How far the level offset may move from its starting guess, in dB.
+const OFFSET_SEARCH_DB: f64 = 30.0;
+/// Band exponent for target matching (plain least squares).
+const TARGET_EXPONENT: f64 = 2.0;
+/// Band exponent for bounds: nearly flat near the center, steep past the bounds.
+const BOUNDS_EXPONENT: f64 = 4.0;
+const DEFAULT_BOOST_PENALTY: f64 = 0.1;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum BandCost {
+	/// weight * |z|^exponent
+	Power { exponent: f64 },
+	/// max(|z| - margin, 0)^2 plus a small cost on the EQ itself.
+	KeepShape,
+}
+
+pub struct Problem {
+	pub(crate) frequencies: Vec<f64>,
+	pub(crate) basis: FrequencyBasis,
+	/// Smoothed, DF-compensated measurement. This is what gets fitted.
+	pub(crate) response: Vec<f64>,
+	/// Unsmoothed version, for display and the error statistics.
+	pub(crate) response_unsmoothed: Vec<f64>,
+	pub(crate) center: Vec<f64>,
+	pub(crate) half_width: Vec<f64>,
+	/// sqrt(weight / total weight) per point, zero outside the fit range.
+	pub(crate) point_weights: Vec<f64>,
+	/// 1 / sqrt(points), for terms that cover the whole range.
+	pub(crate) uniform_weight: f64,
+	pub(crate) erb_weights: Vec<f64>,
+	pub(crate) band_cost: BandCost,
+	pub(crate) regularization: Regularization,
+	pub(crate) zero_mean: bool,
+	pub(crate) boost_penalty: f64,
+	pub(crate) max_boost: Option<f64>,
+	pub(crate) has_preamp: bool,
+	pub(crate) treble_q_cap: Option<TrebleQCap>,
+	pub(crate) slots: Vec<Slot>,
+	pub(crate) filter_types: Vec<FilterType>,
+	/// Every pair of peak slots, for the repulsion terms.
+	pub(crate) peak_pairs: Vec<(usize, usize)>,
+	pub(crate) sort_output: bool,
+	pub(crate) lower: Vec<f64>,
+	pub(crate) upper: Vec<f64>,
+	pub(crate) initial_offset: f64,
+	pub(crate) seed: u64,
+	/// Whether the goal is a band (bounds) rather than a target with a tolerance. Only changes labels.
+	pub(crate) is_bounds: bool,
+}
+
+impl Problem {
+	pub fn new(request: &SolveRequest) -> Result<Problem, SolveError> {
+		Problem::with_grid(request, GRID_POINTS)
+	}
+
+	/// The same problem on a grid of `points` log-spaced points.
+	pub(crate) fn with_grid(request: &SolveRequest, points: usize) -> Result<Problem, SolveError> {
+		let options = &request.options;
+		let profile = &request.profile;
+		profile.validate().map_err(|e| SolveError(e.0))?;
+		check_curve(&request.measurement, "measurement")?;
+		let (fit_low, fit_high) = options.fit_range;
+		if !(fit_low > 0.0 && fit_high > fit_low) {
+			return Err(SolveError(format!("bad fit range {fit_low} to {fit_high} Hz")));
+		}
+
+		let frequencies = log_grid(points, AUDIBLE_MIN_HZ, AUDIBLE_MAX_HZ);
+		let compensation = match &request.compensation {
+			Some(curve) => {
+				check_curve(curve, "compensation")?;
+				interp_log(&frequencies, &curve.frequencies, &curve.values)
+			}
+			None => vec![0.0; frequencies.len()],
+		};
+		let compensate = |curve: &Curve, values: Vec<f64>| -> Vec<f64> {
+			match curve.meta.domain {
+				Domain::Raw => values.iter().zip(&compensation).map(|(v, d)| v - d).collect(),
+				Domain::Compensated => values,
+			}
+		};
+		let measurement = &request.measurement;
+		let response = compensate(measurement, smooth_onto(measurement, options.smoothing, &frequencies));
+		let response_unsmoothed = compensate(measurement, smooth_onto(measurement, Smoothing::None, &frequencies));
+
+		let (center, half_width, band_cost, is_bounds) = match &request.goal {
+			Goal::Target { target, tolerance } | Goal::Match { target, tolerance } => {
+				check_curve(target, "target")?;
+				let smoothing = if matches!(request.goal, Goal::Match { .. }) { options.smoothing } else { Smoothing::None };
+				let center = compensate(target, smooth_onto(target, smoothing, &frequencies));
+				let half = frequencies.iter().map(|&f| tolerance.at(f)).collect();
+				(center, half, BandCost::Power { exponent: TARGET_EXPONENT }, false)
+			}
+			Goal::BoundsCenter { upper, lower } | Goal::KeepShape { upper, lower } => {
+				check_curve(upper, "upper bound")?;
+				check_curve(lower, "lower bound")?;
+				let upper_values = compensate(upper, interp_log(&frequencies, &upper.frequencies, &upper.values));
+				let lower_values = compensate(lower, interp_log(&frequencies, &lower.frequencies, &lower.values));
+				if upper_values.iter().zip(&lower_values).any(|(u, l)| u <= l) {
+					return Err(SolveError("the upper bound has to sit above the lower bound everywhere".into()));
+				}
+				let center = upper_values.iter().zip(&lower_values).map(|(u, l)| (u + l) / 2.0).collect();
+				let half = upper_values.iter().zip(&lower_values).map(|(u, l)| (u - l) / 2.0).collect();
+				let cost = if matches!(request.goal, Goal::KeepShape { .. }) {
+					BandCost::KeepShape
+				} else {
+					BandCost::Power { exponent: BOUNDS_EXPONENT }
+				};
+				(center, half, cost, true)
+			}
+		};
+
+		let weighting = options.weighting.as_ref().map(|w| interp_log(&frequencies, &w.frequencies, &w.values));
+		let raw_weights: Vec<f64> = frequencies
+			.iter()
+			.enumerate()
+			.map(|(i, &f)| {
+				let in_range = if f >= fit_low * (1.0 - 1e-9) && f <= fit_high * (1.0 + 1e-9) { 1.0 } else { 0.0 };
+				in_range * weighting.as_ref().map_or(1.0, |w| w[i].max(0.0))
+			})
+			.collect();
+		let total_weight: f64 = raw_weights.iter().sum();
+		if total_weight <= 0.0 {
+			return Err(SolveError("nothing to fit: the fit range or weighting leaves no points".into()));
+		}
+		let point_weights = raw_weights.iter().map(|w| (w / total_weight).sqrt()).collect();
+
+		let slots = profile.slots();
+		let filter_types: Vec<FilterType> = slots.iter().map(|s| s.slot_type.into()).collect();
+		let (lower, upper) = parameter_bounds(&slots, profile.cuts_only);
+		let mut offsets: Vec<f64> = center.iter().zip(&response).map(|(c, r): (&f64, &f64)| c - r).collect();
+		offsets.sort_by(f64::total_cmp);
+		let middle = offsets.len() / 2;
+		let initial_offset = (offsets[middle - 1] + offsets[middle]) / 2.0;
+		let (mut lower, mut upper) = (lower, upper);
+		lower.push(initial_offset - OFFSET_SEARCH_DB);
+		upper.push(initial_offset + OFFSET_SEARCH_DB);
+
+		let boost_penalty = options.boost_penalty.unwrap_or(if profile.preamp && !options.zero_mean { DEFAULT_BOOST_PENALTY } else { 0.0 });
+		Ok(Problem {
+			basis: FrequencyBasis::new(&frequencies, profile.sample_rate),
+			erb_weights: erb_weights(&frequencies),
+			uniform_weight: 1.0 / (frequencies.len() as f64).sqrt(),
+			frequencies,
+			response,
+			response_unsmoothed,
+			center,
+			half_width,
+			point_weights,
+			band_cost,
+			regularization: options.regularization.unwrap_or_else(|| Regularization::for_goal(&request.goal)),
+			zero_mean: options.zero_mean,
+			boost_penalty,
+			max_boost: profile.max_boost,
+			has_preamp: profile.preamp,
+			treble_q_cap: options.treble_q_cap,
+			sort_output: matches!(profile.slots, Slots::Uniform { .. }),
+			slots,
+			peak_pairs: peak_pairs(&filter_types),
+			filter_types,
+			lower,
+			upper,
+			initial_offset,
+			seed: options.seed,
+			is_bounds,
+		})
+	}
+
+	pub fn filter_count(&self) -> usize {
+		self.slots.len()
+	}
+
+	pub fn param_count(&self) -> usize {
+		self.slots.len() * PARAMS_PER_FILTER + 1
+	}
+
+	pub(crate) fn offset_index(&self) -> usize {
+		self.param_count() - 1
+	}
+
+	pub(crate) fn is_quantized(&self) -> bool {
+		self.slots.iter().any(|s| s.fc.is_quantized() || s.gain.is_quantized() || s.q.is_quantized())
+	}
+
+	pub(crate) fn filter_from_params(&self, params: &[f64], slot: usize) -> Filter {
+		let base = slot * PARAMS_PER_FILTER;
+		Filter {
+			filter_type: self.filter_types[slot],
+			frequency: 10f64.powf(params[base]),
+			gain: params[base + 1],
+			q: 10f64.powf(params[base + 2]),
+		}
+	}
+
+	pub(crate) fn filter_curve_into(&self, params: &[f64], slot: usize, out: &mut [f64]) {
+		let base = slot * PARAMS_PER_FILTER;
+		self.basis.magnitude_db_into(
+			self.filter_types[slot],
+			10f64.powf(params[base]),
+			params[base + 1],
+			10f64.powf(params[base + 2]),
+			out,
+		);
+	}
+
+	/// The summed EQ of every slot, in dB.
+	pub(crate) fn eq_curve(&self, params: &[f64]) -> Vec<f64> {
+		let mut eq = vec![0.0; self.frequencies.len()];
+		let filters = (0..self.filter_count()).map(|slot| {
+			let base = slot * PARAMS_PER_FILTER;
+			(self.filter_types[slot], 10f64.powf(params[base]), params[base + 1], 10f64.powf(params[base + 2]))
+		});
+		self.basis.chain_db_into(filters, &mut eq);
+		eq
+	}
+
+	pub(crate) fn filter_curves(&self, params: &[f64]) -> Vec<Vec<f64>> {
+		(0..self.filter_count())
+			.map(|slot| {
+				let mut curve = vec![0.0; self.frequencies.len()];
+				self.filter_curve_into(params, slot, &mut curve);
+				curve
+			})
+			.collect()
+	}
+
+	pub(crate) fn output_filters(&self, params: &[f64]) -> Vec<Filter> {
+		let mut filters: Vec<Filter> = (0..self.filter_count()).map(|slot| self.filter_from_params(params, slot)).collect();
+		if self.sort_output {
+			filters.sort_by(|a, b| a.frequency.total_cmp(&b.frequency));
+		}
+		filters
+	}
+
+	/// Indices of points inside the fit range.
+	pub(crate) fn fitted_points(&self) -> impl Iterator<Item = usize> + '_ {
+		(0..self.frequencies.len()).filter(|&i| self.point_weights[i] > 0.0)
+	}
+
+	pub(crate) fn z(&self, i: usize, eq: f64, offset: f64) -> f64 {
+		(self.response[i] + eq + offset - self.center[i]) / self.half_width[i]
+	}
+}
+
+fn check_curve(curve: &Curve, label: &str) -> Result<(), SolveError> {
+	if curve.len() < 2 {
+		return Err(SolveError(format!("the {label} needs at least two points")));
+	}
+	if curve.values.iter().chain(&curve.frequencies).any(|v| !v.is_finite()) {
+		return Err(SolveError(format!("the {label} has values that aren't numbers")));
+	}
+	Ok(())
+}
+
+fn peak_pairs(filter_types: &[FilterType]) -> Vec<(usize, usize)> {
+	let peaks: Vec<usize> = (0..filter_types.len()).filter(|&s| filter_types[s] == FilterType::Peak).collect();
+	peaks.iter().enumerate().flat_map(|(position, &i)| peaks[position + 1..].iter().map(move |&j| (i, j))).collect()
+}
+
+fn parameter_bounds(slots: &[Slot], cuts_only: bool) -> (Vec<f64>, Vec<f64>) {
+	let mut lower = Vec::with_capacity(slots.len() * PARAMS_PER_FILTER + 1);
+	let mut upper = Vec::with_capacity(slots.len() * PARAMS_PER_FILTER + 1);
+	for slot in slots {
+		let gain_max = if cuts_only { slot.gain.max().min(0.0) } else { slot.gain.max() };
+		lower.extend([slot.fc.min().log10(), slot.gain.min().min(gain_max), slot.q.min().log10()]);
+		upper.extend([slot.fc.max().log10(), gain_max, slot.q.max().log10()]);
+	}
+	(lower, upper)
+}
+
+/// Weight of each log-spaced grid point on the ERB-number axis, summing to 1.
+fn erb_weights(frequencies: &[f64]) -> Vec<f64> {
+	let raw: Vec<f64> = frequencies
+		.iter()
+		.map(|&f| {
+			let u = 4.37 * f / 1000.0;
+			u / (u + 1.0)
+		})
+		.collect();
+	let total: f64 = raw.iter().sum();
+	raw.iter().map(|w| w / total).collect()
+}

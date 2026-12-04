@@ -1,0 +1,16 @@
+[package]
+name = "eq-core"
+description = "Curves, parsers, smoothing, filters, device profiles and the PEQ solver for EQ Studio"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[features]
+default = []
+# Spread the basin-hopping tries over threads. Native only. The web runs one solve per worker.
+parallel = ["dep:rayon"]
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+rayon = { workspace = true, optional = true }

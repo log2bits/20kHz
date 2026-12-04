@@ -1,0 +1,15 @@
+{
+	"name": "oratory1990's FT1 preset scored against the preference bounds",
+	"measurement": "data/FT1.txt",
+	"compensation": "data/5128 DF.txt",
+	"goal": { "mode": "bounds_center", "upper": "data/bound_upper.txt", "lower": "data/bound_lower.txt" },
+	"profile": "Equalizer APO",
+	"preset": "data/ft1_oratory1990_EqualizerAPO.txt",
+	"expected": {
+		"note": "Apply only. The prototype script reported 32% to 6% outside, aligning each curve by weighted least squares over 50 Hz to 10 kHz. eq-core aligns with the solver's own band cost, which gives 35% to 1% on the same curves. Re-aligning eq-core's curves the script's way gives 32% and 6%. The summed EQ matches the prototype's within 0.03 dB.",
+		"outside_before_percent": 35.0,
+		"outside_after_max_percent": 2.0,
+		"prototype_curves": "prototype/ft1_oratory1990_curves.csv",
+		"max_eq_difference_db": 0.05
+	}
+}

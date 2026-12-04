@@ -1,0 +1,59 @@
+//! Built-in diffuse field (DF) curves, one per rig and device kind.
+
+use crate::curve::{Curve, DeviceKind, Domain, Rig};
+use crate::parse::{parse_curve, ParseOptions};
+
+pub struct BuiltinCompensation {
+	pub id: &'static str,
+	pub name: &'static str,
+	pub rig: Rig,
+	pub kind: DeviceKind,
+	text: &'static str,
+}
+
+pub const BUILTIN_COMPENSATIONS: &[BuiltinCompensation] = &[
+	BuiltinCompensation {
+		id: "5128",
+		name: "5128 DF (over-ear)",
+		rig: Rig::Bk5128,
+		kind: DeviceKind::OverEar,
+		text: include_str!("../assets/compensation/5128_over_ear.txt"),
+	},
+	BuiltinCompensation {
+		id: "iem",
+		name: "IEM DF",
+		rig: Rig::Other,
+		kind: DeviceKind::Iem,
+		text: include_str!("../assets/compensation/iem.txt"),
+	},
+];
+
+impl BuiltinCompensation {
+	pub fn curve(&self) -> Curve {
+		let mut curve = parse_curve(self.text, self.name, &ParseOptions::default()).expect("built-in DF curves parse").curves.remove(0);
+		curve.meta.rig = self.rig;
+		curve.meta.kind = self.kind;
+		curve.meta.domain = Domain::Raw;
+		curve
+	}
+}
+
+pub fn builtin_compensation(id: &str) -> Option<Curve> {
+	BUILTIN_COMPENSATIONS.iter().find(|c| c.id.eq_ignore_ascii_case(id)).map(BuiltinCompensation::curve)
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn builtins_parse_and_cover_the_audible_range() {
+		for builtin in BUILTIN_COMPENSATIONS {
+			let curve = builtin.curve();
+			assert!(curve.len() > 100, "{}", builtin.name);
+			assert!(curve.frequencies[0] <= 20.0 && *curve.frequencies.last().unwrap() >= 19000.0, "{}", builtin.name);
+		}
+		let df = builtin_compensation("5128").unwrap();
+		assert!((df.value_at(3000.0) - 16.25).abs() < 0.5);
+	}
+}

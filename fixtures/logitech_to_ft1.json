@@ -1,0 +1,16 @@
+{
+	"name": "Logitech matched to the FiiO FT1",
+	"measurement": "data/Logitech.txt",
+	"compensation": "data/5128 DF.txt",
+	"goal": { "mode": "match", "target": "data/FT1.txt" },
+	"profile": "Logitech G Hub",
+	"expected": {
+		"note": "Prototype: target band from make_target_band.py (1.5 dB widening to 3 dB from 6 to 16 kHz), p = 2, no boost penalty. Error SD 2.14 to 0.51 dB over 50 Hz to 10 kHz, cost 0.0179. The prototype built the band on a 400 point grid, so costs differ a little.",
+		"prototype_cost": 0.0179,
+		"outside_before_percent": 54.0,
+		"outside_after_max_percent": 2.0,
+		"error_sd_before_db": 2.14,
+		"error_sd_after_max_db": 0.6,
+		"prototype_curves": "prototype/logitech_to_ft1_curves.csv"
+	}
+}
