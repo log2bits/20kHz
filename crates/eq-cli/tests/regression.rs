@@ -262,3 +262,20 @@ fn left_and_right_average_matches_the_prototype_file() {
 		assert!((average.value_at(*frequency) - value).abs() < 0.01, "{frequency} Hz");
 	}
 }
+
+#[test]
+fn a_graphic_eq_export_scores_like_the_parametric_preset() {
+	use eq_core::parse::preset::{parse_preset, to_graphic_eq, ParsedPreset};
+	let (job, _) = load("nothing_ear3_iem_bounds");
+	let request = job.request().unwrap();
+	let solution = solver::solve(&request).unwrap();
+	let parametric = solver::evaluate(&request, &ParsedPreset::Parametric(solution.preset())).unwrap();
+	let graphic_text = to_graphic_eq(&solution.preset(), request.profile.sample_rate);
+	let graphic = parse_preset(&graphic_text).unwrap();
+	assert!(matches!(graphic, ParsedPreset::Graphic(_)));
+	let graphic = solver::evaluate(&request, &graphic).unwrap();
+	let (a, b) = (&parametric.after_stats, &graphic.after_stats);
+	println!("parametric rms z {:.4}, SD {:.3} dB; graphic rms z {:.4}, SD {:.3} dB", a.rms_z, a.error_sd_db, b.rms_z, b.error_sd_db);
+	assert!((a.rms_z - b.rms_z).abs() < 0.02 && (a.error_sd_db - b.error_sd_db).abs() < 0.05);
+	assert!(graphic.filters.is_empty());
+}

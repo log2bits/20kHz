@@ -38,7 +38,8 @@ pub use stepper::{EqCurves, Refitter, Solver};
 
 use crate::curve::Curve;
 use crate::filter::Filter;
-use crate::parse::preset::Preset;
+use crate::grid::interp_log;
+use crate::parse::preset::{ParsedPreset, Preset};
 use crate::profile::DeviceProfile;
 use crate::smoothing::Smoothing;
 use serde::{Deserialize, Serialize};
@@ -278,9 +279,15 @@ pub fn solve_watched(request: &SolveRequest, mut on_progress: impl FnMut(&Progre
 }
 
 /// Scores an existing preset (say, someone else's EQ) against the same goal, without solving.
-pub fn evaluate(request: &SolveRequest, preset: &Preset) -> Result<Report, SolveError> {
+pub fn evaluate(request: &SolveRequest, preset: &ParsedPreset) -> Result<Report, SolveError> {
 	let problem = Problem::new(request)?;
-	Ok(report::build_for_filters(&problem, &preset.filters))
+	Ok(match preset {
+		ParsedPreset::Parametric(preset) => report::build_for_filters(&problem, &preset.filters),
+		ParsedPreset::Graphic(gains) => {
+			let eq = interp_log(&problem.frequencies, &gains.frequencies, &gains.values);
+			report::build_for_curve(&problem, eq)
+		}
+	})
 }
 
 #[cfg(test)]

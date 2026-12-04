@@ -57,18 +57,27 @@ pub struct Report {
 
 pub(crate) fn build(problem: &Problem, params: &[f64]) -> Report {
 	let filters = problem.output_filters(params);
-	build_with_offset(problem, &filters, params[problem.offset_index()])
+	build_with_offset(problem, &filters, problem.basis.chain_db(&filters), params[problem.offset_index()])
 }
 
+/// For an existing parametric preset, level-aligned to the goal.
 pub(crate) fn build_for_filters(problem: &Problem, filters: &[Filter]) -> Report {
-	let eq = problem.basis.chain_db(filters);
-	let offset = best_data_offset(problem, &eq);
-	build_with_offset(problem, filters, offset)
+	build_for_eq(problem, filters, problem.basis.chain_db(filters))
 }
 
-fn build_with_offset(problem: &Problem, filters: &[Filter], offset: f64) -> Report {
+/// For an EQ given as a curve on the problem's grid, like a graphic EQ. There are no filters
+/// to knock out.
+pub(crate) fn build_for_curve(problem: &Problem, eq: Vec<f64>) -> Report {
+	build_for_eq(problem, &[], eq)
+}
+
+fn build_for_eq(problem: &Problem, filters: &[Filter], eq: Vec<f64>) -> Report {
+	let offset = best_data_offset(problem, &eq);
+	build_with_offset(problem, filters, eq, offset)
+}
+
+fn build_with_offset(problem: &Problem, filters: &[Filter], eq: Vec<f64>, offset: f64) -> Report {
 	let points = problem.frequencies.len();
-	let eq = problem.basis.chain_db(filters);
 	let zeros = vec![0.0; points];
 	let offset_before = best_data_offset(problem, &zeros);
 	let shifted = |values: &[f64], eq: &[f64], offset: f64| -> Vec<f64> { (0..points).map(|i| values[i] + eq[i] + offset).collect() };

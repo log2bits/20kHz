@@ -3,7 +3,7 @@
 
 use eq_core::compensation::builtin_compensation;
 use eq_core::curve::Domain;
-use eq_core::parse::preset::{parse_preset, ParsedPreset, Preset};
+use eq_core::parse::preset::{parse_preset, ParsedPreset};
 use eq_core::parse::{parse_curve, ParseOptions};
 use eq_core::profile::{builtin_profile, DeviceProfile};
 use eq_core::solver::{Goal, SolveOptions, SolveRequest, Tolerance};
@@ -139,13 +139,10 @@ impl Job {
 		}
 	}
 
-	pub fn load_preset(&self) -> JobResult<Option<Preset>> {
+	pub fn load_preset(&self) -> JobResult<Option<ParsedPreset>> {
 		let Some(path) = &self.preset else { return Ok(None) };
 		let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-		match parse_preset(&text).map_err(|e| e.to_string())? {
-			ParsedPreset::Parametric(preset) => Ok(Some(preset)),
-			ParsedPreset::Graphic(_) => Err("graphic EQ presets can't be scored yet".into()),
-		}
+		parse_preset(&text).map(Some).map_err(|e| e.to_string())
 	}
 }
 

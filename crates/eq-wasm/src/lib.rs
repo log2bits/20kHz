@@ -73,17 +73,7 @@ pub fn average_curves(curves_json: &str) -> JsResult<String> {
 /// `{"parametric": Preset}` or `{"graphic": Curve}`.
 #[wasm_bindgen]
 pub fn parse_preset(text: &str) -> JsResult<String> {
-	#[derive(Serialize)]
-	#[serde(rename_all = "snake_case")]
-	enum Out {
-		Parametric(Preset),
-		Graphic(Curve),
-	}
-	let out = match parse_preset_text(text).map_err(fail)? {
-		ParsedPreset::Parametric(preset) => Out::Parametric(preset),
-		ParsedPreset::Graphic(curve) => Out::Graphic(curve),
-	};
-	Ok(to_json(&out))
+	parse_preset_text(text).map(|preset| to_json(&preset)).map_err(fail)
 }
 
 /// Profile JSON in, checked profile out, with `count` slots if it has uniform slots.
@@ -119,11 +109,12 @@ pub fn export_preset(preset_json: &str, format: &str, sample_rate: f64) -> JsRes
 	}
 }
 
-/// Scores an existing preset against a request's goal. Returns a `Report`.
+/// Scores a preset, `{"parametric": Preset}` or `{"graphic": Curve}`, against a request's
+/// goal. Returns a `Report`.
 #[wasm_bindgen]
 pub fn evaluate(request_json: &str, preset_json: &str) -> JsResult<String> {
 	let request: SolveRequest = from_json(request_json, "solve request")?;
-	let preset: Preset = from_json(preset_json, "preset")?;
+	let preset: ParsedPreset = from_json(preset_json, "preset")?;
 	solver::evaluate(&request, &preset).map(|report| to_json(&report)).map_err(fail)
 }
 
