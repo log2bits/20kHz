@@ -28,7 +28,7 @@
 
 <script lang="ts">
 	import { line } from 'd3-shape';
-	import { FREQUENCY_TICKS, COLORS, formatFrequency, frequencyScale, levelScale, nearestIndex } from '../lib/plot';
+	import { FREQUENCY_REGIONS, FREQUENCY_TICKS, COLORS, formatFrequency, frequencyScale, levelScale, nearestIndex } from '../lib/plot';
 
 	interface Props {
 		title: string;
@@ -42,6 +42,10 @@
 		selectedSlot?: number | null;
 		yDomain: [number, number];
 		yUnit?: string;
+		/** Names the frequency regions under the axis, like Sub bass and Presence. */
+		showBandNames?: boolean;
+		/** Who measured it, on what, shown under the graph. */
+		credit?: string;
 		height?: number;
 		onHandleDrag?: (slot: number, phase: DragPhase, frequency: number, gain: number) => void;
 		onHandleWheel?: (slot: number, qFactor: number) => void;
@@ -61,6 +65,8 @@
 		selectedSlot = null,
 		yDomain,
 		yUnit = 'dB',
+		showBandNames = false,
+		credit = '',
 		height = 280,
 		onHandleDrag,
 		onHandleWheel,
@@ -71,6 +77,9 @@
 	const uid = $props.id();
 	const clipId = `plot-${uid}`;
 	const MARGIN = { top: 8, right: 12, bottom: 22, left: 36 };
+	const BAND_NAMES_ROW = 16;
+	/** Below this many pixels a region's name is left out rather than overlap its neighbors. */
+	const MIN_PX_PER_CHARACTER = 6.5;
 	const HANDLE_RADIUS = 9;
 	const WHEEL_Q_STEP = 1.08;
 
@@ -82,7 +91,7 @@
 	let grabOffset: [number, number] = [0, 0];
 
 	const plotWidth = $derived(Math.max(width - MARGIN.left - MARGIN.right, 10));
-	const plotHeight = $derived(height - MARGIN.top - MARGIN.bottom);
+	const plotHeight = $derived(height - MARGIN.top - MARGIN.bottom - (showBandNames ? BAND_NAMES_ROW : 0));
 	const x = $derived(frequencyScale(plotWidth));
 	const y = $derived(levelScale(yDomain, plotHeight));
 	const yTicks = $derived(y.ticks(Math.max(3, Math.round(plotHeight / 45))));
@@ -97,6 +106,11 @@
 		const bottom = frequencies.map((f, i) => `${x(f)},${y(band.lower[i])}`).reverse();
 		return `M${top.join('L')}L${bottom.join('L')}Z`;
 	});
+	const bandNames = $derived(
+		FREQUENCY_REGIONS.map((region) => ({ ...region, left: x(region.from), right: x(region.to) }))
+			.filter((region) => region.right - region.left >= region.name.length * MIN_PX_PER_CHARACTER)
+			.map((region) => ({ name: region.name, center: (region.left + region.right) / 2, left: region.left })),
+	);
 	const visibleSeries = $derived(series.filter((s) => !hidden.has(s.id)));
 	const peakLabels = $derived(
 		thinLines.map((thin) => {
@@ -200,6 +214,12 @@
 				<text x={x(tick)} y={plotHeight + 15} text-anchor="middle" fill="#8a8980" font-size="11">{formatFrequency(tick)}</text>
 			{/each}
 			<text x="-30" y="-1" fill="#8a8980" font-size="10">{yUnit}</text>
+			{#if showBandNames}
+				{#each bandNames as region (region.name)}
+					<line x1={region.left} x2={region.left} y1={plotHeight + 20} y2={plotHeight + 32} stroke="#3a3a37" />
+					<text x={region.center} y={plotHeight + 30} text-anchor="middle" fill="#6b6a63" font-size="10">{region.name}</text>
+				{/each}
+			{/if}
 			<g clip-path="url(#{clipId})">
 			{#if band && frequencies.length > 0}
 				<path d={bandPath} fill="#6b6a63" fill-opacity="0.35" />
@@ -292,6 +312,7 @@
 			{/if}
 		</g>
 	</svg>
+	{#if credit}<div class="credit">{credit}</div>{/if}
 	{#if series.length > 1}
 		<div class="legend">
 			{#each series as s (s.id)}
@@ -329,6 +350,11 @@
 	}
 	.handle:active {
 		cursor: grabbing;
+	}
+	.credit {
+		color: var(--muted);
+		font-size: 11px;
+		margin-top: 2px;
 	}
 	.legend {
 		display: flex;

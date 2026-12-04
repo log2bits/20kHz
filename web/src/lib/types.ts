@@ -151,7 +151,7 @@ export interface Report {
 	preamp: number;
 	max_eq_db: number;
 	eq_erb_mean_db: number;
-	filters: { filter: Filter; knockout_rms_z: number }[];
+	filters: FilterReport[];
 }
 
 export interface Solution {
@@ -184,4 +184,9 @@ export interface NamedCurve {
 	id: string;
 	name: string;
 	curve: Curve;
+}
+
+export interface FilterReport {
+	filter: Filter;
+	knockout_rms_z: number;
 }

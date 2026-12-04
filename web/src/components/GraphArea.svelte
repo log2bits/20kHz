@@ -1,0 +1,288 @@
+<script lang="ts">
+	import Graph, { type Handle, type Series, type ThinLine } from './Graph.svelte';
+	import KnockoutChart from './KnockoutChart.svelte';
+	import Planned from './Planned.svelte';
+	import { savePng, saveSvg } from '../lib/imageExport';
+	import { COLORS, niceDomain } from '../lib/plot';
+	import { isIdle, type Studio } from '../lib/studio.svelte';
+	import { viewport } from '../lib/viewport.svelte';
+	import type { CurveMeta, Rig, ShapeStats, ValueRange } from '../lib/types';
+
+	let { studio }: { studio: Studio } = $props();
+
+	type View = 'response' | 'band' | 'filters' | 'difference' | 'knockout' | 'channels';
+	const VIEW_LABELS: Record<View, string> = {
+		response: 'Response',
+		band: 'Position in band',
+		filters: 'Filters',
+		difference: 'Difference',
+		knockout: 'Knockout',
+		channels: 'L and R',
+	};
+	/** On a phone the main graph is one of the views. Elsewhere it's always shown. */
+	const LOWER_VIEWS: View[] = ['filters', 'band', 'difference', 'knockout', 'channels'];
+	const PHONE_VIEWS: View[] = ['response', ...LOWER_VIEWS];
+	const RIG_NAMES: Record<Rig, string> = {
+		bk5128: 'B&K 5128',
+		iec711: 'IEC 711',
+		gras43ag: 'GRAS 43AG',
+		gras45ca: 'GRAS 45CA',
+		gras45cc: 'GRAS 45CC',
+		other: 'other rig',
+	};
+	const MAIN_HEIGHT = 320;
+	const LOWER_HEIGHT = 230;
+	const PHONE_HEIGHT = 230;
+	/** z beyond this is drawn at the edge of the band view. */
+	const Z_LIMIT = 3;
+	/** Room above and below the largest gain a profile allows, in dB. */
+	const GAIN_HEADROOM_DB = 2;
+
+	let lowerView = $state<View>('filters');
+	let phoneView = $state<View>('response');
+	let mainSvg = $state<SVGSVGElement | null>(null);
+
+	const report = $derived(studio.report);
+	const curves = $derived(studio.curves);
+	const frequencies = $derived(report?.frequencies ?? []);
+	const isBounds = $derived(report?.is_bounds ?? true);
+	const hasTweaks = $derived(studio.locks.some((lock) => lock.kind === 'tweak'));
+	const goalName = $derived(isBounds ? 'Bounds center' : 'Target');
+	// Tweaks move the goal, and the curves follow them every drag frame. The report only
+	// updates when a drag settles.
+	const center = $derived(curves?.center ?? report?.center ?? []);
+	const band = $derived(
+		report ? { upper: center.map((c, i) => c + report.half_width[i]), lower: center.map((c, i) => c - report.half_width[i]) } : null,
+	);
+	const measurement = $derived(studio.inputs.measurement);
+	const measurementName = $derived(measurement?.meta.name ?? 'Measurement');
+
+	const mainSeries = $derived.by((): Series[] => {
+		if (!report) return [];
+		const series: Series[] = [{ id: 'center', label: `${goalName}${hasTweaks ? ' with tweaks' : ''}`, color: COLORS.center, values: center, dashed: true, width: 1.3 }];
+		if (hasTweaks && studio.baseCenter) {
+			series.push({ id: 'original', label: `Original ${goalName.toLowerCase()}`, color: COLORS.center, values: studio.baseCenter, dashed: true, width: 0.8 });
+		}
+		series.push({ id: 'before', label: 'Before', color: COLORS.before, values: report.before });
+		if (curves) series.push({ id: 'after', label: 'After EQ', color: COLORS.after, values: curves.after, width: 2.1 });
+		return series;
+	});
+	const mainDomain = $derived(report && band ? niceDomain([report.before, band.upper, band.lower], 5, 2) : ([-10, 10] as [number, number]));
+
+	/** Before and after relative to the goal, through `transform`. */
+	function relativeSeries(transform: (values: number[]) => number[]): Series[] {
+		if (!report) return [];
+		const series: Series[] = [{ id: 'before', label: 'Before', color: COLORS.before, values: transform(report.before), width: 1.5 }];
+		if (curves) series.push({ id: 'after', label: 'After EQ', color: COLORS.after, values: transform(curves.after), width: 1.8 });
+		return series;
+	}
+	const zSeries = $derived(relativeSeries((values) => values.map((v, i) => (v - center[i]) / (report?.half_width[i] ?? 1))));
+	const differenceSeries = $derived(relativeSeries((values) => values.map((v, i) => v - center[i])));
+	const tolerance = $derived(report ? { upper: report.half_width, lower: report.half_width.map((h) => -h) } : null);
+	const differenceDomain = $derived(niceDomain([...differenceSeries.map((s) => s.values), tolerance?.upper ?? [], tolerance?.lower ?? []], 5, 1));
+
+	const shownFilters = $derived(studio.shown?.filters ?? []);
+	const thinLines = $derived(
+		(curves?.filters ?? []).map((values, slot): ThinLine => ({ label: String(slot + 1), values, highlighted: studio.selectedSlot === slot })),
+	);
+	// Unused filters would all sit on top of each other at 0 dB. They're in the table instead,
+	// where typing a gain brings one into play. The dragged one stays even if it reaches 0 dB.
+	const handles = $derived(
+		shownFilters
+			.map((filter, slot): Handle => ({ slot, label: String(slot + 1), frequency: filter.frequency, gain: filter.gain, locked: studio.isLocked(slot) }))
+			.filter((handle) => !isIdle(shownFilters[handle.slot]) || handle.slot === studio.selectedSlot),
+	);
+	const idleCount = $derived(shownFilters.filter(isIdle).length);
+	const filterDomain = $derived.by((): [number, number] => {
+		const profile = studio.inputs.profile;
+		if (!profile) return [-12, 12];
+		const slots = Array.isArray(profile.slots) ? profile.slots : [profile.slots];
+		const rangeMax = (range: ValueRange) => {
+			const values = Array.isArray(range) ? range.slice(0, 2) : range.values;
+			return Math.max(...values.map(Math.abs));
+		};
+		const limit = Math.max(...slots.map((slot) => rangeMax(slot.gain))) + GAIN_HEADROOM_DB;
+		return [-limit, limit];
+	});
+
+	function compare(before: ShapeStats, after: ShapeStats): string {
+		return `outside ${before.outside_percent.toFixed(0)}% to ${after.outside_percent.toFixed(1)}%, error SD ${before.error_sd_db.toFixed(2)} to ${after.error_sd_db.toFixed(2)} dB`;
+	}
+	const mainStats = $derived.by(() => {
+		if (!report) return '';
+		const parts = [compare(report.before_stats, report.after_stats)];
+		if (studio.inputs.profile?.preamp) parts.push(`preamp ${report.preamp.toFixed(1)} dB`);
+		return parts.join(', ');
+	});
+	const filterStats = $derived(
+		report ? `max EQ ${report.max_eq_db >= 0 ? '+' : ''}${report.max_eq_db.toFixed(1)} dB, loudness change ${report.eq_erb_mean_db.toFixed(1)} dB` : '',
+	);
+
+	function creditFor(meta: CurveMeta): string {
+		const parts = [meta.source && `from ${meta.source}`, meta.measurer && `measured by ${meta.measurer}`, meta.rig !== 'other' && `on a ${RIG_NAMES[meta.rig]}`];
+		const known = parts.filter(Boolean);
+		return known.length > 0 ? `${meta.name}, ${known.join(', ')}` : `${meta.name}. Source and rig not set.`;
+	}
+	const credit = $derived(measurement ? creditFor(measurement.meta) : '');
+</script>
+
+{#snippet mainGraph(height: number)}
+	<Graph
+		title="{measurementName}, {studio.inputs.profile?.name ?? ''}"
+		stats={mainStats}
+		{credit}
+		{frequencies}
+		series={mainSeries}
+		{band}
+		yDomain={mainDomain}
+		showBandNames
+		{height}
+		bind:svgElement={mainSvg}
+	/>
+{/snippet}
+
+{#snippet view(chosen: View, height: number)}
+	{#if chosen === 'response'}
+		{@render mainGraph(height)}
+	{:else if chosen === 'band'}
+		<Graph
+			title={isBounds ? 'Position in band' : 'Error in tolerance units'}
+			stats="z = 0 is the {isBounds ? 'center' : 'target'}, z = 1 the edge"
+			{frequencies}
+			series={zSeries}
+			guides={[-1, 0, 1]}
+			yDomain={[-Z_LIMIT, Z_LIMIT]}
+			yUnit="z"
+			{height}
+		/>
+	{:else if chosen === 'filters'}
+		<Graph
+			title="Filters"
+			stats="{filterStats}. Drag a number to tweak a filter on top of the fit, scroll on it to change Q.{idleCount > 0 ? ` ${idleCount} unused.` : ''}"
+			{frequencies}
+			series={curves ? [{ id: 'eq', label: 'Combined EQ', color: COLORS.after, values: curves.eq, width: 2 }] : []}
+			{thinLines}
+			{handles}
+			selectedSlot={studio.selectedSlot}
+			yDomain={filterDomain}
+			{height}
+			onHandleDrag={(slot, phase, frequency, gain) => studio.drag(slot, phase, frequency, gain)}
+			onHandleWheel={(slot, factor) => studio.wheelQ(slot, factor)}
+			onSelect={(slot) => (studio.selectedSlot = slot)}
+		/>
+	{:else if chosen === 'difference'}
+		<Graph
+			title="Difference from the {isBounds ? 'bounds center' : 'target'}"
+			stats="The gray band is {isBounds ? 'the bounds' : 'the tolerance'}."
+			{frequencies}
+			series={differenceSeries}
+			band={tolerance}
+			guides={[0]}
+			yDomain={differenceDomain}
+			{height}
+		/>
+	{:else if chosen === 'knockout'}
+		<KnockoutChart filters={report?.filters ?? []} {height} />
+	{:else}
+		<div class="placeholder" style:min-height="{height}px">
+			<Planned
+				title="Left and right"
+				detail="Both channels and the imbalance between them, with an EQ per ear. For now two files are averaged."
+				when="Planned"
+			/>
+		</div>
+	{/if}
+{/snippet}
+
+{#snippet chips(views: View[], chosen: View, choose: (next: View) => void)}
+	<div class="chips" role="tablist" aria-label="Graph view">
+		{#each views as option (option)}
+			<button role="tab" aria-selected={chosen === option} class:active={chosen === option} onclick={() => choose(option)}>{VIEW_LABELS[option]}</button>
+		{/each}
+	</div>
+{/snippet}
+
+<section class="graphs" aria-label="Graphs">
+	{#if !report}
+		<div class="empty">
+			<h2>Make an EQ for your headphones</h2>
+			<ol>
+				<li>Open a measurement at the top, or drop the file anywhere on the page.</li>
+				<li>In Setup, pick a DF, a goal and the EQ app or device you use.</li>
+				<li>The solver runs on its own. Drag filters to adjust, then copy the result from Export.</li>
+			</ol>
+			<p class="muted">Everything runs in your browser. Nothing is uploaded.</p>
+		</div>
+	{:else if viewport.isPhone}
+		{@render chips(PHONE_VIEWS, phoneView, (next) => (phoneView = next))}
+		{@render view(phoneView, PHONE_HEIGHT)}
+	{:else}
+		{@render mainGraph(MAIN_HEIGHT)}
+		<div class="save">
+			<button onclick={() => mainSvg && saveSvg(mainSvg, measurementName)}>Save SVG</button>
+			<button onclick={() => mainSvg && savePng(mainSvg, measurementName)}>Save PNG</button>
+		</div>
+		{@render chips(LOWER_VIEWS, lowerView, (next) => (lowerView = next))}
+		{@render view(lowerView, LOWER_HEIGHT)}
+	{/if}
+</section>
+
+<style>
+	.graphs {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		min-width: 0;
+	}
+	.chips {
+		display: flex;
+		gap: 4px;
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+	.chips button {
+		font-size: 12px;
+		padding: 3px 10px;
+		white-space: nowrap;
+		background: transparent;
+		color: var(--text-secondary);
+	}
+	.chips button.active {
+		background: #1f2a38;
+		border-color: var(--after);
+		color: var(--text);
+	}
+	.save {
+		display: flex;
+		gap: 4px;
+		justify-content: flex-end;
+		margin-top: -8px;
+	}
+	.save button {
+		font-size: 12px;
+		padding: 2px 8px;
+	}
+	.placeholder {
+		display: flex;
+		align-items: flex-start;
+	}
+	.placeholder :global(.planned) {
+		flex: 1;
+	}
+	.empty {
+		padding: 32px 4px;
+		color: var(--text-secondary);
+		max-width: 560px;
+	}
+	.empty h2 {
+		font-size: 20px;
+		color: var(--text);
+		margin-bottom: 10px;
+	}
+	.empty ol {
+		padding-left: 20px;
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+</style>

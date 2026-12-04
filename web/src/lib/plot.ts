@@ -4,6 +4,16 @@ import { scaleLog, scaleLinear } from 'd3-scale';
 
 export const FREQUENCY_RANGE: [number, number] = [20, 20000];
 export const FREQUENCY_TICKS = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000];
+/** The usual names for parts of the range, drawn under the main graph. */
+export const FREQUENCY_REGIONS = [
+	{ name: 'Sub bass', from: 20, to: 60 },
+	{ name: 'Bass', from: 60, to: 250 },
+	{ name: 'Low mids', from: 250, to: 500 },
+	{ name: 'Mids', from: 500, to: 2000 },
+	{ name: 'Upper mids', from: 2000, to: 4000 },
+	{ name: 'Presence', from: 4000, to: 6000 },
+	{ name: 'Treble', from: 6000, to: 20000 },
+];
 export const SERIES_COLORS = ['#199e70', '#c98500', '#d55181', '#9085e9'];
 export const COLORS = {
 	before: '#d95926',
