@@ -296,20 +296,29 @@ impl Problem {
 		}
 	}
 
-	/// Types to match `filters`, as drawn on screen. Filters doing something keep their
-	/// type. Idle ones are parked and refilled within the limits.
+	/// Types to match `filters`, as drawn on screen. Filters doing something keep their type
+	/// while it has room, biggest first, so a stricter limit drops the weakest ones. The rest
+	/// are parked and refilled within the limits.
 	pub(crate) fn type_from_filters(&mut self, filters: &[Filter]) {
 		if !self.picks_types() {
 			return;
 		}
-		let typing: Vec<Option<SlotType>> = (0..self.filter_count())
-			.map(|slot| {
-				let filter = filters.get(slot)?;
-				let slot_type = SlotType::from_filter_type(filter.filter_type)?;
-				(filter.gain.abs() >= IDLE_GAIN_DB && self.type_choices.contains(&slot_type)).then_some(slot_type)
-			})
+		self.park_unlocked();
+		let wanted = |slot: usize| -> Option<(SlotType, f64)> {
+			let filter = filters.get(slot)?;
+			let slot_type = SlotType::from_filter_type(filter.filter_type)?;
+			(filter.gain.abs() >= IDLE_GAIN_DB && self.type_choices.contains(&slot_type)).then_some((slot_type, filter.gain.abs()))
+		};
+		let mut active: Vec<(usize, SlotType, f64)> = (0..self.filter_count())
+			.filter(|&slot| !self.locked[slot])
+			.filter_map(|slot| wanted(slot).map(|(t, size)| (slot, t, size)))
 			.collect();
-		self.set_typing(&typing);
+		active.sort_by(|a, b| b.2.total_cmp(&a.2).then(a.0.cmp(&b.0)));
+		for (slot, slot_type, _) in active {
+			if self.has_room_for(slot_type) {
+				self.retype(slot, slot_type);
+			}
+		}
 		self.fill_parked_slots();
 	}
 

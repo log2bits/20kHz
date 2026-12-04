@@ -381,3 +381,22 @@ fn picking_types_fits_about_as_well_as_fixed_shelves() {
 	assert!(picked.report.after_stats.outside_percent <= 1.0);
 	assert!(picked.cost <= fixed.cost * 1.1);
 }
+
+#[test]
+fn a_warm_start_over_the_limits_drops_its_extra_shelves() {
+	let (with_shelves, counts) = solve_with_free_types("logitech_to_ft1", ANY_MIX);
+	assert!(counts[1] + counts[2] > 0, "the warm start should have shelves to drop");
+	let (mut job, _) = load("logitech_to_ft1");
+	job.profile = "Equalizer APO".into();
+	job.filter_count = Some(10);
+	let mut request = job.request().unwrap();
+	request.options.free_types = Some(PEAKS_ONLY);
+	let warm_start = solver::Progress { stage: Stage::Done, cost: 0.0, filters: with_shelves.filters.clone(), offset_db: 0.0 };
+	let mut stepper = solver::Solver::new(&request, &[], Some(&warm_start)).unwrap();
+	while !stepper.is_done() {
+		stepper.step();
+	}
+	let solution = stepper.into_solution().unwrap();
+	let shelves = solution.filters.iter().filter(|f| f.filter_type != FilterType::Peak && f.gain.abs() >= 0.05).count();
+	assert_eq!(shelves, 0);
+}

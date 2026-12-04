@@ -268,3 +268,13 @@ Two new regression tests solve the Logitech bounds and the FT1 match on plain Eq
 Every mix stays inside its limits. The bounds need 5 or 6 filters, so the rest are left out. The bounds with 1 shelf each cost the same as the fixed 2-shelf Equalizer APO profile. Any mix comes out a hair worse there, because the pursuit picks greedily and basin hopping never changes a type. Letting basin hopping try other types is the obvious next step. All the Rust tests pass.
 
 Checked in headless Chromium on a blank Custom device fitting Logitech to the FT1. Any mix used 2 low shelves and a high shelf. Peaks only listed 9 of 10. Custom with no low shelves and 3 high shelves stayed inside both. Add a filter added a pinned peak, and switching a row's type pinned it. Removing a row took Most filters from 11 to 10. Logitech G Hub has fixed types, so it shows no Filter types menu, and its bounds solve lists 7 of 10. No console errors.
+
+## Setting changes no longer rebuild the EQ
+
+Changing a setting that re-solves, like Volume, a fit option or the filter types, made everything jump for a moment. Each change threw the EQ away and solved from nothing, showing every step. On a Logitech to FT1 fit with 12 filters, the table went from 11 rows to 9, then 12, then back to 11. The filters came back in solver order, so rows and handles shuffled, and the gains reset. About 150 ms later it landed on the same answer, with identical gains. A shorter window also resized the graph as the row count changed. Pins were cleared on every such change too.
+
+Now an EQ already solved for the same device carries over. Its pins stay, the new solve starts from it, and only the answer is shown, so the screen changes once. The carried EQ gets a fresh report under the new settings right away. That keeps the stats and the measurement's placement in step with the request. The status line says Solving... meanwhile. Edits to the device, like Most filters or Has a preamp, carry their remapped EQ the same way. A first solve and the settle after a drag still show every step.
+
+Carrying the EQ over turned up a core bug. A warm start kept its filters' types even past the limits, so switching to Peaks only kept the old low shelves. Their fit was good enough to win. A warm start now keeps types biggest filter first while each type has room, and parks the rest. A new regression test warm-starts a peaks-only solve from an any-mix answer and checks that no shelves come back.
+
+Checked in headless Chromium by sampling every frame through a Volume change. The rows and gains hold still until the one swap at the end. The filter mix, flat reference and example tests all pass with no console errors, and so do all the Rust tests.

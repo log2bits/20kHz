@@ -44,7 +44,7 @@
 			case 'waiting':
 				return studio.message || 'Add a curve to start.';
 			case 'solving':
-				return studio.shown ? `${STAGE_LABELS[studio.shown.stage]}...` : 'Solving...';
+				return studio.shown && !studio.solvingQuietly ? `${STAGE_LABELS[studio.shown.stage]}...` : 'Solving...';
 			case 'dragging':
 				return 'Dragging. The filter is pinned where you put it, and the others refit around it.';
 			case 'error':

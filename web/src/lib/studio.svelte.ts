@@ -19,6 +19,22 @@ export function isIdle(filter: Filter): boolean {
 	return Math.abs(filter.gain) < IDLE_GAIN_DB;
 }
 
+/** An EQ to carry into a new request: the filters already in the new slot order, the pins
+ *  for them, and whether to only settle them rather than search again. */
+interface Carry {
+	start: Progress;
+	locks: Lock[];
+	settle: boolean;
+	selected?: number | null;
+}
+
+/** A pin for a filter. It holds the type too, which matters when the solver picks types. */
+function lockFor(slot: number, filter: Pick<Filter, 'frequency' | 'gain' | 'q' | 'type'>): Lock {
+	const lock: Lock = { slot, frequency: filter.frequency, gain: filter.gain, q: filter.q };
+	if (filter.type === 'peak' || filter.type === 'low_shelf' || filter.type === 'high_shelf') lock.type = filter.type;
+	return lock;
+}
+
 export type Status = 'waiting' | 'solving' | 'dragging' | 'solved' | 'error';
 
 export interface Timing {
@@ -65,6 +81,8 @@ function waitingMessage(inputs: Inputs, missing: string[]): string {
 export class Studio {
 	inputs = $state<Inputs>(initialInputs());
 	status = $state<Status>('waiting');
+	/** A solve that only shows its answer, so the EQ on screen isn't its current stage. */
+	solvingQuietly = $state(false);
 	message = $state('');
 	/** The EQ on screen. */
 	shown = $state<Progress | null>(null);
@@ -94,44 +112,69 @@ export class Studio {
 
 	/** Applies a change to the inputs, then rebuilds the problem and solves if it's complete.
 	 *  Without a goal it only redraws, and the filters stay where they are. */
-	update(change: Partial<Inputs>): void {
+	/** Applies a change to the inputs and solves again if the request changed. An EQ already
+	 *  solved for the same device carries over with its pins, and the new solve starts from it
+	 *  and only swaps in its answer at the end, so a setting change doesn't rebuild the EQ on
+	 *  screen from nothing. `carry` is that EQ when the caller remapped it to a new device. */
+	update(change: Partial<Inputs>, carry?: Carry): void {
 		const profileBefore = JSON.stringify(this.inputs.profile);
 		Object.assign(this.inputs, change);
 		const inputs = $state.snapshot(this.inputs) as Inputs;
 		const built = buildRequest(inputs);
 		// A field set to the value it already had (a blur after typing, say) changes nothing.
 		const key = JSON.stringify('missing' in built ? inputs : built);
-		if (key === this.requestKey) return;
-		this.requestKey = key;
-		const hadGoal = this.session !== null;
+		const sameRequest = key === this.requestKey;
+		if (sameRequest && !carry) return;
+		const profileChanged = JSON.stringify(inputs.profile) !== profileBefore;
+		const onScreen = this.session !== null && !profileChanged && this.shown ? ($state.snapshot(this.shown) as Progress) : null;
+		const resume = carry ?? (onScreen && { start: onScreen, locks: $state.snapshot(this.locks) as Lock[], settle: false });
 		this.solver.cancel();
-		this.session?.free();
-		this.session = null;
-		this.selectedSlot = null;
-		if (JSON.stringify(inputs.profile) !== profileBefore) {
+		this.selectedSlot = resume?.selected ?? null;
+		if (!sameRequest) {
+			this.requestKey = key;
+			this.session?.free();
+			this.session = null;
+		}
+		if (resume) {
+			this.shown = resume.start;
+			this.locks = resume.locks;
+		} else if (profileChanged) {
 			this.shown = inputs.profile ? { stage: 'done', cost: 0, filters: defaultFilters(slotsOf(inputs.profile)), offset_db: 0 } : null;
 			this.locks = [];
-		} else if (hadGoal) {
-			this.locks = [];
 		}
-		// Pins set by hand before there was a goal carry into the first solve.
-		this.clearResults();
+		// Otherwise pins set by hand before there was a goal carry into the first solve.
 		if ('missing' in built) {
 			this.request = null;
+			this.clearResults();
 			this.status = 'waiting';
 			this.message = waitingMessage(inputs, built.missing);
 			this.drawShown();
 			return;
 		}
-		this.request = built.request;
-		try {
-			this.session = new Session(built.request);
-		} catch (error) {
-			this.fail(error);
+		if (!sameRequest) {
+			this.request = built.request;
+			try {
+				this.session = new Session(built.request);
+			} catch (error) {
+				this.fail(error);
+				return;
+			}
+		}
+		if (resume) {
+			// The carried EQ's numbers under the new request, until the new answer replaces them.
+			try {
+				this.report = this.session!.report(resume.start, resume.locks);
+			} catch (error) {
+				this.fail(error);
+				return;
+			}
+			this.drawShown();
+			this.solve(resume.settle ? { kind: 'settle', start: resume.start } : { kind: 'full', warmStart: resume.start });
 			return;
 		}
+		this.clearResults();
 		// Before and band curves to draw while the first solve runs.
-		this.report = this.session.report({ stage: 'fit', cost: 0, filters: [], offset_db: 0 }, []);
+		this.report = this.session!.report({ stage: 'fit', cost: 0, filters: [], offset_db: 0 }, []);
 		this.solve({ kind: 'full', warmStart: null });
 	}
 
@@ -149,11 +192,15 @@ export class Studio {
 		this.reportCount = 0;
 		this.solveStartedAt = performance.now();
 		this.firstReportMs = null;
+		// Starting from a solved EQ on screen, the search's in-between steps would tear it down
+		// and rebuild it, so only the answer is shown. A first solve and a settle show every step.
+		const quiet = mode.kind === 'full' && mode.warmStart !== null && this.solution !== null;
+		this.solvingQuietly = quiet;
 		this.solver.solve(this.request, $state.snapshot(this.locks), $state.snapshot(mode) as SolveMode, {
 			onProgress: (reports) => {
 				this.firstReportMs ??= performance.now() - this.solveStartedAt;
 				this.reportCount += reports.length;
-				this.show(reports[reports.length - 1]);
+				if (!quiet) this.show(reports[reports.length - 1]);
 			},
 			onDone: (solution, final, _workerMs, steps) => {
 				this.renumber(solution.slot_order);
@@ -234,9 +281,8 @@ export class Studio {
 
 	/** Locks also hold the filter's type, which matters when the solver picks types. */
 	private upsertLock(values: Omit<Lock, 'type'> & { type?: Filter['type'] }): void {
-		const type = values.type ?? this.shown?.filters[values.slot]?.type;
-		const lock: Lock = { slot: values.slot, frequency: values.frequency, gain: values.gain, q: values.q };
-		if (type === 'peak' || type === 'low_shelf' || type === 'high_shelf') lock.type = type;
+		const filter = this.shown?.filters[values.slot];
+		const lock = lockFor(values.slot, { ...values, type: values.type ?? filter?.type ?? 'peak' });
 		const index = this.locks.findIndex((existing) => existing.slot === lock.slot);
 		if (index >= 0) this.locks[index] = lock;
 		else this.locks.push(lock);
@@ -376,13 +422,14 @@ export class Studio {
 			...shown,
 			filters: sources.map((old, index) => (index === addedSlot && added ? added : old === null ? idleFilterFor(slots[index]) : shown.filters[old])),
 		};
+		if (added && addedSlot >= 0) locks.push(lockFor(addedSlot, added));
+		if (start) {
+			this.update({ profile }, { start, locks, settle: mode === 'settle', selected });
+			return;
+		}
 		this.update({ profile });
 		this.locks = locks;
-		if (added && addedSlot >= 0) this.upsertLock({ slot: addedSlot, ...added });
 		this.selectedSlot = selected;
-		if (!start) return;
-		this.show(start);
-		if (this.request) this.solve(mode === 'settle' ? { kind: 'settle', start } : { kind: 'full', warmStart: start });
 	}
 
 	/** Loads a preset as the EQ with every filter pinned, then settles any spare slots.
@@ -392,12 +439,7 @@ export class Studio {
 		if (!profile) throw new Error('Pick a device first.');
 		const placement = placePreset(text, $state.snapshot(profile) as typeof profile);
 		const start: Progress = { stage: 'done', cost: 0, filters: placement.filters, offset_db: this.shown?.offset_db ?? 0 };
-		// Switching slot types rebuilds the request, which starts a fresh solve this replaces.
-		this.update({ profile: placement.profile });
-		this.locks = placement.locks;
-		this.selectedSlot = null;
-		this.show(start);
-		if (this.request) this.solve({ kind: 'settle', start });
+		this.update({ profile: placement.profile }, { start, locks: placement.locks, settle: true });
 		return placement.warnings;
 	}
 
