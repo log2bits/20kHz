@@ -6,7 +6,7 @@ use eq_core::compensation::BUILTIN_COMPENSATIONS;
 use eq_core::curve_math::average;
 use eq_core::parse::preset::{parse_preset as parse_preset_text, to_equalizer_apo, to_graphic_eq, to_table, ParsedPreset, Preset};
 use eq_core::parse::{parse_curve as parse_curve_text, ParseOptions};
-use eq_core::profile::{builtin_profiles as all_builtin_profiles, DeviceProfile};
+use eq_core::profile::{builtin_profiles as all_builtin_profiles, DeviceProfile, SlotType};
 use eq_core::smoothing::Averaging;
 use eq_core::solver::{self, Lock, Progress, Refitter, Solver};
 use eq_core::{Curve, SolveRequest};
@@ -91,6 +91,14 @@ pub fn parse_preset(text: &str) -> JsResult<String> {
 pub fn profile_with_filter_count(profile_json: &str, count: usize) -> JsResult<String> {
 	let profile = DeviceProfile::from_json(profile_json).map_err(fail)?;
 	profile.with_filter_count(count).map(|p| p.to_json()).map_err(fail)
+}
+
+/// Profile JSON in, the same profile with slot `index` switched to `slot_type` out.
+#[wasm_bindgen]
+pub fn profile_with_slot_type(profile_json: &str, index: usize, slot_type: &str) -> JsResult<String> {
+	let profile = DeviceProfile::from_json(profile_json).map_err(fail)?;
+	let slot_type: SlotType = from_json(&format!("\"{slot_type}\""), "filter type")?;
+	profile.with_slot_type(index, slot_type).map(|p| p.to_json()).map_err(fail)
 }
 
 /// Checks a profile someone edited or uploaded. Returns it normalized.

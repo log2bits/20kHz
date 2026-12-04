@@ -2,6 +2,7 @@
 	"name": "Equalizer APO with shelves",
 	"sample_rate": 48000,
 	"preamp": true,
+	"type_choices": ["peak", "low_shelf", "high_shelf"],
 	"slots": [
 		{ "type": "low_shelf",  "fc": [20, 400],    "gain": [-12, 12], "q": [0.4, 1] },
 		{ "type": "peak",       "fc": [20, 20000],  "gain": [-12, 12], "q": [0.2, 6] },
