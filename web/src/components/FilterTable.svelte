@@ -1,8 +1,10 @@
 <script lang="ts">
+	import SlotLimits from './SlotLimits.svelte';
 	import { isIdle, type Studio } from '../lib/studio.svelte';
+	import type { Setup } from '../lib/setup.svelte';
 	import type { Filter, LockKind, SlotType } from '../lib/types';
 
-	let { studio }: { studio: Studio } = $props();
+	let { studio, setup }: { studio: Studio; setup: Setup } = $props();
 
 	const TYPE_LABELS: Record<Filter['type'], string> = {
 		peak: 'Peak',
@@ -18,9 +20,15 @@
 	};
 	/** Knockouts below this rms z change are shown as a dash. */
 	const NEGLIGIBLE_KNOCKOUT = 0.005;
+	const COLUMN_COUNT = 9;
 
+	const slots = $derived(setup.slots);
 	const filters = $derived(studio.shown?.filters ?? []);
 	const typeChoices = $derived(studio.inputs.profile?.type_choices ?? []);
+	let openLimits = $state<number | null>(null);
+	let tbody = $state<HTMLTableSectionElement | null>(null);
+	/** A row being dragged by its grip, and the position it would land in. */
+	let moving = $state<{ from: number; to: number } | null>(null);
 
 	/** The report lists filters by frequency for some profiles, so match them up by value. */
 	function knockout(filter: Filter): number | null {
@@ -36,63 +44,132 @@
 		const current = filters[slot];
 		studio.setFilter(slot, { frequency: current.frequency, gain: current.gain, q: current.q, [field]: value }, 'tweak');
 	}
+
+	function grab(index: number, event: PointerEvent & { currentTarget: HTMLElement }) {
+		event.preventDefault();
+		event.currentTarget.setPointerCapture(event.pointerId);
+		moving = { from: index, to: index };
+	}
+
+	/** The landing position is how many other rows sit above the pointer. */
+	function dragRow(event: PointerEvent) {
+		if (!moving || !tbody) return;
+		const from = moving.from;
+		const rows = [...tbody.querySelectorAll<HTMLElement>('tr.filter')];
+		const above = rows.filter((row, index) => {
+			if (index === from) return false;
+			const box = row.getBoundingClientRect();
+			return box.top + box.height / 2 < event.clientY;
+		});
+		moving = { from, to: above.length };
+	}
+
+	function dropRow() {
+		if (moving) setup.moveFilter(moving.from, moving.to);
+		moving = null;
+		openLimits = null;
+	}
+
+	/** Where the drop line goes: above row `to` once the dragged row is taken out. */
+	function dropLine(index: number): 'above' | 'below' | null {
+		if (!moving || moving.from === moving.to) return null;
+		const others = slots.map((_, slot) => slot).filter((slot) => slot !== moving!.from);
+		if (moving.to < others.length) return others[moving.to] === index ? 'above' : null;
+		return others[others.length - 1] === index ? 'below' : null;
+	}
+
+	function remove(index: number) {
+		openLimits = null;
+		setup.removeFilter(index);
+	}
 </script>
 
 <div class="table-wrap">
 	<table class="mono">
 		<thead>
 			<tr>
+				<th><span class="sr-only">Move</span></th>
 				<th>#</th>
 				<th class="type" class:editable={typeChoices.length > 0}>Type</th>
 				<th>Hz</th>
 				<th>dB</th>
 				<th>Q</th>
-				<th title="How much the rms error grows with this filter off">Knockout</th>
+				<th class="knockout" title="How much the rms error grows with this filter off">Knockout</th>
 				<th><span class="sr-only">Pin or tweak</span></th>
+				<th><span class="sr-only">Limits and remove</span></th>
 			</tr>
 		</thead>
-		<tbody>
-			{#each filters as filter, slot (slot)}
+		<tbody bind:this={tbody}>
+			{#each slots as slotLimits, slot (slot)}
+				{@const filter = filters[slot] as Filter | undefined}
 				{@const kind = studio.lockKind(slot)}
-				{@const knock = knockout(filter)}
-				<tr class:selected={studio.selectedSlot === slot} class:idle={isIdle(filter)}>
+				{@const knock = filter ? knockout(filter) : null}
+				{@const line = dropLine(slot)}
+				<tr
+					class="filter"
+					class:selected={studio.selectedSlot === slot}
+					class:idle={filter && isIdle(filter)}
+					class:moving={moving?.from === slot}
+					class:drop-above={line === 'above'}
+					class:drop-below={line === 'below'}
+				>
+					<td class="grip-cell">
+						<button class="grip" aria-label="Move filter {slot + 1}" title="Drag to reorder" onpointerdown={(event) => grab(slot, event)} onpointermove={dragRow} onpointerup={dropRow} onpointercancel={() => (moving = null)}></button>
+					</td>
 					<td>{slot + 1}</td>
 					<td class="type" class:editable={typeChoices.length > 0}>
-						{#if typeChoices.length > 0}
+						{#if typeChoices.length > 0 && filter}
 							<select value={filter.type} onchange={(e) => studio.setSlotType(slot, e.currentTarget.value as SlotType)} aria-label="Filter {slot + 1} type">
 								{#each typeChoices as choice (choice)}
 									<option value={choice}>{TYPE_LABELS[choice]}</option>
 								{/each}
 							</select>
 						{:else}
-							{TYPE_LABELS[filter.type]}
+							{TYPE_LABELS[slotLimits.type]}
 						{/if}
 					</td>
-					<td><input value={filter.frequency.toFixed(0)} inputmode="decimal" onchange={(e) => edit(slot, 'frequency', e.currentTarget.value)} aria-label="Filter {slot + 1} frequency" /></td>
-					<td><input value={(Math.round(filter.gain * 10) / 10 || 0).toFixed(1)} inputmode="decimal" onchange={(e) => edit(slot, 'gain', e.currentTarget.value)} aria-label="Filter {slot + 1} gain" /></td>
-					<td><input value={filter.q.toFixed(2)} inputmode="decimal" onchange={(e) => edit(slot, 'q', e.currentTarget.value)} aria-label="Filter {slot + 1} Q" /></td>
-					<td class="knockout">{knock === null || knock < NEGLIGIBLE_KNOCKOUT ? '-' : `+${knock.toFixed(2)}`}</td>
-					<td>
-						<button
-							class="lock"
-							class:on={kind !== null}
-							onclick={() => (kind ? studio.unlock(slot) : studio.setFilter(slot, filter, 'pin'))}
-							title={kind ? LOCK_HELP[kind] : 'Pin it here and fit the others around it'}
-						>
-							{kind ? LOCK_LABELS[kind] : 'Pin'}
-						</button>
+					{#if filter}
+						<td><input value={filter.frequency.toFixed(0)} inputmode="decimal" onchange={(e) => edit(slot, 'frequency', e.currentTarget.value)} aria-label="Filter {slot + 1} frequency" /></td>
+						<td><input value={(Math.round(filter.gain * 10) / 10 || 0).toFixed(1)} inputmode="decimal" onchange={(e) => edit(slot, 'gain', e.currentTarget.value)} aria-label="Filter {slot + 1} gain" /></td>
+						<td><input value={filter.q.toFixed(2)} inputmode="decimal" onchange={(e) => edit(slot, 'q', e.currentTarget.value)} aria-label="Filter {slot + 1} Q" /></td>
+						<td class="knockout">{knock === null || knock < NEGLIGIBLE_KNOCKOUT ? '-' : `+${knock.toFixed(2)}`}</td>
+						<td>
+							<button
+								class="small lock"
+								class:on={kind !== null}
+								onclick={() => (kind ? studio.unlock(slot) : studio.setFilter(slot, filter, 'pin'))}
+								title={kind ? LOCK_HELP[kind] : 'Pin it here and fit the others around it'}
+							>
+								{kind ? LOCK_LABELS[kind] : 'Pin'}
+							</button>
+						</td>
+					{:else}
+						<td class="empty" colspan="5">-</td>
+					{/if}
+					<td class="row-actions">
+						<button class="small" class:on-limits={openLimits === slot} aria-expanded={openLimits === slot} onclick={() => (openLimits = openLimits === slot ? null : slot)}>Limits</button>
+						<button class="small remove" aria-label="Remove filter {slot + 1}" title="Remove this filter" disabled={slots.length <= 1} onclick={() => remove(slot)}>x</button>
 					</td>
 				</tr>
+				{#if openLimits === slot}
+					<tr class="limits-row">
+						<td colspan={COLUMN_COUNT}>
+							<SlotLimits slot={slotLimits} onchange={(next) => setup.editSlot(slot, next)} />
+							<button class="small every" onclick={() => setup.setEverySlot(slotLimits)}>Use these limits for every filter</button>
+						</td>
+					</tr>
+				{/if}
 			{/each}
 		</tbody>
 	</table>
 </div>
-{#if studio.locks.length > 0}
-	<div class="lock-actions">
+<div class="table-actions">
+	<button onclick={() => setup.addFilter()} disabled={!setup.profile}>Add a filter</button>
+	{#if studio.locks.length > 0}
 		<button onclick={() => studio.unlockAll()}>Unlock all and re-solve</button>
 		<button onclick={() => studio.solveFromScratch()} title="Search again with pins and tweaks held. Other filters may move a lot.">Re-solve from scratch</button>
-	</div>
-{/if}
+	{/if}
+</div>
 
 <style>
 	.table-wrap {
@@ -135,9 +212,61 @@
 	input:focus {
 		border-color: var(--border);
 	}
-	.lock {
+	.small {
 		font-size: 11px;
 		padding: 1px 6px;
+	}
+	.row-actions {
+		white-space: nowrap;
+		text-align: right;
+	}
+	.row-actions button + button {
+		margin-left: 4px;
+	}
+	.on-limits {
+		border-color: var(--after);
+	}
+	.remove:hover:not(:disabled) {
+		border-color: var(--danger);
+		color: var(--danger);
+	}
+	.grip-cell {
+		width: 14px;
+		padding: 0;
+	}
+	/* Two columns of dots. */
+	.grip {
+		display: block;
+		width: 12px;
+		height: 18px;
+		padding: 0;
+		border: none;
+		background: radial-gradient(circle, var(--muted) 1.2px, transparent 1.6px) 0 0 / 6px 6px;
+		cursor: grab;
+		touch-action: none;
+	}
+	tr.moving td {
+		opacity: 0.5;
+	}
+	tr.drop-above td {
+		box-shadow: inset 0 2px 0 var(--after);
+	}
+	tr.drop-below td {
+		box-shadow: inset 0 -2px 0 var(--after);
+	}
+	.limits-row td {
+		background: #232322;
+		padding: 8px 10px 10px;
+		font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+	}
+	.limits-row :global(.limits) {
+		max-width: 560px;
+	}
+	.every {
+		margin-top: 6px;
+	}
+	.empty {
+		color: var(--muted);
 	}
 	.lock.on {
 		background: var(--series-2);
@@ -147,13 +276,13 @@
 	.knockout {
 		color: var(--text-secondary);
 	}
-	.lock-actions {
+	.table-actions {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 6px;
 		margin-top: 8px;
 	}
-	.lock-actions button {
+	.table-actions button {
 		font-size: 12px;
 	}
 	.sr-only {
@@ -164,7 +293,8 @@
 		clip: rect(0 0 0 0);
 	}
 	@media (max-width: 480px) {
-		.type:not(.editable) {
+		.type:not(.editable),
+		.knockout {
 			display: none;
 		}
 		input {

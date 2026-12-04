@@ -1,10 +1,11 @@
 // App state and what the user can do with it: load inputs, solve, drag filters.
 
-import { placePreset, profileWithSlotType, Session } from './core';
+import { checkProfile, placePreset, profileWithSlotType, Session } from './core';
+import { idleFilterFor, slotsOf } from './profileEdit';
 import { buildRequest, type Inputs } from './request';
 import { SolverClient } from './solverClient';
 import type { SolveMode } from './solverMessages';
-import type { EqCurves, Filter, Lock, LockKind, Progress, Report, Solution, SlotType, SolveRequest, Stage } from './types';
+import type { DeviceProfile, EqCurves, Filter, Lock, LockKind, Progress, Report, Solution, SlotType, SolveRequest, Stage } from './types';
 
 /** Wait this long after the last wheel notch before re-solving. */
 const WHEEL_SETTLE_MS = 350;
@@ -267,6 +268,34 @@ export class Studio {
 		if (!this.request) return;
 		this.locks = kept;
 		this.solve({ kind: 'full', warmStart: start });
+	}
+
+	/** Applies a hand-edited profile. `sources[i]` is the old slot new slot i came from, or null
+	 *  for an added one. Pins and the EQ on screen follow their slots. A reorder only needs a
+	 *  settle. Other edits search again from where the filters are. */
+	editProfile(profile: DeviceProfile, sources: (number | null)[], mode: 'settle' | 'full'): void {
+		try {
+			checkProfile(JSON.stringify(profile));
+		} catch (error) {
+			this.fail(error);
+			return;
+		}
+		const newIndex = (slot: number) => sources.indexOf(slot);
+		const locks = this.locks.filter((lock) => newIndex(lock.slot) >= 0).map((lock) => ({ ...lock, slot: newIndex(lock.slot) }));
+		const selected = this.selectedSlot === null || newIndex(this.selectedSlot) < 0 ? null : newIndex(this.selectedSlot);
+		const shown = this.shown;
+		const slots = slotsOf(profile);
+		const start: Progress | null = shown && {
+			...shown,
+			filters: sources.map((old, index) => (old === null ? idleFilterFor(slots[index]) : shown.filters[old])),
+		};
+		this.update({ profile });
+		if (!this.request) return;
+		this.locks = locks;
+		this.selectedSlot = selected;
+		if (!start) return;
+		this.show(start);
+		this.solve(mode === 'settle' ? { kind: 'settle', start } : { kind: 'full', warmStart: start });
 	}
 
 	/** Loads a preset as the EQ with every filter pinned, then settles any spare slots.

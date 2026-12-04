@@ -54,6 +54,7 @@ pub struct Problem {
 	pub(crate) has_preamp: bool,
 	pub(crate) treble_q_cap: Option<TrebleQCap>,
 	pub(crate) slots: Vec<Slot>,
+	pub(crate) keep_order: bool,
 	pub(crate) filter_types: Vec<FilterType>,
 	/// Every pair of peak slots, for the repulsion terms.
 	pub(crate) peak_pairs: Vec<(usize, usize)>,
@@ -173,6 +174,7 @@ impl Problem {
 			max_boost: profile.max_boost,
 			has_preamp: profile.preamp,
 			treble_q_cap: options.treble_q_cap,
+			keep_order: profile.keep_order,
 			slots,
 			locked: vec![false; filter_types.len()],
 			peak_pairs: peak_pairs(&filter_types),
@@ -300,6 +302,9 @@ impl Problem {
 	pub(crate) fn output_order(&self, params: &[f64]) -> Vec<usize> {
 		let is_idle = |slot: usize| params[slot * PARAMS_PER_FILTER + 1].abs() < IDLE_GAIN_DB;
 		let mut order: Vec<usize> = (0..self.filter_count()).collect();
+		if self.keep_order {
+			return order;
+		}
 		let mut grouped = vec![false; self.filter_count()];
 		for first in 0..self.filter_count() {
 			if grouped[first] {

@@ -1,8 +1,9 @@
 <script lang="ts">
 	import CurvesTab from './components/CurvesTab.svelte';
-	import EqTab from './components/EqTab.svelte';
 	import ExportTab from './components/ExportTab.svelte';
+	import FilterTable from './components/FilterTable.svelte';
 	import GraphArea from './components/GraphArea.svelte';
+	import ImportTab from './components/ImportTab.svelte';
 	import ListenTab from './components/ListenTab.svelte';
 	import SetupTab from './components/SetupTab.svelte';
 	import TopBar from './components/TopBar.svelte';
@@ -11,8 +12,8 @@
 	import { STAGE_LABELS, Studio } from './lib/studio.svelte';
 	import { viewport } from './lib/viewport.svelte';
 
-	type Tab = 'setup' | 'eq' | 'curves' | 'listen' | 'export';
-	const TAB_LABELS: Record<Tab, string> = { setup: 'Setup', eq: 'EQ', curves: 'Curves', listen: 'Listen', export: 'Export' };
+	type Tab = 'setup' | 'import' | 'curves' | 'listen' | 'export';
+	const TAB_LABELS: Record<Tab, string> = { setup: 'Setup', import: 'Import', curves: 'Curves', listen: 'Listen', export: 'Export' };
 	const TABS = Object.keys(TAB_LABELS) as Tab[];
 
 	const studio = new Studio();
@@ -21,6 +22,8 @@
 	let loadFailed = $state('');
 	let tab = $state<Tab>('setup');
 	let draggingFile = $state(false);
+	let sidePanel = $state<HTMLElement | null>(null);
+	let graphColumn = $state<HTMLElement | null>(null);
 
 	loadCore()
 		.then(() => {
@@ -50,8 +53,8 @@
 
 	function chooseTab(next: Tab) {
 		tab = next;
-		// The bottom bar stays put on a phone, so start the new tab from its top.
-		if (viewport.isPhone) scrollTo({ top: 0 });
+		// On a phone the panel sits under the sticky graph and the filters, so jump to its top.
+		if (viewport.isPhone && sidePanel && graphColumn) scrollTo({ top: sidePanel.offsetTop - graphColumn.offsetHeight });
 	}
 
 	function hasFiles(event: DragEvent): boolean {
@@ -74,14 +77,10 @@
 
 <svelte:window ondragover={dragOver} ondragleave={(event) => event.relatedTarget === null && (draggingFile = false)} ondrop={drop} />
 
-<TopBar {setup} status={statusLine} isError={studio.status === 'error' || loadFailed !== ''} onExample={() => (tab = 'eq')} />
+<TopBar {setup} status={statusLine} isError={studio.status === 'error' || loadFailed !== ''} />
 
 <main>
-	<div class="graph-column">
-		<GraphArea {studio} />
-	</div>
-
-	<aside class="side">
+	<aside class="side" bind:this={sidePanel}>
 		<nav class="tabs" aria-label="Panels">
 			{#each TABS as option (option)}
 				<button class:active={tab === option} aria-current={tab === option ? 'page' : undefined} onclick={() => chooseTab(option)}>{TAB_LABELS[option]}</button>
@@ -92,8 +91,8 @@
 				<p class="muted">{loadFailed ? 'The solver failed to load.' : 'Loading the solver...'}</p>
 			{:else if tab === 'setup'}
 				<SetupTab {studio} {setup} />
-			{:else if tab === 'eq'}
-				<EqTab {studio} />
+			{:else if tab === 'import'}
+				<ImportTab {studio} />
 			{:else if tab === 'curves'}
 				<CurvesTab {setup} />
 			{:else if tab === 'listen'}
@@ -103,6 +102,19 @@
 			{/if}
 		</div>
 	</aside>
+
+	<div class="graph-column" bind:this={graphColumn}>
+		<GraphArea {studio} />
+	</div>
+
+	<section class="filters" aria-label="Filters">
+		<h2>EQ filters</h2>
+		{#if setup.profile}
+			<FilterTable {studio} {setup} />
+		{:else}
+			<p class="muted">Pick a device in Setup, or start a custom one, and the filters show up here.</p>
+		{/if}
+	</section>
 </main>
 
 {#if draggingFile}
@@ -112,16 +124,28 @@
 <style>
 	main {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(340px, 440px);
-		gap: 20px;
+		grid-template-columns: minmax(340px, 420px) minmax(0, 1fr);
+		grid-template-areas: 'side graph' 'side filters';
+		grid-template-rows: auto 1fr;
+		gap: 16px 20px;
 		padding: 14px 16px;
 		max-width: 1500px;
 		align-items: start;
 	}
 	.graph-column {
+		grid-area: graph;
 		min-width: 0;
 	}
+	.filters {
+		grid-area: filters;
+		min-width: 0;
+	}
+	.filters h2 {
+		font-size: 15px;
+		margin-bottom: 6px;
+	}
 	.side {
+		grid-area: side;
 		min-width: 0;
 		background: var(--panel);
 		border: 1px solid var(--grid);
@@ -165,6 +189,8 @@
 	@media (max-width: 800px) {
 		main {
 			grid-template-columns: minmax(0, 1fr);
+			grid-template-areas: 'graph' 'filters' 'side';
+			grid-template-rows: auto;
 			gap: 12px;
 			padding: 0 12px 64px;
 		}

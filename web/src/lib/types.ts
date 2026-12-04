@@ -75,6 +75,8 @@ export interface DeviceProfile {
 	cuts_only: boolean;
 	/** Types any slot may switch to. Missing when every slot's type is fixed. */
 	type_choices?: SlotType[];
+	/** Keep filters in slot order instead of listing same-limit slots by frequency. */
+	keep_order?: boolean;
 	slots: Slot[] | (Slot & { count: number });
 }
 

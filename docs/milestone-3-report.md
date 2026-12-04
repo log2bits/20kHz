@@ -37,3 +37,20 @@ Checked in headless Chromium at 1300 and 390 px wide: no sideways scroll, the fi
 - The credit line says "Source and rig not set" for every file until the rig and source fields exist.
 - L and R is a placeholder. Two files are still averaged.
 - On a phone the sticky graph takes about 45% of the screen.
+
+## Filters and device by hand
+
+After the first pass the panel moved to the left, and the filter table sits under the graphs where it's always visible. The Import tab took over what was left of the EQ tab.
+
+- **Device fields by hand.** Picking a device or app under Device now just fills in fields you can change: sample rate, max boost, preamp, cuts only, which types a filter can switch to, and the Hz, dB and Q limits for every filter. Each limit is a range with an optional step, or a list of values. "Custom, start blank" starts from scratch. Any change renames the profile to "(edited)", and "Save as JSON" downloads it.
+- **Per-filter limits.** Each row in the filter table has a Limits button that opens that filter's type and ranges, plus "Use these limits for every filter".
+- **Add, remove and reorder.** "Add a filter" copies the last filter's limits. The x on a row removes it. Dragging a row by its grip moves it, and pins and values move with it.
+- eq-core has a new profile field, `keep_order`. By default the answer lists same-limit filters by frequency, which would undo a drag, so reordering turns it on. It shows in the device fields as "List filters by frequency".
+- Edits keep the EQ on screen as the warm start, with pins following their filters. A reorder only settles. Other edits search again from there.
+
+Checked in headless Chromium: add, remove, pin then drag filter 6 to the top (it lands as filter 1, still pinned, with the same values), and changing the dB limit for every filter. The Device menu and the filter count now line up at 32 px tall.
+
+### Rough
+
+- A drag-reorder doesn't scroll the table, so it only works within what's on screen.
+- The table's type menu still goes through the Equalizer APO style switch, which caps a shelf's Q at 1. The Limits editor doesn't.

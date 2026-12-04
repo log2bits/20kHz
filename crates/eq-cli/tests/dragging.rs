@@ -77,6 +77,16 @@ fn uniform_slots_come_out_by_frequency_with_unused_ones_last() {
 }
 
 #[test]
+fn keep_order_leaves_the_filters_in_slot_order() {
+	let mut request = request("nothing_ear3_iem_bounds", Some("Equalizer APO"));
+	request.profile.keep_order = true;
+	let (solver, reports) = run(Solver::new(&request, &[], None).unwrap());
+	let solution = solver.solution().unwrap();
+	assert_eq!(solution.slot_order, (0..solution.filters.len()).collect::<Vec<_>>());
+	assert_eq!(reports.last().unwrap().filters, solution.filters);
+}
+
+#[test]
 fn refit_moves_the_rest_and_holds_the_dragged_filter() {
 	let request = request("nothing_ear3_iem_bounds", None);
 	let (_, reports) = run(Solver::new(&request, &[], None).unwrap());

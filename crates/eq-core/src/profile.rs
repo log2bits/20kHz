@@ -146,6 +146,10 @@ pub struct DeviceProfile {
 	/// Empty when every slot's type is fixed.
 	#[serde(default, skip_serializing_if = "Vec::is_empty")]
 	pub type_choices: Vec<SlotType>,
+	/// Keep the filters in slot order. By default, slots with the same limits are listed by
+	/// frequency in the answer, with unused ones last.
+	#[serde(default, skip_serializing_if = "std::ops::Not::not")]
+	pub keep_order: bool,
 	pub slots: Slots,
 }
 

@@ -1,5 +1,4 @@
 <script lang="ts">
-	import FilterTable from './FilterTable.svelte';
 	import ImportPanel from './ImportPanel.svelte';
 	import Planned from './Planned.svelte';
 	import type { Studio } from '../lib/studio.svelte';
@@ -8,15 +7,6 @@
 </script>
 
 <div class="tab">
-	<section>
-		<h2>Filters</h2>
-		{#if studio.curves}
-			<FilterTable {studio} />
-		{:else}
-			<p class="muted">The filters show up here once a solve starts.</p>
-		{/if}
-	</section>
-
 	<section>
 		<h2>Import a preset</h2>
 		<ImportPanel {studio} />

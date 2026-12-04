@@ -2,13 +2,12 @@
 	import { EXAMPLES } from '../lib/loading';
 	import type { Setup } from '../lib/setup.svelte';
 
-	let { setup, status, isError, onExample }: { setup: Setup; status: string; isError: boolean; onExample: () => void } = $props();
+	let { setup, status, isError }: { setup: Setup; status: string; isError: boolean } = $props();
 
 	async function pickExample(label: string) {
 		const example = EXAMPLES.find((candidate) => candidate.label === label);
 		if (!example) return;
 		await setup.loadExample(example);
-		onExample();
 	}
 
 	function openFiles(event: Event & { currentTarget: HTMLInputElement }) {

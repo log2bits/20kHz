@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DeviceEditor from './DeviceEditor.svelte';
 	import Planned from './Planned.svelte';
 	import { GOAL_LABELS, type GoalMode } from '../lib/request';
 	import { CUSTOM_COMPENSATION, NO_COMPENSATION, type CurveSlot, type Setup } from '../lib/setup.svelte';
@@ -98,25 +99,7 @@
 
 	<section>
 		<h2>Device</h2>
-		<div class="field row">
-			<select value={setup.profileName} onchange={(event) => setup.chooseProfile(event.currentTarget.value)} aria-label="Device profile">
-				<option value="" disabled>Pick a profile</option>
-				{#each setup.allProfiles as profile (profile.name)}
-					<option value={profile.name}>{profile.name}</option>
-				{/each}
-			</select>
-			{#if setup.isUniform}
-				<label class="inline">
-					Filters
-					<input type="number" min="1" max="31" bind:value={setup.filterCount} onchange={() => setup.applyProfile()} style="width: 4.5em" />
-				</label>
-			{/if}
-		</div>
-		<label class="upload">
-			<span class="muted">Or upload a profile JSON</span>
-			<input type="file" accept=".json,application/json" onchange={(event) => filesFrom(event).forEach((file) => setup.uploadProfile(file))} />
-		</label>
-		<Planned title="Edit a profile" detail="Change slot ranges, steps and types, then save or share the JSON." when="Planned" />
+		<DeviceEditor {setup} />
 	</section>
 
 	<section>
@@ -184,10 +167,16 @@
 		align-items: center;
 		gap: 10px;
 	}
-	.inline {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
+	.row > .inline {
+		align-items: flex-start;
+		font-size: 12px;
+		color: var(--text-secondary);
+	}
+	.row > .inline select,
+	.row > .inline input {
+		height: 32px;
+		box-sizing: border-box;
+		font-size: 14px;
 	}
 	.check {
 		display: flex;
@@ -212,11 +201,5 @@
 	.error {
 		color: var(--danger);
 		margin: 0;
-	}
-	.upload {
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-		font-size: 12px;
 	}
 </style>
