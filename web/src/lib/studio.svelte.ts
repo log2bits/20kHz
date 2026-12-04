@@ -1,0 +1,290 @@
+// App state and what the user can do with it: load inputs, solve, drag filters, replay.
+
+import { Session } from './core';
+import { buildRequest, type Inputs } from './request';
+import { SolverClient } from './solverClient';
+import type { EqCurves, Lock, Progress, Report, Solution, SolveRequest, Stage } from './types';
+
+/** Wait this long after the last wheel notch before re-solving. */
+const WHEEL_SETTLE_MS = 350;
+/** A replay takes about this long, whatever the number of steps. */
+const REPLAY_MS = 3000;
+/** But no step shows for less than this, so short solves don't flash by. */
+const MIN_REPLAY_FRAME_MS = 25;
+
+/** `scrubbing` is a replay paused on one step by the scrubber. */
+export type Status = 'waiting' | 'solving' | 'dragging' | 'replaying' | 'scrubbing' | 'solved' | 'error';
+
+export interface Timing {
+	totalMs: number;
+	firstReportMs: number | null;
+	steps: number;
+	reports: number;
+}
+
+export const STAGE_LABELS: Record<Stage, string> = {
+	pursuit: 'Picking filters',
+	fit: 'Fitting',
+	refine: 'Basin hopping',
+	polish: 'Polishing',
+	done: 'Snapped to the device',
+};
+
+export function initialInputs(): Inputs {
+	return {
+		measurement: null,
+		measurementCompensated: false,
+		compensation: null,
+		goalMode: 'bounds_center',
+		upper: null,
+		lower: null,
+		target: null,
+		targetIsRaw: true,
+		profile: null,
+		fitMaxHz: 20000,
+		zeroMean: false,
+		seed: 0,
+	};
+}
+
+export class Studio {
+	inputs = $state<Inputs>(initialInputs());
+	status = $state<Status>('waiting');
+	message = $state('');
+	/** The EQ on screen. */
+	shown = $state<Progress | null>(null);
+	curves = $state<EqCurves | null>(null);
+	/** Statistics for `shown`, refreshed when it settles (not every drag frame). */
+	report = $state<Report | null>(null);
+	solution = $state<Solution | null>(null);
+	locks = $state<Lock[]>([]);
+	selectedSlot = $state<number | null>(null);
+	/** Every report of the last solve, for replay. */
+	frames = $state<Progress[]>([]);
+	replayIndex = $state(0);
+	timing = $state<Timing | null>(null);
+
+	request: SolveRequest | null = null;
+	private requestKey = '';
+	private session: Session | null = null;
+	private solver = new SolverClient();
+	private solveStartedAt = 0;
+	private firstReportMs: number | null = null;
+	private drawQueued = false;
+	private pendingDrag: Lock | null = null;
+	private wheelTimer: ReturnType<typeof setTimeout> | undefined;
+	private replayTimer: ReturnType<typeof setTimeout> | undefined;
+
+	/** Applies a change to the inputs, then rebuilds the problem and solves if it's complete. */
+	update(change: Partial<Inputs>): void {
+		Object.assign(this.inputs, change);
+		const built = buildRequest($state.snapshot(this.inputs) as Inputs);
+		// A field set to the value it already had (a blur after typing, say) changes nothing.
+		const key = JSON.stringify(built);
+		if (key === this.requestKey) return;
+		this.requestKey = key;
+		this.stopReplay();
+		this.solver.cancel();
+		this.session?.free();
+		this.session = null;
+		this.locks = [];
+		this.selectedSlot = null;
+		if ('missing' in built) {
+			this.request = null;
+			this.status = 'waiting';
+			this.message = `Still needs ${built.missing.join(', ')}.`;
+			this.clearResults();
+			return;
+		}
+		this.request = built.request;
+		try {
+			this.session = new Session(built.request);
+		} catch (error) {
+			this.fail(error);
+			return;
+		}
+		this.clearResults();
+		// Before and band curves to draw while the first solve runs.
+		this.report = this.session.report({ stage: 'fit', cost: 0, filters: [], offset_db: 0 });
+		this.solve(null);
+	}
+
+	private clearResults(): void {
+		this.shown = null;
+		this.curves = null;
+		this.report = null;
+		this.solution = null;
+		this.frames = [];
+		this.timing = null;
+	}
+
+	/** Full solve with the current locks, streaming every step onto the graphs. */
+	solve(warmStart: Progress | null): void {
+		if (!this.request) return;
+		this.stopReplay();
+		this.status = 'solving';
+		this.message = '';
+		this.frames = [];
+		this.solveStartedAt = performance.now();
+		this.firstReportMs = null;
+		this.solver.solve(this.request, $state.snapshot(this.locks), warmStart ? $state.snapshot(warmStart) : null, {
+			onProgress: (reports) => {
+				this.firstReportMs ??= performance.now() - this.solveStartedAt;
+				this.frames.push(...reports);
+				this.show(reports[reports.length - 1]);
+			},
+			onDone: (solution, final, _workerMs, steps) => {
+				this.frames.push(final);
+				this.solution = solution;
+				this.report = solution.report;
+				this.status = 'solved';
+				this.timing = {
+					totalMs: performance.now() - this.solveStartedAt,
+					firstReportMs: this.firstReportMs,
+					steps,
+					reports: this.frames.length,
+				};
+				this.show(final);
+			},
+			onError: (message) => this.fail(message),
+		});
+	}
+
+	/** Draws an EQ. Curves are recomputed at most once per animation frame. */
+	private show(progress: Progress): void {
+		this.shown = progress;
+		if (this.drawQueued) return;
+		this.drawQueued = true;
+		requestAnimationFrame(() => {
+			this.drawQueued = false;
+			if (this.session && this.shown) this.curves = this.session.curves($state.snapshot(this.shown) as Progress);
+		});
+	}
+
+	private fail(error: unknown): void {
+		this.status = 'error';
+		this.message = error instanceof Error ? error.message : String(error);
+	}
+
+	private upsertLock(lock: Lock): void {
+		const index = this.locks.findIndex((existing) => existing.slot === lock.slot);
+		if (index >= 0) this.locks[index] = lock;
+		else this.locks.push(lock);
+	}
+
+	isLocked(slot: number): boolean {
+		return this.locks.some((lock) => lock.slot === slot);
+	}
+
+	/** A filter handle was grabbed, moved or let go. Moving refits the rest around it; letting
+	 *  go runs a full solve with it locked. */
+	drag(slot: number, phase: 'start' | 'move' | 'end', frequency: number, gain: number): void {
+		if (!this.shown || !this.session) return;
+		const q = this.shown.filters[slot].q;
+		if (phase === 'start') {
+			this.stopReplay();
+			this.solver.cancel();
+			this.status = 'dragging';
+			this.selectedSlot = slot;
+			return;
+		}
+		this.pendingDrag = { slot, frequency, gain, q };
+		if (phase === 'move') {
+			this.queueRefit();
+			return;
+		}
+		this.applyRefit();
+		this.settle();
+	}
+
+	/** Mouse wheel on a handle: widen or narrow that filter. */
+	wheelQ(slot: number, factor: number): void {
+		if (!this.shown) return;
+		const filter = this.shown.filters[slot];
+		this.solver.cancel();
+		this.stopReplay();
+		this.status = 'dragging';
+		this.pendingDrag = { slot, frequency: filter.frequency, gain: filter.gain, q: filter.q * factor };
+		this.applyRefit();
+		clearTimeout(this.wheelTimer);
+		this.wheelTimer = setTimeout(() => this.settle(), WHEEL_SETTLE_MS);
+	}
+
+	/** Typed values from the filter table. */
+	setFilter(slot: number, values: { frequency: number; gain: number; q: number }): void {
+		if (!this.shown) return;
+		this.solver.cancel();
+		this.stopReplay();
+		this.pendingDrag = { slot, ...values };
+		this.applyRefit();
+		this.settle();
+	}
+
+	unlock(slot: number): void {
+		this.locks = this.locks.filter((lock) => lock.slot !== slot);
+		this.solve(this.shown);
+	}
+
+	unlockAll(): void {
+		this.locks = [];
+		this.solve(this.shown);
+	}
+
+	private queueRefit(): void {
+		if (this.drawQueued) return;
+		this.drawQueued = true;
+		requestAnimationFrame(() => {
+			this.drawQueued = false;
+			this.applyRefit();
+			if (this.session && this.shown) this.curves = this.session.curves($state.snapshot(this.shown) as Progress);
+		});
+	}
+
+	private applyRefit(): void {
+		if (!this.pendingDrag || !this.session || !this.shown) return;
+		this.upsertLock(this.pendingDrag);
+		this.pendingDrag = null;
+		try {
+			this.shown = this.session.refit($state.snapshot(this.shown) as Progress, $state.snapshot(this.locks));
+			this.curves = this.session.curves($state.snapshot(this.shown) as Progress);
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	/** After a drag: show the refit's statistics, then solve again with the locks. */
+	private settle(): void {
+		if (!this.session || !this.shown) return;
+		this.report = this.session.report($state.snapshot(this.shown) as Progress);
+		this.solve(this.shown);
+	}
+
+	replay(): void {
+		if (this.frames.length === 0) return;
+		this.stopReplay();
+		this.status = 'replaying';
+		const frameMs = Math.max(MIN_REPLAY_FRAME_MS, REPLAY_MS / this.frames.length);
+		const advance = (index: number) => {
+			this.replayIndex = index;
+			this.show(this.frames[index]);
+			if (index + 1 < this.frames.length) this.replayTimer = setTimeout(() => advance(index + 1), frameMs);
+			else this.status = 'solved';
+		};
+		advance(0);
+	}
+
+	/** Jumps the replay to one step, from the scrubber. */
+	scrub(index: number): void {
+		if (this.frames.length === 0) return;
+		this.stopReplay();
+		this.replayIndex = index;
+		this.status = index === this.frames.length - 1 ? 'solved' : 'scrubbing';
+		this.show(this.frames[index]);
+	}
+
+	private stopReplay(): void {
+		clearTimeout(this.replayTimer);
+		this.replayTimer = undefined;
+		if (this.status === 'replaying' || this.status === 'scrubbing') this.status = 'solved';
+	}
+}
