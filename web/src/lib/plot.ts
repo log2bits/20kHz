@@ -14,13 +14,14 @@ export const FREQUENCY_REGIONS = [
 	{ name: 'Presence', from: 4000, to: 6000 },
 	{ name: 'Treble', from: 6000, to: 20000 },
 ];
-export const SERIES_COLORS = ['#199e70', '#c98500', '#d55181', '#9085e9'];
+/** Theme colors, as CSS variables so they follow dark and light mode. */
+export const SERIES_COLORS = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)'];
 export const COLORS = {
-	before: '#d95926',
-	after: '#3987e5',
-	center: '#8a8980',
-	filter: '#8a8980',
-	locked: '#c98500',
+	before: 'var(--before)',
+	after: 'var(--after)',
+	center: 'var(--center)',
+	filter: 'var(--muted)',
+	locked: 'var(--locked)',
 };
 
 export function formatFrequency(hz: number): string {

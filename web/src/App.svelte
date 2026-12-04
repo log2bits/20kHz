@@ -1,34 +1,33 @@
 <script lang="ts">
-	import CurvesTab from './components/CurvesTab.svelte';
+	import DeviceEditor from './components/DeviceEditor.svelte';
+	import MeasurementPanel from './components/MeasurementPanel.svelte';
+	import TargetPanel from './components/TargetPanel.svelte';
 	import ExportTab from './components/ExportTab.svelte';
 	import FilterTable from './components/FilterTable.svelte';
 	import GraphArea from './components/GraphArea.svelte';
 	import ImportTab from './components/ImportTab.svelte';
 	import ListenTab from './components/ListenTab.svelte';
-	import SetupTab from './components/SetupTab.svelte';
 	import TopBar from './components/TopBar.svelte';
 	import { builtinCompensations, builtinProfiles, loadCore } from './lib/core';
-	import { Setup } from './lib/setup.svelte';
+	import { DEFAULT_PROFILE, Setup } from './lib/setup.svelte';
 	import { STAGE_LABELS, Studio } from './lib/studio.svelte';
-	import { viewport } from './lib/viewport.svelte';
 
-	type Tab = 'setup' | 'import' | 'curves' | 'listen' | 'export';
-	const TAB_LABELS: Record<Tab, string> = { setup: 'Setup', import: 'Import', curves: 'Curves', listen: 'Listen', export: 'Export' };
+	type Tab = 'device' | 'import' | 'export' | 'listen';
+	const TAB_LABELS: Record<Tab, string> = { device: 'Device', import: 'Import', export: 'Export', listen: 'Listen' };
 	const TABS = Object.keys(TAB_LABELS) as Tab[];
 
 	const studio = new Studio();
 	const setup = new Setup(studio);
 	let coreReady = $state(false);
 	let loadFailed = $state('');
-	let tab = $state<Tab>('setup');
+	let tab = $state<Tab>('device');
 	let draggingFile = $state(false);
-	let sidePanel = $state<HTMLElement | null>(null);
-	let graphColumn = $state<HTMLElement | null>(null);
 
 	loadCore()
 		.then(() => {
 			setup.profiles = builtinProfiles();
 			setup.compensations = builtinCompensations();
+			setup.chooseProfile(DEFAULT_PROFILE);
 			coreReady = true;
 		})
 		.catch((error) => (loadFailed = String(error)));
@@ -50,12 +49,6 @@
 				return `Solved in ${timing.totalMs.toFixed(0)} ms, first filters at ${timing.firstReportMs?.toFixed(0) ?? '-'} ms, ${timing.reports} steps shown.`;
 		}
 	});
-
-	function chooseTab(next: Tab) {
-		tab = next;
-		// On a phone the panel sits under the sticky graph and the filters, so jump to its top.
-		if (viewport.isPhone && sidePanel && graphColumn) scrollTo({ top: sidePanel.offsetTop - graphColumn.offsetHeight });
-	}
 
 	function hasFiles(event: DragEvent): boolean {
 		return event.dataTransfer?.types.includes('Files') ?? false;
@@ -80,21 +73,25 @@
 <TopBar {setup} status={statusLine} isError={studio.status === 'error' || loadFailed !== ''} />
 
 <main>
-	<aside class="side" bind:this={sidePanel}>
+	<div class="side-column">
+		{#if coreReady}
+			<MeasurementPanel {studio} {setup} />
+			<TargetPanel {studio} {setup} />
+		{/if}
+		{#if setup.loadError}<p class="load-error">{setup.loadError}</p>{/if}
+	<aside class="side">
 		<nav class="tabs" aria-label="Panels">
 			{#each TABS as option (option)}
-				<button class:active={tab === option} aria-current={tab === option ? 'page' : undefined} onclick={() => chooseTab(option)}>{TAB_LABELS[option]}</button>
+				<button class:active={tab === option} aria-current={tab === option ? 'page' : undefined} onclick={() => (tab = option)}>{TAB_LABELS[option]}</button>
 			{/each}
 		</nav>
 		<div class="panel">
 			{#if !coreReady}
 				<p class="muted">{loadFailed ? 'The solver failed to load.' : 'Loading the solver...'}</p>
-			{:else if tab === 'setup'}
-				<SetupTab {studio} {setup} />
+			{:else if tab === 'device'}
+				<DeviceEditor {setup} />
 			{:else if tab === 'import'}
 				<ImportTab {studio} />
-			{:else if tab === 'curves'}
-				<CurvesTab {setup} />
 			{:else if tab === 'listen'}
 				<ListenTab />
 			{:else}
@@ -102,8 +99,9 @@
 			{/if}
 		</div>
 	</aside>
+	</div>
 
-	<div class="graph-column" bind:this={graphColumn}>
+	<div class="graph-column">
 		<GraphArea {studio} />
 	</div>
 
@@ -144,8 +142,18 @@
 		font-size: 15px;
 		margin-bottom: 6px;
 	}
-	.side {
+	.side-column {
 		grid-area: side;
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+		min-width: 0;
+	}
+	.load-error {
+		color: var(--danger);
+		margin: 0;
+	}
+	.side {
 		min-width: 0;
 		background: var(--panel);
 		border: 1px solid var(--grid);
@@ -179,7 +187,7 @@
 		place-items: center;
 		border: 2px dashed var(--after);
 		border-radius: 12px;
-		background: rgb(26 26 25 / 0.85);
+		background: color-mix(in srgb, var(--background) 85%, transparent);
 		color: var(--text);
 		font-size: 18px;
 		pointer-events: none;
@@ -192,7 +200,7 @@
 			grid-template-areas: 'graph' 'filters' 'side';
 			grid-template-rows: auto;
 			gap: 12px;
-			padding: 0 12px 64px;
+			padding: 0 12px 24px;
 		}
 		.graph-column {
 			position: sticky;
@@ -201,32 +209,6 @@
 			background: var(--background);
 			padding: 8px 0 6px;
 			border-bottom: 1px solid var(--grid);
-		}
-		.side {
-			background: none;
-			border: none;
-		}
-		.tabs {
-			position: fixed;
-			left: 0;
-			right: 0;
-			bottom: 0;
-			z-index: 5;
-			background: var(--panel);
-			border-top: 1px solid var(--border);
-			border-bottom: none;
-			padding-bottom: env(safe-area-inset-bottom);
-		}
-		.tabs button {
-			padding: 12px 4px;
-			border-bottom: none;
-			border-top: 2px solid transparent;
-		}
-		.tabs button.active {
-			border-top-color: var(--after);
-		}
-		.panel {
-			padding: 4px 0;
 		}
 	}
 </style>

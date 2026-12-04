@@ -3,7 +3,13 @@
 	<head>
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
-		<meta name="color-scheme" content="dark" />
+		<meta name="color-scheme" content="dark light" />
+		<script>
+			// Set the saved theme before the first paint, so light mode doesn't flash dark.
+			try {
+				if (localStorage.getItem('eq-studio-theme') === 'light') document.documentElement.dataset.theme = 'light';
+			} catch {}
+		</script>
 		<title>EQ Studio</title>
 	</head>
 	<body>

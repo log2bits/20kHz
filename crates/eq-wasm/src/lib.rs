@@ -183,6 +183,13 @@ impl Solve {
 	}
 }
 
+/// `PreviewRequest` in, `Preview` out: the measurement and EQ to draw before there's a goal.
+#[wasm_bindgen]
+pub fn preview(request_json: &str) -> JsResult<String> {
+	let request: solver::PreviewRequest = from_json(request_json, "preview request")?;
+	Ok(to_json(&solver::preview(&request)))
+}
+
 /// Curves and quick refits for one request, built once and reused.
 #[wasm_bindgen]
 pub struct Session {

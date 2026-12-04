@@ -9,6 +9,8 @@ import type {
 	NamedCurve,
 	Parsed,
 	Preset,
+	Preview,
+	PreviewRequest,
 	Progress,
 	Report,
 	SolveRequest,
@@ -48,6 +50,10 @@ export function parsePreset(text: string): ParsedPreset {
 
 export function profileWithSlotType(profile: DeviceProfile, slot: number, type: SlotType): DeviceProfile {
 	return JSON.parse(wasm.profile_with_slot_type(JSON.stringify(profile), slot, type));
+}
+
+export function preview(request: PreviewRequest): Preview {
+	return JSON.parse(wasm.preview(JSON.stringify(request)));
 }
 
 export function checkProfile(text: string): DeviceProfile {

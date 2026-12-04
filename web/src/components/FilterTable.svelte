@@ -165,7 +165,7 @@
 </div>
 <div class="table-actions">
 	<button onclick={() => setup.addFilter()} disabled={!setup.profile}>Add a filter</button>
-	{#if studio.locks.length > 0}
+	{#if studio.locks.length > 0 && studio.request}
 		<button onclick={() => studio.unlockAll()}>Unlock all and re-solve</button>
 		<button onclick={() => studio.solveFromScratch()} title="Search again with pins and tweaks held. Other filters may move a lot.">Re-solve from scratch</button>
 	{/if}
@@ -192,7 +192,7 @@
 		border-bottom: 1px solid var(--grid);
 	}
 	tr.selected td {
-		background: #262624;
+		background: var(--selected);
 	}
 	tr.idle td {
 		color: var(--muted);
@@ -255,9 +255,9 @@
 		box-shadow: inset 0 -2px 0 var(--after);
 	}
 	.limits-row td {
-		background: #232322;
+		background: var(--raised);
 		padding: 8px 10px 10px;
-		font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+		font-family: var(--font-sans);
 	}
 	.limits-row :global(.limits) {
 		max-width: 560px;
@@ -269,9 +269,9 @@
 		color: var(--muted);
 	}
 	.lock.on {
-		background: var(--series-2);
-		border-color: var(--series-2);
-		color: #1a1a19;
+		background: var(--locked);
+		border-color: var(--locked);
+		color: var(--on-accent);
 	}
 	.knockout {
 		color: var(--text-secondary);

@@ -54,3 +54,19 @@ Checked in headless Chromium: add, remove, pin then drag filter 6 to the top (it
 
 - A drag-reorder doesn't scroll the table, so it only works within what's on screen.
 - The table's type menu still goes through the Equalizer APO style switch, which caps a shelf's Q at 1. The Limits editor doesn't.
+
+## Before there's a target
+
+The graph and the filter table are always on screen now.
+
+- The app opens with a new built-in profile, "Equalizer APO, 2 shelves and 10 peaks". Its filters start at 0 dB: a low shelf at 105 Hz and a high shelf at 10 kHz at Q 0.71, and peaks an octave apart from 31.5 Hz to 16 kHz at Q 1.41. Other devices get the same kind of layout, with peaks that share a range spread out and a band with its own range centered in it.
+- Opening a measurement draws it without solving. eq-core's new `preview` takes the DF off a raw measurement and levels it to 0 dB from 200 Hz to 2 kHz.
+- With no target, dragging, typing, scrolling for Q, switching types, editing the device and importing a preset all just move the filters. Pins set this way carry into the first solve once a target is loaded. Position in band, Difference and Knockout say they need a target.
+- The left column has a Measurement panel (file, DF compensation, its planned tools) and a Target panel (kind of target, its curves, the fit options), each with a line matching its curve on the graph. Device, Import, Export and Listen are tabs under them. The Curves tab is gone, and the phone's fixed tab bar went with it.
+
+## Theme and fonts
+
+- Colors are Catppuccin Mocha by default and Latte in light mode, switched from the top bar. The choice is saved in the browser and set before the first paint. Every color is a CSS variable now, the SVG graphs included. Saved SVG and PNG files get the current values copied in.
+- Fira Sans for text and Fira Code for numbers, self-hosted from Fontsource 5.3.0, so the page makes no font requests to Google.
+
+Checked in headless Chromium: Logitech.txt draws with no target, a hand-dragged and pinned filter keeps its values through the first solve after FT1 loads as the match target, both themes at 1300 and 390 px with no sideways scroll, the theme survives a reload, and a saved SVG carries the Latte colors.

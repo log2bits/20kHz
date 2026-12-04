@@ -60,3 +60,36 @@ export function moveItem<T>(items: T[], from: number, to: number): T[] {
 export function sameSlot(a: Slot, b: Slot): boolean {
 	return JSON.stringify(a) === JSON.stringify(b);
 }
+
+/** Where the default layout puts things: shelves at the usual corners, peaks an octave apart
+ *  from 31.5 Hz, with the Qs most EQ apps start at. */
+const LOW_SHELF_HZ = 105;
+const HIGH_SHELF_HZ = 10000;
+const LOWEST_PEAK_HZ = 31.5;
+const HIGHEST_PEAK_HZ = 16000;
+const SHELF_Q = 0.71;
+/** One octave wide. */
+const PEAK_Q = 1.41;
+
+function clampTo(range: ValueRange, value: number): number {
+	return Math.min(Math.max(value, rangeMin(range)), rangeMax(range));
+}
+
+/** 0 dB filters laid out the way a person would start: peaks spread evenly in log frequency
+ *  across slots that share a range, and a slot with its own band in the middle of it. */
+export function defaultFilters(slots: Slot[]): Filter[] {
+	const peaks = slots.filter((slot) => slot.type === 'peak');
+	const shared = peaks.every((slot) => sameSlot(slot, peaks[0]));
+	let peakIndex = 0;
+	return slots.map((slot) => {
+		if (slot.type !== 'peak') {
+			const frequency = clampTo(slot.fc, slot.type === 'low_shelf' ? LOW_SHELF_HZ : HIGH_SHELF_HZ);
+			return { type: slot.type, frequency, gain: 0, q: clampTo(slot.q, SHELF_Q) };
+		}
+		const position = peaks.length > 1 ? peakIndex / (peaks.length - 1) : 0.5;
+		peakIndex += 1;
+		const spread = LOWEST_PEAK_HZ * (HIGHEST_PEAK_HZ / LOWEST_PEAK_HZ) ** position;
+		const frequency = shared ? clampTo(slot.fc, spread) : Math.sqrt(rangeMin(slot.fc) * rangeMax(slot.fc));
+		return { type: 'peak', frequency, gain: 0, q: clampTo(slot.q, PEAK_Q) };
+	});
+}

@@ -44,21 +44,30 @@
 
 	const report = $derived(studio.report);
 	const curves = $derived(studio.curves);
-	const frequencies = $derived(report?.frequencies ?? []);
+	const drawn = $derived(studio.preview);
+	const frequencies = $derived(report?.frequencies ?? drawn?.frequencies ?? []);
+	/** Without a goal nothing is solved, and filters only move by hand. */
+	const byHand = $derived(studio.request === null);
 	const isBounds = $derived(report?.is_bounds ?? true);
 	const hasTweaks = $derived(studio.locks.some((lock) => lock.kind === 'tweak'));
 	const goalName = $derived(isBounds ? 'Bounds center' : 'Target');
 	// Tweaks move the goal, and the curves follow them every drag frame. The report only
 	// updates when a drag settles.
-	const center = $derived(curves?.center ?? report?.center ?? []);
+	const center = $derived(report ? (curves?.center ?? report.center) : []);
 	const band = $derived(
 		report ? { upper: center.map((c, i) => c + report.half_width[i]), lower: center.map((c, i) => c - report.half_width[i]) } : null,
 	);
 	const measurement = $derived(studio.inputs.measurement);
-	const measurementName = $derived(measurement?.meta.name ?? 'Measurement');
+	const measurementName = $derived(measurement?.meta.name ?? 'No measurement yet');
+	const eqIsFlat = $derived((studio.shown?.filters ?? []).every(isIdle));
 
 	const mainSeries = $derived.by((): Series[] => {
-		if (!report) return [];
+		if (!report) {
+			if (!drawn?.before) return [];
+			const series: Series[] = [{ id: 'before', label: 'Measurement', color: COLORS.before, values: drawn.before }];
+			if (!eqIsFlat && drawn.after) series.push({ id: 'after', label: 'With EQ', color: COLORS.after, values: drawn.after, width: 2.1 });
+			return series;
+		}
 		const series: Series[] = [{ id: 'center', label: `${goalName}${hasTweaks ? ' with tweaks' : ''}`, color: COLORS.center, values: center, dashed: true, width: 1.3 }];
 		if (hasTweaks && studio.baseCenter) {
 			series.push({ id: 'original', label: `Original ${goalName.toLowerCase()}`, color: COLORS.center, values: studio.baseCenter, dashed: true, width: 0.8 });
@@ -67,7 +76,11 @@
 		if (curves) series.push({ id: 'after', label: 'After EQ', color: COLORS.after, values: curves.after, width: 2.1 });
 		return series;
 	});
-	const mainDomain = $derived(report && band ? niceDomain([report.before, band.upper, band.lower], 5, 2) : ([-10, 10] as [number, number]));
+	const mainDomain = $derived.by((): [number, number] => {
+		if (report && band) return niceDomain([report.before, band.upper, band.lower], 5, 2);
+		if (mainSeries.length > 0) return niceDomain([...mainSeries.map((series) => series.values), [-10, 10]], 5, 2);
+		return [-10, 10];
+	});
 
 	/** Before and after relative to the goal, through `transform`. */
 	function relativeSeries(transform: (values: number[]) => number[]): Series[] {
@@ -85,12 +98,13 @@
 	const thinLines = $derived(
 		(curves?.filters ?? []).map((values, slot): ThinLine => ({ label: String(slot + 1), values, highlighted: studio.selectedSlot === slot })),
 	);
-	// Unused filters would all sit on top of each other at 0 dB. They're in the table instead,
-	// where typing a gain brings one into play. The dragged one stays even if it reaches 0 dB.
+	// After a solve, unused filters would all sit on top of each other at 0 dB. They're in the
+	// table instead, where typing a gain brings one into play. The dragged one stays even if it
+	// reaches 0 dB. Set by hand, they're spread out, so all of them show.
 	const handles = $derived(
 		shownFilters
 			.map((filter, slot): Handle => ({ slot, label: String(slot + 1), frequency: filter.frequency, gain: filter.gain, locked: studio.isLocked(slot) }))
-			.filter((handle) => !isIdle(shownFilters[handle.slot]) || handle.slot === studio.selectedSlot),
+			.filter((handle) => byHand || !isIdle(shownFilters[handle.slot]) || handle.slot === studio.selectedSlot),
 	);
 	const idleCount = $derived(shownFilters.filter(isIdle).length);
 	const filterDomain = $derived.by((): [number, number] => {
@@ -109,7 +123,7 @@
 		return `outside ${before.outside_percent.toFixed(0)}% to ${after.outside_percent.toFixed(1)}%, error SD ${before.error_sd_db.toFixed(2)} to ${after.error_sd_db.toFixed(2)} dB`;
 	}
 	const mainStats = $derived.by(() => {
-		if (!report) return '';
+		if (!report) return byHand ? 'No target yet, so nothing is solved.' : '';
 		const parts = [compare(report.before_stats, report.after_stats)];
 		if (studio.inputs.profile?.preamp) parts.push(`preamp ${report.preamp.toFixed(1)} dB`);
 		return parts.join(', ');
@@ -144,6 +158,11 @@
 {#snippet view(chosen: View, height: number)}
 	{#if chosen === 'response'}
 		{@render mainGraph(height)}
+	{:else if !report && (chosen === 'band' || chosen === 'difference' || chosen === 'knockout')}
+		<div class="needs-goal" style:min-height="{height}px">
+			<h3>{VIEW_LABELS[chosen]}</h3>
+			<p class="muted">This compares the EQ with a target, so it shows up once one is loaded under Target.</p>
+		</div>
 	{:else if chosen === 'band'}
 		<Graph
 			title={isBounds ? 'Position in band' : 'Error in tolerance units'}
@@ -158,7 +177,9 @@
 	{:else if chosen === 'filters'}
 		<Graph
 			title="Filters"
-			stats="{filterStats}. Drag a number to tweak a filter on top of the fit, scroll on it to change Q.{idleCount > 0 ? ` ${idleCount} unused.` : ''}"
+			stats={byHand
+				? 'No target yet, so the filters only move by hand. Drag a number to move one, scroll on it to change Q.'
+				: `${filterStats}. Drag a number to tweak a filter on top of the fit, scroll on it to change Q.${idleCount > 0 ? ` ${idleCount} unused.` : ''}`}
 			{frequencies}
 			series={curves ? [{ id: 'eq', label: 'Combined EQ', color: COLORS.after, values: curves.eq, width: 2 }] : []}
 			{thinLines}
@@ -203,16 +224,8 @@
 {/snippet}
 
 <section class="graphs" aria-label="Graphs">
-	{#if !report}
-		<div class="empty">
-			<h2>Make an EQ for your headphones</h2>
-			<ol>
-				<li>Open a measurement at the top, or drop the file anywhere on the page.</li>
-				<li>In Setup, pick a DF, a goal and the EQ app or device you use.</li>
-				<li>The solver runs on its own. Drag filters to adjust, then copy the result from Export.</li>
-			</ol>
-			<p class="muted">Everything runs in your browser. Nothing is uploaded.</p>
-		</div>
+	{#if frequencies.length === 0}
+		<p class="muted loading" style:min-height="{MAIN_HEIGHT}px">Loading the solver...</p>
 	{:else if viewport.isPhone}
 		{@render chips(PHONE_VIEWS, phoneView, (next) => (phoneView = next))}
 		{@render view(phoneView, PHONE_HEIGHT)}
@@ -248,7 +261,7 @@
 		color: var(--text-secondary);
 	}
 	.chips button.active {
-		background: #1f2a38;
+		background: var(--selected);
 		border-color: var(--after);
 		color: var(--text);
 	}
@@ -269,20 +282,14 @@
 	.placeholder :global(.planned) {
 		flex: 1;
 	}
-	.empty {
-		padding: 32px 4px;
-		color: var(--text-secondary);
-		max-width: 560px;
+	.needs-goal h3 {
+		font-size: 15px;
 	}
-	.empty h2 {
-		font-size: 20px;
-		color: var(--text);
-		margin-bottom: 10px;
+	.needs-goal p {
+		font-size: 12px;
+		margin: 4px 0 0;
 	}
-	.empty ol {
-		padding-left: 20px;
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
+	.loading {
+		margin: 0;
 	}
 </style>

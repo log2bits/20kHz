@@ -32,7 +32,7 @@ export interface Inputs {
 
 const AUDIBLE_MIN_HZ = 20;
 
-function withDomain(curve: Curve, domain: Curve['meta']['domain']): Curve {
+export function withDomain(curve: Curve, domain: Curve['meta']['domain']): Curve {
 	return { ...curve, meta: { ...curve.meta, domain } };
 }
 

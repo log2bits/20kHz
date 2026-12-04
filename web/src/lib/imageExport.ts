@@ -9,9 +9,33 @@ function download(url: string, filename: string): void {
 	link.click();
 }
 
+/** The CSS variables graphs draw with. A saved file can't look them up, so their values are
+ *  copied onto its root. */
+const THEME_VARIABLES = [
+	'--background',
+	'--panel',
+	'--text',
+	'--text-secondary',
+	'--muted',
+	'--faint',
+	'--grid',
+	'--border',
+	'--before',
+	'--after',
+	'--center',
+	'--locked',
+	'--series-1',
+	'--series-2',
+	'--series-3',
+	'--series-4',
+];
+
 function svgText(svg: SVGSVGElement): string {
 	const copy = svg.cloneNode(true) as SVGSVGElement;
 	copy.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+	const computed = getComputedStyle(document.documentElement);
+	const values = THEME_VARIABLES.map((name) => `${name}: ${computed.getPropertyValue(name).trim()};`).join(' ');
+	copy.setAttribute('style', `${values} ${copy.getAttribute('style') ?? ''}`);
 	return new XMLSerializer().serializeToString(copy);
 }
 

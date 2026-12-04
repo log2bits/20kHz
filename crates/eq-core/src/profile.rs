@@ -254,6 +254,7 @@ const BUILTIN_PROFILES: &[&str] = &[
 	include_str!("../assets/profiles/equalizer_apo_shelves.json"),
 	include_str!("../assets/profiles/nothing_x.json"),
 	include_str!("../assets/profiles/logitech_g_hub.json"),
+	include_str!("../assets/profiles/equalizer_apo_12.json"),
 ];
 
 pub fn builtin_profiles() -> Vec<DeviceProfile> {
@@ -284,6 +285,8 @@ mod tests {
 		assert_eq!(slots[0].fc, ValueRange::Continuous { min: 20.0, max: 100.0 });
 		assert_eq!(slots[0].gain, ValueRange::Stepped { min: -6.0, max: 6.0, step: 0.5 });
 		assert_eq!(builtin_profile("logitech").unwrap().slots().len(), 10);
+		assert_eq!(builtin_profile("equalizer apo").unwrap().name, "Equalizer APO");
+		assert_eq!(builtin_profile("equalizer apo 2 shelves").unwrap().slots().len(), 12);
 	}
 
 	#[test]

@@ -102,10 +102,11 @@
 
 		<div class="field">
 			<span>Limits for every filter</span>
-			{#if !allSame}
-				<p class="note">Filters have their own limits. Edit one with its Limits button in the filter table, or change these to set all {slots.length}.</p>
+			{#if allSame}
+				<SlotLimits slot={slots[0]} onchange={(slot) => setup.setEverySlot(slot)} />
+			{:else}
+				<p class="note">The filters have their own limits, like a shelf next to peaks. Edit one with its Limits button in the filter table, where "Use these limits for every filter" makes them all the same.</p>
 			{/if}
-			<SlotLimits slot={slots[0]} onchange={(slot) => setup.setEverySlot(slot)} />
 		</div>
 	{/if}
 

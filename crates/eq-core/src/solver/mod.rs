@@ -26,6 +26,7 @@ mod cost;
 mod import;
 mod lm;
 mod problem;
+mod preview;
 mod pursuit;
 mod quantize;
 mod report;
@@ -35,6 +36,7 @@ mod stepper;
 
 use problem::Problem;
 pub use import::{place_preset, Placement};
+pub use preview::{preview, Preview, PreviewRequest};
 pub use report::{FilterReport, Report, ShapeStats};
 pub use stepper::{EqCurves, Refitter, Solver};
 

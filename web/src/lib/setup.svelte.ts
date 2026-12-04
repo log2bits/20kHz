@@ -12,6 +12,8 @@ export const CUSTOM_COMPENSATION = 'custom';
 export const NO_COMPENSATION = 'none';
 /** The device menu's entry for a profile built or changed by hand. */
 export const CUSTOM_PROFILE = 'custom';
+/** Two shelves and ten peaks, the layout most people start from by hand. */
+export const DEFAULT_PROFILE = 'Equalizer APO, 2 shelves and 10 peaks';
 const EDITED_SUFFIX = ' (edited)';
 
 function errorText(error: unknown): string {

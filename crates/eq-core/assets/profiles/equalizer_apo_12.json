@@ -1,0 +1,20 @@
+{
+	"name": "Equalizer APO, 2 shelves and 10 peaks",
+	"sample_rate": 48000,
+	"preamp": true,
+	"type_choices": ["peak", "low_shelf", "high_shelf"],
+	"slots": [
+		{ "type": "low_shelf",  "fc": [20, 400],     "gain": [-12, 12], "q": [0.4, 1] },
+		{ "type": "peak",       "fc": [20, 20000],   "gain": [-12, 12], "q": [0.2, 6] },
+		{ "type": "peak",       "fc": [20, 20000],   "gain": [-12, 12], "q": [0.2, 6] },
+		{ "type": "peak",       "fc": [20, 20000],   "gain": [-12, 12], "q": [0.2, 6] },
+		{ "type": "peak",       "fc": [20, 20000],   "gain": [-12, 12], "q": [0.2, 6] },
+		{ "type": "peak",       "fc": [20, 20000],   "gain": [-12, 12], "q": [0.2, 6] },
+		{ "type": "peak",       "fc": [20, 20000],   "gain": [-12, 12], "q": [0.2, 6] },
+		{ "type": "peak",       "fc": [20, 20000],   "gain": [-12, 12], "q": [0.2, 6] },
+		{ "type": "peak",       "fc": [20, 20000],   "gain": [-12, 12], "q": [0.2, 6] },
+		{ "type": "peak",       "fc": [20, 20000],   "gain": [-12, 12], "q": [0.2, 6] },
+		{ "type": "peak",       "fc": [20, 20000],   "gain": [-12, 12], "q": [0.2, 6] },
+		{ "type": "high_shelf", "fc": [1000, 16000], "gain": [-12, 12], "q": [0.4, 1] }
+	]
+}

@@ -182,6 +182,23 @@ export interface EqCurves {
 	filters: number[][];
 }
 
+/** Curves to draw before there's a goal. */
+export interface PreviewRequest {
+	measurement: Curve | null;
+	compensation: Curve | null;
+	sample_rate: number;
+	filters: Filter[];
+}
+
+export interface Preview {
+	frequencies: number[];
+	/** The measurement, DF-compensated and leveled to 0 dB from 200 Hz to 2 kHz. */
+	before: number[] | null;
+	after: number[] | null;
+	eq: number[];
+	filters: number[][];
+}
+
 export interface NamedCurve {
 	id: string;
 	name: string;

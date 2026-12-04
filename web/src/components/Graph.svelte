@@ -198,47 +198,47 @@
 		onpointermove={hover}
 		onpointerleave={() => (hoverIndex = null)}
 		onpointerdown={() => onSelect?.(null)}
-		font-family="system-ui, sans-serif"
+		font-family="'Fira Sans', system-ui, sans-serif"
 	>
-		<rect {width} {height} fill="#1a1a19" />
+		<rect {width} {height} style:fill="var(--background)" />
 		<defs>
 			<clipPath id={clipId}><rect x="0" y="0" width={plotWidth} height={plotHeight} /></clipPath>
 		</defs>
 		<g transform="translate({MARGIN.left},{MARGIN.top})">
 			{#each yTicks as tick (tick)}
-				<line x1="0" x2={plotWidth} y1={y(tick)} y2={y(tick)} stroke="#2c2c2a" />
-				<text x="-6" y={y(tick)} dy="0.32em" text-anchor="end" fill="#8a8980" font-size="11">{tick}</text>
+				<line x1="0" x2={plotWidth} y1={y(tick)} y2={y(tick)} style:stroke="var(--grid)" />
+				<text x="-6" y={y(tick)} dy="0.32em" text-anchor="end" style:fill="var(--muted)" font-size="11">{tick}</text>
 			{/each}
 			{#each FREQUENCY_TICKS as tick (tick)}
-				<line x1={x(tick)} x2={x(tick)} y1="0" y2={plotHeight} stroke="#2c2c2a" />
-				<text x={x(tick)} y={plotHeight + 15} text-anchor="middle" fill="#8a8980" font-size="11">{formatFrequency(tick)}</text>
+				<line x1={x(tick)} x2={x(tick)} y1="0" y2={plotHeight} style:stroke="var(--grid)" />
+				<text x={x(tick)} y={plotHeight + 15} text-anchor="middle" style:fill="var(--muted)" font-size="11">{formatFrequency(tick)}</text>
 			{/each}
-			<text x="-30" y="-1" fill="#8a8980" font-size="10">{yUnit}</text>
+			<text x="-30" y="-1" style:fill="var(--muted)" font-size="10">{yUnit}</text>
 			{#if showBandNames}
 				{#each bandNames as region (region.name)}
-					<line x1={region.left} x2={region.left} y1={plotHeight + 20} y2={plotHeight + 32} stroke="#3a3a37" />
-					<text x={region.center} y={plotHeight + 30} text-anchor="middle" fill="#6b6a63" font-size="10">{region.name}</text>
+					<line x1={region.left} x2={region.left} y1={plotHeight + 20} y2={plotHeight + 32} style:stroke="var(--border)" />
+					<text x={region.center} y={plotHeight + 30} text-anchor="middle" style:fill="var(--faint)" font-size="10">{region.name}</text>
 				{/each}
 			{/if}
 			<g clip-path="url(#{clipId})">
 			{#if band && frequencies.length > 0}
-				<path d={bandPath} fill="#6b6a63" fill-opacity="0.35" />
+				<path d={bandPath} style:fill="var(--faint)" fill-opacity="0.35" />
 			{/if}
 			{#each guides as guide (guide)}
-				<line x1="0" x2={plotWidth} y1={y(guide)} y2={y(guide)} stroke="#8a8980" stroke-dasharray="4 4" stroke-width="1" />
+				<line x1="0" x2={plotWidth} y1={y(guide)} y2={y(guide)} style:stroke="var(--muted)" stroke-dasharray="4 4" stroke-width="1" />
 			{/each}
 			{#each thinLines as thin, i (i)}
 				<path
 					d={path(thin.values)}
 					fill="none"
-					stroke={thin.highlighted ? '#c3c2b7' : '#8a8980'}
+					style:stroke={thin.highlighted ? 'var(--text-secondary)' : 'var(--muted)'}
 					stroke-width={thin.highlighted ? 1.6 : 1}
 					opacity={thin.highlighted ? 1 : 0.8}
 				/>
 			{/each}
 			{#each peakLabels as peak, i (i)}
 				{#if handles.length === 0}
-					<text x={peak.x} y={peak.y + (peak.up ? -5 : 13)} text-anchor="middle" fill="#c3c2b7" font-size="11" font-weight="700">
+					<text x={peak.x} y={peak.y + (peak.up ? -5 : 13)} text-anchor="middle" style:fill="var(--text-secondary)" font-size="11" font-weight="700">
 						{peak.label}
 					</text>
 				{/if}
@@ -248,7 +248,7 @@
 					<path
 						d={path(s.values)}
 						fill="none"
-						stroke={s.color}
+						style:stroke={s.color}
 						stroke-width={s.width ?? 1.8}
 						stroke-dasharray={s.dashed ? '6 4' : undefined}
 						stroke-linejoin="round"
@@ -276,11 +276,11 @@
 					<circle r={HANDLE_RADIUS + 8} fill="transparent" />
 					<circle
 						r={HANDLE_RADIUS}
-						fill={handle.locked ? COLORS.locked : '#2c2c2a'}
-						stroke={selectedSlot === handle.slot ? '#f0efec' : '#c3c2b7'}
+						style:fill={handle.locked ? COLORS.locked : 'var(--grid)'}
+						style:stroke={selectedSlot === handle.slot ? 'var(--text)' : 'var(--text-secondary)'}
 						stroke-width="1.5"
 					/>
-					<text dy="0.35em" text-anchor="middle" fill={handle.locked ? '#1a1a19' : '#f0efec'} font-size="10" font-weight="700">
+					<text dy="0.35em" text-anchor="middle" style:fill={handle.locked ? 'var(--background)' : 'var(--text)'} font-size="10" font-weight="700">
 						{handle.label}
 					</text>
 				</g>
@@ -288,23 +288,23 @@
 			{#if hoverIndex !== null && dragging === null && frequencies.length > 0}
 				{@const hx = x(frequencies[hoverIndex])}
 				{@const flip = hx > plotWidth - 130}
-				<line x1={hx} x2={hx} y1="0" y2={plotHeight} stroke="#8a8980" stroke-width="1" pointer-events="none" />
+				<line x1={hx} x2={hx} y1="0" y2={plotHeight} style:stroke="var(--muted)" stroke-width="1" pointer-events="none" />
 				<g transform="translate({flip ? hx - 8 : hx + 8},4)" pointer-events="none">
 					<rect
 						x={flip ? -122 : 0}
 						width="122"
 						height={18 + 15 * visibleSeries.length}
 						rx="4"
-						fill="#222220"
-						stroke="#3a3a37"
+						style:fill="var(--panel)"
+						style:stroke="var(--border)"
 					/>
-					<text x={flip ? -114 : 8} y="14" fill="#f0efec" font-size="11" font-weight="700">
+					<text x={flip ? -114 : 8} y="14" style:fill="var(--text)" font-size="11" font-weight="700">
 						{frequencies[hoverIndex] >= 1000
 							? `${(frequencies[hoverIndex] / 1000).toFixed(2)} kHz`
 							: `${frequencies[hoverIndex].toFixed(0)} Hz`}
 					</text>
 					{#each visibleSeries as s, row (s.id)}
-						<text x={flip ? -114 : 8} y={29 + 15 * row} fill={s.color} font-size="11">
+						<text x={flip ? -114 : 8} y={29 + 15 * row} style:fill={s.color} font-size="11">
 							{s.label}: {readout(s.values[hoverIndex] ?? NaN)}
 						</text>
 					{/each}
