@@ -180,8 +180,11 @@ pub struct SolveRequest {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Solution {
-	/// In slot order for per-slot profiles, by frequency otherwise.
+	/// In slot order for per-slot profiles. For uniform ones by frequency, unused filters last.
 	pub filters: Vec<Filter>,
+	/// Where each filter came from: `filters[i]` was solver slot `slot_order[i]`. Lets a UI
+	/// carry locks and earlier progress over to the new numbering.
+	pub slot_order: Vec<usize>,
 	/// dB to set in the app. Zero when the profile has no preamp.
 	pub preamp: f64,
 	pub cost: f64,

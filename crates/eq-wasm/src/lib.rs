@@ -137,6 +137,15 @@ impl Solve {
 		Ok(Solve { solver })
 	}
 
+	/// Just the polish and snap from `start_json` (a `Progress`), for letting go of a drag.
+	pub fn settle(request_json: &str, locks_json: &str, start_json: &str) -> JsResult<Solve> {
+		let request: SolveRequest = from_json(request_json, "solve request")?;
+		let locks: Vec<Lock> = from_json(locks_json, "locks")?;
+		let start: Progress = from_json(start_json, "start")?;
+		let solver = Solver::settle(&request, &locks, &start).map_err(fail)?;
+		Ok(Solve { solver })
+	}
+
 	/// Runs up to `max_steps` steps. Returns the `[Progress]` they produced, possibly empty.
 	pub fn steps(&mut self, max_steps: usize) -> String {
 		let mut reports = Vec::new();

@@ -6,6 +6,7 @@ use eq_core::SolveRequest;
 use std::path::Path;
 
 const LOCKED_SLOT: usize = 2;
+const WEAK_FILTER_DB: f64 = 1.5;
 
 fn request(fixture: &str, profile: Option<&str>) -> SolveRequest {
 	let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../fixtures/{fixture}.json"));
@@ -45,15 +46,32 @@ fn a_locked_filter_stays_put_through_every_stage() {
 #[test]
 fn a_lock_off_the_device_grid_gets_snapped() {
 	let request = request("logitech_bounds", None);
-	let (_, reports) = run(Solver::new(&request, &[lock_at(1234.5, 2.77, 1.33)], None).unwrap());
-	let done = reports.last().unwrap();
-	let filter = done.filters[LOCKED_SLOT];
+	let (solver, reports) = run(Solver::new(&request, &[lock_at(1234.5, 2.77, 1.33)], None).unwrap());
+	let (done, steps) = reports.split_last().unwrap();
+	// The final answer renumbers the filters, so find where the locked one went.
+	let output_index = solver.solution().unwrap().slot_order.iter().position(|&slot| slot == LOCKED_SLOT).unwrap();
+	let filter = done.filters[output_index];
 	println!("locked filter snapped to {:.1} Hz, {:.2} dB, Q {:.3}", filter.frequency, filter.gain, filter.q);
 	assert!((filter.frequency / 1234.5 - 1.0).abs() < 0.1);
 	assert!((filter.gain - 2.77).abs() <= 0.5);
-	for progress in &reports {
+	for progress in steps {
 		assert_eq!(progress.filters[LOCKED_SLOT], filter);
 	}
+}
+
+#[test]
+fn uniform_slots_come_out_by_frequency_with_unused_ones_last() {
+	let request = request("nothing_ear3_iem_bounds", Some("Equalizer APO"));
+	let (solver, reports) = run(Solver::new(&request, &[], None).unwrap());
+	let solution = solver.solution().unwrap();
+	assert_eq!(reports.last().unwrap().filters, solution.filters);
+	let used: Vec<f64> = solution.filters.iter().filter(|f| f.gain.abs() >= 0.05).map(|f| f.frequency).collect();
+	assert!(used.windows(2).all(|pair| pair[0] <= pair[1]));
+	let first_unused = solution.filters.iter().position(|f| f.gain.abs() < 0.05).unwrap_or(solution.filters.len());
+	assert!(solution.filters[first_unused..].iter().all(|f| f.gain.abs() < 0.05));
+	let mut slots = solution.slot_order.clone();
+	slots.sort();
+	assert_eq!(slots, (0..solution.filters.len()).collect::<Vec<_>>());
 }
 
 #[test]
@@ -77,13 +95,21 @@ fn refit_moves_the_rest_and_holds_the_dragged_filter() {
 	let report = refitter.report(&current);
 	assert_eq!(report.frequencies.len(), report.after.len());
 
-	// Releasing runs a full solve with the lock, warm-started from the drag. It shouldn't do
-	// worse than the drag left it, give or take the coarse search grid and snapping.
+	// Releasing settles from the drag. It shouldn't do worse than the drag left it, give or take
+	// snapping, and the other filters should stay close to where they were.
 	let lock = lock_at(dragged.frequency, dragged.gain, dragged.q);
-	let (solver, _) = run(Solver::new(&request, &[lock], Some(&current)).unwrap());
-	let released = solver.solution().unwrap().cost;
-	println!("after the drag {:.5}, after release {released:.5}, before {:.5}", current.cost, solved.cost);
-	assert!(released <= current.cost * 1.05);
+	let (solver, _) = run(Solver::settle(&request, &[lock], &current).unwrap());
+	let solution = solver.solution().unwrap();
+	println!("after the drag {:.5}, after release {:.5}, before {:.5}", current.cost, solution.cost, solved.cost);
+	assert!(solution.cost <= current.cost * 1.05);
+	for (output_index, &slot) in solution.slot_order.iter().enumerate() {
+		let (before, after) = (current.filters[slot], solution.filters[output_index]);
+		let octaves = (after.frequency / before.frequency).log2().abs();
+		println!("slot {slot}: {:.0} Hz {:.1} dB to {:.0} Hz {:.1} dB", before.frequency, before.gain, after.frequency, after.gain);
+		// A weak filter can drift a long way without changing the sound much.
+		let is_weak = before.gain.abs().max(after.gain.abs()) < WEAK_FILTER_DB;
+		assert!((is_weak || octaves < 0.5) && (after.gain - before.gain).abs() < 3.0, "slot {slot} jumped");
+	}
 }
 
 #[test]

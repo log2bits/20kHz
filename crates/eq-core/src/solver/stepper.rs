@@ -73,6 +73,15 @@ impl Solver {
 		Ok(Solver { coarse, fine, relaxed, dictionary, scorings, next_scoring: 1, best, phase: Phase::Pursuit(pursuit) })
 	}
 
+	/// Only the polish and the snap, starting from `start` with `locks` held. After a drag this
+	/// settles the filters where they are instead of searching again, so nothing jumps.
+	pub fn settle(request: &SolveRequest, locks: &[Lock], start: &Progress) -> Result<Solver, SolveError> {
+		let mut solver = Solver::new(request, locks, None)?;
+		let params = params_of(&solver.fine, start);
+		solver.phase = Phase::Polish(polish(&solver.fine, &params));
+		Ok(solver)
+	}
+
 	pub fn is_done(&self) -> bool {
 		matches!(self.phase, Phase::Done(_))
 	}
@@ -174,11 +183,13 @@ impl Solver {
 	}
 
 	fn finish(&mut self, cost: f64, params: Vec<f64>) -> Progress {
-		let (cost, params, continuous_cost) = snap(&self.fine, cost, params);
+		let (cost, snapped, continuous_cost) = snap(&self.fine, cost, params);
+		let slot_order = self.fine.output_order(&snapped);
+		let params = self.fine.reorder_slots(&snapped, &slot_order);
 		let filters = self.fine.output_filters(&params);
 		let report = report::build(&self.fine, &params);
 		let progress = progress_of(&self.fine, Stage::Done, cost, &params);
-		let solution = Solution { preamp: report.preamp, filters, cost, continuous_cost, report };
+		let solution = Solution { preamp: report.preamp, filters, slot_order, cost, continuous_cost, report };
 		self.phase = Phase::Done(Box::new((solution, progress.clone())));
 		progress
 	}

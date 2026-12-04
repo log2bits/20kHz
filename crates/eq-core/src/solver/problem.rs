@@ -12,6 +12,8 @@ use crate::smoothing::{smooth_onto, Smoothing};
 
 /// Points on the grid the answer is polished and reported on, log spaced from 20 Hz to 20 kHz.
 pub const GRID_POINTS: usize = 320;
+/// A filter with less gain than this, in dB, does nothing audible.
+pub const IDLE_GAIN_DB: f64 = 0.05;
 pub const PARAMS_PER_FILTER: usize = 3;
 /// How far the level offset may move from its starting guess, in dB.
 const OFFSET_SEARCH_DB: f64 = 30.0;
@@ -54,7 +56,8 @@ pub struct Problem {
 	pub(crate) filter_types: Vec<FilterType>,
 	/// Every pair of peak slots, for the repulsion terms.
 	pub(crate) peak_pairs: Vec<(usize, usize)>,
-	pub(crate) sort_output: bool,
+	/// Uniform slots are interchangeable, so the answer can list them in any order.
+	pub(crate) interchangeable_slots: bool,
 	/// Bounds per parameter. A locked filter's parameters have equal bounds.
 	pub(crate) lower: Vec<f64>,
 	pub(crate) upper: Vec<f64>,
@@ -171,7 +174,7 @@ impl Problem {
 			max_boost: profile.max_boost,
 			has_preamp: profile.preamp,
 			treble_q_cap: options.treble_q_cap,
-			sort_output: matches!(profile.slots, Slots::Uniform { .. }),
+			interchangeable_slots: matches!(profile.slots, Slots::Uniform { .. }),
 			slots,
 			locked: vec![false; filter_types.len()],
 			peak_pairs: peak_pairs(&filter_types),
@@ -276,11 +279,25 @@ impl Problem {
 	}
 
 	pub(crate) fn output_filters(&self, params: &[f64]) -> Vec<Filter> {
-		let mut filters: Vec<Filter> = (0..self.filter_count()).map(|slot| self.filter_from_params(params, slot)).collect();
-		if self.sort_output {
-			filters.sort_by(|a, b| a.frequency.total_cmp(&b.frequency));
+		(0..self.filter_count()).map(|slot| self.filter_from_params(params, slot)).collect()
+	}
+
+	/// The order the answer lists slots in, as solver slot indices. Interchangeable slots go by
+	/// frequency with unused ones last, so filter numbers read left to right on a graph.
+	pub(crate) fn output_order(&self, params: &[f64]) -> Vec<usize> {
+		let mut order: Vec<usize> = (0..self.filter_count()).collect();
+		if self.interchangeable_slots {
+			let is_idle = |slot: usize| params[slot * PARAMS_PER_FILTER + 1].abs() < IDLE_GAIN_DB;
+			order.sort_by(|&a, &b| is_idle(a).cmp(&is_idle(b)).then(params[a * PARAMS_PER_FILTER].total_cmp(&params[b * PARAMS_PER_FILTER])));
 		}
-		filters
+		order
+	}
+
+	/// `params` with the slots moved into `order`.
+	pub(crate) fn reorder_slots(&self, params: &[f64], order: &[usize]) -> Vec<f64> {
+		let mut reordered: Vec<f64> = order.iter().flat_map(|&slot| params[slot * PARAMS_PER_FILTER..(slot + 1) * PARAMS_PER_FILTER].iter().copied()).collect();
+		reordered.push(params[self.offset_index()]);
+		reordered
 	}
 
 	/// Indices of points inside the fit range.
