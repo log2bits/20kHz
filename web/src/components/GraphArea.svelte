@@ -12,17 +12,16 @@
 
 	let { studio }: { studio: Studio } = $props();
 
-	type View = 'response' | 'band' | 'filters' | 'difference' | 'knockout' | 'channels';
+	type View = 'response' | 'band' | 'difference' | 'knockout' | 'channels';
 	const VIEW_LABELS: Record<View, string> = {
 		response: 'Response',
 		band: 'Position in band',
-		filters: 'Filters',
 		difference: 'Difference',
 		knockout: 'Knockout',
 		channels: 'L and R',
 	};
 	/** On a phone the main graph is one of the views. Elsewhere it's always shown. */
-	const LOWER_VIEWS: View[] = ['filters', 'band', 'difference', 'knockout', 'channels'];
+	const LOWER_VIEWS: View[] = ['band', 'difference', 'knockout', 'channels'];
 	const PHONE_VIEWS: View[] = ['response', ...LOWER_VIEWS];
 	const RIG_NAMES: Record<Rig, string> = {
 		bk5128: 'B&K 5128',
@@ -32,18 +31,21 @@
 		gras45cc: 'GRAS 45CC',
 		other: 'other rig',
 	};
-	const MAIN_HEIGHT = 320;
+	const MAIN_HEIGHT = 420;
 	const LOWER_HEIGHT = 230;
 	const PHONE_HEIGHT = 230;
 	/** z beyond this is drawn at the edge of the band view. */
 	const Z_LIMIT = 3;
-	/** Room above and below the largest gain a profile allows, in dB. */
-	/** The filter graph shows at least +-this much, so a flat EQ doesn't look like a big one. */
-	const MIN_FILTER_RANGE_DB = 6;
-	const FILTER_PADDING_DB = 1.5;
-	const FILTER_RANGE_EASE_MS = 300;
+	/** The main graph shows at least +-this much, so a flat EQ doesn't look like a big one. */
+	const MIN_RANGE_DB = 6;
+	const RANGE_PADDING_DB = 1.5;
+	const RANGE_EASE_MS = 300;
+	/** The response curves are shifted so the goal averages 0 dB here, where the EQ lives. The
+	 *  preview without a goal is leveled over the same span in eq-core. */
+	const LEVEL_FROM_HZ = 200;
+	const LEVEL_TO_HZ = 2000;
 
-	let lowerView = $state<View>('filters');
+	let lowerView = $state<View>('band');
 	let phoneView = $state<View>('response');
 	let mainSvg = $state<SVGSVGElement | null>(null);
 
@@ -58,7 +60,8 @@
 	const goalName = $derived(isBounds ? 'Bounds center' : 'Target');
 	// Tweaks move the goal, and the curves follow them every drag frame. The report only
 	// updates when a drag settles.
-	const center = $derived(report ? (curves?.center ?? report.center) : []);
+	// Until the first solve step, the curves can still be the no-target preview, with no center.
+	const center = $derived(report ? (curves && curves.center.length === report.center.length ? curves.center : report.center) : []);
 	const band = $derived(
 		report ? { upper: center.map((c, i) => c + report.half_width[i]), lower: center.map((c, i) => c - report.half_width[i]) } : null,
 	);
@@ -66,29 +69,30 @@
 	const measurementName = $derived(measurement?.meta.name ?? 'No measurement yet');
 	const eqIsFlat = $derived((studio.shown?.filters ?? []).every(isIdle));
 
-	const mainSeries = $derived.by((): Series[] => {
-		if (!report) {
-			if (!drawn?.before) return [];
-			const series: Series[] = [{ id: 'before', label: 'Measurement', color: COLORS.before, values: drawn.before }];
-			if (!eqIsFlat && drawn.after) series.push({ id: 'after', label: 'With EQ', color: COLORS.after, values: drawn.after, width: 2.1 });
-			return series;
-		}
-		const series: Series[] = [{ id: 'center', label: `${goalName}${hasTweaks ? ' with tweaks' : ''}`, color: COLORS.center, values: center, dashed: true, width: 1.3 }];
-		if (hasTweaks && studio.baseCenter) {
-			series.push({ id: 'original', label: `Original ${goalName.toLowerCase()}`, color: COLORS.center, values: studio.baseCenter, dashed: true, width: 0.8 });
-		}
-		series.push({ id: 'before', label: 'Before', color: COLORS.before, values: report.before });
-		if (curves) series.push({ id: 'after', label: 'After EQ', color: COLORS.after, values: curves.after, width: 2.1 });
-		return series;
+	/** How far the goal's level sits from 0 dB, taken off every response curve on the main graph. */
+	const levelShift = $derived.by(() => {
+		if (!report) return 0;
+		const inSpan = frequencies.flatMap((frequency, index) => (frequency >= LEVEL_FROM_HZ && frequency <= LEVEL_TO_HZ ? [center[index]] : []));
+		return inSpan.length > 0 ? inSpan.reduce((sum, value) => sum + value, 0) / inSpan.length : 0;
 	});
-	const mainDomain = $derived.by((): [number, number] => {
-		if (report && band) {
-			// The original target can sit far off the tweaked one after a big tweak, so it counts too.
-			const original = hasTweaks ? (studio.baseCenter ?? []) : [];
-			return niceDomain([report.before, band.upper, band.lower, curves?.after ?? [], original], 5, 2);
+	const leveled = (values: number[]) => values.map((value) => value - levelShift);
+	const mainBand = $derived(band && { upper: leveled(band.upper), lower: leveled(band.lower) });
+
+	const mainSeries = $derived.by((): Series[] => {
+		const series: Series[] = [];
+		if (!report) {
+			if (drawn?.before) series.push({ id: 'before', label: 'Measurement', color: COLORS.before, values: drawn.before });
+			if (drawn?.before && !eqIsFlat && drawn.after) series.push({ id: 'after', label: 'With EQ', color: COLORS.after, values: drawn.after, width: 2.1 });
+		} else {
+			series.push({ id: 'center', label: `${goalName}${hasTweaks ? ' with tweaks' : ''}`, color: COLORS.center, values: leveled(center), dashed: true, width: 1.3 });
+			if (hasTweaks && studio.baseCenter) {
+				series.push({ id: 'original', label: `Original ${goalName.toLowerCase()}`, color: COLORS.center, values: leveled(studio.baseCenter), dashed: true, width: 0.8 });
+			}
+			series.push({ id: 'before', label: 'Before', color: COLORS.before, values: leveled(report.before) });
+			if (curves) series.push({ id: 'after', label: 'After EQ', color: COLORS.after, values: leveled(curves.after), width: 2.1 });
 		}
-		if (mainSeries.length > 0) return niceDomain([...mainSeries.map((series) => series.values), [-10, 10]], 5, 2);
-		return [-10, 10];
+		if (curves) series.push({ id: 'eq', label: 'EQ', color: COLORS.eq, values: curves.eq, width: 1.6 });
+		return series;
 	});
 
 	/** Before and after relative to the goal, through `transform`. */
@@ -116,24 +120,31 @@
 			.filter((handle) => byHand || !isIdle(shownFilters[handle.slot]) || handle.slot === studio.selectedSlot),
 	);
 	const idleCount = $derived(shownFilters.filter(isIdle).length);
-	/** The range that fits every filter, the combined EQ and the handles, with room to spare. */
-	const fittedFilterDomain = $derived.by((): [number, number] => {
-		const values = [...(curves?.eq ?? []), ...(curves?.filters ?? []).flat(), ...handles.map((handle) => handle.gain)];
-		const low = Math.min(-MIN_FILTER_RANGE_DB, ...values.map((value) => value - FILTER_PADDING_DB));
-		const high = Math.max(MIN_FILTER_RANGE_DB, ...values.map((value) => value + FILTER_PADDING_DB));
+	/** The range that fits every curve, filter and handle on the main graph, with room to spare. */
+	const fittedMainDomain = $derived.by((): [number, number] => {
+		let low = -MIN_RANGE_DB;
+		let high = MIN_RANGE_DB;
+		const include = (value: number) => {
+			if (!Number.isFinite(value)) return;
+			low = Math.min(low, value - RANGE_PADDING_DB);
+			high = Math.max(high, value + RANGE_PADDING_DB);
+		};
+		for (const values of [...mainSeries.map((series) => series.values), ...(curves?.filters ?? [])]) values.forEach(include);
+		if (mainBand) [...mainBand.upper, ...mainBand.lower].forEach(include);
+		handles.forEach((handle) => include(handle.gain));
 		return [low, high];
 	});
 	/** Held while a handle is dragged, so the scale doesn't move under the pointer. */
-	let heldFilterDomain = $state<[number, number] | null>(null);
+	let heldMainDomain = $state<[number, number] | null>(null);
 	/** Eases to each new range rather than jumping, since solves and settles change it in steps. */
-	const filterDomain = new Tween<[number, number]>([-MIN_FILTER_RANGE_DB, MIN_FILTER_RANGE_DB], { duration: FILTER_RANGE_EASE_MS, easing: cubicOut });
+	const mainDomain = new Tween<[number, number]>([-MIN_RANGE_DB, MIN_RANGE_DB], { duration: RANGE_EASE_MS, easing: cubicOut });
 	$effect(() => {
-		filterDomain.target = heldFilterDomain ?? fittedFilterDomain;
+		mainDomain.target = heldMainDomain ?? fittedMainDomain;
 	});
 
 	function dragHandle(slot: number, phase: 'start' | 'move' | 'end', frequency: number, gain: number) {
-		if (phase === 'start') heldFilterDomain = filterDomain.current;
-		if (phase === 'end') heldFilterDomain = null;
+		if (phase === 'start') heldMainDomain = mainDomain.current;
+		if (phase === 'end') heldMainDomain = null;
 		studio.drag(slot, phase, frequency, gain);
 	}
 
@@ -141,14 +152,13 @@
 		return `outside ${before.outside_percent.toFixed(0)}% to ${after.outside_percent.toFixed(1)}%, error SD ${before.error_sd_db.toFixed(2)} to ${after.error_sd_db.toFixed(2)} dB`;
 	}
 	const mainStats = $derived.by(() => {
-		if (!report) return byHand ? 'No target yet, so nothing is solved.' : '';
+		if (!report) return byHand ? 'No target yet, so filters only move by hand. Drag a number to move one, scroll on it to change Q.' : '';
 		const parts = [compare(report.before_stats, report.after_stats)];
+		parts.push(`max EQ ${report.max_eq_db >= 0 ? '+' : ''}${report.max_eq_db.toFixed(1)} dB`);
 		if (studio.inputs.profile?.preamp) parts.push(`preamp ${report.preamp.toFixed(1)} dB`);
-		return parts.join(', ');
+		if (idleCount > 0) parts.push(`${idleCount} unused`);
+		return `${parts.join(', ')}. Drag a number to tweak a filter, scroll on it to change Q.`;
 	});
-	const filterStats = $derived(
-		report ? `max EQ ${report.max_eq_db >= 0 ? '+' : ''}${report.max_eq_db.toFixed(1)} dB, loudness change ${report.eq_erb_mean_db.toFixed(1)} dB` : '',
-	);
 
 	function creditFor(meta: CurveMeta): string {
 		const parts = [meta.source && `from ${meta.source}`, meta.measurer && `measured by ${meta.measurer}`, meta.rig !== 'other' && `on a ${RIG_NAMES[meta.rig]}`];
@@ -165,11 +175,17 @@
 		{credit}
 		{frequencies}
 		series={mainSeries}
-		{band}
-		yDomain={mainDomain}
+		band={mainBand}
+		{thinLines}
+		{handles}
+		selectedSlot={studio.selectedSlot}
+		yDomain={mainDomain.current}
 		showBandNames
 		{height}
 		bind:svgElement={mainSvg}
+		onHandleDrag={dragHandle}
+		onHandleWheel={(slot, factor) => studio.wheelQ(slot, factor)}
+		onSelect={(slot) => (studio.selectedSlot = slot)}
 	/>
 {/snippet}
 
@@ -191,23 +207,6 @@
 			yDomain={[-Z_LIMIT, Z_LIMIT]}
 			yUnit="z"
 			{height}
-		/>
-	{:else if chosen === 'filters'}
-		<Graph
-			title="Filters"
-			stats={byHand
-				? 'No target yet, so the filters only move by hand. Drag a number to move one, scroll on it to change Q.'
-				: `${filterStats}. Drag a number to tweak a filter on top of the fit, scroll on it to change Q.${idleCount > 0 ? ` ${idleCount} unused.` : ''}`}
-			{frequencies}
-			series={curves ? [{ id: 'eq', label: 'Combined EQ', color: COLORS.after, values: curves.eq, width: 2 }] : []}
-			{thinLines}
-			{handles}
-			selectedSlot={studio.selectedSlot}
-			yDomain={filterDomain.current}
-			{height}
-			onHandleDrag={dragHandle}
-			onHandleWheel={(slot, factor) => studio.wheelQ(slot, factor)}
-			onSelect={(slot) => (studio.selectedSlot = slot)}
 		/>
 	{:else if chosen === 'difference'}
 		<Graph

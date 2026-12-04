@@ -21,6 +21,7 @@ export const COLORS = {
 	after: 'var(--after)',
 	center: 'var(--center)',
 	filter: 'var(--muted)',
+	eq: 'var(--series-1)',
 	locked: 'var(--locked)',
 };
 

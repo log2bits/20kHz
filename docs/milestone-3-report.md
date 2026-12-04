@@ -117,3 +117,7 @@ The filter graph used the device's largest gain limit plus 2 dB as its range. Wi
 ## Axis numbers inside the graphs
 
 Every graph's axis numbers now sit inside the plot, which gives the curves the full width. Level numbers sit just above their grid line at the left edge, and the top one carries the unit (dB or z). Frequency numbers sit just right of their grid line along the bottom, with 20k tucked left of the right edge. Numbers that would hit the top, the bottom row or a neighbor are left out, so a phone shows 10k but not 20k. The plot has a thin frame now, since its edge isn't marked by the numbers anymore.
+
+## One graph
+
+The filters moved onto the main graph, the way most EQ apps do it, and the separate Filters view is gone. The main graph is 420 px tall now and shows the measurement, the goal and its band, the after curve, the combined EQ in green, each filter's own curve as a thin line, and the numbered handles to drag. Everything shares one dB axis. With a goal loaded, the response curves are shifted so the goal averages 0 dB from 200 Hz to 2 kHz, the same span the no-target preview is leveled over, which puts them around the line the EQ sits on. So the hover readout for those curves is relative to the goal's level, not the file's absolute numbers. The range fits all of it and eases between fits, and it holds still while a handle is dragged. The lower view starts on Position in band.
