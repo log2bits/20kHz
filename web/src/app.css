@@ -18,14 +18,7 @@
 	--series-3: #f5c2e7; /* pink */
 	--series-4: #cba6f7; /* mauve */
 	--danger: #f38ba8; /* red */
-	/* Frequency regions, low to high, and the filter table's meters. */
-	--region-1: #f38ba8; /* red */
-	--region-2: #fab387; /* peach */
-	--region-3: #f9e2af; /* yellow */
-	--region-4: #a6e3a1; /* green */
-	--region-5: #94e2d5; /* teal */
-	--region-6: #74c7ec; /* sapphire */
-	--region-7: #cba6f7; /* mauve */
+	/* The filter table's dB and Q meters. */
 	--boost: #f5c2e7; /* pink */
 	--cut: #89dceb; /* sky */
 	--q: #b4befe; /* lavender */
@@ -62,13 +55,6 @@
 	--series-3: #ea76cb;
 	--series-4: #8839ef;
 	--danger: #d20f39;
-	--region-1: #d20f39;
-	--region-2: #fe640b;
-	--region-3: #df8e1d;
-	--region-4: #40a02b;
-	--region-5: #179299;
-	--region-6: #209fb5;
-	--region-7: #8839ef;
 	--boost: #ea76cb;
 	--cut: #04a5e5;
 	--q: #7287fd;

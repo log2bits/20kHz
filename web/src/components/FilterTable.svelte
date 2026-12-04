@@ -1,6 +1,7 @@
 <script lang="ts">
 	import SlotLimits from './SlotLimits.svelte';
-	import { FREQUENCY_RANGE, regionColor } from '../lib/plot';
+	import { FREQUENCY_RANGE } from '../lib/plot';
+	import { filterColor } from '../lib/filterColors';
 	import { isIdle, type Studio } from '../lib/studio.svelte';
 	import type { Setup } from '../lib/setup.svelte';
 	import type { Filter, LockKind, SlotType } from '../lib/types';
@@ -127,7 +128,7 @@
 					<td class="grip-cell">
 						<button class="grip" aria-label="Move filter {slot + 1}" title="Drag to reorder" onpointerdown={(event) => grab(slot, event)} onpointermove={dragRow} onpointerup={dropRow} onpointercancel={() => (moving = null)}></button>
 					</td>
-					<td><span class="number" style:background={filter ? regionColor(filter.frequency) : 'var(--border)'}>{slot + 1}</span></td>
+					<td><span class="number" style:background={filterColor(slot, slots.length)}>{slot + 1}</span></td>
 					<td class="type" class:editable={typeChoices.length > 0}>
 						{#if typeChoices.length > 0 && filter}
 							<select value={filter.type} onchange={(e) => studio.setSlotType(slot, e.currentTarget.value as SlotType)} aria-label="Filter {slot + 1} type">
@@ -144,7 +145,7 @@
 						<td class="value">
 							<input value={filter.frequency.toFixed(0)} inputmode="decimal" onchange={(e) => edit(slot, 'frequency', e.currentTarget.value)} aria-label="Filter {slot + 1} frequency" />
 							<span class="meter" aria-hidden="true">
-								<span class="dot" style:left="{100 * logPosition(filter.frequency, FREQUENCY_RANGE)}%" style:background={regionColor(filter.frequency)}></span>
+								<span class="bar" style:left="0" style:width="{100 * logPosition(filter.frequency, FREQUENCY_RANGE)}%" style:background={filterColor(slot, slots.length)}></span>
 							</span>
 						</td>
 						<td class="value">
@@ -263,14 +264,6 @@
 		top: 0;
 		bottom: 0;
 		border-radius: 2px;
-	}
-	.meter .dot {
-		position: absolute;
-		top: -2px;
-		width: 8px;
-		height: 8px;
-		margin-left: -4px;
-		border-radius: 50%;
 	}
 	select {
 		font: inherit;

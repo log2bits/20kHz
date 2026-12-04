@@ -8,10 +8,11 @@
 		width?: number;
 	}
 
-	/** A thin gray line with a number at its biggest point, for one filter. */
+	/** A thin line, faintly in its filter's color, with a number at its biggest point. */
 	export interface ThinLine {
 		label: string;
 		values: number[];
+		color: string;
 		highlighted?: boolean;
 	}
 
@@ -21,6 +22,7 @@
 		frequency: number;
 		gain: number;
 		locked: boolean;
+		color: string;
 	}
 
 	export type DragPhase = 'start' | 'move' | 'end';
@@ -28,7 +30,8 @@
 
 <script lang="ts">
 	import { line } from 'd3-shape';
-	import { FREQUENCY_REGIONS, FREQUENCY_TICKS, COLORS, formatFrequency, frequencyScale, levelScale, nearestIndex, regionColor } from '../lib/plot';
+	import { FREQUENCY_REGIONS, FREQUENCY_TICKS, COLORS, formatFrequency, frequencyScale, levelScale, nearestIndex } from '../lib/plot';
+	import { frequencyColor } from '../lib/filterColors';
 
 	interface Props {
 		title: string;
@@ -109,7 +112,7 @@
 	const bandNames = $derived(
 		FREQUENCY_REGIONS.map((region) => ({ ...region, left: x(region.from), right: x(region.to) }))
 			.filter((region) => region.right - region.left >= region.name.length * MIN_PX_PER_CHARACTER)
-			.map((region) => ({ name: region.name, color: region.color, center: (region.left + region.right) / 2, left: region.left })),
+			.map((region) => ({ name: region.name, color: frequencyColor(Math.sqrt(region.from * region.to)), center: (region.left + region.right) / 2, left: region.left })),
 	);
 	const visibleSeries = $derived(series.filter((s) => !hidden.has(s.id)));
 	const peakLabels = $derived(
@@ -231,9 +234,9 @@
 				<path
 					d={path(thin.values)}
 					fill="none"
-					style:stroke={thin.highlighted ? 'var(--text-secondary)' : 'var(--muted)'}
+					style:stroke={thin.color}
 					stroke-width={thin.highlighted ? 1.6 : 1}
-					opacity={thin.highlighted ? 1 : 0.8}
+					opacity={thin.highlighted ? 0.95 : 0.45}
 				/>
 			{/each}
 			{#each peakLabels as peak, i (i)}
@@ -277,7 +280,7 @@
 					<circle
 						r={HANDLE_RADIUS}
 						style:fill={handle.locked ? COLORS.locked : 'var(--grid)'}
-						style:stroke={regionColor(handle.frequency)}
+						style:stroke={handle.color}
 						stroke-width={selectedSlot === handle.slot ? 3 : 2}
 					/>
 					<text dy="0.35em" text-anchor="middle" style:fill={handle.locked ? 'var(--background)' : 'var(--text)'} font-size="10" font-weight="700">

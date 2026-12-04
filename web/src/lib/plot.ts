@@ -6,20 +6,14 @@ export const FREQUENCY_RANGE: [number, number] = [20, 20000];
 export const FREQUENCY_TICKS = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000];
 /** The usual names for parts of the range, drawn under the main graph. */
 export const FREQUENCY_REGIONS = [
-	{ name: 'Sub bass', from: 20, to: 60, color: 'var(--region-1)' },
-	{ name: 'Bass', from: 60, to: 250, color: 'var(--region-2)' },
-	{ name: 'Low mids', from: 250, to: 500, color: 'var(--region-3)' },
-	{ name: 'Mids', from: 500, to: 2000, color: 'var(--region-4)' },
-	{ name: 'Upper mids', from: 2000, to: 4000, color: 'var(--region-5)' },
-	{ name: 'Presence', from: 4000, to: 6000, color: 'var(--region-6)' },
-	{ name: 'Treble', from: 6000, to: 20000, color: 'var(--region-7)' },
+	{ name: 'Sub bass', from: 20, to: 60 },
+	{ name: 'Bass', from: 60, to: 250 },
+	{ name: 'Low mids', from: 250, to: 500 },
+	{ name: 'Mids', from: 500, to: 2000 },
+	{ name: 'Upper mids', from: 2000, to: 4000 },
+	{ name: 'Presence', from: 4000, to: 6000 },
+	{ name: 'Treble', from: 6000, to: 20000 },
 ];
-
-/** The color of the region a frequency falls in, so a filter matches its band name. */
-export function regionColor(hz: number): string {
-	const region = FREQUENCY_REGIONS.find((candidate) => hz < candidate.to) ?? FREQUENCY_REGIONS[FREQUENCY_REGIONS.length - 1];
-	return region.color;
-}
 /** Theme colors, as CSS variables so they follow dark and light mode. */
 export const SERIES_COLORS = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)'];
 export const COLORS = {

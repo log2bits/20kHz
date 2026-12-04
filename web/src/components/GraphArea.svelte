@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Graph, { type Handle, type Series, type ThinLine } from './Graph.svelte';
+	import { filterColor } from '../lib/filterColors';
 	import KnockoutChart from './KnockoutChart.svelte';
 	import Planned from './Planned.svelte';
 	import { savePng, saveSvg } from '../lib/imageExport';
@@ -96,14 +97,25 @@
 
 	const shownFilters = $derived(studio.shown?.filters ?? []);
 	const thinLines = $derived(
-		(curves?.filters ?? []).map((values, slot): ThinLine => ({ label: String(slot + 1), values, highlighted: studio.selectedSlot === slot })),
+		(curves?.filters ?? []).map(
+			(values, slot, all): ThinLine => ({ label: String(slot + 1), values, color: filterColor(slot, all.length), highlighted: studio.selectedSlot === slot }),
+		),
 	);
 	// After a solve, unused filters would all sit on top of each other at 0 dB. They're in the
 	// table instead, where typing a gain brings one into play. The dragged one stays even if it
 	// reaches 0 dB. Set by hand, they're spread out, so all of them show.
 	const handles = $derived(
 		shownFilters
-			.map((filter, slot): Handle => ({ slot, label: String(slot + 1), frequency: filter.frequency, gain: filter.gain, locked: studio.isLocked(slot) }))
+			.map(
+				(filter, slot): Handle => ({
+					slot,
+					label: String(slot + 1),
+					frequency: filter.frequency,
+					gain: filter.gain,
+					locked: studio.isLocked(slot),
+					color: filterColor(slot, shownFilters.length),
+				}),
+			)
 			.filter((handle) => byHand || !isIdle(shownFilters[handle.slot]) || handle.slot === studio.selectedSlot),
 	);
 	const idleCount = $derived(shownFilters.filter(isIdle).length);
