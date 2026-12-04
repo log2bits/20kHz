@@ -324,7 +324,6 @@
 						<stop offset={stop.offset} style:stop-color={color} stop-opacity={stop.opacity} />
 					{/each}
 				</linearGradient>
-				<path d={top.d} fill="none" stroke="url(#{top.id})" stroke-width={top.highlighted ? 5 : 4} opacity="0.18" stroke-linecap="round" />
 				<path d={top.d} fill="none" stroke="url(#{top.id})" stroke-width={top.highlighted ? 1.8 : 1.3} stroke-linecap="round" />
 			{/each}
 			{#each peakLabels as peak, i (i)}

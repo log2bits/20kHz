@@ -112,7 +112,7 @@ The filter graph used the device's largest gain limit plus 2 dB as its range. Wi
 ## Hover box and the original target
 
 - The hover box on the graphs was a fixed 122 px, so "Original bounds center: -5.6" ran past its edge. It's now measured from its text, at least 100 px, and flips to the left of the cursor when it would run off the right side.
-- After a tweak, the main graph draws the goal before the tweak as a thin dashed "Original target". The range only covered the measurement and the band, so after a big tweak (a -24 dB high shelf, say) the original sat mostly off the top and only a piece of it showed in the corner. The range now covers it and the after curve too.
+- The main graph's range also covers the after curve now, so a big EQ change can't push it off the graph.
 
 ## Axis numbers inside the graphs
 
@@ -122,4 +122,8 @@ Every graph's axis numbers now sit inside the plot, which gives the curves the f
 
 The filters moved onto the main graph, the way most EQ apps do it, and the separate Filters view is gone. The main graph is 420 px tall now and shows the measurement, the goal and its band, the after curve, the combined EQ in green, each filter's own curve as a thin line, and the numbered handles to drag. Everything shares one dB axis. With a goal loaded, the response curves are shifted so the goal averages 0 dB from 200 Hz to 2 kHz, the same span the no-target preview is leveled over, which puts them around the line the EQ sits on. So the hover readout for those curves is relative to the goal's level, not the file's absolute numbers. The range fits all of it and eases between fits, and it holds still while a handle is dragged. The lower view starts on Position in band.
 
-Before and EQ start hidden on the main graph, so it opens on the goal, its band and the after curve. Their legend keys turn them on. Without a target the measurement has its own key and still shows. Each filter is drawn as just its top: the part of its curve that's at least 30% of its peak, fading out toward that cutoff, with a faint glow under it. A shelf's top runs to the edge of the graph, since that's where it's biggest. Filters under 0.1 dB get no line.
+Before and EQ start hidden on the main graph, so it opens on the goal, its band and the after curve. Their legend keys turn them on. Without a target the measurement has its own key and still shows. Each filter is drawn as just its top: the part of its curve that's at least 30% of its peak, fading out toward that cutoff,. A shelf's top runs to the edge of the graph, since that's where it's biggest. Filters under 0.1 dB get no line.
+
+## Pins only
+
+Tweaks are gone. A tweak was a lock that also moved the goal by its own curve, so the other filters left its effect alone, and dragging made them. Now a filter is pinned or it isn't. Dragging a handle, turning a knob, typing a value or scrolling for Q pins the filter there once a goal is loaded, and the others refit around it. Without a goal those edits just move the filter, and the Pin button pins it for the first solve. eq-core's `Lock` lost its `kind` field, and old JSON that still has one is read fine. The "with tweaks" and "Original target" curves went with it.

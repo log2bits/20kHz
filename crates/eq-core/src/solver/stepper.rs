@@ -205,7 +205,7 @@ fn report_on(fine: &Problem, stage: Stage, params: &[f64]) -> Progress {
 pub struct EqCurves {
 	/// Summed EQ in dB.
 	pub eq: Vec<f64>,
-	/// The target or bounds center, moved by any tweaks, as `Report::center`.
+	/// The target or bounds center, as `Report::center`.
 	pub center: Vec<f64>,
 	/// Smoothed response with the EQ and level offset applied, as `Report::after`.
 	pub after: Vec<f64>,

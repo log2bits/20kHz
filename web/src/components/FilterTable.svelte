@@ -6,7 +6,7 @@
 	import { isIdle, type Studio } from '../lib/studio.svelte';
 	import type { Setup } from '../lib/setup.svelte';
 	import { rangeMax, rangeMin } from '../lib/profileEdit';
-	import type { Filter, LockKind, Slot, SlotType, ValueRange } from '../lib/types';
+	import type { Filter, Slot, SlotType, ValueRange } from '../lib/types';
 
 	let { studio, setup }: { studio: Studio; setup: Setup } = $props();
 
@@ -21,11 +21,6 @@
 	const SHORT_TYPE_LABELS: Record<Filter['type'], string> = { peak: 'PK', low_shelf: 'LS', high_shelf: 'HS', low_pass: 'LP', high_pass: 'HP' };
 	const narrow = new MediaQuery('max-width: 480px');
 	const typeLabels = $derived(narrow.current ? SHORT_TYPE_LABELS : TYPE_LABELS);
-	const LOCK_LABELS: Record<LockKind, string> = { pin: 'Pinned', tweak: 'Tweak' };
-	const LOCK_HELP: Record<LockKind, string> = {
-		pin: 'Pinned. The others fit around it. Click to let the solver move it.',
-		tweak: 'A tweak on top of the fit. The others ignore its effect. Click to let the solver move it.',
-	};
 	/** Knockouts below this rms z change are shown as a dash. */
 	const NEGLIGIBLE_KNOCKOUT = 0.005;
 	const COLUMN_COUNT = 9;
@@ -75,7 +70,7 @@
 		const value = Number(text);
 		if (!Number.isFinite(value) || (field !== 'gain' && value <= 0)) return;
 		const current = filters[slot];
-		studio.setFilter(slot, { frequency: current.frequency, gain: current.gain, q: current.q, [field]: value }, 'tweak');
+		studio.setFilter(slot, { frequency: current.frequency, gain: current.gain, q: current.q, [field]: value });
 	}
 
 	function grab(index: number, event: PointerEvent & { currentTarget: HTMLElement }) {
@@ -128,14 +123,14 @@
 				<th>dB</th>
 				<th>Q</th>
 				<th class="knockout" title="How much the rms error grows with this filter off">Knockout</th>
-				<th><span class="sr-only">Pin or tweak</span></th>
+				<th><span class="sr-only">Pin</span></th>
 				<th><span class="sr-only">Limits and remove</span></th>
 			</tr>
 		</thead>
 		<tbody bind:this={tbody}>
 			{#each slots as slotLimits, slot (slot)}
 				{@const filter = filters[slot] as Filter | undefined}
-				{@const kind = studio.lockKind(slot)}
+				{@const pinned = studio.isLocked(slot)}
 				{@const knock = filter ? knockout(filter) : null}
 				{@const line = dropLine(slot)}
 				<tr
@@ -203,11 +198,11 @@
 						<td>
 							<button
 								class="small lock"
-								class:on={kind !== null}
-								onclick={() => (kind ? studio.unlock(slot) : studio.setFilter(slot, filter, 'pin'))}
-								title={kind ? LOCK_HELP[kind] : 'Pin it here and fit the others around it'}
+								class:on={pinned}
+								onclick={() => (pinned ? studio.unlock(slot) : studio.pin(slot))}
+								title={pinned ? 'Pinned. The others fit around it. Click to let the solver move it.' : 'Pin it here and fit the others around it'}
 							>
-								{kind ? LOCK_LABELS[kind] : 'Pin'}
+								{pinned ? 'Pinned' : 'Pin'}
 							</button>
 						</td>
 					{:else}
@@ -234,7 +229,7 @@
 	<button onclick={() => setup.addFilter()} disabled={!setup.profile}>Add a filter</button>
 	{#if studio.locks.length > 0 && studio.request}
 		<button onclick={() => studio.unlockAll()}>Unlock all and re-solve</button>
-		<button onclick={() => studio.solveFromScratch()} title="Search again with pins and tweaks held. Other filters may move a lot.">Re-solve from scratch</button>
+		<button onclick={() => studio.solveFromScratch()} title="Search again with the pins held. Other filters may move a lot.">Re-solve from scratch</button>
 	{/if}
 </div>
 

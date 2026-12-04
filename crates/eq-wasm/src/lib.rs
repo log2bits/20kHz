@@ -215,7 +215,7 @@ impl Session {
 		self.refitter.refit(&current, &locks).map(|progress| to_json(&progress)).map_err(fail)
 	}
 
-	/// `Progress` and `[Lock]` in, `Report` out. Tweak locks move the goal.
+	/// `Progress` and `[Lock]` in, `Report` out.
 	pub fn report(&self, current_json: &str, locks_json: &str) -> JsResult<String> {
 		let current: Progress = from_json(current_json, "progress")?;
 		let locks: Vec<Lock> = from_json(locks_json, "locks")?;

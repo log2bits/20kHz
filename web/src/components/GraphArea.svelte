@@ -56,12 +56,8 @@
 	/** Without a goal nothing is solved, and filters only move by hand. */
 	const byHand = $derived(studio.request === null);
 	const isBounds = $derived(report?.is_bounds ?? true);
-	const hasTweaks = $derived(studio.locks.some((lock) => lock.kind === 'tweak'));
 	const goalName = $derived(isBounds ? 'Bounds center' : 'Target');
-	// Tweaks move the goal, and the curves follow them every drag frame. The report only
-	// updates when a drag settles.
-	// Until the first solve step, the curves can still be the no-target preview, with no center.
-	const center = $derived(report ? (curves && curves.center.length === report.center.length ? curves.center : report.center) : []);
+	const center = $derived(report?.center ?? []);
 	const band = $derived(
 		report ? { upper: center.map((c, i) => c + report.half_width[i]), lower: center.map((c, i) => c - report.half_width[i]) } : null,
 	);
@@ -84,10 +80,7 @@
 			if (drawn?.before) series.push({ id: 'measurement', label: 'Measurement', color: COLORS.before, values: drawn.before });
 			if (drawn?.before && !eqIsFlat && drawn.after) series.push({ id: 'after', label: 'With EQ', color: COLORS.after, values: drawn.after, width: 2.1 });
 		} else {
-			series.push({ id: 'center', label: `${goalName}${hasTweaks ? ' with tweaks' : ''}`, color: COLORS.center, values: leveled(center), dashed: true, width: 1.3 });
-			if (hasTweaks && studio.baseCenter) {
-				series.push({ id: 'original', label: `Original ${goalName.toLowerCase()}`, color: COLORS.center, values: leveled(studio.baseCenter), dashed: true, width: 0.8 });
-			}
+			series.push({ id: 'center', label: goalName, color: COLORS.center, values: leveled(center), dashed: true, width: 1.3 });
 			series.push({ id: 'before', label: 'Before', color: COLORS.before, values: leveled(report.before) });
 			if (curves) series.push({ id: 'after', label: 'After EQ', color: COLORS.after, values: leveled(curves.after), width: 2.1 });
 		}
@@ -157,7 +150,7 @@
 		parts.push(`max EQ ${report.max_eq_db >= 0 ? '+' : ''}${report.max_eq_db.toFixed(1)} dB`);
 		if (studio.inputs.profile?.preamp) parts.push(`preamp ${report.preamp.toFixed(1)} dB`);
 		if (idleCount > 0) parts.push(`${idleCount} unused`);
-		return `${parts.join(', ')}. Drag a number to tweak a filter, scroll on it to change Q.`;
+		return `${parts.join(', ')}. Drag a number to pin a filter there, scroll on it to change Q.`;
 	});
 
 	function creditFor(meta: CurveMeta): string {

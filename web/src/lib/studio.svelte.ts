@@ -5,7 +5,7 @@ import { defaultFilters, idleFilterFor, rangeMax, rangeMin, slotsOf } from './pr
 import { buildRequest, DEFAULT_FIT_LIMITS, withDomain, type Inputs } from './request';
 import { SolverClient } from './solverClient';
 import type { SolveMode } from './solverMessages';
-import type { DeviceProfile, EqCurves, Filter, Preview, ValueRange, Lock, LockKind, Progress, Report, Solution, SlotType, SolveRequest, Stage } from './types';
+import type { DeviceProfile, EqCurves, Filter, Preview, ValueRange, Lock, Progress, Report, Solution, SlotType, SolveRequest, Stage } from './types';
 
 /** Wait this long after the last wheel notch before re-solving. */
 const WHEEL_SETTLE_MS = 350;
@@ -71,8 +71,6 @@ export class Studio {
 	curves = $state<EqCurves | null>(null);
 	/** Statistics for `shown`, refreshed when it settles (not every drag frame). */
 	report = $state<Report | null>(null);
-	/** The target or bounds center before any tweaks. */
-	baseCenter = $state<number[] | null>(null);
 	solution = $state<Solution | null>(null);
 	locks = $state<Lock[]>([]);
 	selectedSlot = $state<number | null>(null);
@@ -134,13 +132,11 @@ export class Studio {
 		}
 		// Before and band curves to draw while the first solve runs.
 		this.report = this.session.report({ stage: 'fit', cost: 0, filters: [], offset_db: 0 }, []);
-		this.baseCenter = this.report.center;
 		this.solve({ kind: 'full', warmStart: null });
 	}
 
 	private clearResults(): void {
 		this.report = null;
-		this.baseCenter = null;
 		this.solution = null;
 		this.timing = null;
 	}
@@ -246,12 +242,8 @@ export class Studio {
 		return this.locks.some((lock) => lock.slot === slot);
 	}
 
-	lockKind(slot: number): LockKind | null {
-		return this.locks.find((lock) => lock.slot === slot)?.kind ?? null;
-	}
-
-	/** A filter handle or table knob was grabbed, moved or let go. The dragged filter becomes a tweak: the goal
-	 *  moves with it and the rest keep fitting the original goal. Letting go settles them. */
+	/** A filter handle or table knob was grabbed, moved or let go. With a goal, the dragged
+	 *  filter is pinned and the others refit around it as it moves. Letting go settles them. */
 	drag(slot: number, phase: 'start' | 'move' | 'end', frequency: number, gain: number, q?: number): void {
 		if (!this.shown) return;
 		if (!this.session) {
@@ -268,7 +260,7 @@ export class Studio {
 			this.heldSlot = slot;
 			return;
 		}
-		this.pendingDrag = { slot, frequency, gain, q: q ?? this.latest(slot).q, kind: 'tweak' };
+		this.pendingDrag = { slot, frequency, gain, q: q ?? this.latest(slot).q };
 		if (phase === 'move') {
 			this.queueRefit();
 			return;
@@ -288,7 +280,7 @@ export class Studio {
 		}
 		this.solver.cancel();
 		this.status = 'dragging';
-		this.pendingDrag = { slot, frequency: filter.frequency, gain: filter.gain, q: filter.q * factor, kind: 'tweak' };
+		this.pendingDrag = { slot, frequency: filter.frequency, gain: filter.gain, q: filter.q * factor };
 		if (this.heldSlot !== null) {
 			this.queueRefit();
 			return;
@@ -304,18 +296,27 @@ export class Studio {
 		return this.shown!.filters[slot];
 	}
 
-	/** Typed values from the filter table, or a pin where the filter already is. */
-	setFilter(slot: number, values: { frequency: number; gain: number; q: number }, kind: LockKind): void {
+	/** Typed values from the filter table. With a goal they pin the filter there. */
+	setFilter(slot: number, values: { frequency: number; gain: number; q: number }): void {
 		if (!this.shown) return;
 		if (!this.session) {
 			this.setByHand(slot, values);
-			if (kind === 'pin') this.upsertLock({ slot, ...this.shown.filters[slot], kind });
 			return;
 		}
 		this.solver.cancel();
-		this.pendingDrag = { slot, ...values, kind };
+		this.pendingDrag = { slot, ...values };
 		this.applyRefit();
 		this.settle();
+	}
+
+	/** Pins a filter where it is. Without a goal the pin carries into the first solve. */
+	pin(slot: number): void {
+		if (!this.shown) return;
+		if (!this.session) {
+			this.upsertLock({ slot, ...this.shown.filters[slot] });
+			return;
+		}
+		this.setFilter(slot, this.shown.filters[slot]);
 	}
 
 	/** Switches a filter's type, then solves again with the other filters' locks kept. */

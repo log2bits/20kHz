@@ -1,7 +1,7 @@
 //! Puts an existing preset's filters into a device profile's slots, so it can be edited.
 
 use super::problem::IDLE_GAIN_DB;
-use super::{Lock, LockKind};
+use super::Lock;
 use crate::filter::{Filter, FilterType};
 use crate::parse::preset::Preset;
 use crate::profile::{DeviceProfile, Slot, SlotType, ValueRange};
@@ -71,7 +71,7 @@ pub fn place_preset(profile: &DeviceProfile, preset: &Preset) -> Result<Placemen
 	let mut warnings = Vec::new();
 	for (filter, slot) in filters.iter().zip(placed.into_iter().flatten()) {
 		slot_filters[slot] = *filter;
-		locks.push(Lock { slot, frequency: filter.frequency, gain: filter.gain, q: filter.q, kind: LockKind::Pin });
+		locks.push(Lock { slot, frequency: filter.frequency, gain: filter.gain, q: filter.q });
 		warnings.extend(limit_warnings(filter, &slots[slot], slot));
 	}
 	Ok(Placement { profile, locks, filters: slot_filters, warnings })
@@ -140,7 +140,6 @@ mod tests {
 		assert_eq!(placement.filters[5].gain, 3.0);
 		assert_eq!(placement.filters[1].gain, 0.0);
 		assert!(placement.warnings.is_empty());
-		assert!(placement.locks.iter().all(|lock| lock.kind == LockKind::Pin));
 	}
 
 	#[test]

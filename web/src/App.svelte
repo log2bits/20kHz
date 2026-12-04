@@ -41,7 +41,7 @@
 			case 'solving':
 				return studio.shown ? `${STAGE_LABELS[studio.shown.stage]}...` : 'Solving...';
 			case 'dragging':
-				return 'Dragging. The goal moves with your filter, and the others keep fitting the original.';
+				return 'Dragging. The filter is pinned where you put it, and the others refit around it.';
 			case 'error':
 				return studio.message;
 			default:
