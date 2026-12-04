@@ -1,7 +1,7 @@
 <script lang="ts">
 	import DeviceEditor from './components/DeviceEditor.svelte';
-	import MeasurementPanel from './components/MeasurementPanel.svelte';
-	import TargetPanel from './components/TargetPanel.svelte';
+	import CurvesPanel from './components/CurvesPanel.svelte';
+	import EqPanel from './components/EqPanel.svelte';
 	import ExportTab from './components/ExportTab.svelte';
 	import FilterTable from './components/FilterTable.svelte';
 	import GraphArea from './components/GraphArea.svelte';
@@ -9,6 +9,7 @@
 	import ListenTab from './components/ListenTab.svelte';
 	import TopBar from './components/TopBar.svelte';
 	import { builtinCompensations, builtinProfiles, loadCore } from './lib/core';
+	import { Library } from './lib/library.svelte';
 	import { DEFAULT_PROFILE, Setup } from './lib/setup.svelte';
 	import { STAGE_LABELS, Studio } from './lib/studio.svelte';
 
@@ -18,6 +19,7 @@
 
 	const studio = new Studio();
 	const setup = new Setup(studio);
+	const library = new Library(studio, setup);
 	let coreReady = $state(false);
 	let loadFailed = $state('');
 	let tab = $state<Tab>('device');
@@ -37,7 +39,7 @@
 		const timing = studio.timing;
 		switch (studio.status) {
 			case 'waiting':
-				return studio.message || 'Open a measurement to start.';
+				return studio.message || 'Add a curve to start.';
 			case 'solving':
 				return studio.shown ? `${STAGE_LABELS[studio.shown.stage]}...` : 'Solving...';
 			case 'dragging':
@@ -64,21 +66,24 @@
 		if (!hasFiles(event)) return;
 		event.preventDefault();
 		draggingFile = false;
-		if (coreReady) setup.loadFiles('measurement', [...(event.dataTransfer?.files ?? [])]);
+		if (coreReady) library.addFiles([...(event.dataTransfer?.files ?? [])]);
 	}
 </script>
 
 <svelte:window ondragover={dragOver} ondragleave={(event) => event.relatedTarget === null && (draggingFile = false)} ondrop={drop} />
 
-<TopBar {setup} status={statusLine} isError={studio.status === 'error' || loadFailed !== ''} />
+<TopBar {library} status={statusLine} isError={studio.status === 'error' || loadFailed !== ''} />
 
 <main>
 	<div class="side-column">
 		{#if coreReady}
-			<MeasurementPanel {studio} {setup} />
-			<TargetPanel {studio} {setup} />
+			<CurvesPanel {library} compensations={setup.compensations} />
+			<EqPanel {studio} {library} />
+		{:else}
+			<p class="muted">{loadFailed ? 'The solver failed to load.' : 'Loading the solver...'}</p>
 		{/if}
 		{#if setup.loadError}<p class="load-error">{setup.loadError}</p>{/if}
+	{#if coreReady && library.eq.enabled}
 	<aside class="side">
 		<nav class="tabs" aria-label="Panels">
 			{#each TABS as option (option)}
@@ -86,9 +91,7 @@
 			{/each}
 		</nav>
 		<div class="panel">
-			{#if !coreReady}
-				<p class="muted">{loadFailed ? 'The solver failed to load.' : 'Loading the solver...'}</p>
-			{:else if tab === 'device'}
+			{#if tab === 'device'}
 				<DeviceEditor {setup} />
 			{:else if tab === 'import'}
 				<ImportTab {studio} />
@@ -99,24 +102,27 @@
 			{/if}
 		</div>
 	</aside>
+	{/if}
 	</div>
 
 	<div class="graph-column">
-		<GraphArea {studio} />
+		<GraphArea {studio} {library} />
 	</div>
 
-	<section class="filters" aria-label="Filters">
-		<h2>EQ filters</h2>
-		{#if setup.profile}
-			<FilterTable {studio} {setup} />
-		{:else}
-			<p class="muted">Pick a device in Setup, or start a custom one, and the filters show up here.</p>
-		{/if}
-	</section>
+	{#if library.eq.enabled}
+		<section class="filters" aria-label="Filters">
+			<h2>EQ filters</h2>
+			{#if setup.profile}
+				<FilterTable {studio} {setup} />
+			{:else}
+				<p class="muted">Pick a device under Device, or start a custom one, and the filters show up here.</p>
+			{/if}
+		</section>
+	{/if}
 </main>
 
 {#if draggingFile}
-	<div class="drop-hint" aria-hidden="true">Drop to open the measurement</div>
+	<div class="drop-hint" aria-hidden="true">Drop to add the curve</div>
 {/if}
 
 <style>

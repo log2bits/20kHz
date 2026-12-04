@@ -1,27 +1,27 @@
 <script lang="ts">
 	import { EXAMPLES } from '../lib/loading';
-	import type { Setup } from '../lib/setup.svelte';
+	import type { Library } from '../lib/library.svelte';
 	import { theme } from '../lib/theme.svelte';
 
-	let { setup, status, isError }: { setup: Setup; status: string; isError: boolean } = $props();
+	let { library, status, isError }: { library: Library; status: string; isError: boolean } = $props();
 
 	async function pickExample(label: string) {
 		const example = EXAMPLES.find((candidate) => candidate.label === label);
 		if (!example) return;
-		await setup.loadExample(example);
+		await library.loadExample(example);
 	}
 
 	function openFiles(event: Event & { currentTarget: HTMLInputElement }) {
 		const files = [...(event.currentTarget.files ?? [])];
 		event.currentTarget.value = '';
-		setup.loadFiles('measurement', files);
+		library.addFiles(files);
 	}
 </script>
 
 <header>
 	<h1>EQ Studio</h1>
 	<label class="open" title="Pick one file, or two for left and right. You can also drop files anywhere on the page.">
-		<span>Open a measurement</span>
+		<span>Add a curve</span>
 		<input type="file" accept=".txt,.csv,.json,.tsv,.dat,text/*" multiple onchange={openFiles} />
 	</label>
 	<span class="planned" title="Searching a measurement database comes in milestone 6">Search headphones, planned</span>

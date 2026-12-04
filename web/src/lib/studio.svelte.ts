@@ -39,14 +39,12 @@ export const STAGE_LABELS: Record<Stage, string> = {
 export function initialInputs(): Inputs {
 	return {
 		measurement: null,
-		measurementCompensated: false,
-		compensation: null,
+		measurementDf: null,
 		goalMode: 'bounds_center',
 		upper: null,
 		lower: null,
 		target: null,
-		targetIsRaw: true,
-		targetCompensation: null,
+		goalDf: null,
 		profile: null,
 		fitMaxHz: 20000,
 		zeroMean: false,
@@ -56,10 +54,10 @@ export function initialInputs(): Inputs {
 }
 
 function waitingMessage(inputs: Inputs, missing: string[]): string {
-	if (!inputs.measurement) return 'Open a measurement to start. Filters can be set by hand meanwhile.';
+	if (!inputs.measurement) return 'Add curves to compare them. Turn on the EQ to fit one to another.';
 	const goal = missing.filter((item) => item !== 'a device profile');
 	if (goal.length === 0) return `Still needs ${missing.join(', ')}.`;
-	return `Showing the measurement. Load ${goal.join(' and ')} under Target to run the EQ.`;
+	return 'Pick a goal in the EQ panel to run the EQ. Filters can be set by hand meanwhile.';
 }
 
 export class Studio {
@@ -204,10 +202,10 @@ export class Studio {
 			return;
 		}
 		const inputs = this.inputs;
-		const measurement = inputs.measurement && withDomain($state.snapshot(inputs.measurement), inputs.measurementCompensated ? 'compensated' : 'raw');
+		const measurement = inputs.measurement && withDomain($state.snapshot(inputs.measurement), inputs.measurementDf ? 'raw' : 'compensated');
 		const drawn = preview({
 			measurement,
-			compensation: $state.snapshot(inputs.compensation),
+			compensation: $state.snapshot(inputs.measurementDf),
 			sample_rate: inputs.profile?.sample_rate ?? DEFAULT_SAMPLE_RATE,
 			filters: $state.snapshot(this.shown.filters),
 		});

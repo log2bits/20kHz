@@ -6,6 +6,18 @@
 		values: number[];
 		dashed?: boolean;
 		width?: number;
+		/** Only read when the graph has `onLegendToggle`. Otherwise the graph tracks it. */
+		hidden?: boolean;
+	}
+
+	/** A shaded area between two curves, like a pair of bounds. */
+	export interface Band {
+		id: string;
+		upper: number[];
+		lower: number[];
+		color: string;
+		opacity?: number;
+		hidden?: boolean;
 	}
 
 	/** One filter's own curve. The graph draws just its top, fading out toward 0 dB. */
@@ -35,7 +47,7 @@
 		stats?: string;
 		frequencies: number[];
 		series: Series[];
-		band?: { upper: number[]; lower: number[] } | null;
+		bands?: Band[];
 		guides?: number[];
 		thinLines?: ThinLine[];
 		handles?: Handle[];
@@ -51,8 +63,8 @@
 		onHandleWheel?: (slot: number, qFactor: number) => void;
 		onSelect?: (slot: number | null) => void;
 		svgElement?: SVGSVGElement | null;
-		/** Series ids that start hidden. Their legend keys turn them on. */
-		startHidden?: string[];
+		/** Hands showing and hiding a series to the caller, through `Series.hidden`. */
+		onLegendToggle?: (id: string) => void;
 	}
 
 	let {
@@ -60,7 +72,7 @@
 		stats = '',
 		frequencies,
 		series,
-		band = null,
+		bands = [],
 		guides = [],
 		thinLines = [],
 		handles = [],
@@ -74,7 +86,7 @@
 		onHandleWheel,
 		onSelect,
 		svgElement = $bindable(null),
-		startHidden = [],
+		onLegendToggle,
 	}: Props = $props();
 
 	const uid = $props.id();
@@ -87,6 +99,7 @@
 	const AXIS_CHARACTER_PX = 6;
 	const AXIS_LABEL_GAP_PX = 6;
 	const BAND_NAMES_ROW = 16;
+	const BAND_OPACITY = 0.2;
 	/** Below this many pixels a region's name is left out rather than overlap its neighbors. */
 	const MIN_PX_PER_CHARACTER = 6.5;
 	const HANDLE_RADIUS = 9;
@@ -100,9 +113,8 @@
 	const WHEEL_Q_STEP = 1.08;
 
 	let width = $state(600);
-	// Only the starting value is wanted here, so later changes to the prop are ignored.
-	// svelte-ignore state_referenced_locally
-	let hidden = $state<Set<string>>(new Set(startHidden));
+	let hidden = $state<Set<string>>(new Set());
+	const isHidden = (s: Series) => (onLegendToggle ? (s.hidden ?? false) : hidden.has(s.id));
 	let hoverIndex = $state<number | null>(null);
 	let dragging = $state<number | null>(null);
 	let hoverText = $state<SVGGElement | null>(null);
@@ -149,18 +161,18 @@
 			.x((_, i) => x(frequencies[i]))
 			.y((value) => y(Math.max(yDomain[0] - 50, Math.min(yDomain[1] + 50, value)))),
 	);
-	const bandPath = $derived.by(() => {
-		if (!band) return '';
+	function bandPath(band: Band): string {
 		const top = frequencies.map((f, i) => `${x(f)},${y(band.upper[i])}`);
 		const bottom = frequencies.map((f, i) => `${x(f)},${y(band.lower[i])}`).reverse();
 		return `M${top.join('L')}L${bottom.join('L')}Z`;
-	});
+	}
+	const visibleBands = $derived(bands.filter((band) => !band.hidden && band.upper.length === frequencies.length));
 	const bandNames = $derived(
 		FREQUENCY_REGIONS.map((region) => ({ ...region, left: x(region.from), right: x(region.to) }))
 			.filter((region) => region.right - region.left >= region.name.length * MIN_PX_PER_CHARACTER)
 			.map((region) => ({ name: region.name, center: (region.left + region.right) / 2, left: region.left })),
 	);
-	const visibleSeries = $derived(series.filter((s) => !hidden.has(s.id)));
+	const visibleSeries = $derived(series.filter((s) => !isHidden(s)));
 	/** A path through `values` at just the points in `indices`. */
 	function partialPath(values: number[], indices: number[]): string {
 		const partial = line<number>()
@@ -207,6 +219,10 @@
 	);
 
 	function toggle(id: string) {
+		if (onLegendToggle) {
+			onLegendToggle(id);
+			return;
+		}
 		const next = new Set(hidden);
 		if (next.has(id)) next.delete(id);
 		else next.add(id);
@@ -311,9 +327,9 @@
 				{/each}
 			{/if}
 			<g clip-path="url(#{clipId})">
-			{#if band && frequencies.length > 0}
-				<path d={bandPath} style:fill="var(--faint)" fill-opacity="0.35" />
-			{/if}
+			{#each visibleBands as band (band.id)}
+				<path d={bandPath(band)} style:fill={band.color} fill-opacity={band.opacity ?? BAND_OPACITY} />
+			{/each}
 			{#each guides as guide (guide)}
 				<line x1="0" x2={plotWidth} y1={y(guide)} y2={y(guide)} style:stroke="var(--muted)" stroke-dasharray="4 4" stroke-width="1" />
 			{/each}
@@ -401,7 +417,7 @@
 	{#if series.length > 1}
 		<div class="legend">
 			{#each series as s (s.id)}
-				<button class="key" class:off={hidden.has(s.id)} onclick={() => toggle(s.id)} aria-pressed={!hidden.has(s.id)}>
+				<button class="key" class:off={isHidden(s)} onclick={() => toggle(s.id)} aria-pressed={!isHidden(s)}>
 					<span class="swatch" style:background={s.color} class:dashed={s.dashed}></span>{s.label}
 				</button>
 			{/each}

@@ -1,0 +1,62 @@
+// Curve math for drawing: one shared log grid, resampling onto it, smoothing and leveling.
+
+import { FREQUENCY_RANGE } from './plot';
+
+const DISPLAY_POINTS = 480;
+
+/** Every curve on the graph is resampled to this log-spaced grid, so they line up point for point. */
+export const DISPLAY_GRID: number[] = Array.from(
+	{ length: DISPLAY_POINTS },
+	(_, index) => FREQUENCY_RANGE[0] * (FREQUENCY_RANGE[1] / FREQUENCY_RANGE[0]) ** (index / (DISPLAY_POINTS - 1)),
+);
+const OCTAVES_PER_STEP = Math.log2(FREQUENCY_RANGE[1] / FREQUENCY_RANGE[0]) / (DISPLAY_POINTS - 1);
+
+/** The span a curve is leveled over, where most of the music and the EQ live. */
+export const LEVEL_FROM_HZ = 200;
+export const LEVEL_TO_HZ = 2000;
+
+/** `values` at `frequencies`, read at each of `at` on a log axis. Holds the end values outside. */
+export function resample(frequencies: number[], values: number[], at: number[] = DISPLAY_GRID): number[] {
+	if (frequencies.length === 0) return at.map(() => NaN);
+	let upper = 0;
+	return at.map((frequency) => {
+		while (upper < frequencies.length && frequencies[upper] < frequency) upper++;
+		if (upper === 0) return values[0];
+		if (upper === frequencies.length) return values[values.length - 1];
+		const lower = upper - 1;
+		const share = Math.log(frequency / frequencies[lower]) / Math.log(frequencies[upper] / frequencies[lower]);
+		return values[lower] + share * (values[upper] - values[lower]);
+	});
+}
+
+/** Averages each point with its neighbors within 1/`fraction` octave, on the display grid. */
+export function smooth(values: number[], fraction: number): number[] {
+	const reach = Math.max(1, Math.round(1 / fraction / 2 / OCTAVES_PER_STEP));
+	const sums = [0];
+	values.forEach((value) => sums.push(sums[sums.length - 1] + value));
+	return values.map((_, index) => {
+		const from = Math.max(0, index - reach);
+		const to = Math.min(values.length, index + reach + 1);
+		return (sums[to] - sums[from]) / (to - from);
+	});
+}
+
+/** The average of `values` (on `frequencies`) between LEVEL_FROM_HZ and LEVEL_TO_HZ. */
+export function levelOf(values: number[], frequencies: number[] = DISPLAY_GRID): number {
+	let sum = 0;
+	let count = 0;
+	frequencies.forEach((frequency, index) => {
+		if (frequency < LEVEL_FROM_HZ || frequency > LEVEL_TO_HZ || !Number.isFinite(values[index])) return;
+		sum += values[index];
+		count++;
+	});
+	return count > 0 ? sum / count : 0;
+}
+
+export function shift(values: number[], by: number): number[] {
+	return values.map((value) => value + by);
+}
+
+export function subtract(values: number[], other: number[]): number[] {
+	return values.map((value, index) => value - other[index]);
+}

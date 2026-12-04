@@ -1,6 +1,5 @@
-// Turns what the user loaded into a SolveRequest, following the same domain rules as the
-// CLI's job files: bounds are always DF-compensated, a target is raw only if the user says
-// so, and the other headphone in match mode is in the same domain as the measurement.
+// Turns the curves picked in the EQ panel into a SolveRequest. Each curve carries its own DF:
+// with one it's raw and loses that DF, without one it's taken as already compensated.
 
 import type { Curve, DeviceProfile, FitLimits, Goal, SolveRequest, Tolerance } from './types';
 
@@ -20,15 +19,14 @@ export const DEFAULT_TOLERANCE: Tolerance = { base_db: 1.5, wide_db: 3.0, widen_
 
 export interface Inputs {
 	measurement: Curve | null;
-	measurementCompensated: boolean;
-	compensation: Curve | null;
+	/** The DF of the rig the measurement was made on. Null when it's already compensated. */
+	measurementDf: Curve | null;
 	goalMode: GoalMode;
 	upper: Curve | null;
 	lower: Curve | null;
 	target: Curve | null;
-	targetIsRaw: boolean;
-	/** DF of the rig a raw target or other headphone was measured on. Null: the measurement's rig. */
-	targetCompensation: Curve | null;
+	/** The DF of the goal's rig, for the target or both bounds. Null when already compensated. */
+	goalDf: Curve | null;
 	profile: DeviceProfile | null;
 	fitMaxHz: number;
 	zeroMean: boolean;
@@ -53,24 +51,19 @@ export function buildRequest(inputs: Inputs): { request: SolveRequest } | { miss
 	if (!bounds && !inputs.target) missing.push(inputs.goalMode === 'match' ? 'the other headphone' : 'a target');
 	if (missing.length > 0 || !inputs.measurement || !inputs.profile) return { missing };
 
-	const measurementDomain = inputs.measurementCompensated ? 'compensated' : 'raw';
-	const measurement = withDomain(inputs.measurement, measurementDomain);
+	const measurement = withDomain(inputs.measurement, inputs.measurementDf ? 'raw' : 'compensated');
+	const goalDomain = inputs.goalDf ? 'raw' : 'compensated';
 	let goal: Goal;
-	let goalIsRaw = false;
 	if (inputs.goalMode === 'bounds_center' || inputs.goalMode === 'keep_shape') {
-		goal = { mode: inputs.goalMode, upper: withDomain(inputs.upper!, 'compensated'), lower: withDomain(inputs.lower!, 'compensated') };
-	} else if (inputs.goalMode === 'target') {
-		goal = { mode: 'target', target: withDomain(inputs.target!, inputs.targetIsRaw ? 'raw' : 'compensated'), tolerance: DEFAULT_TOLERANCE };
-		goalIsRaw = inputs.targetIsRaw;
+		goal = { mode: inputs.goalMode, upper: withDomain(inputs.upper!, goalDomain), lower: withDomain(inputs.lower!, goalDomain) };
 	} else {
-		goal = { mode: 'match', target: withDomain(inputs.target!, measurementDomain), tolerance: DEFAULT_TOLERANCE };
-		goalIsRaw = measurementDomain === 'raw';
+		goal = { mode: inputs.goalMode, target: withDomain(inputs.target!, goalDomain), tolerance: DEFAULT_TOLERANCE };
 	}
 	return {
 		request: {
 			measurement,
-			compensation: inputs.compensation,
-			goal_compensation: goalIsRaw ? inputs.targetCompensation : null,
+			compensation: inputs.measurementDf,
+			goal_compensation: inputs.goalDf,
 			goal,
 			profile: inputs.profile,
 			options: { seed: inputs.seed, fit_range: [AUDIBLE_MIN_HZ, inputs.fitMaxHz], zero_mean: inputs.zeroMean, fit_limits: inputs.fitLimits },

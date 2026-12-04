@@ -1,0 +1,234 @@
+<script lang="ts">
+	import CurveSettings from './CurveSettings.svelte';
+	import Panel from './Panel.svelte';
+	import type { Library, LibraryItem } from '../lib/library.svelte';
+	import type { NamedCurve } from '../lib/types';
+
+	let { library, compensations }: { library: Library; compensations: NamedCurve[] } = $props();
+
+	const CURVE_FILES = '.txt,.csv,.json,.tsv,.dat,text/*';
+
+	let addingBounds = $state(false);
+	let upperFiles = $state<File[]>([]);
+	let lowerFiles = $state<File[]>([]);
+
+	function filesOf(event: Event & { currentTarget: HTMLInputElement }): File[] {
+		const files = [...(event.currentTarget.files ?? [])];
+		event.currentTarget.value = '';
+		return files;
+	}
+
+	async function addBounds() {
+		await library.addBounds(upperFiles, lowerFiles);
+		addingBounds = false;
+		upperFiles = [];
+		lowerFiles = [];
+	}
+
+	function eqTag(item: LibraryItem): string {
+		if (!library.eq.enabled) return '';
+		if (item.id === library.eq.measurementId) return 'measurement';
+		if (item.id === library.eq.goalId) return 'goal';
+		return '';
+	}
+
+	function toggleSettings(id: string) {
+		library.openId = library.openId === id ? null : id;
+	}
+</script>
+
+<Panel title="Curves">
+	{#if library.items.length === 0}
+		<p class="hint">
+			Add a headphone measurement or a target to draw it on the graph. Pick two files for left and right and they get averaged. Add as many as you like to compare them.
+		</p>
+	{:else}
+		<ul class="items">
+			{#each library.items as item (item.id)}
+				{@const tag = eqTag(item)}
+				<li class:open={library.openId === item.id}>
+					<div class="row">
+						<button
+							class="swatch-button"
+							onclick={() => library.change(item.id, { visible: !item.visible })}
+							aria-pressed={item.visible}
+							aria-label="{item.visible ? 'Hide' : 'Show'} {item.name}"
+							title={item.visible ? 'Hide' : 'Show'}
+						>
+							<span
+								class="swatch"
+								class:off={!item.visible}
+								class:dashed={item.kind === 'curve' && item.role === 'target'}
+								class:band={item.kind === 'bounds'}
+								style:--swatch={item.color}
+							></span>
+						</button>
+						<button class="name" class:off={!item.visible} onclick={() => toggleSettings(item.id)}>
+							{item.name}
+						</button>
+						{#if tag}<span class="tag">{tag}</span>{/if}
+						<button class="small" onclick={() => toggleSettings(item.id)} aria-expanded={library.openId === item.id}>
+							{library.openId === item.id ? 'Done' : 'Settings'}
+						</button>
+						<button class="small remove" onclick={() => library.remove(item.id)} aria-label="Remove {item.name}" title="Remove">x</button>
+					</div>
+					{#if library.openId === item.id}
+						<CurveSettings {library} {item} {compensations} />
+					{/if}
+				</li>
+			{/each}
+		</ul>
+	{/if}
+
+	<div class="add">
+		<label class="add-button">
+			<span>Add a curve</span>
+			<input type="file" accept={CURVE_FILES} multiple onchange={(event) => library.addFiles(filesOf(event))} />
+		</label>
+		<label class="add-button">
+			<span>Add a target</span>
+			<input type="file" accept={CURVE_FILES} multiple onchange={(event) => library.addFiles(filesOf(event), 'target')} />
+		</label>
+		<button class="add-button" onclick={() => (addingBounds = !addingBounds)} aria-expanded={addingBounds}>Add bounds</button>
+	</div>
+	{#if addingBounds}
+		<div class="bounds-form">
+			<p class="hint">Bounds are an upper and a lower curve, drawn as one shaded band. The EQ can aim for the middle or keep the headphone's shape inside them.</p>
+			<label class="field">
+				<span>Upper bound</span>
+				<input type="file" accept={CURVE_FILES} onchange={(event) => (upperFiles = filesOf(event))} />
+			</label>
+			<label class="field">
+				<span>Lower bound</span>
+				<input type="file" accept={CURVE_FILES} onchange={(event) => (lowerFiles = filesOf(event))} />
+			</label>
+			<button onclick={addBounds} disabled={upperFiles.length === 0 || lowerFiles.length === 0}>Add these bounds</button>
+		</div>
+	{/if}
+	{#if library.error}<p class="error">{library.error}</p>{/if}
+</Panel>
+
+<style>
+	.items {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+	}
+	li {
+		border-bottom: 1px solid var(--grid);
+		padding: 4px 0;
+	}
+	li:last-child {
+		border-bottom: none;
+	}
+	.row {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		min-width: 0;
+	}
+	.swatch-button {
+		background: none;
+		border: none;
+		padding: 6px 4px;
+		display: flex;
+	}
+	.swatch {
+		width: 20px;
+		height: 0;
+		border-top: 3px solid var(--swatch);
+	}
+	.swatch.dashed {
+		border-top-style: dashed;
+	}
+	.swatch.band {
+		height: 10px;
+		border: 1px solid var(--swatch);
+		background: color-mix(in srgb, var(--swatch) 30%, transparent);
+		border-radius: 2px;
+		box-sizing: border-box;
+	}
+	.swatch.off {
+		opacity: 0.3;
+	}
+	.name {
+		flex: 1;
+		min-width: 0;
+		text-align: left;
+		background: none;
+		border: none;
+		padding: 4px 0;
+		color: var(--text);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.name.off {
+		color: var(--muted);
+	}
+	.tag {
+		flex: none;
+		font-size: 11px;
+		color: var(--after);
+	}
+	.small {
+		font-size: 12px;
+		padding: 2px 8px;
+		flex: none;
+	}
+	.remove {
+		color: var(--muted);
+	}
+	.add {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+	.add-button {
+		position: relative;
+		padding: 5px 12px;
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		background: var(--raised);
+		color: var(--text);
+		font-size: 13px;
+		cursor: pointer;
+	}
+	label.add-button:first-child {
+		border-color: var(--after);
+	}
+	.add-button:hover {
+		background: var(--selected);
+	}
+	.add-button input {
+		position: absolute;
+		inset: 0;
+		opacity: 0;
+		cursor: pointer;
+	}
+	.bounds-form {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+	.field {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+	}
+	.field input {
+		font-size: 12px;
+		max-width: 100%;
+	}
+	.hint {
+		margin: 0;
+		font-size: 12px;
+		color: var(--muted);
+	}
+	.error {
+		margin: 0;
+		color: var(--danger);
+	}
+</style>

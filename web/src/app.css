@@ -18,6 +18,15 @@
 	--series-3: #f5c2e7; /* pink */
 	--series-4: #cba6f7; /* mauve */
 	--danger: #f38ba8; /* red */
+	/* Curves added to the graph. Blue is left out for the after-EQ line. */
+	--curve-1: #fab387; /* peach */
+	--curve-2: #a6e3a1; /* green */
+	--curve-3: #cba6f7; /* mauve */
+	--curve-4: #f5c2e7; /* pink */
+	--curve-5: #94e2d5; /* teal */
+	--curve-6: #f38ba8; /* red */
+	--curve-7: #f9e2af; /* yellow */
+	--curve-8: #f2cdcd; /* flamingo */
 	/* The filter table knobs. */
 	--knob: #b4befe; /* lavender */
 	--on-accent: #11111b; /* crust */
@@ -53,6 +62,14 @@
 	--series-3: #ea76cb;
 	--series-4: #8839ef;
 	--danger: #d20f39;
+	--curve-1: #fe640b;
+	--curve-2: #40a02b;
+	--curve-3: #8839ef;
+	--curve-4: #ea76cb;
+	--curve-5: #179299;
+	--curve-6: #d20f39;
+	--curve-7: #df8e1d;
+	--curve-8: #dd7878;
 	--knob: #7287fd;
 	--on-accent: #eff1f5;
 	color-scheme: light;
