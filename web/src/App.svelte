@@ -1,5 +1,4 @@
 <script lang="ts">
-	import DeviceEditor from './components/DeviceEditor.svelte';
 	import CurvesPanel from './components/CurvesPanel.svelte';
 	import EqPanel from './components/EqPanel.svelte';
 	import ExportTab from './components/ExportTab.svelte';
@@ -15,8 +14,8 @@
 	import { STAGE_LABELS, Studio } from './lib/studio.svelte';
 	import { viewport } from './lib/viewport.svelte';
 
-	type Tab = 'device' | 'import' | 'export' | 'listen';
-	const TAB_LABELS: Record<Tab, string> = { device: 'Device', import: 'Import', export: 'Export', listen: 'Listen' };
+	type Tab = 'import' | 'export' | 'listen';
+	const TAB_LABELS: Record<Tab, string> = { import: 'Import', export: 'Export', listen: 'Listen' };
 	const TABS = Object.keys(TAB_LABELS) as Tab[];
 
 	const studio = new Studio();
@@ -24,7 +23,7 @@
 	const library = new Library(studio, setup);
 	let coreReady = $state(false);
 	let loadFailed = $state('');
-	let tab = $state<Tab>('device');
+	let tab = $state<Tab>('export');
 	let draggingFile = $state(false);
 	/** The main graph fills the window below this. */
 	let topBarHeight = $state(0);
@@ -102,9 +101,7 @@
 			{/each}
 		</nav>
 		<div class="panel">
-			{#if tab === 'device'}
-				<DeviceEditor {setup} />
-			{:else if tab === 'import'}
+			{#if tab === 'import'}
 				<ImportTab {studio} />
 			{:else if tab === 'listen'}
 				<ListenTab />
@@ -137,8 +134,7 @@
 		--shared-graph-min-height: 300px;
 		display: grid;
 		grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
-		grid-template-areas: 'side graph' 'side filters';
-		grid-template-rows: auto 1fr;
+		grid-template-areas: 'side graph';
 		gap: 16px 20px;
 		padding: var(--page-padding) 16px;
 		align-items: start;
@@ -160,7 +156,7 @@
 		min-width: 0;
 		position: sticky;
 		top: var(--page-padding);
-		max-height: calc(100dvh - var(--page-padding) * 2);
+		max-height: calc(100dvh - var(--top-bar-height) - var(--page-padding) * 2);
 		overflow-y: auto;
 		scrollbar-width: thin;
 	}

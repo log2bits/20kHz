@@ -15,7 +15,6 @@ export const FREQUENCY_REGIONS = [
 	{ name: 'Treble', from: 6000, to: 20000 },
 ];
 /** Theme colors, as CSS variables so they follow dark and light mode. */
-export const SERIES_COLORS = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)'];
 export const COLORS = {
 	before: 'var(--before)',
 	after: 'var(--after)',
@@ -51,18 +50,4 @@ export function nearestIndex(frequencies: number[], frequency: number): number {
 		else high = middle;
 	}
 	return Math.abs(Math.log(frequencies[low] / frequency)) < Math.abs(Math.log(frequencies[high] / frequency)) ? low : high;
-}
-
-/** A y range that covers every value, padded and rounded out to `step`. */
-export function niceDomain(arrays: number[][], step: number, padding: number): [number, number] {
-	let low = Infinity;
-	let high = -Infinity;
-	for (const values of arrays) {
-		for (const value of values) {
-			if (value < low) low = value;
-			if (value > high) high = value;
-		}
-	}
-	if (!Number.isFinite(low)) return [-step, step];
-	return [Math.floor((low - padding) / step) * step, Math.ceil((high + padding) / step) * step];
 }

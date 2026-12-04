@@ -1,12 +1,10 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import Graph, { type Band, type Handle, type Series, type ThinLine } from './Graph.svelte';
-	import KnockoutChart from './KnockoutChart.svelte';
-	import Planned from './Planned.svelte';
 	import { RIG_NAMES } from '../lib/catalog';
 	import { savePng, saveSvg } from '../lib/imageExport';
 	import { DISPLAY_GRID, levelOf, resample, shift } from '../lib/curveMath';
-	import { COLORS, niceDomain } from '../lib/plot';
+	import { COLORS } from '../lib/plot';
 	import { Tween } from 'svelte/motion';
 	import { cubicOut } from 'svelte/easing';
 	import type { Library, LibraryItem } from '../lib/library.svelte';
@@ -17,21 +15,7 @@
 	/** `belowMain` goes under the main graph, sharing the first screen with it. */
 	let { studio, library, belowMain }: { studio: Studio; library: Library; belowMain?: Snippet } = $props();
 
-	type View = 'response' | 'band' | 'difference' | 'knockout' | 'channels';
-	const VIEW_LABELS: Record<View, string> = {
-		response: 'Response',
-		band: 'Position in band',
-		difference: 'Difference',
-		knockout: 'Knockout',
-		channels: 'L and R',
-	};
-	/** On a phone the main graph is one of the views. Elsewhere it's always shown. */
-	const LOWER_VIEWS: View[] = ['band', 'difference', 'knockout', 'channels'];
-	const PHONE_VIEWS: View[] = ['response', ...LOWER_VIEWS];
-	const LOWER_HEIGHT = 230;
 	const PHONE_HEIGHT = 230;
-	/** z beyond this is drawn at the edge of the band view. */
-	const Z_LIMIT = 3;
 	/** The main graph shows at least +-this much, so a flat EQ doesn't look like a big one. */
 	const MIN_RANGE_DB = 6;
 	const RANGE_PADDING_DB = 1.5;
@@ -39,8 +23,6 @@
 	const AFTER_ID = 'after';
 	const EQ_ID = 'eq';
 
-	let lowerView = $state<View>('band');
-	let phoneView = $state<View>('response');
 	let mainSvg = $state<SVGSVGElement | null>(null);
 	/** The EQ's own lines on the main graph that are switched off. The EQ curve starts off. */
 	let hiddenOverlays = $state<Set<string>>(new Set([EQ_ID]));
@@ -53,8 +35,6 @@
 	const onDisplayGrid = (values: number[]) => resample(solverFrequencies, values);
 	/** Without a goal nothing is solved, and filters only move by hand. */
 	const byHand = $derived(studio.request === null);
-	const isBounds = $derived(report?.is_bounds ?? true);
-	const center = $derived(report?.center ?? []);
 	const measurementItem = $derived(eqOn ? library.measurement : undefined);
 	const measurementName = $derived(measurementItem?.name ?? 'Curves');
 
@@ -112,19 +92,6 @@
 		else next.add(id);
 		hiddenOverlays = next;
 	}
-
-	/** Before and after relative to the goal, through `transform`. */
-	function relativeSeries(transform: (values: number[]) => number[]): Series[] {
-		if (!report) return [];
-		const series: Series[] = [{ id: 'before', label: 'Before', color: COLORS.before, values: transform(report.before), width: 1.5 }];
-		if (curves) series.push({ id: 'after', label: 'After EQ', color: COLORS.after, values: transform(curves.after), width: 1.8 });
-		return series;
-	}
-	const zSeries = $derived(relativeSeries((values) => values.map((v, i) => (v - center[i]) / (report?.half_width[i] ?? 1))));
-	const differenceSeries = $derived(relativeSeries((values) => values.map((v, i) => v - center[i])));
-	const tolerance = $derived(report ? { upper: report.half_width, lower: report.half_width.map((h) => -h) } : null);
-	const toleranceBands = $derived<Band[]>(tolerance ? [{ id: 'tolerance', ...tolerance, color: 'var(--faint)', opacity: 0.35 }] : []);
-	const differenceDomain = $derived(niceDomain([...differenceSeries.map((s) => s.values), tolerance?.upper ?? [], tolerance?.lower ?? []], 5, 1));
 
 	const shownFilters = $derived(eqOn ? (studio.shown?.filters ?? []) : []);
 	const thinLines = $derived(
@@ -222,70 +189,14 @@
 	/>
 {/snippet}
 
-{#snippet view(chosen: View, height: number)}
-	{#if chosen === 'response'}
-		{@render mainGraph(height)}
-	{:else if !report && (chosen === 'band' || chosen === 'difference' || chosen === 'knockout')}
-		<div class="needs-goal" style:min-height="{height}px">
-			<h3>{VIEW_LABELS[chosen]}</h3>
-			<p class="muted">This compares the EQ with its goal, so it shows up once the EQ panel has one.</p>
-		</div>
-	{:else if chosen === 'band'}
-		<Graph
-			title={isBounds ? 'Position in band' : 'Error in tolerance units'}
-			stats="z = 0 is the {isBounds ? 'center' : 'target'}, z = 1 the edge"
-			frequencies={solverFrequencies}
-			series={zSeries}
-			guides={[-1, 0, 1]}
-			yDomain={[-Z_LIMIT, Z_LIMIT]}
-			yUnit="z"
-			{height}
-		/>
-	{:else if chosen === 'difference'}
-		<Graph
-			title="Difference from the {isBounds ? 'bounds center' : 'target'}"
-			stats="The gray band is {isBounds ? 'the bounds' : 'the tolerance'}."
-			frequencies={solverFrequencies}
-			series={differenceSeries}
-			bands={toleranceBands}
-			guides={[0]}
-			yDomain={differenceDomain}
-			{height}
-		/>
-	{:else if chosen === 'knockout'}
-		<KnockoutChart filters={report?.filters ?? []} {height} />
-	{:else}
-		<div class="placeholder" style:min-height="{height}px">
-			<Planned
-				title="Left and right"
-				detail="Both channels and the imbalance between them, with an EQ per ear. For now two files are averaged."
-				when="Planned"
-			/>
-		</div>
-	{/if}
-{/snippet}
-
-{#snippet chips(views: View[], chosen: View, choose: (next: View) => void)}
-	<div class="chips" role="tablist" aria-label="Graph view">
-		{#each views as option (option)}
-			<button role="tab" aria-selected={chosen === option} class:active={chosen === option} onclick={() => choose(option)}>{VIEW_LABELS[option]}</button>
-		{/each}
-	</div>
-{/snippet}
-
 <section class="graphs" aria-label="Graphs">
 	{#if viewport.isPhone}
-		{#if eqOn}{@render chips(PHONE_VIEWS, phoneView, (next) => (phoneView = next))}{/if}
-		{@render view(eqOn ? phoneView : 'response', PHONE_HEIGHT)}
+		{@render mainGraph(PHONE_HEIGHT)}
 	{:else}
 		<div class="first-screen" class:shared={belowMain !== undefined}>
 			<div class="main-slot">{@render mainGraph()}</div>
 			{#if belowMain}<div class="below-main">{@render belowMain()}</div>{/if}
 		</div>
-		{#if eqOn}
-			{@render chips(LOWER_VIEWS, lowerView, (next) => (lowerView = next))}
-			{@render view(lowerView, LOWER_HEIGHT)}
-		{/if}
 	{/if}
 </section>
 
@@ -296,26 +207,8 @@
 		gap: 10px;
 		min-width: 0;
 	}
-	.chips {
-		display: flex;
-		gap: 4px;
-		overflow-x: auto;
-		scrollbar-width: none;
-	}
-	.chips button {
-		font-size: 12px;
-		padding: 3px 10px;
-		white-space: nowrap;
-		background: transparent;
-		color: var(--text-secondary);
-	}
-	.chips button.active {
-		background: var(--selected);
-		border-color: var(--after);
-		color: var(--text);
-	}
 	/* The main graph fills the window under the top bar, sharing it with the filters when the EQ
-	   is on. The lower views scroll in below. */
+	   is on. */
 	.first-screen {
 		height: calc(100dvh - var(--top-bar-height, 80px) - var(--page-padding, 14px) * 2);
 		min-height: var(--main-graph-min-height);
@@ -347,19 +240,5 @@
 	.graphs :global(.actions button) {
 		font-size: 12px;
 		padding: 2px 8px;
-	}
-	.placeholder {
-		display: flex;
-		align-items: flex-start;
-	}
-	.placeholder :global(.planned) {
-		flex: 1;
-	}
-	.needs-goal h3 {
-		font-size: 15px;
-	}
-	.needs-goal p {
-		font-size: 12px;
-		margin: 4px 0 0;
 	}
 </style>

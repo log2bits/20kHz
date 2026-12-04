@@ -186,3 +186,11 @@ Turning on the EQ now puts the filters in a dark panel right under the graph, an
 
 Checked in headless Chromium with the 10-filter Logitech example. At 2000 by 1630 the plot is 993 px tall and all 10 filters show. At 1300 by 820 the plot is 318 px and the panel shows 7 filters with the rest scrolling. At 1300 by 700 it's 252 and 252. Switching to Equalizer APO from the panel gives 12 rows, and Cuts only leaves no boosts. No console errors and no sideways scroll.
 
+## Fewer views, device settings in the EQ panel
+
+- The views under the graph are gone: Position in band, Difference, Knockout and the L and R placeholder. Each filter's knockout is still a column in the filter table. Graph lost the `guides` and `yUnit` props only they used, and `plot.ts` lost `niceDomain`.
+- The Device tab is gone too. Its settings (sample rate, max boost, filter types, limits for every filter, profile upload and save) are behind a Device settings button in the filters panel under the graph. They sit side by side in the wide panel and wrap when it's narrow. The side column's tabs are now Import, Export and Listen.
+- With nothing below the graph, the desktop page fits the window exactly and never scrolls. The side column is capped under the top bar, and the empty second grid row (and its 16 px gap) is phone only.
+
+Checked in headless Chromium at 2000 by 1630, 1300 by 820 and 390 px wide: the page height equals the window on desktop, Max boost set from the panel re-solves the EQ, and there are no console errors and no sideways scroll.
+

@@ -33,12 +33,8 @@
 </script>
 
 <div class="device">
-	{#if !profile}
-		<p class="note">Pick a device or app in the EQ panel under the graph, or start a custom one there.</p>
-	{/if}
-
 	{#if profile?.notes}
-		<p class="note">{profile.notes}</p>
+		<p class="note wide">{profile.notes}</p>
 	{/if}
 
 	{#if profile}
@@ -99,10 +95,15 @@
 </div>
 
 <style>
+	/* Groups sit side by side in the wide panel under the graph and wrap when it's narrow. */
 	.device {
 		display: flex;
-		flex-direction: column;
-		gap: 10px;
+		flex-wrap: wrap;
+		align-items: flex-start;
+		gap: 12px 32px;
+	}
+	.wide {
+		flex-basis: 100%;
 	}
 	/* Labels on top, so the controls in a row line up at the bottom. */
 	.row {

@@ -16,7 +16,6 @@
 		upper: number[];
 		lower: number[];
 		color: string;
-		opacity?: number;
 		hidden?: boolean;
 	}
 
@@ -49,12 +48,10 @@
 		frequencies: number[];
 		series: Series[];
 		bands?: Band[];
-		guides?: number[];
 		thinLines?: ThinLine[];
 		handles?: Handle[];
 		selectedSlot?: number | null;
 		yDomain: [number, number];
-		yUnit?: string;
 		/** Names the frequency regions under the axis, like Sub bass and Presence. */
 		showBandNames?: boolean;
 		/** Who measured it, on what, shown under the graph. */
@@ -77,12 +74,10 @@
 		frequencies,
 		series,
 		bands = [],
-		guides = [],
 		thinLines = [],
 		handles = [],
 		selectedSlot = null,
 		yDomain,
-		yUnit = 'dB',
 		showBandNames = false,
 		credit = '',
 		height,
@@ -163,7 +158,7 @@
 	 *  that would hit the top or the frequency numbers along the bottom are left out. */
 	const levelLabels = $derived.by(() => {
 		const shown = yTicks.filter((tick) => y(tick) >= AXIS_LABEL_CLEARANCE && y(tick) <= plotHeight - AXIS_LABEL_CLEARANCE);
-		return shown.map((tick, index) => ({ tick, y: y(tick), text: index === shown.length - 1 ? `${tick} ${yUnit}` : String(tick) }));
+		return shown.map((tick, index) => ({ tick, y: y(tick), text: index === shown.length - 1 ? `${tick} dB` : String(tick) }));
 	});
 	const path = $derived(
 		line<number>()
@@ -341,10 +336,7 @@
 			{/if}
 			<g clip-path="url(#{clipId})">
 			{#each visibleBands as band (band.id)}
-				<path d={bandPath(band)} style:fill={band.color} fill-opacity={band.opacity ?? BAND_OPACITY} />
-			{/each}
-			{#each guides as guide (guide)}
-				<line x1="0" x2={plotWidth} y1={y(guide)} y2={y(guide)} style:stroke="var(--muted)" stroke-dasharray="4 4" stroke-width="1" />
+				<path d={bandPath(band)} style:fill={band.color} fill-opacity={BAND_OPACITY} />
 			{/each}
 			{#each filterTops as top (top.id)}
 				{@const color = top.highlighted ? 'var(--text)' : 'var(--text-secondary)'}
