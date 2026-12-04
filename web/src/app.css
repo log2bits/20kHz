@@ -18,10 +18,8 @@
 	--series-3: #f5c2e7; /* pink */
 	--series-4: #cba6f7; /* mauve */
 	--danger: #f38ba8; /* red */
-	/* The filter table's dB and Q meters. */
-	--boost: #f5c2e7; /* pink */
-	--cut: #89dceb; /* sky */
-	--q: #b4befe; /* lavender */
+	/* The filter table knobs. */
+	--knob: #b4befe; /* lavender */
 	--on-accent: #11111b; /* crust */
 	--selected: color-mix(in srgb, var(--after) 16%, transparent);
 	--radius: 6px;
@@ -55,9 +53,7 @@
 	--series-3: #ea76cb;
 	--series-4: #8839ef;
 	--danger: #d20f39;
-	--boost: #ea76cb;
-	--cut: #04a5e5;
-	--q: #7287fd;
+	--knob: #7287fd;
 	--on-accent: #eff1f5;
 	color-scheme: light;
 }

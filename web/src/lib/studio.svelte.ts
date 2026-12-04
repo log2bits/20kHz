@@ -250,13 +250,13 @@ export class Studio {
 		return this.locks.find((lock) => lock.slot === slot)?.kind ?? null;
 	}
 
-	/** A filter handle was grabbed, moved or let go. The dragged filter becomes a tweak: the goal
+	/** A filter handle or table knob was grabbed, moved or let go. The dragged filter becomes a tweak: the goal
 	 *  moves with it and the rest keep fitting the original goal. Letting go settles them. */
-	drag(slot: number, phase: 'start' | 'move' | 'end', frequency: number, gain: number): void {
+	drag(slot: number, phase: 'start' | 'move' | 'end', frequency: number, gain: number, q?: number): void {
 		if (!this.shown) return;
 		if (!this.session) {
 			this.selectedSlot = slot;
-			if (phase !== 'start') this.setByHand(slot, { frequency, gain });
+			if (phase !== 'start') this.setByHand(slot, { frequency, gain, q: q ?? this.shown.filters[slot].q });
 			return;
 		}
 		if (phase === 'start') {
@@ -268,7 +268,7 @@ export class Studio {
 			this.heldSlot = slot;
 			return;
 		}
-		this.pendingDrag = { slot, frequency, gain, q: this.latest(slot).q, kind: 'tweak' };
+		this.pendingDrag = { slot, frequency, gain, q: q ?? this.latest(slot).q, kind: 'tweak' };
 		if (phase === 'move') {
 			this.queueRefit();
 			return;
