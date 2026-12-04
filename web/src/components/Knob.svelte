@@ -63,7 +63,6 @@
 
 	const angle = $derived(-SWEEP_DEGREES / 2 + toPosition(value) * SWEEP_DEGREES);
 	const arcStart = $derived(bipolar ? -SWEEP_DEGREES / 2 + toPosition(0) * SWEEP_DEGREES : -SWEEP_DEGREES / 2);
-	const pointerEnd = $derived(point(angle));
 
 	let grab: { y: number; position: number } | null = null;
 
@@ -131,7 +130,6 @@
 	{#if Math.abs(angle - arcStart) > 0.5}
 		<path d={arc(arcStart, angle)} class="value" />
 	{/if}
-	<line x1={SIZE / 2} y1={SIZE / 2} x2={pointerEnd[0]} y2={pointerEnd[1]} class="pointer" />
 </svg>
 
 <style>
@@ -154,15 +152,11 @@
 		stroke-width: 3;
 		stroke-linecap: round;
 	}
+	/* See-through, so the track reads the same on a plain, hovered or selected row. */
 	.track {
-		stroke: var(--grid);
+		stroke: color-mix(in srgb, var(--text) 16%, transparent);
 	}
 	.value {
 		stroke: var(--knob);
-	}
-	.pointer {
-		stroke: var(--text);
-		stroke-width: 1.5;
-		stroke-linecap: round;
 	}
 </style>

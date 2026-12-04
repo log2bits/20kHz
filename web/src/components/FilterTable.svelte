@@ -1,8 +1,8 @@
 <script lang="ts">
+	import { MediaQuery } from 'svelte/reactivity';
 	import Knob from './Knob.svelte';
 	import SlotLimits from './SlotLimits.svelte';
 	import { FREQUENCY_RANGE } from '../lib/plot';
-	import { filterColor } from '../lib/filterColors';
 	import { isIdle, type Studio } from '../lib/studio.svelte';
 	import type { Setup } from '../lib/setup.svelte';
 	import { rangeMax, rangeMin } from '../lib/profileEdit';
@@ -17,6 +17,10 @@
 		low_pass: 'Low pass',
 		high_pass: 'High pass',
 	};
+	/** Phones get two-letter type names so a row with a type menu still fits. */
+	const SHORT_TYPE_LABELS: Record<Filter['type'], string> = { peak: 'PK', low_shelf: 'LS', high_shelf: 'HS', low_pass: 'LP', high_pass: 'HP' };
+	const narrow = new MediaQuery('max-width: 480px');
+	const typeLabels = $derived(narrow.current ? SHORT_TYPE_LABELS : TYPE_LABELS);
 	const LOCK_LABELS: Record<LockKind, string> = { pin: 'Pinned', tweak: 'Tweak' };
 	const LOCK_HELP: Record<LockKind, string> = {
 		pin: 'Pinned. The others fit around it. Click to let the solver move it.',
@@ -145,12 +149,12 @@
 					<td class="grip-cell">
 						<button class="grip" aria-label="Move filter {slot + 1}" title="Drag to reorder" onpointerdown={(event) => grab(slot, event)} onpointermove={dragRow} onpointerup={dropRow} onpointercancel={() => (moving = null)}></button>
 					</td>
-					<td><span class="number" class:unused={!filter || isIdle(filter)} style:--filter-color={filterColor(slot, slots.length)}>{slot + 1}</span></td>
+					<td><span class="number" class:unused={!filter || isIdle(filter)}>{slot + 1}</span></td>
 					<td class="type" class:editable={typeChoices.length > 0}>
 						{#if typeChoices.length > 0 && filter}
 							<select value={filter.type} onchange={(e) => studio.setSlotType(slot, e.currentTarget.value as SlotType)} aria-label="Filter {slot + 1} type">
 								{#each typeChoices as choice (choice)}
-									<option value={choice}>{TYPE_LABELS[choice]}</option>
+									<option value={choice}>{typeLabels[choice]}</option>
 								{/each}
 							</select>
 						{:else}
@@ -159,7 +163,6 @@
 					</td>
 					{#if filter}
 						<td class="value">
-							<input value={filter.frequency.toFixed(0)} inputmode="decimal" onchange={(e) => edit(slot, 'frequency', e.currentTarget.value)} aria-label="Filter {slot + 1} frequency" />
 							<Knob
 								label="Turn filter {slot + 1} frequency"
 								value={filter.frequency}
@@ -169,9 +172,9 @@
 								disabled={isFixed(slotLimits.fc)}
 								onturn={(value, phase) => turn(slot, 'frequency', value, phase)}
 							/>
+							<input value={filter.frequency.toFixed(0)} inputmode="decimal" onchange={(e) => edit(slot, 'frequency', e.currentTarget.value)} aria-label="Filter {slot + 1} frequency" />
 						</td>
 						<td class="value">
-							<input value={(Math.round(filter.gain * 10) / 10 || 0).toFixed(1)} inputmode="decimal" onchange={(e) => edit(slot, 'gain', e.currentTarget.value)} aria-label="Filter {slot + 1} gain" />
 							<Knob
 								label="Turn filter {slot + 1} gain"
 								value={filter.gain}
@@ -182,9 +185,9 @@
 								disabled={isFixed(slotLimits.gain)}
 								onturn={(value, phase) => turn(slot, 'gain', value, phase)}
 							/>
+							<input value={(Math.round(filter.gain * 10) / 10 || 0).toFixed(1)} inputmode="decimal" onchange={(e) => edit(slot, 'gain', e.currentTarget.value)} aria-label="Filter {slot + 1} gain" />
 						</td>
 						<td class="value">
-							<input value={filter.q.toFixed(2)} inputmode="decimal" onchange={(e) => edit(slot, 'q', e.currentTarget.value)} aria-label="Filter {slot + 1} Q" />
 							<Knob
 								label="Turn filter {slot + 1} Q"
 								value={filter.q}
@@ -194,6 +197,7 @@
 								disabled={isFixed(slotLimits.q)}
 								onturn={(value, phase) => turn(slot, 'q', value, phase)}
 							/>
+							<input value={filter.q.toFixed(2)} inputmode="decimal" onchange={(e) => edit(slot, 'q', e.currentTarget.value)} aria-label="Filter {slot + 1} Q" />
 						</td>
 						<td class="knockout">{knock === null || knock < NEGLIGIBLE_KNOCKOUT ? '-' : `+${knock.toFixed(2)}`}</td>
 						<td>
@@ -260,28 +264,28 @@
 	tr.idle td {
 		color: var(--muted);
 	}
-	/* Filled in its color while in use, an outline when the filter sits at 0 dB. */
+	/* Filled while in use, an outline when the filter sits at 0 dB. */
 	.number {
 		display: inline-block;
 		min-width: 1.7em;
 		padding: 0 4px;
-		border: 1.5px solid var(--filter-color);
+		border: 1.5px solid var(--text-secondary);
 		border-radius: 4px;
 		text-align: center;
-		background: var(--filter-color);
+		background: var(--text-secondary);
 		color: var(--on-accent);
 		font-weight: 600;
 	}
 	.number.unused {
 		background: transparent;
-		color: var(--filter-color);
+		color: var(--text-secondary);
 	}
 	.value {
 		white-space: nowrap;
 	}
 	.value :global(.knob) {
 		vertical-align: middle;
-		margin-left: 2px;
+		margin-right: 2px;
 	}
 	select {
 		font: inherit;
@@ -382,6 +386,9 @@
 		clip: rect(0 0 0 0);
 	}
 	@media (max-width: 480px) {
+		table {
+			font-size: 11.5px;
+		}
 		.type:not(.editable),
 		.knockout {
 			display: none;
@@ -395,7 +402,12 @@
 			padding: 0 2px;
 		}
 		.value :global(.knob) {
-			margin-left: 0;
+			width: 18px;
+			height: 18px;
+			margin-right: 0;
+		}
+		select {
+			padding: 1px 0;
 		}
 		.small {
 			padding: 1px 4px;
