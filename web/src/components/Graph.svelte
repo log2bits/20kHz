@@ -76,7 +76,13 @@
 
 	const uid = $props.id();
 	const clipId = `plot-${uid}`;
-	const MARGIN = { top: 8, right: 12, bottom: 22, left: 36 };
+	/** Room for a handle at the plot's edge. The axis numbers sit inside the plot. */
+	const MARGIN = { top: 10, right: 10, bottom: 4, left: 10 };
+	/** Axis numbers closer than this to the plot's edge are left out rather than cut off. */
+	const AXIS_LABEL_CLEARANCE = 12;
+	/** Rough width of one character of the axis numbers, to keep neighbors from overlapping. */
+	const AXIS_CHARACTER_PX = 6;
+	const AXIS_LABEL_GAP_PX = 6;
 	const BAND_NAMES_ROW = 16;
 	/** Below this many pixels a region's name is left out rather than overlap its neighbors. */
 	const MIN_PX_PER_CHARACTER = 6.5;
@@ -105,6 +111,29 @@
 	const x = $derived(frequencyScale(plotWidth));
 	const y = $derived(levelScale(yDomain, plotHeight));
 	const yTicks = $derived(y.ticks(Math.max(3, Math.round(plotHeight / 45))));
+	/** Frequency numbers sit right of their grid line along the bottom, the last one left of the
+	 *  edge. 20 Hz is the edge itself, and any that would overlap the one before are left out. */
+	const frequencyLabels = $derived.by(() => {
+		const ticks = FREQUENCY_TICKS.slice(1);
+		const labels: { text: string; x: number; anchor: 'start' | 'end' }[] = [];
+		let freeFrom = 0;
+		ticks.forEach((tick, index) => {
+			const text = formatFrequency(tick);
+			const width = text.length * AXIS_CHARACTER_PX;
+			const last = index === ticks.length - 1;
+			const left = last ? x(tick) - 4 - width : x(tick) + 3;
+			if (left < freeFrom) return;
+			labels.push({ text, x: last ? x(tick) - 4 : left, anchor: last ? 'end' : 'start' });
+			freeFrom = left + width + AXIS_LABEL_GAP_PX;
+		});
+		return labels;
+	});
+	/** Level numbers sit just above their grid line. The top one carries the unit, and ones
+	 *  that would hit the top or the frequency numbers along the bottom are left out. */
+	const levelLabels = $derived.by(() => {
+		const shown = yTicks.filter((tick) => y(tick) >= AXIS_LABEL_CLEARANCE && y(tick) <= plotHeight - AXIS_LABEL_CLEARANCE);
+		return shown.map((tick, index) => ({ tick, y: y(tick), text: index === shown.length - 1 ? `${tick} ${yUnit}` : String(tick) }));
+	});
 	const path = $derived(
 		line<number>()
 			.x((_, i) => x(frequencies[i]))
@@ -217,17 +246,23 @@
 		<g transform="translate({MARGIN.left},{MARGIN.top})">
 			{#each yTicks as tick (tick)}
 				<line x1="0" x2={plotWidth} y1={y(tick)} y2={y(tick)} style:stroke="var(--grid)" />
-				<text x="-6" y={y(tick)} dy="0.32em" text-anchor="end" style:fill="var(--muted)" font-size="11">{tick}</text>
 			{/each}
 			{#each FREQUENCY_TICKS as tick (tick)}
 				<line x1={x(tick)} x2={x(tick)} y1="0" y2={plotHeight} style:stroke="var(--grid)" />
-				<text x={x(tick)} y={plotHeight + 15} text-anchor="middle" style:fill="var(--muted)" font-size="11">{formatFrequency(tick)}</text>
 			{/each}
-			<text x="-30" y="-1" style:fill="var(--muted)" font-size="10">{yUnit}</text>
+			<rect width={plotWidth} height={plotHeight} fill="none" style:stroke="var(--grid)" />
+			<g class="axis-labels" font-size="10.5" pointer-events="none">
+				{#each levelLabels as label (label.tick)}
+					<text x="4" y={label.y - 3} style:fill="var(--muted)">{label.text}</text>
+				{/each}
+				{#each frequencyLabels as label (label.text)}
+					<text x={label.x} y={plotHeight - 4} text-anchor={label.anchor} style:fill="var(--muted)">{label.text}</text>
+				{/each}
+			</g>
 			{#if showBandNames}
 				{#each bandNames as region (region.name)}
-					<line x1={region.left} x2={region.left} y1={plotHeight + 20} y2={plotHeight + 32} style:stroke="var(--border)" />
-					<text x={region.center} y={plotHeight + 30} text-anchor="middle" style:fill="var(--faint)" font-size="10">{region.name}</text>
+					<line x1={region.left} x2={region.left} y1={plotHeight + 3} y2={plotHeight + 15} style:stroke="var(--border)" />
+					<text x={region.center} y={plotHeight + 13} text-anchor="middle" style:fill="var(--faint)" font-size="10">{region.name}</text>
 				{/each}
 			{/if}
 			<g clip-path="url(#{clipId})">
