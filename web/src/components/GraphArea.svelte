@@ -4,6 +4,8 @@
 	import Planned from './Planned.svelte';
 	import { savePng, saveSvg } from '../lib/imageExport';
 	import { COLORS, niceDomain } from '../lib/plot';
+	import { Tween } from 'svelte/motion';
+	import { cubicOut } from 'svelte/easing';
 	import { isIdle, type Studio } from '../lib/studio.svelte';
 	import { viewport } from '../lib/viewport.svelte';
 	import type { CurveMeta, Rig, ShapeStats } from '../lib/types';
@@ -38,8 +40,8 @@
 	/** Room above and below the largest gain a profile allows, in dB. */
 	/** The filter graph shows at least +-this much, so a flat EQ doesn't look like a big one. */
 	const MIN_FILTER_RANGE_DB = 6;
-	const FILTER_GRID_STEP_DB = 3;
-	const FILTER_PADDING_DB = 1;
+	const FILTER_PADDING_DB = 1.5;
+	const FILTER_RANGE_EASE_MS = 300;
 
 	let lowerView = $state<View>('filters');
 	let phoneView = $state<View>('response');
@@ -111,19 +113,22 @@
 	);
 	const idleCount = $derived(shownFilters.filter(isIdle).length);
 	/** The range that fits every filter, the combined EQ and the handles, with room to spare. */
-	const fittedFilterDomain = $derived(
-		niceDomain(
-			[curves?.eq ?? [], ...(curves?.filters ?? []), handles.map((handle) => handle.gain), [-MIN_FILTER_RANGE_DB, MIN_FILTER_RANGE_DB]],
-			FILTER_GRID_STEP_DB,
-			FILTER_PADDING_DB,
-		),
-	);
+	const fittedFilterDomain = $derived.by((): [number, number] => {
+		const values = [...(curves?.eq ?? []), ...(curves?.filters ?? []).flat(), ...handles.map((handle) => handle.gain)];
+		const low = Math.min(-MIN_FILTER_RANGE_DB, ...values.map((value) => value - FILTER_PADDING_DB));
+		const high = Math.max(MIN_FILTER_RANGE_DB, ...values.map((value) => value + FILTER_PADDING_DB));
+		return [low, high];
+	});
 	/** Held while a handle is dragged, so the scale doesn't move under the pointer. */
 	let heldFilterDomain = $state<[number, number] | null>(null);
-	const filterDomain = $derived(heldFilterDomain ?? fittedFilterDomain);
+	/** Eases to each new range rather than jumping, since solves and settles change it in steps. */
+	const filterDomain = new Tween<[number, number]>([-MIN_FILTER_RANGE_DB, MIN_FILTER_RANGE_DB], { duration: FILTER_RANGE_EASE_MS, easing: cubicOut });
+	$effect(() => {
+		filterDomain.target = heldFilterDomain ?? fittedFilterDomain;
+	});
 
 	function dragHandle(slot: number, phase: 'start' | 'move' | 'end', frequency: number, gain: number) {
-		if (phase === 'start') heldFilterDomain = fittedFilterDomain;
+		if (phase === 'start') heldFilterDomain = filterDomain.current;
 		if (phase === 'end') heldFilterDomain = null;
 		studio.drag(slot, phase, frequency, gain);
 	}
@@ -194,7 +199,7 @@
 			{thinLines}
 			{handles}
 			selectedSlot={studio.selectedSlot}
-			yDomain={filterDomain}
+			yDomain={filterDomain.current}
 			{height}
 			onHandleDrag={dragHandle}
 			onHandleWheel={(slot, factor) => studio.wheelQ(slot, factor)}
