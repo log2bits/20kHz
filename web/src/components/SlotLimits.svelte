@@ -3,22 +3,22 @@
 	import { SLOT_TYPE_LABELS, SLOT_TYPES } from '../lib/profileEdit';
 	import type { Slot, SlotType } from '../lib/types';
 
-	let { slot, onchange }: { slot: Slot; onchange: (next: Slot) => void } = $props();
+	let { limits, onchange }: { limits: Slot; onchange: (next: Slot) => void } = $props();
 </script>
 
 <div class="limits">
 	<label class="type">
 		<span>Type</span>
-		<select value={slot.type} onchange={(event) => onchange({ ...slot, type: event.currentTarget.value as SlotType })}>
+		<select value={limits.type} onchange={(event) => onchange({ ...limits, type: event.currentTarget.value as SlotType })}>
 			{#each SLOT_TYPES as type (type)}
 				<option value={type}>{SLOT_TYPE_LABELS[type]}</option>
 			{/each}
 		</select>
 	</label>
 	<div class="columns" aria-hidden="true"><span></span><span></span><span>min</span><span>max</span><span>step</span></div>
-	<RangeInput label="Hz" range={slot.fc} onchange={(fc) => onchange({ ...slot, fc })} />
-	<RangeInput label="dB" range={slot.gain} onchange={(gain) => onchange({ ...slot, gain })} />
-	<RangeInput label="Q" range={slot.q} onchange={(q) => onchange({ ...slot, q })} />
+	<RangeInput label="Hz" range={limits.fc} onchange={(fc) => onchange({ ...limits, fc })} />
+	<RangeInput label="dB" range={limits.gain} onchange={(gain) => onchange({ ...limits, gain })} />
+	<RangeInput label="Q" range={limits.q} onchange={(q) => onchange({ ...limits, q })} />
 </div>
 
 <style>

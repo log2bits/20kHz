@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { MediaQuery } from 'svelte/reactivity';
+	import FloatingPanel from './FloatingPanel.svelte';
 	import Knob from './Knob.svelte';
 	import SlotLimits from './SlotLimits.svelte';
 	import { FREQUENCY_RANGE } from '../lib/plot';
@@ -23,7 +24,6 @@
 	const typeLabels = $derived(narrow.current ? SHORT_TYPE_LABELS : TYPE_LABELS);
 	/** Knockouts below this rms z change are shown as a dash. */
 	const NEGLIGIBLE_KNOCKOUT = 0.005;
-	const COLUMN_COUNT = 9;
 	/** A dB knob turns over the slot's gain range, but no wider than this, so small gains still show. */
 	const MAX_GAIN_KNOB_DB = 12;
 	/** The Q knob's arc runs on a log scale over this range. */
@@ -54,6 +54,7 @@
 	const filters = $derived(studio.shown?.filters ?? []);
 	const typeChoices = $derived(studio.inputs.profile?.type_choices ?? []);
 	let openLimits = $state<number | null>(null);
+	const limitsPanelId = (slot: number) => `filter-limits-${slot}`;
 	let tbody = $state<HTMLTableSectionElement | null>(null);
 	/** A row being dragged by its grip, and the position it would land in. */
 	let moving = $state<{ from: number; to: number } | null>(null);
@@ -209,21 +210,24 @@
 						<td class="empty" colspan="5">-</td>
 					{/if}
 					<td class="row-actions">
-						<button class="small" class:on-limits={openLimits === slot} aria-expanded={openLimits === slot} aria-label="Limits for filter {slot + 1}" onclick={() => (openLimits = openLimits === slot ? null : slot)}><span class="wide-label">Limits</span><span class="narrow-label" aria-hidden="true">...</span></button>
+						<button class="small" class:on-limits={openLimits === slot} aria-expanded={openLimits === slot} aria-label="Limits for filter {slot + 1}" popovertarget={limitsPanelId(slot)}><span class="wide-label">Limits</span><span class="narrow-label" aria-hidden="true">...</span></button>
 						<button class="small remove" aria-label="Remove filter {slot + 1}" title="Remove this filter" disabled={slots.length <= 1} onclick={() => remove(slot)}>x</button>
 					</td>
 				</tr>
-				{#if openLimits === slot}
-					<tr class="limits-row">
-						<td colspan={COLUMN_COUNT}>
-							<SlotLimits slot={slotLimits} onchange={(next) => setup.editSlot(slot, next)} />
-							<button class="small every" onclick={() => setup.setEverySlot(slotLimits)}>Use these limits for every filter</button>
-						</td>
-					</tr>
-				{/if}
 			{/each}
 		</tbody>
 	</table>
+	{#each slots as slotLimits, slot (slot)}
+		<FloatingPanel
+			id={limitsPanelId(slot)}
+			title="Filter {slot + 1} limits"
+			width={520}
+			bind:open={() => openLimits === slot, (isOpen) => (openLimits = isOpen ? slot : openLimits === slot ? null : openLimits)}
+		>
+			<SlotLimits limits={slotLimits} onchange={(next) => setup.editSlot(slot, next)} />
+			<button class="small every" onclick={() => setup.setEverySlot(slotLimits)}>Use these limits for every filter</button>
+		</FloatingPanel>
+	{/each}
 </div>
 <div class="table-actions">
 	<button onclick={() => setup.addFilter()} disabled={!setup.profile}>Add a filter</button>
@@ -342,16 +346,8 @@
 	tr.drop-below td {
 		box-shadow: inset 0 -2px 0 var(--after);
 	}
-	.limits-row td {
-		background: var(--raised);
-		padding: 8px 10px 10px;
-		font-family: var(--font-sans);
-	}
-	.limits-row :global(.limits) {
-		max-width: 560px;
-	}
 	.every {
-		margin-top: 6px;
+		margin-top: 10px;
 	}
 	.empty {
 		color: var(--muted);

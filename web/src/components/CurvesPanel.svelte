@@ -1,5 +1,6 @@
 <script lang="ts">
 	import CurveSettings from './CurveSettings.svelte';
+	import FloatingPanel from './FloatingPanel.svelte';
 	import Panel from './Panel.svelte';
 	import type { Library, LibraryItem } from '../lib/library.svelte';
 	import type { NamedCurve } from '../lib/types';
@@ -32,9 +33,7 @@
 		return '';
 	}
 
-	function toggleSettings(id: string) {
-		library.openId = library.openId === id ? null : id;
-	}
+	const settingsPanelId = (id: string) => `curve-settings-${id}`;
 </script>
 
 <Panel title="Curves">
@@ -46,7 +45,7 @@
 		<ul class="items">
 			{#each library.items as item (item.id)}
 				{@const tag = eqTag(item)}
-				<li class:open={library.openId === item.id}>
+				<li>
 					<div class="row">
 						<button
 							class="swatch-button"
@@ -63,18 +62,23 @@
 								style:--swatch={item.color}
 							></span>
 						</button>
-						<button class="name" class:off={!item.visible} onclick={() => toggleSettings(item.id)}>
+						<button class="name" class:off={!item.visible} popovertarget={settingsPanelId(item.id)}>
 							{item.name}
 						</button>
 						{#if tag}<span class="tag">{tag}</span>{/if}
-						<button class="small" onclick={() => toggleSettings(item.id)} aria-expanded={library.openId === item.id}>
-							{library.openId === item.id ? 'Done' : 'Settings'}
-						</button>
+						<button class="small" class:on={library.openId === item.id} popovertarget={settingsPanelId(item.id)} aria-expanded={library.openId === item.id}>Settings</button>
 						<button class="small remove" onclick={() => library.remove(item.id)} aria-label="Remove {item.name}" title="Remove">x</button>
 					</div>
-					{#if library.openId === item.id}
+					<FloatingPanel
+						id={settingsPanelId(item.id)}
+						title="{item.name} settings"
+						bind:open={
+							() => library.openId === item.id,
+							(isOpen) => (library.openId = isOpen ? item.id : library.openId === item.id ? null : library.openId)
+						}
+					>
 						<CurveSettings {library} {item} {compensations} />
-					{/if}
+					</FloatingPanel>
 				</li>
 			{/each}
 		</ul>
@@ -180,6 +184,9 @@
 	}
 	.remove {
 		color: var(--muted);
+	}
+	.small.on {
+		border-color: var(--after);
 	}
 	.add {
 		display: flex;

@@ -216,3 +216,11 @@ On the Logitech bounds with a shelves-and-peaks profile:
 
 At first Avoid clipping with a preamp still mostly cut, because a preamp also turned on a small cost for every dB of boost. The preamp landed near 0 and the mode barely differed from cuts only. That cost now only applies in the free mode, since the other two set the preamp from the result. Four new regression tests check each case, and all the Rust tests pass. In the browser the four cases match, with no console errors and no sideways scroll.
 
+## Floating panels
+
+A curve's Settings, a filter's Limits and Device settings used to open inline and push everything below them down. They now open a panel that floats next to the button, so nothing on the page moves. Escape, a click outside, the button again or the panel's own x closes it, and opening one closes any other. A panel opens under its button, or over it when there's more room there. It stays inside the window and scrolls inside itself when it's taller than the room. A curve added from a file still opens its settings right away.
+
+It's one component, `FloatingPanel.svelte`, built on the browser's popover API. That gives the top layer, Escape and click-outside for free. JavaScript only does the placement, and redoes it when the window resizes, the page scrolls or the panel's contents change size. My first version measured the panel itself to decide between above and below. The panel's body scrolls inside it, so that height was already squeezed, and a Limits panel near the bottom opened below and got cut off. It now measures the body's full content. SlotLimits' `slot` prop became `limits`, since Svelte reads a `slot` attribute inside another component as its old slot syntax.
+
+Checked in headless Chromium: the graph, filters panel and curve list don't move when a panel opens. A curve's panel stays open while its smoothing changes. A Limits panel near the bottom flips above its button and stays inside the window. Escape, clicking outside and clicking Settings again each close it. A phone gets a 374 px panel with no sideways scroll. No console errors.
+
