@@ -16,6 +16,7 @@
 	const replaying = $derived(studio.status === 'replaying');
 	const index = $derived(replaying || studio.status === 'scrubbing' ? studio.replayIndex : frames.length - 1);
 	const frame = $derived(frames[index]);
+	const usable = $derived(frames.length > 1 && (studio.status === 'solved' || replaying || studio.status === 'scrubbing'));
 	/** Each run of one stage, as a share of the bar. */
 	const segments = $derived.by(() => {
 		const runs: { stage: Stage; start: number; count: number }[] = [];
@@ -28,8 +29,8 @@
 	});
 </script>
 
-{#if frames.length > 1 && (studio.status === 'solved' || replaying || studio.status === 'scrubbing')}
-	<div class="replay">
+<!-- Always takes its space. Hiding it while dragging moved the graphs under the pointer. -->
+<div class="replay" class:empty={frames.length <= 1} class:busy={!usable} inert={!usable}>
 		<button onclick={() => studio.replay()} disabled={replaying}>{replaying ? 'Replaying' : 'Replay the solve'}</button>
 		<div class="track">
 			<div class="segments" aria-hidden="true">
@@ -46,14 +47,15 @@
 				aria-label="Solve step"
 			/>
 		</div>
-		{#if frame}
-			<div class="label">
+		<div class="label">
+			{#if frame}
 				<span class="dot" style:background={STAGE_COLORS[frame.stage]}></span>
 				{STAGE_LABELS[frame.stage]}, step {index + 1} of {frames.length}, cost <span class="mono">{frame.cost.toFixed(5)}</span>
-			</div>
-		{/if}
-	</div>
-{/if}
+			{:else}
+				&nbsp;
+			{/if}
+		</div>
+</div>
 
 <style>
 	.replay {
@@ -61,6 +63,12 @@
 		grid-template-columns: auto 1fr;
 		gap: 4px 12px;
 		align-items: center;
+	}
+	.replay.busy {
+		opacity: 0.5;
+	}
+	.replay.empty {
+		visibility: hidden;
 	}
 	.track {
 		display: flex;
@@ -85,6 +93,8 @@
 		display: flex;
 		align-items: center;
 		gap: 6px;
+		white-space: nowrap;
+		overflow: hidden;
 	}
 	.dot {
 		width: 8px;

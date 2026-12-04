@@ -119,7 +119,7 @@
 
 <header>
 	<h1>EQ Studio</h1>
-	<p class="status" class:error={studio.status === 'error'} aria-live="polite">{loadFailed || statusLine}</p>
+	<p class="status" class:error={studio.status === 'error'} aria-live="polite" title={loadFailed || statusLine}>{loadFailed || statusLine}</p>
 </header>
 
 <main>
@@ -192,9 +192,10 @@
 </main>
 
 <style>
+	/* One line whatever the status says. A status that wrapped would shift the graphs under a
+	   dragged handle. */
 	header {
 		display: flex;
-		flex-wrap: wrap;
 		align-items: baseline;
 		gap: 4px 16px;
 		padding: 12px 16px;
@@ -202,9 +203,14 @@
 	}
 	h1 {
 		font-size: 18px;
+		flex: none;
 	}
 	.status {
 		margin: 0;
+		min-width: 0;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 		color: var(--text-secondary);
 		font-size: 13px;
 	}

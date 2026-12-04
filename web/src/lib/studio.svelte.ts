@@ -82,6 +82,8 @@ export class Studio {
 	private firstReportMs: number | null = null;
 	private drawQueued = false;
 	private pendingDrag: Lock | null = null;
+	/** The slot held by the pointer, if any. */
+	private heldSlot: number | null = null;
 	private wheelTimer: ReturnType<typeof setTimeout> | undefined;
 	private replayTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -211,34 +213,47 @@ export class Studio {
 	 *  moves with it and the rest keep fitting the original goal. Letting go settles them. */
 	drag(slot: number, phase: 'start' | 'move' | 'end', frequency: number, gain: number): void {
 		if (!this.shown || !this.session) return;
-		const q = this.shown.filters[slot].q;
 		if (phase === 'start') {
+			// A settle finishing mid-drag would renumber the filters under the pointer.
+			clearTimeout(this.wheelTimer);
 			this.stopReplay();
 			this.solver.cancel();
 			this.status = 'dragging';
 			this.selectedSlot = slot;
+			this.heldSlot = slot;
 			return;
 		}
-		this.pendingDrag = { slot, frequency, gain, q, kind: 'tweak' };
+		this.pendingDrag = { slot, frequency, gain, q: this.latest(slot).q, kind: 'tweak' };
 		if (phase === 'move') {
 			this.queueRefit();
 			return;
 		}
+		this.heldSlot = null;
 		this.applyRefit();
 		this.settle();
 	}
 
-	/** Mouse wheel on a handle: widen or narrow that filter. */
+	/** Mouse wheel on a handle: widen or narrow that filter. Mid-drag, letting go settles. */
 	wheelQ(slot: number, factor: number): void {
 		if (!this.shown) return;
-		const filter = this.shown.filters[slot];
+		const filter = this.latest(slot);
 		this.solver.cancel();
 		this.stopReplay();
 		this.status = 'dragging';
 		this.pendingDrag = { slot, frequency: filter.frequency, gain: filter.gain, q: filter.q * factor, kind: 'tweak' };
+		if (this.heldSlot !== null) {
+			this.queueRefit();
+			return;
+		}
 		this.applyRefit();
 		clearTimeout(this.wheelTimer);
 		this.wheelTimer = setTimeout(() => this.settle(), WHEEL_SETTLE_MS);
+	}
+
+	/** A slot's newest values, including a move or wheel notch not yet refitted. */
+	private latest(slot: number): { frequency: number; gain: number; q: number } {
+		if (this.pendingDrag?.slot === slot) return this.pendingDrag;
+		return this.shown!.filters[slot];
 	}
 
 	/** Typed values from the filter table, or a pin where the filter already is. */

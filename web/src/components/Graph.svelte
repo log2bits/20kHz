@@ -78,6 +78,8 @@
 	let hidden = $state<Set<string>>(new Set());
 	let hoverIndex = $state<number | null>(null);
 	let dragging = $state<number | null>(null);
+	/** Pointer minus handle position at the grab, so a handle grabbed off-center doesn't jump. */
+	let grabOffset: [number, number] = [0, 0];
 
 	const plotWidth = $derived(Math.max(width - MARGIN.left - MARGIN.right, 10));
 	const plotHeight = $derived(height - MARGIN.top - MARGIN.bottom);
@@ -128,6 +130,8 @@
 		event.stopPropagation();
 		event.preventDefault();
 		(event.currentTarget as Element).setPointerCapture(event.pointerId);
+		const [px, py] = pointerPosition(event, (event.currentTarget as SVGGraphicsElement).ownerSVGElement!);
+		grabOffset = [px - x(handle.frequency), py - y(handle.gain)];
 		dragging = handle.slot;
 		onSelect?.(handle.slot);
 		onHandleDrag?.(handle.slot, 'start', handle.frequency, handle.gain);
@@ -135,25 +139,30 @@
 
 	function moveDrag(event: PointerEvent) {
 		if (dragging === null) return;
-		const svg = (event.currentTarget as SVGGraphicsElement).ownerSVGElement!;
-		const [px, py] = pointerPosition(event, svg);
-		const clampedY = Math.max(0, Math.min(plotHeight, py));
-		onHandleDrag?.(dragging, 'move', x.invert(px), y.invert(clampedY));
+		const [frequency, gain] = draggedTo(event);
+		onHandleDrag?.(dragging, 'move', frequency, gain);
+	}
+
+	/** Where the held handle goes for this pointer position, kept inside the plot. */
+	function draggedTo(event: PointerEvent): [number, number] {
+		const [px, py] = pointerPosition(event, (event.currentTarget as SVGGraphicsElement).ownerSVGElement!);
+		const clampedY = Math.max(0, Math.min(plotHeight, py - grabOffset[1]));
+		return [x.invert(px - grabOffset[0]), y.invert(clampedY)];
 	}
 
 	function endDrag(event: PointerEvent) {
 		if (dragging === null) return;
 		const slot = dragging;
 		dragging = null;
-		const svg = (event.currentTarget as SVGGraphicsElement).ownerSVGElement!;
-		const [px, py] = pointerPosition(event, svg);
-		onHandleDrag?.(slot, 'end', x.invert(px), y.invert(Math.max(0, Math.min(plotHeight, py))));
+		const [frequency, gain] = draggedTo(event);
+		onHandleDrag?.(slot, 'end', frequency, gain);
 	}
 
 	function wheel(event: WheelEvent, handle: Handle) {
 		if (!onHandleWheel) return;
 		event.preventDefault();
-		onHandleWheel(handle.slot, event.deltaY < 0 ? WHEEL_Q_STEP : 1 / WHEEL_Q_STEP);
+		// Mid-drag the pointer can pass over another handle. The wheel belongs to the held one.
+		onHandleWheel(dragging ?? handle.slot, event.deltaY < 0 ? WHEEL_Q_STEP : 1 / WHEEL_Q_STEP);
 	}
 
 	function readout(value: number): string {
