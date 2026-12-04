@@ -1,17 +1,13 @@
-// App state and what the user can do with it: load inputs, solve, drag filters, replay.
+// App state and what the user can do with it: load inputs, solve, drag filters.
 
-import { Session } from './core';
+import { profileWithSlotType, Session } from './core';
 import { buildRequest, type Inputs } from './request';
 import { SolverClient } from './solverClient';
 import type { SolveMode } from './solverMessages';
-import type { EqCurves, Filter, Lock, LockKind, Progress, Report, Solution, SolveRequest, Stage } from './types';
+import type { EqCurves, Filter, Lock, LockKind, Progress, Report, Solution, SlotType, SolveRequest, Stage } from './types';
 
 /** Wait this long after the last wheel notch before re-solving. */
 const WHEEL_SETTLE_MS = 350;
-/** A replay takes about this long, whatever the number of steps. */
-const REPLAY_MS = 3000;
-/** But no step shows for less than this, so short solves don't flash by. */
-const MIN_REPLAY_FRAME_MS = 25;
 
 /** Matches eq-core: less gain than this does nothing audible. */
 const IDLE_GAIN_DB = 0.05;
@@ -20,8 +16,7 @@ export function isIdle(filter: Filter): boolean {
 	return Math.abs(filter.gain) < IDLE_GAIN_DB;
 }
 
-/** `scrubbing` is a replay paused on one step by the scrubber. */
-export type Status = 'waiting' | 'solving' | 'dragging' | 'replaying' | 'scrubbing' | 'solved' | 'error';
+export type Status = 'waiting' | 'solving' | 'dragging' | 'solved' | 'error';
 
 export interface Timing {
 	totalMs: number;
@@ -69,9 +64,6 @@ export class Studio {
 	solution = $state<Solution | null>(null);
 	locks = $state<Lock[]>([]);
 	selectedSlot = $state<number | null>(null);
-	/** Every report of the last solve, for replay. */
-	frames = $state<Progress[]>([]);
-	replayIndex = $state(0);
 	timing = $state<Timing | null>(null);
 
 	request: SolveRequest | null = null;
@@ -85,7 +77,7 @@ export class Studio {
 	/** The slot held by the pointer, if any. */
 	private heldSlot: number | null = null;
 	private wheelTimer: ReturnType<typeof setTimeout> | undefined;
-	private replayTimer: ReturnType<typeof setTimeout> | undefined;
+	private reportCount = 0;
 
 	/** Applies a change to the inputs, then rebuilds the problem and solves if it's complete. */
 	update(change: Partial<Inputs>): void {
@@ -95,7 +87,6 @@ export class Studio {
 		const key = JSON.stringify(built);
 		if (key === this.requestKey) return;
 		this.requestKey = key;
-		this.stopReplay();
 		this.solver.cancel();
 		this.session?.free();
 		this.session = null;
@@ -128,28 +119,26 @@ export class Studio {
 		this.report = null;
 		this.baseCenter = null;
 		this.solution = null;
-		this.frames = [];
 		this.timing = null;
 	}
 
 	/** Solves with the current locks, streaming every step onto the graphs. */
 	solve(mode: SolveMode): void {
 		if (!this.request) return;
-		this.stopReplay();
 		this.status = 'solving';
 		this.message = '';
-		this.frames = [];
+		this.reportCount = 0;
 		this.solveStartedAt = performance.now();
 		this.firstReportMs = null;
 		this.solver.solve(this.request, $state.snapshot(this.locks), $state.snapshot(mode) as SolveMode, {
 			onProgress: (reports) => {
 				this.firstReportMs ??= performance.now() - this.solveStartedAt;
-				this.frames.push(...reports);
+				this.reportCount += reports.length;
 				this.show(reports[reports.length - 1]);
 			},
 			onDone: (solution, final, _workerMs, steps) => {
 				this.renumber(solution.slot_order);
-				this.frames.push(final);
+				this.reportCount += 1;
 				this.solution = solution;
 				this.report = solution.report;
 				this.status = 'solved';
@@ -157,7 +146,7 @@ export class Studio {
 					totalMs: performance.now() - this.solveStartedAt,
 					firstReportMs: this.firstReportMs,
 					steps,
-					reports: this.frames.length,
+					reports: this.reportCount,
 				};
 				this.show(final);
 			},
@@ -165,13 +154,11 @@ export class Studio {
 		});
 	}
 
-	/** The answer lists filters in a new order. Moves locks, the selection and earlier steps
-	 *  to match, so filter numbers stay the same through a replay. */
+	/** The answer lists filters in a new order. Moves locks and the selection to match. */
 	private renumber(slotOrder: number[]): void {
 		const newIndex = (slot: number) => slotOrder.indexOf(slot);
 		this.locks = this.locks.map((lock) => ({ ...lock, slot: newIndex(lock.slot) }));
 		if (this.selectedSlot !== null) this.selectedSlot = newIndex(this.selectedSlot);
-		this.frames = this.frames.map((frame) => ({ ...frame, filters: slotOrder.map((slot) => frame.filters[slot]) }));
 	}
 
 	/** Draws an EQ. Curves are recomputed at most once per animation frame. */
@@ -216,7 +203,6 @@ export class Studio {
 		if (phase === 'start') {
 			// A settle finishing mid-drag would renumber the filters under the pointer.
 			clearTimeout(this.wheelTimer);
-			this.stopReplay();
 			this.solver.cancel();
 			this.status = 'dragging';
 			this.selectedSlot = slot;
@@ -238,7 +224,6 @@ export class Studio {
 		if (!this.shown) return;
 		const filter = this.latest(slot);
 		this.solver.cancel();
-		this.stopReplay();
 		this.status = 'dragging';
 		this.pendingDrag = { slot, frequency: filter.frequency, gain: filter.gain, q: filter.q * factor, kind: 'tweak' };
 		if (this.heldSlot !== null) {
@@ -260,10 +245,28 @@ export class Studio {
 	setFilter(slot: number, values: { frequency: number; gain: number; q: number }, kind: LockKind): void {
 		if (!this.shown) return;
 		this.solver.cancel();
-		this.stopReplay();
 		this.pendingDrag = { slot, ...values, kind };
 		this.applyRefit();
 		this.settle();
+	}
+
+	/** Switches a filter's type, then solves again with the other filters' locks kept. */
+	setSlotType(slot: number, type: SlotType): void {
+		const profile = this.inputs.profile;
+		if (!profile) return;
+		let switched;
+		try {
+			switched = profileWithSlotType($state.snapshot(profile) as typeof profile, slot, type);
+		} catch (error) {
+			this.fail(error);
+			return;
+		}
+		const kept = this.locks.filter((lock) => lock.slot !== slot);
+		const start = this.shown;
+		this.update({ profile: switched });
+		if (!this.request) return;
+		this.locks = kept;
+		this.solve({ kind: 'full', warmStart: start });
 	}
 
 	unlock(slot: number): void {
@@ -313,34 +316,5 @@ export class Studio {
 		if (!this.session || !this.shown) return;
 		this.report = this.session.report($state.snapshot(this.shown) as Progress, $state.snapshot(this.locks));
 		this.settleFromShown();
-	}
-
-	replay(): void {
-		if (this.frames.length === 0) return;
-		this.stopReplay();
-		this.status = 'replaying';
-		const frameMs = Math.max(MIN_REPLAY_FRAME_MS, REPLAY_MS / this.frames.length);
-		const advance = (index: number) => {
-			this.replayIndex = index;
-			this.show(this.frames[index]);
-			if (index + 1 < this.frames.length) this.replayTimer = setTimeout(() => advance(index + 1), frameMs);
-			else this.status = 'solved';
-		};
-		advance(0);
-	}
-
-	/** Jumps the replay to one step, from the scrubber. */
-	scrub(index: number): void {
-		if (this.frames.length === 0) return;
-		this.stopReplay();
-		this.replayIndex = index;
-		this.status = index === this.frames.length - 1 ? 'solved' : 'scrubbing';
-		this.show(this.frames[index]);
-	}
-
-	private stopReplay(): void {
-		clearTimeout(this.replayTimer);
-		this.replayTimer = undefined;
-		if (this.status === 'replaying' || this.status === 'scrubbing') this.status = 'solved';
 	}
 }

@@ -7,7 +7,7 @@ use super::{Goal, Lock, LockKind, Regularization, SolveError, SolveRequest, Treb
 use crate::curve::{Curve, Domain};
 use crate::filter::{Filter, FilterType, FrequencyBasis};
 use crate::grid::{interp_log, log_grid, AUDIBLE_MAX_HZ, AUDIBLE_MIN_HZ};
-use crate::profile::{Slot, Slots};
+use crate::profile::Slot;
 use crate::smoothing::{smooth_onto, Smoothing};
 
 /// Points on the grid the answer is polished and reported on, log spaced from 20 Hz to 20 kHz.
@@ -57,8 +57,6 @@ pub struct Problem {
 	pub(crate) filter_types: Vec<FilterType>,
 	/// Every pair of peak slots, for the repulsion terms.
 	pub(crate) peak_pairs: Vec<(usize, usize)>,
-	/// Uniform slots are interchangeable, so the answer can list them in any order.
-	pub(crate) interchangeable_slots: bool,
 	/// Bounds per parameter. A locked filter's parameters have equal bounds.
 	pub(crate) lower: Vec<f64>,
 	pub(crate) upper: Vec<f64>,
@@ -175,7 +173,6 @@ impl Problem {
 			max_boost: profile.max_boost,
 			has_preamp: profile.preamp,
 			treble_q_cap: options.treble_q_cap,
-			interchangeable_slots: matches!(profile.slots, Slots::Uniform { .. }),
 			slots,
 			locked: vec![false; filter_types.len()],
 			peak_pairs: peak_pairs(&filter_types),
@@ -296,13 +293,25 @@ impl Problem {
 		(0..self.filter_count()).map(|slot| self.filter_from_params(params, slot)).collect()
 	}
 
-	/// The order the answer lists slots in, as solver slot indices. Interchangeable slots go by
-	/// frequency with unused ones last, so filter numbers read left to right on a graph.
+	/// The order the answer lists slots in, as solver slot indices. Identical slots are
+	/// interchangeable, so each group of them is sorted by frequency with unused ones last,
+	/// within the positions the group already holds. Filter numbers then read left to right
+	/// on a graph, and a shelf or a slot with its own limits keeps its number.
 	pub(crate) fn output_order(&self, params: &[f64]) -> Vec<usize> {
+		let is_idle = |slot: usize| params[slot * PARAMS_PER_FILTER + 1].abs() < IDLE_GAIN_DB;
 		let mut order: Vec<usize> = (0..self.filter_count()).collect();
-		if self.interchangeable_slots {
-			let is_idle = |slot: usize| params[slot * PARAMS_PER_FILTER + 1].abs() < IDLE_GAIN_DB;
-			order.sort_by(|&a, &b| is_idle(a).cmp(&is_idle(b)).then(params[a * PARAMS_PER_FILTER].total_cmp(&params[b * PARAMS_PER_FILTER])));
+		let mut grouped = vec![false; self.filter_count()];
+		for first in 0..self.filter_count() {
+			if grouped[first] {
+				continue;
+			}
+			let positions: Vec<usize> = (first..self.filter_count()).filter(|&slot| self.slots[slot] == self.slots[first]).collect();
+			let mut members = positions.clone();
+			members.sort_by(|&a, &b| is_idle(a).cmp(&is_idle(b)).then(params[a * PARAMS_PER_FILTER].total_cmp(&params[b * PARAMS_PER_FILTER])));
+			for (&position, &member) in positions.iter().zip(&members) {
+				order[position] = member;
+				grouped[position] = true;
+			}
 		}
 		order
 	}

@@ -12,6 +12,7 @@ import type {
 	Progress,
 	Report,
 	SolveRequest,
+	SlotType,
 } from './types';
 
 let ready: Promise<unknown> | null = null;
@@ -46,6 +47,10 @@ export function parsePreset(text: string): ParsedPreset {
 
 export function profileWithFilterCount(profile: DeviceProfile, count: number): DeviceProfile {
 	return JSON.parse(wasm.profile_with_filter_count(JSON.stringify(profile), count));
+}
+
+export function profileWithSlotType(profile: DeviceProfile, slot: number, type: SlotType): DeviceProfile {
+	return JSON.parse(wasm.profile_with_slot_type(JSON.stringify(profile), slot, type));
 }
 
 export function checkProfile(text: string): DeviceProfile {

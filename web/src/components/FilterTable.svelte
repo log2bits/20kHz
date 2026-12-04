@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { isIdle, type Studio } from '../lib/studio.svelte';
-	import type { Filter, LockKind } from '../lib/types';
+	import type { Filter, LockKind, SlotType } from '../lib/types';
 
 	let { studio }: { studio: Studio } = $props();
 
@@ -20,6 +20,7 @@
 	const NEGLIGIBLE_KNOCKOUT = 0.005;
 
 	const filters = $derived(studio.shown?.filters ?? []);
+	const typeChoices = $derived(studio.inputs.profile?.type_choices ?? []);
 
 	/** The report lists filters by frequency for some profiles, so match them up by value. */
 	function knockout(filter: Filter): number | null {
@@ -42,7 +43,7 @@
 		<thead>
 			<tr>
 				<th>#</th>
-				<th class="type">Type</th>
+				<th class="type" class:editable={typeChoices.length > 0}>Type</th>
 				<th>Hz</th>
 				<th>dB</th>
 				<th>Q</th>
@@ -56,7 +57,17 @@
 				{@const knock = knockout(filter)}
 				<tr class:selected={studio.selectedSlot === slot} class:idle={isIdle(filter)}>
 					<td>{slot + 1}</td>
-					<td class="type">{TYPE_LABELS[filter.type]}</td>
+					<td class="type" class:editable={typeChoices.length > 0}>
+						{#if typeChoices.length > 0}
+							<select value={filter.type} onchange={(e) => studio.setSlotType(slot, e.currentTarget.value as SlotType)} aria-label="Filter {slot + 1} type">
+								{#each typeChoices as choice (choice)}
+									<option value={choice}>{TYPE_LABELS[choice]}</option>
+								{/each}
+							</select>
+						{:else}
+							{TYPE_LABELS[filter.type]}
+						{/if}
+					</td>
 					<td><input value={filter.frequency.toFixed(0)} inputmode="decimal" onchange={(e) => edit(slot, 'frequency', e.currentTarget.value)} aria-label="Filter {slot + 1} frequency" /></td>
 					<td><input value={(Math.round(filter.gain * 10) / 10 || 0).toFixed(1)} inputmode="decimal" onchange={(e) => edit(slot, 'gain', e.currentTarget.value)} aria-label="Filter {slot + 1} gain" /></td>
 					<td><input value={filter.q.toFixed(2)} inputmode="decimal" onchange={(e) => edit(slot, 'q', e.currentTarget.value)} aria-label="Filter {slot + 1} Q" /></td>
@@ -109,6 +120,10 @@
 	tr.idle td {
 		color: var(--muted);
 	}
+	select {
+		font: inherit;
+		padding: 1px 2px;
+	}
 	input {
 		width: 5.2em;
 		padding: 2px 4px;
@@ -149,7 +164,7 @@
 		clip: rect(0 0 0 0);
 	}
 	@media (max-width: 480px) {
-		.type {
+		.type:not(.editable) {
 			display: none;
 		}
 		input {

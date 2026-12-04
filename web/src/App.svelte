@@ -3,7 +3,6 @@
 	import InputPanel from './components/InputPanel.svelte';
 	import FilterTable from './components/FilterTable.svelte';
 	import ExportPanel from './components/ExportPanel.svelte';
-	import ReplayBar from './components/ReplayBar.svelte';
 	import { builtinCompensations, builtinProfiles, loadCore } from './lib/core';
 	import { savePng, saveSvg } from './lib/imageExport';
 	import { COLORS, niceDomain } from './lib/plot';
@@ -142,7 +141,6 @@
 				bind:svgElement={mainSvg}
 			/>
 			<div class="graph-actions">
-				<ReplayBar {studio} />
 				<div class="save">
 					<button onclick={() => mainSvg && saveSvg(mainSvg, measurementName)}>SVG</button>
 					<button onclick={() => mainSvg && savePng(mainSvg, measurementName)}>PNG</button>
@@ -238,9 +236,6 @@
 		gap: 12px;
 		align-items: start;
 		margin-top: -6px;
-	}
-	.graph-actions :global(.replay) {
-		flex: 1;
 	}
 	.save {
 		display: flex;

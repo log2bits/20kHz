@@ -35,12 +35,14 @@ fn a_locked_filter_stays_put_through_every_stage() {
 	let request = request("logitech_bounds", Some("Equalizer APO with shelves"));
 	let lock = lock_at(1000.0, 3.0, 1.0);
 	let (solver, reports) = run(Solver::new(&request, &[lock], None).unwrap());
-	assert_eq!(reports.last().unwrap().stage, Stage::Done);
-	for progress in &reports {
-		let filter = progress.filters[LOCKED_SLOT];
-		assert!((filter.frequency - 1000.0).abs() < 1e-9 && (filter.gain - 3.0).abs() < 1e-9 && (filter.q - 1.0).abs() < 1e-9);
-	}
-	assert!(solver.solution().unwrap().cost.is_finite());
+	let (done, steps) = reports.split_last().unwrap();
+	assert_eq!(done.stage, Stage::Done);
+	let solution = solver.solution().unwrap();
+	let output_index = solution.slot_order.iter().position(|&slot| slot == LOCKED_SLOT).unwrap();
+	let held_at = |filter: eq_core::Filter| (filter.frequency - 1000.0).abs() < 1e-9 && (filter.gain - 3.0).abs() < 1e-9 && (filter.q - 1.0).abs() < 1e-9;
+	assert!(steps.iter().all(|progress| held_at(progress.filters[LOCKED_SLOT])));
+	assert!(held_at(done.filters[output_index]));
+	assert!(solution.cost.is_finite());
 }
 
 #[test]
@@ -169,4 +171,16 @@ fn a_tweak_stays_audible_and_a_pin_gets_fitted_around() {
 	println!("at 1 kHz vs the goal: before {before:.2} dB, tweaked {tweaked:.2} dB, pinned {pinned:.2} dB");
 	assert!(tweaked - before > 2.5, "the tweak should mostly survive");
 	assert!(pinned - before < tweaked - before - 1.0, "a pin should get partly undone");
+}
+
+#[test]
+fn identical_slots_sort_around_a_switched_shelf() {
+	let mut request = request("nothing_ear3_iem_bounds", Some("Equalizer APO"));
+	request.profile = request.profile.with_slot_type(9, eq_core::profile::SlotType::HighShelf).unwrap();
+	let (solver, _) = run(Solver::new(&request, &[], None).unwrap());
+	let solution = solver.solution().unwrap();
+	assert_eq!(solution.filters[9].filter_type, eq_core::FilterType::HighShelf);
+	assert_eq!(solution.slot_order[9], 9);
+	let used_peaks: Vec<f64> = solution.filters[..9].iter().filter(|f| f.gain.abs() >= 0.05).map(|f| f.frequency).collect();
+	assert!(used_peaks.windows(2).all(|pair| pair[0] <= pair[1]), "{used_peaks:?}");
 }

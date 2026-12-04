@@ -58,8 +58,10 @@ export interface Preset {
 /** `[min, max]`, `[min, max, step]` or `{values: [...]}`. */
 export type ValueRange = number[] | { values: number[] };
 
+export type SlotType = 'peak' | 'low_shelf' | 'high_shelf';
+
 export interface Slot {
-	type: 'peak' | 'low_shelf' | 'high_shelf';
+	type: SlotType;
 	fc: ValueRange;
 	gain: ValueRange;
 	q: ValueRange;
@@ -71,6 +73,8 @@ export interface DeviceProfile {
 	preamp: boolean;
 	max_boost?: number;
 	cuts_only: boolean;
+	/** Types any slot may switch to. Missing when every slot's type is fixed. */
+	type_choices?: SlotType[];
 	slots: Slot[] | (Slot & { count: number });
 }
 

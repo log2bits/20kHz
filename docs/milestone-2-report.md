@@ -18,7 +18,7 @@ Then open http://localhost:5173 and click one of the dev example buttons at the 
 - **Solving.** It solves on its own as soon as the inputs are complete. The solve runs in a Web Worker in 8 ms slices and streams every step, so the curves and filters move as it works. Changing any input cancels the solve in progress and starts a new one.
 - **Graphs.** Custom SVG on d3-scale and d3-shape in the spec's dark colors: the main graph (bounds band, dashed center, before in orange, after in blue), the z panel under it, and the filter breakdown (thin gray filters, combined EQ in blue). Every graph has a hover crosshair readout and a legend that toggles curves. The main graph saves as SVG or PNG.
 - **Dragging.** Each filter has a numbered handle on the filter graph. Dragging one makes it a tweak. The target or bounds move by that filter's curve, so the other filters keep fitting the original goal instead of undoing your change. The graph shows the moved goal and the original as a thinner dashed line. While you drag, the others refit every animation frame, about 1 ms each. Letting go polishes and snaps them where they are, in about 25 ms. Scrolling on a handle changes its Q, and typing values in the table also makes a tweak. The table's Pin button is the other kind of lock. A pinned filter stays put and the others fit around it, undoing what they can. "Re-solve from scratch" runs the full search with pins and tweaks held. Unused filters have no handle. They're listed last in the table, and typing a gain brings one in.
-- **Replay.** "Replay the solve" plays back every step of the last solve over about 3 seconds. A scrubber under it, colored by stage, jumps to any step. You can see the pursuit picking filters one at a time, then the fit pulling them into place.
+- **Filter types.** Profiles can list `type_choices`, and both Equalizer APO profiles offer peak, low shelf and high shelf. The table then has a type dropdown per filter. Switching one re-solves with the other filters' pins and tweaks kept. A slot switched to a shelf gets its Q capped at 1. Identical slots are numbered by frequency, so the peaks read left to right around the shelves.
 - **Export.** Equalizer APO (also Peace, AutoEQ and squig.link), Wavelet GraphicEQ, and a table for typing into phone apps, with copy and download.
 - **Phone width.** At 390 px the layout stacks into one column with no sideways scroll. The type column hides and the table tightens.
 
@@ -55,6 +55,8 @@ Bundle size is 44 KB of gzipped JS plus 260 KB of gzipped wasm (720 KB raw). was
 - **Measurement credit and metadata.** The spec wants source, measurer and rig on every graph. Graphs show the curve name only, and there's no UI to set metadata.
 - **No parser overrides.** The UI shows what the parser detected, but you can't correct a column or unit yet. eq-core and eq-wasm support it through `ParseOptions`.
 - **No preset import or scoring in the UI.** `parse_preset` and `evaluate` are in eq-wasm, but nothing calls them yet. That's milestone 3 territory anyway.
+- **Changing the filter count resets the types.** The count box rebuilds the profile from the built-in one.
+- **A switched slot can go unused.** If a shelf doesn't lower the cost, the solver leaves it at 0 dB.
 - **No light mode.**
 - **On a phone the inputs come first.** You scroll past the whole inputs panel to reach the graphs.
 
@@ -71,7 +73,6 @@ Bundle size is 44 KB of gzipped JS plus 260 KB of gzipped wasm (720 KB raw). was
 - **Constants I picked:**
   - 12 LM iterations per drag refit.
   - 8 ms work slices in the worker.
-  - Replay over about 3 s, with at least 25 ms per step.
   - A 350 ms pause after the last scroll notch before re-solving.
 - **It solves automatically** when the inputs are complete, so there's no Solve button.
 - **TypeScript 6.0.3, not 7.** svelte-check 4.7.8 only supports TypeScript 5 and 6.
