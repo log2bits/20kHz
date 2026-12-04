@@ -1,3 +1,6 @@
 /target
 /web/node_modules
 /web/dist
+
+# Scraper output (large, re-fetchable)
+/scraper/out

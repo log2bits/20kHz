@@ -1,0 +1,121 @@
+// Where scraped curves and the manifest land. Everything goes under
+// scraper/out/, which is gitignored. Each curve is a plain text file; the
+// manifest records where it came from and who measured it, so the app can
+// credit every curve.
+//
+// The manifest is written as JSONL (one record per line, appended as we go) so
+// a run can be killed and resumed without losing progress or rewriting a big
+// file each time. `manifest.json` is built from it at the end.
+
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+export const OUT_DIR = path.join(here, "..", "out");
+
+function safeName(name) {
+  return name.replace(/[^\w.\- ]+/g, "_").replace(/\s+/g, " ").trim();
+}
+
+// A source can host several databases (hangout serves 711, 5128 and headphones
+// under one host), so the folder is part of the path or they overwrite each
+// other. "/" collapses to the source root.
+function folderSegment(folder) {
+  const trimmed = (folder || "/").replace(/^\/|\/$/g, "");
+  return trimmed ? safeName(trimmed.replace(/\//g, "-")) : "";
+}
+
+export function curvePath(source, model, channel, folder = "/") {
+  const dir = path.join(OUT_DIR, "curves", safeName(source), folderSegment(folder), safeName(model));
+  fs.mkdirSync(dir, { recursive: true });
+  return path.join(dir, `${channel}.txt`);
+}
+
+export function writeCurve(source, model, channel, text, folder = "/") {
+  fs.writeFileSync(curvePath(source, model, channel, folder), text);
+}
+
+// Identifies one model within one database, so resume can skip it.
+export function entryKey({ source, folder = "/", model }) {
+  return `${source}|${folder}|${model}`;
+}
+
+export class Manifest {
+  constructor() {
+    fs.mkdirSync(OUT_DIR, { recursive: true });
+    this.jsonlPath = path.join(OUT_DIR, "manifest.jsonl");
+    this.done = new Set();
+    this.loadDone();
+    this.stream = fs.createWriteStream(this.jsonlPath, { flags: "a" });
+  }
+
+  // Read what a previous run already recorded so we don't fetch it again.
+  loadDone() {
+    if (!fs.existsSync(this.jsonlPath)) return;
+    for (const line of fs.readFileSync(this.jsonlPath, "utf8").split("\n")) {
+      if (!line.trim()) continue;
+      try {
+        this.done.add(entryKey(JSON.parse(line)));
+      } catch {
+        // A torn last line from a hard kill; ignore it.
+      }
+    }
+  }
+
+  has(entry) {
+    return this.done.has(entryKey(entry));
+  }
+
+  add(entry) {
+    const key = entryKey(entry);
+    if (this.done.has(key)) return;
+    this.stream.write(JSON.stringify(entry) + "\n");
+    this.done.add(key);
+  }
+
+  // Build the grouped manifest.json from the JSONL. Safe to call repeatedly.
+  finalize() {
+    const bySource = {};
+    if (fs.existsSync(this.jsonlPath)) {
+      for (const line of fs.readFileSync(this.jsonlPath, "utf8").split("\n")) {
+        if (!line.trim()) continue;
+        try {
+          const entry = JSON.parse(line);
+          (bySource[entry.source] ||= { source: entry.source, curves: [] }).curves.push(entry);
+        } catch {
+          // ignore a torn line
+        }
+      }
+    }
+    const file = path.join(OUT_DIR, "manifest.json");
+    fs.writeFileSync(file, JSON.stringify(bySource, null, 2));
+    return file;
+  }
+
+  close() {
+    this.stream.end();
+  }
+}
+
+// Site-level info (rig, targets, credit) written to sites.json as we go, so a
+// resumed run keeps what earlier sites found. Backed by an in-memory map keyed
+// by source+folder, so concurrent site workers can't lose each other's entries
+// (each `set` rewrites the whole map synchronously).
+export class Sites {
+  constructor() {
+    fs.mkdirSync(OUT_DIR, { recursive: true });
+    this.file = path.join(OUT_DIR, "sites.json");
+    this.byKey = new Map();
+    if (fs.existsSync(this.file)) {
+      for (const record of JSON.parse(fs.readFileSync(this.file, "utf8"))) {
+        this.byKey.set(`${record.source}|${record.folder}`, record);
+      }
+    }
+  }
+
+  set(record) {
+    this.byKey.set(`${record.source}|${record.folder}`, record);
+    fs.writeFileSync(this.file, JSON.stringify([...this.byKey.values()], null, 2));
+  }
+}

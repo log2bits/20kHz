@@ -1,0 +1,178 @@
+// Collect headphone frequency-response data into scraper/out/.
+//
+//   node scrape.js squiglink
+//   node scrape.js headphonedatabase
+//   node scrape.js all
+//   node scrape.js --status          show progress of a run without touching it
+//
+// Flags:
+//   --limit-sites N    only the first N squig.link sites (for a quick test)
+//   --limit-phones N   only the first N models per site/source
+//   --site <username>  one squig.link site, e.g. --site crinacle
+//   --concurrency N    squig.link databases fetched in parallel (default 6)
+//
+// Rerunning with out/ intact only fetches models not already in the manifest,
+// so an update grabs new entries instead of rescraping everything. Each source/
+// site is a separate host with its own rate limiter, so parallel is polite.
+//
+// Output under scraper/out/ (gitignored): one text file per channel in
+// curves/<source>/<model>/, manifest.json + manifest.jsonl (crediting every
+// curve), sites.json (per-database rig and targets), progress.json (heartbeat).
+
+import fs from "node:fs";
+import path from "node:path";
+import { Manifest, OUT_DIR } from "./lib/store.js";
+import { Progress } from "./lib/progress.js";
+import { scrapeSquiglink, indexSites } from "./sources/squiglink.js";
+import { scrapeHeadphoneDatabase } from "./sources/headphonedatabase.js";
+import { scrapePeqdb } from "./sources/peqdb.js";
+
+function parseArgs(argv) {
+  const sources = [];
+  const options = {};
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === "--limit-sites") options.limitSites = Number(argv[++i]);
+    else if (arg === "--limit-phones") options.limitPhones = Number(argv[++i]);
+    else if (arg === "--site") options.site = argv[++i];
+    else if (arg === "--concurrency") options.concurrency = Number(argv[++i]);
+    else if (arg === "--gap") options.gapMs = Number(argv[++i]);
+    else if (arg === "--hdb-gap") options.hdbGapMs = Number(argv[++i]);
+    else if (arg === "--status") options.status = true;
+    else if (arg === "--relabel") options.relabel = true;
+    else sources.push(arg);
+  }
+  return { sources, options };
+}
+
+const RUNNERS = {
+  squiglink: scrapeSquiglink,
+  headphonedatabase: scrapeHeadphoneDatabase,
+  peqdb: scrapePeqdb,
+};
+
+// Print what a run has done so far, read from the files it writes. Safe to call
+// while a scrape is running.
+function showStatus() {
+  const read = (name) => {
+    const file = path.join(OUT_DIR, name);
+    return fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
+  };
+  const progressRaw = read("progress.json");
+  const jsonl = read("manifest.jsonl");
+  if (!progressRaw && !jsonl) {
+    console.log("no run found in out/");
+    return;
+  }
+  const perSource = {};
+  if (jsonl) {
+    for (const line of jsonl.split("\n")) {
+      if (!line.trim()) continue;
+      try {
+        const e = JSON.parse(line);
+        perSource[e.source] = (perSource[e.source] || 0) + 1;
+      } catch {}
+    }
+  }
+  const total = Object.values(perSource).reduce((a, b) => a + b, 0);
+  if (progressRaw) {
+    const p = JSON.parse(progressRaw);
+    console.log(`${p.done ? "finished" : "running"}: ${p.newCount} new, ${p.skipCount} skipped, ${p.ratePerMin}/min, ${p.elapsedSec}s elapsed (as of ${p.updated})`);
+  }
+  console.log(`manifest holds ${total} models across ${Object.keys(perSource).length} sources`);
+  for (const [source, count] of Object.entries(perSource).sort((a, b) => b[1] - a[1])) {
+    console.log(`  ${count.toString().padStart(5)}  ${source}`);
+  }
+}
+
+// Refresh rig labels on data already scraped, using current configs, without
+// re-downloading any curves. Rewrites each squig.link manifest entry's rig from
+// the freshly classified site index; headphonedatabase entries are left as-is.
+async function relabel() {
+  const jsonlPath = path.join(OUT_DIR, "manifest.jsonl");
+  if (!fs.existsSync(jsonlPath)) {
+    console.log("nothing to relabel: no manifest.jsonl");
+    return;
+  }
+  console.log("reclassifying rigs from current configs...");
+  const index = await indexSites();
+  const lines = fs.readFileSync(jsonlPath, "utf8").split("\n").filter((l) => l.trim());
+  let changed = 0;
+  const out = lines.map((line) => {
+    const entry = JSON.parse(line);
+    const record = index.get(`${entry.source}|${entry.folder || "/"}`);
+    if (record && (entry.rig !== record.rig || entry.convertsTo !== record.convertsTo || entry.rigConfidence !== record.rigConfidence || entry.rigGuess !== record.rigGuess)) {
+      entry.rig = record.rig;
+      entry.rigLabel = record.rigLabel;
+      entry.rigConfidence = record.rigConfidence;
+      entry.rigGuess = record.rigGuess;
+      entry.rigGuessLabel = record.rigGuessLabel;
+      entry.convertsTo = record.convertsTo;
+      changed++;
+    }
+    return JSON.stringify(entry);
+  });
+  fs.writeFileSync(jsonlPath, out.join("\n") + "\n");
+  // Rebuild manifest.json from the updated JSONL.
+  const manifest = new Manifest();
+  const file = manifest.finalize();
+  manifest.close();
+  console.log(`relabeled ${changed} of ${lines.length} entries; manifest at ${file}`);
+}
+
+async function main() {
+  const { sources, options } = parseArgs(process.argv.slice(2));
+  if (options.status) {
+    showStatus();
+    return;
+  }
+  if (options.relabel) {
+    await relabel();
+    return;
+  }
+
+  const requested = sources.includes("all") || sources.length === 0
+    ? ["squiglink", "headphonedatabase", "peqdb"]
+    : sources;
+
+  const manifest = new Manifest();
+  const progress = new Progress();
+  if (manifest.done.size) console.log(`resuming: ${manifest.done.size} models already recorded`);
+  progress.startHeartbeat();
+
+  const finish = () => {
+    progress.stopHeartbeat();
+    const file = manifest.finalize();
+    manifest.close();
+    const snap = progress.snapshot();
+    console.log(`\n${snap.newCount} new models this run (${snap.skipCount} skipped). manifest at ${file}`);
+  };
+  process.on("SIGINT", () => {
+    console.log("\ninterrupted, saving progress...");
+    finish();
+    process.exit(130);
+  });
+
+  // Sources are different hosts, so run them at once; each keeps its own rate
+  // limiter, and one failing doesn't stop the others.
+  await Promise.all(
+    requested.map(async (name) => {
+      const run = RUNNERS[name];
+      if (!run) {
+        console.error(`unknown source: ${name}`);
+        return;
+      }
+      console.log(`=== ${name} ===`);
+      try {
+        const count = await run(manifest, { ...options, progress });
+        console.log(`${name}: ${count} new models`);
+      } catch (error) {
+        console.error(`${name} failed: ${error.message}`);
+      }
+    })
+  );
+
+  finish();
+}
+
+main();
