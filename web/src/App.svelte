@@ -1,8 +1,7 @@
 <script lang="ts">
 	import CurvesPanel from './components/CurvesPanel.svelte';
-	import EqPanel from './components/EqPanel.svelte';
 	import ExportTab from './components/ExportTab.svelte';
-	import FiltersPanel from './components/FiltersPanel.svelte';
+	import EqPanel from './components/EqPanel.svelte';
 	import GraphArea from './components/GraphArea.svelte';
 	import ImportTab from './components/ImportTab.svelte';
 	import ListenTab from './components/ListenTab.svelte';
@@ -10,7 +9,7 @@
 	import { builtinCompensations, builtinProfiles, loadCore } from './lib/core';
 	import { loadCatalog } from './lib/catalog';
 	import { Library } from './lib/library.svelte';
-	import { DEFAULT_PROFILE, Setup } from './lib/setup.svelte';
+	import { CUSTOM_PROFILE, Setup } from './lib/setup.svelte';
 	import { STAGE_LABELS, Studio } from './lib/studio.svelte';
 	import { viewport } from './lib/viewport.svelte';
 
@@ -32,7 +31,7 @@
 		.then(() => {
 			setup.profiles = builtinProfiles();
 			setup.compensations = builtinCompensations();
-			setup.chooseProfile(DEFAULT_PROFILE);
+			setup.chooseProfile(CUSTOM_PROFILE);
 			coreReady = true;
 			return loadCatalog().then((entries) => (library.catalog = entries));
 		})
@@ -74,8 +73,8 @@
 	}
 </script>
 
-{#snippet filtersPanel()}
-	<FiltersPanel {studio} {setup} />
+{#snippet eqPanel()}
+	<EqPanel {studio} {setup} {library} />
 {/snippet}
 
 <svelte:window ondragover={dragOver} ondragleave={(event) => event.relatedTarget === null && (draggingFile = false)} ondrop={drop} />
@@ -88,12 +87,11 @@
 	<div class="side-column">
 		{#if coreReady}
 			<CurvesPanel {library} compensations={setup.compensations} />
-			<EqPanel {studio} {library} />
 		{:else}
 			<p class="muted">{loadFailed ? 'The solver failed to load.' : 'Loading the solver...'}</p>
 		{/if}
 		{#if setup.loadError}<p class="load-error">{setup.loadError}</p>{/if}
-	{#if coreReady && library.eq.enabled}
+	{#if coreReady}
 	<aside class="side">
 		<nav class="tabs" aria-label="Panels">
 			{#each TABS as option (option)}
@@ -114,11 +112,11 @@
 	</div>
 
 	<div class="graph-column">
-		<GraphArea {studio} {library} belowMain={library.eq.enabled && !viewport.isPhone ? filtersPanel : undefined} />
+		<GraphArea {studio} {library} belowMain={coreReady && !viewport.isPhone ? eqPanel : undefined} />
 	</div>
 
-	{#if library.eq.enabled && viewport.isPhone}
-		<div class="filters">{@render filtersPanel()}</div>
+	{#if coreReady && viewport.isPhone}
+		<div class="filters">{@render eqPanel()}</div>
 	{/if}
 </main>
 

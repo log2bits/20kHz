@@ -54,10 +54,11 @@ export function initialInputs(): Inputs {
 }
 
 function waitingMessage(inputs: Inputs, missing: string[]): string {
-	if (!inputs.measurement) return 'Add curves to compare them. Turn on the EQ to fit one to another.';
+	if (!inputs.measurement) return 'Add curves to compare them. Pick a measurement and a target under the graph to fit an EQ.';
+	if (missing.includes('some filters')) return 'Add filters under the graph to fit an EQ.';
 	const goal = missing.filter((item) => item !== 'a device profile');
 	if (goal.length === 0) return `Still needs ${missing.join(', ')}.`;
-	return 'Pick a goal in the EQ panel to run the EQ. Filters can be set by hand meanwhile.';
+	return 'Pick a target under the graph to fit an EQ. Filters can be set by hand meanwhile.';
 }
 
 export class Studio {
@@ -346,11 +347,14 @@ export class Studio {
 	 *  for an added one. Pins and the EQ on screen follow their slots. A reorder only needs a
 	 *  settle. Other edits search again from where the filters are. */
 	editProfile(profile: DeviceProfile, sources: (number | null)[], mode: 'settle' | 'full'): void {
-		try {
-			checkProfile(JSON.stringify(profile));
-		} catch (error) {
-			this.fail(error);
-			return;
+		// The core turns down a device with no filters, but here that's just a device not set up yet.
+		if (slotsOf(profile).length > 0) {
+			try {
+				checkProfile(JSON.stringify(profile));
+			} catch (error) {
+				this.fail(error);
+				return;
+			}
 		}
 		const newIndex = (slot: number) => sources.indexOf(slot);
 		const locks = this.locks.filter((lock) => newIndex(lock.slot) >= 0).map((lock) => ({ ...lock, slot: newIndex(lock.slot) }));

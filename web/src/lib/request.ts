@@ -2,6 +2,7 @@
 // with one it's raw and loses that DF, without one it's taken as already compensated.
 
 import type { Curve, DeviceProfile, FitLimits, Goal, SolveRequest, Tolerance, Volume } from './types';
+import { slotsOf } from './profileEdit';
 
 export type GoalMode = 'bounds_center' | 'keep_shape' | 'target' | 'match';
 
@@ -52,6 +53,7 @@ export function buildRequest(inputs: Inputs): { request: SolveRequest } | { miss
 	const missing: string[] = [];
 	if (!inputs.measurement) missing.push('a measurement');
 	if (!inputs.profile) missing.push('a device profile');
+	else if (slotsOf(inputs.profile).length === 0) missing.push('some filters');
 	const bounds = inputs.goalMode === 'bounds_center' || inputs.goalMode === 'keep_shape';
 	if (bounds && !inputs.upper) missing.push('an upper bound');
 	if (bounds && !inputs.lower) missing.push('a lower bound');

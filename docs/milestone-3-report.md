@@ -224,3 +224,15 @@ It's one component, `FloatingPanel.svelte`, built on the browser's popover API. 
 
 Checked in headless Chromium: the graph, filters panel and curve list don't move when a panel opens. A curve's panel stays open while its smoothing changes. A Limits panel near the bottom flips above its button and stays inside the window. Escape, clicking outside and clicking Settings again each close it. A phone gets a 374 px panel with no sideways scroll. No console errors.
 
+
+## One EQ panel, plain curves and a flat reference
+
+The EQ toggle and the left EQ panel are gone. The panel under the graph is the EQ now and is always there. Its top row has two menus, Measurement and Target, then Fit options (a floating panel), Add result, Add EQ and Device settings. Bounds picked as the target add the middle or keep-shape menu. The device row sits under that, then the filters.
+
+There's no response or target kind anymore. Every curve is just a curve, and both menus list all of them, with the one picked in the other menu grayed out. Only bounds can't be a measurement. The curve picked as the target is the only dashed line, on the graph and in the curve list. A curve target is fitted in match mode, which smooths it like the measurement. A target file is already smooth, so that barely changes it. The "measurement" and "goal" tags, the Drawn as setting and the Add a target button went with this.
+
+The app starts on a blank Custom device with 0 filters, so nothing solves until you add some or pick a device. The core turns down a profile with no slots, so the web app treats 0 filters as one more thing missing and doesn't send it. The filter count, the remove button and a blank Custom device all go down to 0.
+
+Each curve row now has two icon buttons. A cog opens its settings. A flat line makes that curve the reference. The reference is drawn at 0 dB and every other curve, band and the After EQ line is drawn as its difference from it. That's handy for comparing two headphones, or for seeing the result relative to the target. The EQ line, the filter lines and the handles don't move, since they're already changes. Turning it on, off or onto another curve eases over 300 ms with the same easing as the range. Gaps where the reference curve has no data take the nearest value it does have.
+
+Checked in headless Chromium at 1500 by 950: the page opens on 0 filters with the hint in the table. Two curves added show up in both menus. Picking Logitech and FT1 dashes only FT1, and setting 6 filters solves it. Pressing FT1's flat button slides its line to one height across the graph, with a frame in between. Removing FT1 clears the target and the dash. Both dev examples load with the right picks and solve. No console errors and no sideways scroll at 390 px.

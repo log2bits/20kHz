@@ -27,7 +27,7 @@ export function withSlots(profile: DeviceProfile, slots: Slot[]): DeviceProfile 
 }
 
 export function blankProfile(): DeviceProfile {
-	return { name: 'Custom', sample_rate: DEFAULT_SAMPLE_RATE, preamp: true, cuts_only: false, slots: [copy(DEFAULT_SLOT)] };
+	return { name: 'Custom', sample_rate: DEFAULT_SAMPLE_RATE, preamp: true, cuts_only: false, slots: [] };
 }
 
 /** A new slot with the same limits as `like`, or the defaults. */

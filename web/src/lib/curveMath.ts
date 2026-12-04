@@ -60,3 +60,12 @@ export function shift(values: number[], by: number): number[] {
 export function subtract(values: number[], other: number[]): number[] {
 	return values.map((value, index) => value - other[index]);
 }
+
+/** Fills gaps (NaN) with the nearest real value, so a curve that stops short still has a value
+ *  everywhere. All gaps and it's flat at 0. */
+export function fillGaps(values: number[]): number[] {
+	const firstReal = values.findIndex(Number.isFinite);
+	if (firstReal < 0) return values.map(() => 0);
+	let last = values[firstReal];
+	return values.map((value) => (Number.isFinite(value) ? (last = value) : last));
+}

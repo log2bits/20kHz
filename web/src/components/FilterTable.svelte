@@ -114,109 +114,113 @@
 </script>
 
 <div class="table-wrap">
-	<table class="mono">
-		<thead>
-			<tr>
-				<th><span class="sr-only">Move</span></th>
-				<th>#</th>
-				<th class="type" class:editable={typeChoices.length > 0}>Type</th>
-				<th>Hz</th>
-				<th>dB</th>
-				<th>Q</th>
-				<th class="knockout" title="How much the rms error grows with this filter off">Knockout</th>
-				<th><span class="sr-only">Pin</span></th>
-				<th><span class="sr-only">Limits and remove</span></th>
-			</tr>
-		</thead>
-		<tbody bind:this={tbody}>
-			{#each slots as slotLimits, slot (slot)}
-				{@const filter = filters[slot] as Filter | undefined}
-				{@const pinned = studio.isLocked(slot)}
-				{@const knock = filter ? knockout(filter) : null}
-				{@const line = dropLine(slot)}
-				<tr
-					class="filter"
-					class:selected={studio.selectedSlot === slot}
-					class:idle={filter && isIdle(filter)}
-					class:moving={moving?.from === slot}
-					class:drop-above={line === 'above'}
-					class:drop-below={line === 'below'}
-				>
-					<td class="grip-cell">
-						<button class="grip" aria-label="Move filter {slot + 1}" title="Drag to reorder" onpointerdown={(event) => grab(slot, event)} onpointermove={dragRow} onpointerup={dropRow} onpointercancel={() => (moving = null)}></button>
-					</td>
-					<td><span class="number" class:unused={!filter || isIdle(filter)}>{slot + 1}</span></td>
-					<td class="type" class:editable={typeChoices.length > 0}>
-						{#if typeChoices.length > 0 && filter}
-							<select value={filter.type} onchange={(e) => studio.setSlotType(slot, e.currentTarget.value as SlotType)} aria-label="Filter {slot + 1} type">
-								{#each typeChoices as choice (choice)}
-									<option value={choice}>{typeLabels[choice]}</option>
-								{/each}
-							</select>
-						{:else}
-							{TYPE_LABELS[slotLimits.type]}
-						{/if}
-					</td>
-					{#if filter}
-						<td class="value">
-							<Knob
-								label="Turn filter {slot + 1} frequency"
-								value={filter.frequency}
-								range={FREQUENCY_RANGE}
-								limits={limitsOf(slotLimits.fc)}
-								log
-								disabled={isFixed(slotLimits.fc)}
-								onturn={(value, phase) => turn(slot, 'frequency', value, phase)}
-							/>
-							<input value={filter.frequency.toFixed(0)} inputmode="decimal" onchange={(e) => edit(slot, 'frequency', e.currentTarget.value)} aria-label="Filter {slot + 1} frequency" />
-						</td>
-						<td class="value">
-							<Knob
-								label="Turn filter {slot + 1} gain"
-								value={filter.gain}
-								range={gainKnobRange(slotLimits)}
-								limits={limitsOf(slotLimits.gain)}
-								bipolar
-								resetTo={0}
-								disabled={isFixed(slotLimits.gain)}
-								onturn={(value, phase) => turn(slot, 'gain', value, phase)}
-							/>
-							<input value={(Math.round(filter.gain * 10) / 10 || 0).toFixed(1)} inputmode="decimal" onchange={(e) => edit(slot, 'gain', e.currentTarget.value)} aria-label="Filter {slot + 1} gain" />
-						</td>
-						<td class="value">
-							<Knob
-								label="Turn filter {slot + 1} Q"
-								value={filter.q}
-								range={Q_KNOB_RANGE}
-								limits={limitsOf(slotLimits.q)}
-								log
-								disabled={isFixed(slotLimits.q)}
-								onturn={(value, phase) => turn(slot, 'q', value, phase)}
-							/>
-							<input value={filter.q.toFixed(2)} inputmode="decimal" onchange={(e) => edit(slot, 'q', e.currentTarget.value)} aria-label="Filter {slot + 1} Q" />
-						</td>
-						<td class="knockout">{knock === null || knock < NEGLIGIBLE_KNOCKOUT ? '-' : `+${knock.toFixed(2)}`}</td>
-						<td>
-							<button
-								class="small lock"
-								class:on={pinned}
-								onclick={() => (pinned ? studio.unlock(slot) : studio.pin(slot))}
-								title={pinned ? 'Pinned. The others fit around it. Click to let the solver move it.' : 'Pin it here and fit the others around it'}
-							>
-								{pinned ? 'Pinned' : 'Pin'}
-							</button>
-						</td>
-					{:else}
-						<td class="empty" colspan="5">-</td>
-					{/if}
-					<td class="row-actions">
-						<button class="small" class:on-limits={openLimits === slot} aria-expanded={openLimits === slot} aria-label="Limits for filter {slot + 1}" popovertarget={limitsPanelId(slot)}><span class="wide-label">Limits</span><span class="narrow-label" aria-hidden="true">...</span></button>
-						<button class="small remove" aria-label="Remove filter {slot + 1}" title="Remove this filter" disabled={slots.length <= 1} onclick={() => remove(slot)}>x</button>
-					</td>
+	{#if slots.length === 0}
+		<p class="empty">No filters yet. Add some to fit an EQ, or pick a device or app with its own set.</p>
+	{:else}
+		<table class="mono">
+			<thead>
+				<tr>
+					<th><span class="sr-only">Move</span></th>
+					<th>#</th>
+					<th class="type" class:editable={typeChoices.length > 0}>Type</th>
+					<th>Hz</th>
+					<th>dB</th>
+					<th>Q</th>
+					<th class="knockout" title="How much the rms error grows with this filter off">Knockout</th>
+					<th><span class="sr-only">Pin</span></th>
+					<th><span class="sr-only">Limits and remove</span></th>
 				</tr>
-			{/each}
-		</tbody>
-	</table>
+			</thead>
+			<tbody bind:this={tbody}>
+				{#each slots as slotLimits, slot (slot)}
+					{@const filter = filters[slot] as Filter | undefined}
+					{@const pinned = studio.isLocked(slot)}
+					{@const knock = filter ? knockout(filter) : null}
+					{@const line = dropLine(slot)}
+					<tr
+						class="filter"
+						class:selected={studio.selectedSlot === slot}
+						class:idle={filter && isIdle(filter)}
+						class:moving={moving?.from === slot}
+						class:drop-above={line === 'above'}
+						class:drop-below={line === 'below'}
+					>
+						<td class="grip-cell">
+							<button class="grip" aria-label="Move filter {slot + 1}" title="Drag to reorder" onpointerdown={(event) => grab(slot, event)} onpointermove={dragRow} onpointerup={dropRow} onpointercancel={() => (moving = null)}></button>
+						</td>
+						<td><span class="number" class:unused={!filter || isIdle(filter)}>{slot + 1}</span></td>
+						<td class="type" class:editable={typeChoices.length > 0}>
+							{#if typeChoices.length > 0 && filter}
+								<select value={filter.type} onchange={(e) => studio.setSlotType(slot, e.currentTarget.value as SlotType)} aria-label="Filter {slot + 1} type">
+									{#each typeChoices as choice (choice)}
+										<option value={choice}>{typeLabels[choice]}</option>
+									{/each}
+								</select>
+							{:else}
+								{TYPE_LABELS[slotLimits.type]}
+							{/if}
+						</td>
+						{#if filter}
+							<td class="value">
+								<Knob
+									label="Turn filter {slot + 1} frequency"
+									value={filter.frequency}
+									range={FREQUENCY_RANGE}
+									limits={limitsOf(slotLimits.fc)}
+									log
+									disabled={isFixed(slotLimits.fc)}
+									onturn={(value, phase) => turn(slot, 'frequency', value, phase)}
+								/>
+								<input value={filter.frequency.toFixed(0)} inputmode="decimal" onchange={(e) => edit(slot, 'frequency', e.currentTarget.value)} aria-label="Filter {slot + 1} frequency" />
+							</td>
+							<td class="value">
+								<Knob
+									label="Turn filter {slot + 1} gain"
+									value={filter.gain}
+									range={gainKnobRange(slotLimits)}
+									limits={limitsOf(slotLimits.gain)}
+									bipolar
+									resetTo={0}
+									disabled={isFixed(slotLimits.gain)}
+									onturn={(value, phase) => turn(slot, 'gain', value, phase)}
+								/>
+								<input value={(Math.round(filter.gain * 10) / 10 || 0).toFixed(1)} inputmode="decimal" onchange={(e) => edit(slot, 'gain', e.currentTarget.value)} aria-label="Filter {slot + 1} gain" />
+							</td>
+							<td class="value">
+								<Knob
+									label="Turn filter {slot + 1} Q"
+									value={filter.q}
+									range={Q_KNOB_RANGE}
+									limits={limitsOf(slotLimits.q)}
+									log
+									disabled={isFixed(slotLimits.q)}
+									onturn={(value, phase) => turn(slot, 'q', value, phase)}
+								/>
+								<input value={filter.q.toFixed(2)} inputmode="decimal" onchange={(e) => edit(slot, 'q', e.currentTarget.value)} aria-label="Filter {slot + 1} Q" />
+							</td>
+							<td class="knockout">{knock === null || knock < NEGLIGIBLE_KNOCKOUT ? '-' : `+${knock.toFixed(2)}`}</td>
+							<td>
+								<button
+									class="small lock"
+									class:on={pinned}
+									onclick={() => (pinned ? studio.unlock(slot) : studio.pin(slot))}
+									title={pinned ? 'Pinned. The others fit around it. Click to let the solver move it.' : 'Pin it here and fit the others around it'}
+								>
+									{pinned ? 'Pinned' : 'Pin'}
+								</button>
+							</td>
+						{:else}
+							<td class="empty" colspan="5">-</td>
+						{/if}
+						<td class="row-actions">
+							<button class="small" class:on-limits={openLimits === slot} aria-expanded={openLimits === slot} aria-label="Limits for filter {slot + 1}" popovertarget={limitsPanelId(slot)}><span class="wide-label">Limits</span><span class="narrow-label" aria-hidden="true">...</span></button>
+							<button class="small remove" aria-label="Remove filter {slot + 1}" title="Remove this filter" onclick={() => remove(slot)}>x</button>
+						</td>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+	{/if}
 	{#each slots as slotLimits, slot (slot)}
 		<FloatingPanel
 			id={limitsPanelId(slot)}
@@ -238,6 +242,11 @@
 </div>
 
 <style>
+	.empty {
+		margin: 8px 0;
+		color: var(--muted);
+		font-size: 13px;
+	}
 	.table-wrap {
 		overflow-x: auto;
 	}

@@ -1,188 +1,150 @@
 <script lang="ts">
-	import Panel from './Panel.svelte';
-	import Planned from './Planned.svelte';
-	import type { BoundsMode, Library, LibraryItem } from '../lib/library.svelte';
+	import DeviceBar from './DeviceBar.svelte';
+	import DeviceEditor from './DeviceEditor.svelte';
+	import FitOptions from './FitOptions.svelte';
+	import FloatingPanel from './FloatingPanel.svelte';
+	import FilterTable from './FilterTable.svelte';
+	import type { BoundsMode, Library } from '../lib/library.svelte';
+	import type { Setup } from '../lib/setup.svelte';
 	import type { Studio } from '../lib/studio.svelte';
-	import type { FitLimits } from '../lib/types';
 
-	let { studio, library }: { studio: Studio; library: Library } = $props();
+	/** The EQ under the graph: which curve to move toward which, the device, and its filters. */
+	let { studio, setup, library }: { studio: Studio; setup: Setup; library: Library } = $props();
 
-	const FIT_LIMITS_HZ = [20000, 16000, 10000, 8000];
+	const DEVICE_PANEL_ID = 'device-settings';
+	const FIT_PANEL_ID = 'fit-options';
+	let showDevice = $state(false);
+	let showFit = $state(false);
 
 	const curves = $derived(library.items.filter((item) => item.kind === 'curve'));
-	const goals = $derived(library.items.filter((item) => item.id !== library.eq.measurementId));
-	const goal = $derived(library.goal);
-	const canAdd = $derived(studio.curves !== null && library.measurement !== undefined && goal !== undefined);
-
-	function goalLabel(item: LibraryItem): string {
-		if (item.kind === 'bounds') return `${item.name} (bounds)`;
-		return item.role === 'target' ? `${item.name} (target)` : `${item.name} (match it)`;
-	}
-
-	function setFitLimit(key: keyof FitLimits, text: string) {
-		const value = Number(text);
-		if (!Number.isFinite(value) || value <= 0) return;
-		studio.update({ fitLimits: { ...studio.inputs.fitLimits, [key]: value } });
-	}
+	const target = $derived(library.target);
+	const canAdd = $derived(studio.curves !== null && library.measurement !== undefined && target !== undefined);
 </script>
 
-<Panel title="EQ">
-	<label class="toggle">
-		<input type="checkbox" checked={library.eq.enabled} onchange={(event) => library.setEq({ enabled: event.currentTarget.checked })} />
-		Make an EQ that moves one curve toward another
-	</label>
-
-	{#if library.eq.enabled}
-		{#if curves.length === 0 || goals.length === 0}
-			<p class="hint">Add a measurement and a target under Curves first.</p>
-		{/if}
-		<label class="field">
-			<span>Measurement, the curve to EQ</span>
-			<select value={library.eq.measurementId ?? ''} onchange={(event) => library.setEq({ measurementId: event.currentTarget.value || null })}>
-				<option value="" disabled>Pick a curve</option>
-				{#each curves as item (item.id)}
-					<option value={item.id}>{item.name}</option>
-				{/each}
-			</select>
-		</label>
-		<label class="field">
-			<span>Goal, what it should sound like</span>
-			<select value={library.eq.goalId ?? ''} onchange={(event) => library.setEq({ goalId: event.currentTarget.value || null })}>
-				<option value="" disabled>Pick a curve</option>
-				{#each goals as item (item.id)}
-					<option value={item.id}>{goalLabel(item)}</option>
-				{/each}
-			</select>
-		</label>
-		{#if goal?.kind === 'bounds'}
+<section class="eq-panel" aria-label="EQ">
+	<header>
+		<div class="picks">
+			<h2>EQ</h2>
 			<label class="field">
-				<span>Inside the bounds</span>
-				<select value={library.eq.boundsMode} onchange={(event) => library.setEq({ boundsMode: event.currentTarget.value as BoundsMode })}>
-					<option value="bounds_center">Pull toward the middle</option>
-					<option value="keep_shape">Keep the headphone's shape</option>
+				<span>Measurement</span>
+				<select value={library.eq.measurementId ?? ''} onchange={(event) => library.setEq({ measurementId: event.currentTarget.value || null })}>
+					<option value="">None</option>
+					{#each curves as item (item.id)}
+						<option value={item.id} disabled={item.id === library.eq.targetId}>{item.name}</option>
+					{/each}
 				</select>
 			</label>
-		{:else if goal?.kind === 'curve' && goal.role === 'response'}
-			<p class="hint">The goal is another headphone, so the EQ makes the measurement sound like it.</p>
-		{/if}
-		<p class="hint">Each curve's DF compensation, from its settings, is used here too.</p>
-
-		<details class="fit">
-			<summary>Fit options</summary>
-			<div class="fit-body">
-				<div class="row">
-					<label class="field">
-						<span>Fit up to</span>
-						<select value={studio.inputs.fitMaxHz} onchange={(event) => studio.update({ fitMaxHz: Number(event.currentTarget.value) })}>
-							{#each FIT_LIMITS_HZ as limit (limit)}
-								<option value={limit}>{limit / 1000} kHz</option>
-							{/each}
-						</select>
-					</label>
-					<label class="field">
-						<span>Seed</span>
-						<input
-							type="number"
-							min="0"
-							value={studio.inputs.seed}
-							onchange={(event) => studio.update({ seed: Math.max(0, Math.floor(Number(event.currentTarget.value) || 0)) })}
-						/>
-					</label>
-				</div>
-				<div class="row">
-					<label class="field">
-						<span>Peak Q from</span>
-						<input inputmode="decimal" aria-label="Lowest peak Q" value={studio.inputs.fitLimits.peak_q_min} onchange={(event) => setFitLimit('peak_q_min', event.currentTarget.value)} />
-					</label>
-					<label class="field">
-						<span>to</span>
-						<input inputmode="decimal" aria-label="Highest peak Q" value={studio.inputs.fitLimits.peak_q_max} onchange={(event) => setFitLimit('peak_q_max', event.currentTarget.value)} />
-					</label>
-				</div>
-				<div class="row">
-					<label class="field">
-						<span>Shelf Q from</span>
-						<input inputmode="decimal" aria-label="Lowest shelf Q" value={studio.inputs.fitLimits.shelf_q_min} onchange={(event) => setFitLimit('shelf_q_min', event.currentTarget.value)} />
-					</label>
-					<label class="field">
-						<span>to</span>
-						<input inputmode="decimal" aria-label="Highest shelf Q" value={studio.inputs.fitLimits.shelf_q_max} onchange={(event) => setFitLimit('shelf_q_max', event.currentTarget.value)} />
-					</label>
-					<label class="field">
-						<span>Shelves split at, Hz</span>
-						<input inputmode="decimal" aria-label="Shelf split frequency" value={studio.inputs.fitLimits.shelf_split_hz} onchange={(event) => setFitLimit('shelf_split_hz', event.currentTarget.value)} />
-					</label>
-				</div>
-				<p class="hint">
-					These keep free filters sensible, inside what the device allows. Narrow peaks chase measurement noise, shelves overshoot past Q 1, and the split keeps a low shelf low and
-					a high shelf high. Pinned filters only follow the device.
-				</p>
-				<Planned title="Target builder" detail="Start from any target and adjust the bass shelf, tilt and ear gain." when="Milestone 3" />
-				<Planned title="Weighting curve" detail="Make some frequencies count more in the fit." when="Planned" />
+			<label class="field">
+				<span>Target</span>
+				<select value={library.eq.targetId ?? ''} onchange={(event) => library.setEq({ targetId: event.currentTarget.value || null })}>
+					<option value="">None</option>
+					{#each library.items as item (item.id)}
+						<option value={item.id} disabled={item.id === library.eq.measurementId}>{item.name}</option>
+					{/each}
+				</select>
+			</label>
+			{#if target?.kind === 'bounds'}
+				<label class="field">
+					<span>Inside the bounds</span>
+					<select value={library.eq.boundsMode} onchange={(event) => library.setEq({ boundsMode: event.currentTarget.value as BoundsMode })}>
+						<option value="bounds_center">Pull toward the middle</option>
+						<option value="keep_shape">Keep the headphone's shape</option>
+					</select>
+				</label>
+			{/if}
+			<div class="buttons">
+				<button class:on={showFit} popovertarget={FIT_PANEL_ID} aria-expanded={showFit}>Fit options</button>
+				<button onclick={() => library.addFromEq('after')} disabled={!canAdd} title="Add the measurement after this EQ to the curve list">Add result</button>
+				<button onclick={() => library.addFromEq('eq')} disabled={!canAdd} title="Add the EQ's own curve to the curve list">Add EQ</button>
+				<button class:on={showDevice} popovertarget={DEVICE_PANEL_ID} aria-expanded={showDevice}>Device settings</button>
 			</div>
-		</details>
-
-		<div class="add">
-			<button onclick={() => library.addFromEq('after')} disabled={!canAdd}>Add the result as a curve</button>
-			<button onclick={() => library.addFromEq('eq')} disabled={!canAdd}>Add the EQ as a curve</button>
+			<FloatingPanel id={FIT_PANEL_ID} title="Fit options" width={460} bind:open={showFit}>
+				<FitOptions {studio} />
+			</FloatingPanel>
+			<FloatingPanel id={DEVICE_PANEL_ID} title="Device settings" width={680} bind:open={showDevice}>
+				<DeviceEditor {setup} />
+			</FloatingPanel>
 		</div>
-	{/if}
-</Panel>
+		<DeviceBar {studio} {setup} />
+	</header>
+	<div class="table-scroll">
+		{#if setup.profile}
+			<FilterTable {studio} {setup} />
+		{:else}
+			<p class="muted">Pick a device or app, or start a custom one, and the filters show up here.</p>
+		{/if}
+	</div>
+</section>
 
 <style>
-	.toggle {
+	.eq-panel {
 		display: flex;
-		align-items: center;
+		flex-direction: column;
+		min-height: 0;
+		min-width: 0;
+		background: var(--panel);
+		border: 1px solid var(--grid);
+		border-radius: var(--radius);
+	}
+	header {
+		display: flex;
+		flex-direction: column;
 		gap: 8px;
+		padding: 10px 14px;
+		border-bottom: 1px solid var(--grid);
+	}
+	.picks {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		gap: 8px 14px;
+	}
+	h2 {
+		font-size: 14px;
+		padding-bottom: 6px;
 	}
 	.field {
 		display: flex;
 		flex-direction: column;
-		gap: 4px;
+		gap: 3px;
+		min-width: 0;
+		font-size: 11.5px;
+		color: var(--text-secondary);
 	}
 	select {
-		max-width: 100%;
-	}
-	.hint {
-		margin: 0;
-		font-size: 12px;
-		color: var(--muted);
-	}
-	.fit summary {
-		cursor: pointer;
-		color: var(--text-secondary);
-		width: fit-content;
-	}
-	.fit-body {
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-		margin-top: 8px;
-	}
-	.row {
-		display: flex;
-		gap: 10px;
-		align-items: flex-end;
-	}
-	.row .field {
-		font-size: 12px;
-		color: var(--text-secondary);
-	}
-	.row select,
-	.row input {
-		height: 32px;
+		height: 30px;
 		box-sizing: border-box;
-		font-size: 14px;
+		width: 16em;
+		max-width: 100%;
+		font-size: 13px;
 	}
-	.row input {
-		width: 5.5em;
-	}
-	.add {
+	/* The buttons sit at the far right of the row when there's room. */
+	.buttons {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 6px;
+		margin-left: auto;
 	}
-	.add button {
+	.buttons button {
 		font-size: 12.5px;
+	}
+	.buttons button.on {
+		border-color: var(--after);
+	}
+	/* Scrolls on its own when there are more filters than room, so the graph keeps its share. */
+	.table-scroll {
+		flex: 1 1 auto;
+		min-height: 0;
+		overflow-y: auto;
+		padding: 4px 14px 10px;
+		scrollbar-width: thin;
+	}
+	.muted {
+		margin: 6px 0;
+	}
+	@media (max-width: 800px) {
+		.buttons {
+			margin-left: 0;
+		}
 	}
 </style>

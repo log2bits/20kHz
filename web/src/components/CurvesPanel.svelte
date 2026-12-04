@@ -2,7 +2,7 @@
 	import CurveSettings from './CurveSettings.svelte';
 	import FloatingPanel from './FloatingPanel.svelte';
 	import Panel from './Panel.svelte';
-	import type { Library, LibraryItem } from '../lib/library.svelte';
+	import type { Library } from '../lib/library.svelte';
 	import type { NamedCurve } from '../lib/types';
 
 	let { library, compensations }: { library: Library; compensations: NamedCurve[] } = $props();
@@ -26,12 +26,20 @@
 		lowerFiles = [];
 	}
 
-	function eqTag(item: LibraryItem): string {
-		if (!library.eq.enabled) return '';
-		if (item.id === library.eq.measurementId) return 'measurement';
-		if (item.id === library.eq.goalId) return 'goal';
-		return '';
-	}
+	/** A gear outline in a 24 by 24 box, teeth alternating between two radii. */
+	const COG_TEETH = 8;
+	const COG_PATH = (() => {
+		const points: string[] = [];
+		const stepsPerTooth = 4;
+		const radii = [10.5, 10.5, 8, 8];
+		const total = COG_TEETH * stepsPerTooth;
+		for (let step = 0; step < total; step++) {
+			const angle = ((step + 0.5) / total) * 2 * Math.PI;
+			const radius = radii[step % stepsPerTooth];
+			points.push(`${(12 + radius * Math.cos(angle)).toFixed(2)} ${(12 + radius * Math.sin(angle)).toFixed(2)}`);
+		}
+		return `M${points.join('L')}Z`;
+	})();
 
 	const settingsPanelId = (id: string) => `curve-settings-${id}`;
 </script>
@@ -44,7 +52,7 @@
 	{:else}
 		<ul class="items">
 			{#each library.items as item (item.id)}
-				{@const tag = eqTag(item)}
+				{@const isFlat = library.flatId === item.id}
 				<li>
 					<div class="row">
 						<button
@@ -57,7 +65,7 @@
 							<span
 								class="swatch"
 								class:off={!item.visible}
-								class:dashed={item.kind === 'curve' && item.role === 'target'}
+								class:dashed={item.id === library.eq.targetId}
 								class:band={item.kind === 'bounds'}
 								style:--swatch={item.color}
 							></span>
@@ -65,8 +73,26 @@
 						<button class="name" class:off={!item.visible} popovertarget={settingsPanelId(item.id)}>
 							{item.name}
 						</button>
-						{#if tag}<span class="tag">{tag}</span>{/if}
-						<button class="small" class:on={library.openId === item.id} popovertarget={settingsPanelId(item.id)} aria-expanded={library.openId === item.id}>Settings</button>
+						<button
+							class="icon"
+							class:on={isFlat}
+							onclick={() => library.toggleFlat(item.id)}
+							aria-pressed={isFlat}
+							aria-label="Draw {item.name} as flat"
+							title={isFlat ? 'Back to drawing every curve as measured' : 'Draw this curve as flat, with the others relative to it'}
+						>
+							<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h12" /><path d="M2 4v8M14 4v8" class="ends" /></svg>
+						</button>
+						<button
+							class="icon"
+							class:on={library.openId === item.id}
+							popovertarget={settingsPanelId(item.id)}
+							aria-expanded={library.openId === item.id}
+							aria-label="{item.name} settings"
+							title="Settings"
+						>
+							<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d={COG_PATH} /></svg>
+						</button>
 						<button class="small remove" onclick={() => library.remove(item.id)} aria-label="Remove {item.name}" title="Remove">x</button>
 					</div>
 					<FloatingPanel
@@ -88,10 +114,6 @@
 		<label class="add-button">
 			<span>Add a curve</span>
 			<input type="file" accept={CURVE_FILES} multiple onchange={(event) => library.addFiles(filesOf(event))} />
-		</label>
-		<label class="add-button">
-			<span>Add a target</span>
-			<input type="file" accept={CURVE_FILES} multiple onchange={(event) => library.addFiles(filesOf(event), 'target')} />
 		</label>
 		<button class="add-button" onclick={() => (addingBounds = !addingBounds)} aria-expanded={addingBounds}>Add bounds</button>
 	</div>
@@ -172,10 +194,32 @@
 	.name.off {
 		color: var(--muted);
 	}
-	.tag {
+	.icon {
 		flex: none;
-		font-size: 11px;
-		color: var(--after);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 26px;
+		height: 24px;
+		padding: 0;
+		color: var(--text-secondary);
+	}
+	.icon svg {
+		width: 15px;
+		height: 15px;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.8;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.icon .ends {
+		stroke-width: 1.4;
+		opacity: 0.6;
+	}
+	.icon.on {
+		border-color: var(--after);
+		color: var(--text);
 	}
 	.small {
 		font-size: 12px;
@@ -185,10 +229,7 @@
 	.remove {
 		color: var(--muted);
 	}
-	.small.on {
-		border-color: var(--after);
-	}
-	.add {
+		.add {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 6px;

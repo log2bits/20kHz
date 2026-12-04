@@ -9,7 +9,6 @@ import type { DeviceProfile, NamedCurve, Slot } from './types';
 /** The device menu's entry for a profile built or changed by hand. */
 export const CUSTOM_PROFILE = 'custom';
 /** Two shelves and ten peaks, the layout most people start from by hand. */
-export const DEFAULT_PROFILE = 'Equalizer APO, 2 shelves and 10 peaks';
 const EDITED_SUFFIX = ' (edited)';
 
 function errorText(error: unknown): string {
@@ -74,7 +73,7 @@ export class Setup {
 
 	setFilterCount(count: number): void {
 		const slots = this.slots;
-		if (!this.profile || !Number.isInteger(count) || count < 1 || count === slots.length) return;
+		if (!this.profile || !Number.isInteger(count) || count < 0 || count === slots.length) return;
 		const kept = slots.slice(0, count);
 		const added = Array.from({ length: Math.max(0, count - slots.length) }, () => slotLike(slots[slots.length - 1]));
 		const sources = [...kept.map((_, index) => index), ...added.map(() => null)];
@@ -87,7 +86,7 @@ export class Setup {
 
 	removeFilter(index: number): void {
 		const slots = this.slots;
-		if (!this.profile || slots.length <= 1) return;
+		if (!this.profile || slots.length === 0) return;
 		const sources = this.unchangedSlots().filter((slot) => slot !== index);
 		this.edit(withSlots(this.profile, sources.map((slot) => slots[slot])), sources);
 	}

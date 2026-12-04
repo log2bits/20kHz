@@ -1,5 +1,6 @@
-// The curves on the graph and what each one is for. Any curve can be shown, hidden, DF
-// compensated and smoothed. The EQ picks one as the measurement and another as the goal.
+// The curves on the graph. Any curve can be shown, hidden, DF compensated, smoothed, or made
+// the flat reference the others are drawn against. The EQ picks one as its measurement and
+// another as its target.
 
 import { resample, smooth, subtract } from './curveMath';
 import type { CatalogEntry } from './catalog';
@@ -14,8 +15,6 @@ export const CUSTOM_COMPENSATION = 'custom';
 /** 1/N octave. 0 is no smoothing. */
 export const SMOOTHING_CHOICES = [0, 3, 6, 12, 24];
 
-/** A response is drawn solid. A target is drawn dashed, as something to aim at. */
-export type CurveRole = 'response' | 'target';
 export type BoundsMode = 'bounds_center' | 'keep_shape';
 
 interface ItemCommon {
@@ -34,7 +33,6 @@ interface ItemCommon {
 }
 export interface CurveItem extends ItemCommon {
 	kind: 'curve';
-	role: CurveRole;
 	source: LoadedCurve;
 }
 /** An upper and lower bound, drawn as one shaded band with a dashed center. */
@@ -44,7 +42,7 @@ export interface BoundsItem extends ItemCommon {
 	lower: LoadedCurve;
 }
 export type LibraryItem = CurveItem | BoundsItem;
-export type ItemSettings = Partial<Pick<ItemCommon, 'name' | 'visible' | 'smoothing' | 'leveled'> & { role: CurveRole }>;
+export type ItemSettings = Partial<Pick<ItemCommon, 'name' | 'visible' | 'smoothing' | 'leveled'>>;
 
 /** An item on the display grid, after its DF and smoothing. For bounds, `values` is the center. */
 export interface ProcessedItem {
@@ -54,14 +52,15 @@ export interface ProcessedItem {
 }
 
 export interface EqChoice {
-	enabled: boolean;
 	measurementId: string | null;
-	goalId: string | null;
+	/** A curve to match, or bounds to land inside. */
+	targetId: string | null;
 	boundsMode: BoundsMode;
 }
 
-const RESPONSE_COLORS = ['var(--curve-1)', 'var(--curve-2)', 'var(--curve-3)', 'var(--curve-4)', 'var(--curve-5)', 'var(--curve-6)'];
-const TARGET_COLORS = ['var(--center)', 'var(--curve-7)', 'var(--curve-8)', ...RESPONSE_COLORS];
+const CURVE_COLORS = Array.from({ length: 8 }, (_, index) => `var(--curve-${index + 1})`);
+/** Bounds start on gray, so a band doesn't fight the curves inside it. */
+const BOUNDS_COLORS = ['var(--center)', ...CURVE_COLORS];
 const MADE_BY_EQ = 'Made from the EQ in this app';
 
 function errorText(error: unknown): string {
@@ -70,7 +69,9 @@ function errorText(error: unknown): string {
 
 export class Library {
 	items = $state<LibraryItem[]>([]);
-	eq = $state<EqChoice>({ enabled: false, measurementId: null, goalId: null, boundsMode: 'bounds_center' });
+	eq = $state<EqChoice>({ measurementId: null, targetId: null, boundsMode: 'bounds_center' });
+	/** The curve drawn as 0 dB, with every other curve shown relative to it. */
+	flatId = $state<string | null>(null);
 	/** The item whose settings are open, if any. */
 	openId = $state<string | null>(null);
 	error = $state('');
@@ -94,8 +95,8 @@ export class Library {
 		return item?.kind === 'curve' ? item : undefined;
 	}
 
-	get goal(): LibraryItem | undefined {
-		return this.find(this.eq.goalId);
+	get target(): LibraryItem | undefined {
+		return this.find(this.eq.targetId);
 	}
 
 	/** The DF curve an item is taken off by, or null when it's already compensated. */
@@ -140,18 +141,17 @@ export class Library {
 
 	private addItem(item: LibraryItem): LibraryItem {
 		this.items.push(item);
-		this.fillEqPicks();
 		this.sync();
 		return this.items[this.items.length - 1];
 	}
 
 	/** Pick one file, or two for left and right, which get averaged into one curve. */
-	async addFiles(files: FileList | File[], role: CurveRole = 'response'): Promise<void> {
+	async addFiles(files: FileList | File[]): Promise<void> {
 		if (files.length === 0) return;
 		this.error = '';
 		try {
 			const source = await curveFromFiles(files);
-			const item = this.addItem({ ...this.common(source.curve.meta.name, role === 'target' ? TARGET_COLORS : RESPONSE_COLORS), kind: 'curve', role, source });
+			const item = this.addItem({ ...this.common(source.curve.meta.name, CURVE_COLORS), kind: 'curve', source });
 			this.openId = item.id;
 		} catch (error) {
 			this.error = `${files[0].name}: ${errorText(error)}`;
@@ -178,16 +178,15 @@ export class Library {
 			const fromEntry = { catalogId: entry.id, df: entry.df ?? NO_COMPENSATION };
 			if (entry.kind === 'bounds') {
 				const [upper, lower] = await Promise.all([fetchCurve([entry.upper!]), fetchCurve([entry.lower!])]);
-				this.addItem({ ...this.common(entry.name, TARGET_COLORS), ...fromEntry, kind: 'bounds', upper: credited(upper), lower: credited(lower) });
+				this.addItem({ ...this.common(entry.name, BOUNDS_COLORS), ...fromEntry, kind: 'bounds', upper: credited(upper), lower: credited(lower) });
 			} else if (entry.kind === 'compensation') {
 				const builtin = this.setup.compensations.find((compensation) => compensation.id === entry.builtinId);
 				if (!builtin) throw new Error(`${entry.name} isn't built in`);
 				const source = { curve: structuredClone($state.snapshot(builtin.curve)) as Curve, note: builtin.note ?? 'Built in', warnings: [] };
-				this.addItem({ ...this.common(entry.name, RESPONSE_COLORS), catalogId: entry.id, kind: 'curve', role: 'response', source: credited(source) });
+				this.addItem({ ...this.common(entry.name, CURVE_COLORS), catalogId: entry.id, kind: 'curve', source: credited(source) });
 			} else {
-				const role: CurveRole = entry.kind === 'target' ? 'target' : 'response';
 				const source = credited(await fetchCurve(entry.files ?? []));
-				this.addItem({ ...this.common(entry.name, role === 'target' ? TARGET_COLORS : RESPONSE_COLORS), ...fromEntry, kind: 'curve', role, source });
+				this.addItem({ ...this.common(entry.name, CURVE_COLORS), ...fromEntry, kind: 'curve', source });
 			}
 		} catch (error) {
 			this.error = `${entry.name}: ${errorText(error)}`;
@@ -200,7 +199,7 @@ export class Library {
 		this.error = '';
 		try {
 			const [upper, lower] = await Promise.all([curveFromFiles(upperFiles), curveFromFiles(lowerFiles)]);
-			this.addItem({ ...this.common(`${upper.curve.meta.name} bounds`, TARGET_COLORS), kind: 'bounds', upper, lower });
+			this.addItem({ ...this.common(`${upper.curve.meta.name} bounds`, BOUNDS_COLORS), kind: 'bounds', upper, lower });
 		} catch (error) {
 			this.error = errorText(error);
 		}
@@ -220,9 +219,8 @@ export class Library {
 			history: [],
 		};
 		const item = this.addItem({
-			...this.common(name, RESPONSE_COLORS),
+			...this.common(name, CURVE_COLORS),
 			kind: 'curve',
-			role: 'response',
 			source: { curve, note: MADE_BY_EQ, warnings: [] },
 		});
 		// The EQ is a change in level, so it stays around 0 dB where it was made.
@@ -232,8 +230,8 @@ export class Library {
 	remove(id: string): void {
 		this.items = this.items.filter((item) => item.id !== id);
 		if (this.eq.measurementId === id) this.eq.measurementId = null;
-		if (this.eq.goalId === id) this.eq.goalId = null;
-		this.fillEqPicks();
+		if (this.eq.targetId === id) this.eq.targetId = null;
+		if (this.flatId === id) this.flatId = null;
 		this.sync();
 	}
 
@@ -265,23 +263,18 @@ export class Library {
 
 	setEq(change: Partial<EqChoice>): void {
 		Object.assign(this.eq, change);
-		this.fillEqPicks();
 		this.sync();
 	}
 
-	/** With the EQ on, fills an empty measurement or goal pick with the likeliest curve. */
-	private fillEqPicks(): void {
-		if (!this.eq.enabled) return;
-		const curves = this.items.filter((item): item is CurveItem => item.kind === 'curve');
-		this.eq.measurementId ??= curves.find((item) => item.role === 'response')?.id ?? null;
-		const others = this.items.filter((item) => item.id !== this.eq.measurementId);
-		this.eq.goalId ??= (others.find((item) => item.kind === 'bounds' || item.role === 'target') ?? others[0])?.id ?? null;
+	/** Makes a curve the flat reference, or turns that off when it already is. */
+	toggleFlat(id: string): void {
+		this.flatId = this.flatId === id ? null : id;
 	}
 
-	/** Hands the EQ's picks to the solver. With the EQ off it has nothing to solve. */
+	/** Hands the EQ's picks to the solver. */
 	private sync(): void {
-		const measurement = this.eq.enabled ? this.measurement : undefined;
-		const goal = this.eq.enabled ? this.goal : undefined;
+		const measurement = this.measurement;
+		const goal = this.target;
 		const snapshot = (curve: Curve | null | undefined) => (curve ? ($state.snapshot(curve) as Curve) : null);
 		const change: Partial<Inputs> = {
 			measurement: snapshot(measurement?.source.curve),
@@ -294,7 +287,9 @@ export class Library {
 		if (goal?.kind === 'bounds') {
 			Object.assign(change, { goalMode: this.eq.boundsMode, upper: snapshot(goal.upper.curve), lower: snapshot(goal.lower.curve) });
 		} else if (goal) {
-			Object.assign(change, { goalMode: goal.role === 'target' ? 'target' : 'match', target: snapshot(goal.source.curve) });
+			// Match smooths the target like the measurement, so two measured headphones compare
+			// fairly. A target curve is already smooth, so it hardly changes.
+			Object.assign(change, { goalMode: 'match', target: snapshot(goal.source.curve) });
 		}
 		this.studio.update(change);
 	}
@@ -311,14 +306,15 @@ export class Library {
 			this.items = [];
 			this.openId = null;
 			const df = example.compensation ?? NO_COMPENSATION;
-			const measurementItem: CurveItem = { ...this.common(measurement.curve.meta.name, RESPONSE_COLORS), kind: 'curve', role: 'response', df, source: measurement };
+			const measurementItem: CurveItem = { ...this.common(measurement.curve.meta.name, CURVE_COLORS), kind: 'curve', df, source: measurement };
 			this.items.push(measurementItem);
 			const goalItem: LibraryItem = bounds
-				? { ...this.common('Bounds', TARGET_COLORS), kind: 'bounds', ...bounds }
-				: { ...this.common(target ? target.curve.meta.name : '', RESPONSE_COLORS), kind: 'curve', role: 'response', df, source: target as LoadedCurve };
+				? { ...this.common('Bounds', BOUNDS_COLORS), kind: 'bounds', ...bounds }
+				: { ...this.common(target ? target.curve.meta.name : '', CURVE_COLORS), kind: 'curve', df, source: target as LoadedCurve };
 			this.items.push(goalItem);
 			this.setup.chooseProfile(example.profile);
-			this.eq = { enabled: true, measurementId: measurementItem.id, goalId: goalItem.id, boundsMode: 'bounds_center' };
+			this.flatId = null;
+			this.eq = { measurementId: measurementItem.id, targetId: goalItem.id, boundsMode: 'bounds_center' };
 			this.sync();
 		} catch (error) {
 			this.error = errorText(error);

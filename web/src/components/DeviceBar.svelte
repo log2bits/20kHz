@@ -57,7 +57,7 @@
 	{#if profile}
 		<label class="field">
 			<span>Filters</span>
-			<input class="count" type="number" min="1" max={MAX_FILTERS} value={setup.slots.length} onchange={(event) => setup.setFilterCount(Number(event.currentTarget.value))} />
+			<input class="count" type="number" min="0" max={MAX_FILTERS} value={setup.slots.length} onchange={(event) => setup.setFilterCount(Number(event.currentTarget.value))} />
 		</label>
 		<label class="field">
 			<span>Volume</span>

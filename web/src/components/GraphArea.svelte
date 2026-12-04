@@ -3,7 +3,7 @@
 	import Graph, { type Band, type Handle, type Series, type ThinLine } from './Graph.svelte';
 	import { RIG_NAMES } from '../lib/catalog';
 	import { savePng, saveSvg } from '../lib/imageExport';
-	import { DISPLAY_GRID, levelOf, resample, shift } from '../lib/curveMath';
+	import { DISPLAY_GRID, fillGaps, levelOf, resample, shift, subtract } from '../lib/curveMath';
 	import { COLORS } from '../lib/plot';
 	import { Tween } from 'svelte/motion';
 	import { cubicOut } from 'svelte/easing';
@@ -27,29 +27,28 @@
 	/** The EQ's own lines on the main graph that are switched off. The EQ curve starts off. */
 	let hiddenOverlays = $state<Set<string>>(new Set([EQ_ID]));
 
-	const eqOn = $derived(library.eq.enabled);
-	const report = $derived(eqOn ? studio.report : null);
-	const curves = $derived(eqOn ? studio.curves : null);
+	const report = $derived(studio.report);
+	const curves = $derived(studio.curves);
 	/** The solver's grid. The main graph redraws everything on DISPLAY_GRID. */
 	const solverFrequencies = $derived(report?.frequencies ?? studio.preview?.frequencies ?? []);
 	const onDisplayGrid = (values: number[]) => resample(solverFrequencies, values);
-	/** Without a goal nothing is solved, and filters only move by hand. */
+	/** Without a target nothing is solved, and filters only move by hand. */
 	const byHand = $derived(studio.request === null);
-	const measurementItem = $derived(eqOn ? library.measurement : undefined);
+	const measurementItem = $derived(library.measurement);
 	const measurementName = $derived(measurementItem?.name ?? 'Curves');
 
-	/** The goal's level from 200 Hz to 2 kHz, taken off the EQ's lines so they sit on the goal as drawn. */
-	const goalLevel = $derived(report ? levelOf(report.center, report.frequencies) : 0);
+	/** The target's level from 200 Hz to 2 kHz, taken off the EQ's lines so they sit on the target as drawn. */
+	const targetLevel = $derived(report ? levelOf(report.center, report.frequencies) : 0);
 
 	/** How far to move an item so it lines up. The EQ's measurement lines up with where the
-	 *  solver put it against the goal, so the after-EQ line starts from it. */
+	 *  solver put it against the target, so the after-EQ line starts from it. */
 	function offsetFor(item: LibraryItem, values: number[]): number {
 		if (!item.leveled) return 0;
-		if (report && item.id === library.eq.measurementId) return levelOf(report.before, report.frequencies) - goalLevel - levelOf(values);
+		if (report && item.id === library.eq.measurementId) return levelOf(report.before, report.frequencies) - targetLevel - levelOf(values);
 		return -levelOf(values);
 	}
 
-	const drawnItems = $derived(
+	const placedItems = $derived(
 		library.items.map((item) => {
 			const processed = library.process(item);
 			const offset = offsetFor(item, processed.values);
@@ -62,6 +61,25 @@
 		}),
 	);
 
+	const FLAT = DISPLAY_GRID.map(() => 0);
+	/** The flat curve as drawn, taken off the other curves so it lies at 0 dB and they show
+	 *  their difference from it. Eased like the range, so switching it slides the curves over. */
+	const reference = new Tween<number[]>(FLAT, { duration: RANGE_EASE_MS, easing: cubicOut });
+	$effect(() => {
+		const flatItem = placedItems.find(({ item }) => item.id === library.flatId);
+		reference.target = flatItem ? fillGaps(flatItem.values) : FLAT;
+	});
+	const relative = (values: number[]) => subtract(values, reference.current);
+
+	const drawnItems = $derived(
+		placedItems.map(({ item, values, upper, lower }) => ({
+			item,
+			values: relative(values),
+			upper: upper && relative(upper),
+			lower: lower && relative(lower),
+		})),
+	);
+
 	const mainBands = $derived(
 		drawnItems.flatMap(({ item, upper, lower }): Band[] =>
 			upper && lower ? [{ id: item.id, upper, lower, color: item.color, hidden: !item.visible }] : [],
@@ -70,12 +88,12 @@
 
 	const mainSeries = $derived.by((): Series[] => {
 		const series: Series[] = drawnItems.map(({ item, values }) => {
-			const dashed = item.kind === 'bounds' || item.role === 'target';
+			const dashed = item.id === library.eq.targetId;
 			return { id: item.id, label: item.name, color: item.color, values, dashed, width: dashed ? 1.4 : 1.8, hidden: !item.visible };
 		});
 		if (curves && measurementItem) {
 			const after = onDisplayGrid(curves.after);
-			series.push({ id: AFTER_ID, label: 'After EQ', color: COLORS.after, values: report ? shift(after, -goalLevel) : after, width: 2.1, hidden: hiddenOverlays.has(AFTER_ID) });
+			series.push({ id: AFTER_ID, label: 'After EQ', color: COLORS.after, values: relative(report ? shift(after, -targetLevel) : after), width: 2.1, hidden: hiddenOverlays.has(AFTER_ID) });
 		}
 		if (curves) series.push({ id: EQ_ID, label: 'EQ', color: COLORS.eq, values: onDisplayGrid(curves.eq), width: 1.6, hidden: hiddenOverlays.has(EQ_ID) });
 		return series;
@@ -93,7 +111,7 @@
 		hiddenOverlays = next;
 	}
 
-	const shownFilters = $derived(eqOn ? (studio.shown?.filters ?? []) : []);
+	const shownFilters = $derived(studio.shown?.filters ?? []);
 	const thinLines = $derived(
 		(curves?.filters ?? []).map((values, slot): ThinLine => ({ label: String(slot + 1), values: onDisplayGrid(values), highlighted: studio.selectedSlot === slot })),
 	);
@@ -143,8 +161,10 @@
 	}
 	const mainStats = $derived.by(() => {
 		if (library.items.length === 0) return 'Add curves on the left to draw them here.';
-		if (!eqOn) return 'Click a name below the graph to hide or show it. Turn on the EQ panel to fit filters.';
-		if (!report) return byHand ? 'No goal yet, so filters only move by hand. Drag a number to move one, scroll on it to change Q.' : '';
+		if (!report) {
+			if (shownFilters.length === 0) return 'Click a name below the graph to hide or show it. Pick a measurement and a target under the graph to fit an EQ.';
+			return byHand ? 'No target yet, so filters only move by hand. Drag a number to move one, scroll on it to change Q.' : '';
+		}
 		const parts = [compare(report.before_stats, report.after_stats)];
 		parts.push(`max EQ ${report.max_eq_db >= 0 ? '+' : ''}${report.max_eq_db.toFixed(1)} dB`);
 		if (studio.inputs.profile?.preamp) parts.push(`preamp ${report.preamp.toFixed(1)} dB`);
@@ -159,7 +179,7 @@
 		return known.length > 0 ? `${meta.name}, ${known.join(', ')}` : `${meta.name}. Source and rig not set.`;
 	}
 	const credit = $derived(measurementItem ? creditFor(measurementItem.source.curve.meta) : '');
-	const title = $derived(eqOn && measurementItem ? `${measurementItem.name}, ${studio.inputs.profile?.name ?? ''}` : 'Frequency response');
+	const title = $derived(measurementItem ? `${measurementItem.name}, ${studio.inputs.profile?.name ?? ''}` : 'Frequency response');
 </script>
 
 {#snippet saveButtons()}

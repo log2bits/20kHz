@@ -1,7 +1,7 @@
 <script lang="ts">
 	import DfPicker from './DfPicker.svelte';
 	import Planned from './Planned.svelte';
-	import { SMOOTHING_CHOICES, type CurveRole, type Library, type LibraryItem } from '../lib/library.svelte';
+	import { SMOOTHING_CHOICES, type Library, type LibraryItem } from '../lib/library.svelte';
 	import type { LoadedCurve } from '../lib/loading';
 	import type { NamedCurve } from '../lib/types';
 
@@ -22,16 +22,6 @@
 		<span>Name</span>
 		<input value={item.name} onchange={(event) => library.change(item.id, { name: event.currentTarget.value.trim() || item.name })} />
 	</label>
-
-	{#if item.kind === 'curve'}
-		<label class="field">
-			<span>Drawn as</span>
-			<select value={item.role} onchange={(event) => library.change(item.id, { role: event.currentTarget.value as CurveRole })}>
-				<option value="response">A response (solid line)</option>
-				<option value="target">A target (dashed line)</option>
-			</select>
-		</label>
-	{/if}
 
 	<DfPicker
 		{compensations}
