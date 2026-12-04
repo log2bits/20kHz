@@ -1,10 +1,11 @@
 <script lang="ts">
 	import CurveFileInput from './CurveFileInput.svelte';
+	import DfPicker from './DfPicker.svelte';
 	import Panel from './Panel.svelte';
 	import Planned from './Planned.svelte';
 	import { COLORS } from '../lib/plot';
 	import { GOAL_LABELS, type GoalMode } from '../lib/request';
-	import type { Setup } from '../lib/setup.svelte';
+	import { SAME_RIG, type Setup } from '../lib/setup.svelte';
 	import type { Studio } from '../lib/studio.svelte';
 	import type { FitLimits } from '../lib/types';
 
@@ -21,6 +22,28 @@
 	const isBounds = $derived(studio.inputs.goalMode === 'bounds_center' || studio.inputs.goalMode === 'keep_shape');
 </script>
 
+{#snippet rigPicker(label: string)}
+	<DfPicker
+		{setup}
+		{label}
+		value={setup.targetCompensationChoice}
+		first={{ id: SAME_RIG, label: 'Same rig as the measurement' }}
+		uploadSlot="targetCompensation"
+		onchoose={(id) => setup.chooseTargetCompensation(id)}
+	/>
+	<details class="explain">
+		<summary>Why does the rig matter?</summary>
+		<p>
+			A raw curve still has the ear of the rig it was made on in it, and every rig's ear is a bit different. A raw target made on a B&K 5128 won't line up with a measurement
+			from a 711 coupler, mostly above 2 kHz.
+		</p>
+		<p>
+			Pick the target's rig and the app takes that rig's DF off the target and the measurement rig's DF off the measurement. Both end up with no ear in them, so they can be
+			compared.
+		</p>
+	</details>
+{/snippet}
+
 <Panel title="Target" swatch={COLORS.center} dashed>
 	<div class="group">
 		<label class="field">
@@ -34,14 +57,25 @@
 		{#if isBounds}
 			<CurveFileInput {setup} slot="upper" label="Upper bound (DF-compensated)" />
 			<CurveFileInput {setup} slot="lower" label="Lower bound (DF-compensated)" />
+			<p class="hint">Bounds are always DF-compensated, so they work with a measurement from any rig.</p>
 		{:else if studio.inputs.goalMode === 'target'}
 			<CurveFileInput {setup} slot="target" label="Target curve" />
 			<label class="check">
 				<input type="checkbox" checked={studio.inputs.targetIsRaw} onchange={(event) => studio.update({ targetIsRaw: event.currentTarget.checked })} />
-				Target includes the ear (raw, gets the DF removed)
+				Target includes the ear (raw)
 			</label>
+			{#if studio.inputs.targetIsRaw}
+				{@render rigPicker('Target made on')}
+			{:else}
+				<p class="hint">A compensated target has the ear taken out already, so it works with a measurement from any rig.</p>
+			{/if}
 		{:else}
-			<CurveFileInput {setup} slot="target" label="Other headphone, same rig" />
+			<CurveFileInput {setup} slot="target" label="Other headphone" />
+			{#if studio.inputs.measurementCompensated}
+				<p class="hint">Treated as DF-compensated, like the measurement.</p>
+			{:else}
+				{@render rigPicker('Other headphone measured on')}
+			{/if}
 		{/if}
 	</div>
 
@@ -99,7 +133,6 @@
 
 	<div class="group">
 		<Planned title="Target builder" detail="Start from any target and adjust the bass shelf, tilt and ear gain." when="Milestone 3" />
-		<Planned title="Convert a target between rigs" detail="Swap one rig's DF for another's." when="Planned" />
 		<Planned title="Weighting curve" detail="Make some frequencies count more in the fit." when="Planned" />
 	</div>
 </Panel>

@@ -8,6 +8,8 @@ pub struct BuiltinCompensation {
 	pub name: &'static str,
 	pub rig: Rig,
 	pub kind: DeviceKind,
+	/// Which rig or use it's for, shown next to the choice.
+	pub note: &'static str,
 	text: &'static str,
 }
 
@@ -17,6 +19,7 @@ pub const BUILTIN_COMPENSATIONS: &[BuiltinCompensation] = &[
 		name: "5128 DF (over-ear)",
 		rig: Rig::Bk5128,
 		kind: DeviceKind::OverEar,
+		note: "Bruel & Kjaer 5128 head, for over-ear headphones.",
 		text: include_str!("../assets/compensation/5128_over_ear.txt"),
 	},
 	BuiltinCompensation {
@@ -24,7 +27,24 @@ pub const BUILTIN_COMPENSATIONS: &[BuiltinCompensation] = &[
 		name: "IEM DF",
 		rig: Rig::Other,
 		kind: DeviceKind::Iem,
+		note: "For in-ears on 711-style couplers.",
 		text: include_str!("../assets/compensation/iem.txt"),
+	},
+	BuiltinCompensation {
+		id: "kemar",
+		name: "GRAS KEMAR DF",
+		rig: Rig::Other,
+		kind: DeviceKind::OverEar,
+		note: "GRAS KEMAR head, from AutoEQ.",
+		text: include_str!("../assets/compensation/gras_kemar.csv"),
+	},
+	BuiltinCompensation {
+		id: "iso",
+		name: "ISO 11904-1 DF",
+		rig: Rig::Other,
+		kind: DeviceKind::OverEar,
+		note: "The ISO 11904-1 average of real ears, from AutoEQ.",
+		text: include_str!("../assets/compensation/iso_11904_1.csv"),
 	},
 ];
 

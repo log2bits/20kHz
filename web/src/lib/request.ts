@@ -27,6 +27,8 @@ export interface Inputs {
 	lower: Curve | null;
 	target: Curve | null;
 	targetIsRaw: boolean;
+	/** DF of the rig a raw target or other headphone was measured on. Null: the measurement's rig. */
+	targetCompensation: Curve | null;
 	profile: DeviceProfile | null;
 	fitMaxHz: number;
 	zeroMean: boolean;
@@ -54,17 +56,21 @@ export function buildRequest(inputs: Inputs): { request: SolveRequest } | { miss
 	const measurementDomain = inputs.measurementCompensated ? 'compensated' : 'raw';
 	const measurement = withDomain(inputs.measurement, measurementDomain);
 	let goal: Goal;
+	let goalIsRaw = false;
 	if (inputs.goalMode === 'bounds_center' || inputs.goalMode === 'keep_shape') {
 		goal = { mode: inputs.goalMode, upper: withDomain(inputs.upper!, 'compensated'), lower: withDomain(inputs.lower!, 'compensated') };
 	} else if (inputs.goalMode === 'target') {
 		goal = { mode: 'target', target: withDomain(inputs.target!, inputs.targetIsRaw ? 'raw' : 'compensated'), tolerance: DEFAULT_TOLERANCE };
+		goalIsRaw = inputs.targetIsRaw;
 	} else {
 		goal = { mode: 'match', target: withDomain(inputs.target!, measurementDomain), tolerance: DEFAULT_TOLERANCE };
+		goalIsRaw = measurementDomain === 'raw';
 	}
 	return {
 		request: {
 			measurement,
 			compensation: inputs.compensation,
+			goal_compensation: goalIsRaw ? inputs.targetCompensation : null,
 			goal,
 			profile: inputs.profile,
 			options: { seed: inputs.seed, fit_range: [AUDIBLE_MIN_HZ, inputs.fitMaxHz], zero_mean: inputs.zeroMean, fit_limits: inputs.fitLimits },

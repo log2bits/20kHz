@@ -46,6 +46,7 @@ export function initialInputs(): Inputs {
 		lower: null,
 		target: null,
 		targetIsRaw: true,
+		targetCompensation: null,
 		profile: null,
 		fitMaxHz: 20000,
 		zeroMean: false,

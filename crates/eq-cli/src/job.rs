@@ -20,6 +20,9 @@ pub struct Job {
 	pub measurement_compensated: bool,
 	/// A built-in id ("5128", "iem") or a file.
 	pub compensation: Option<String>,
+	/// DF of the rig a raw target or other headphone was measured on, when it differs.
+	#[serde(default)]
+	pub target_compensation: Option<String>,
 	pub goal: GoalSpec,
 	/// A built-in profile name or a profile JSON file.
 	pub profile: String,
@@ -75,7 +78,7 @@ impl Job {
 		if let Some(preset) = &mut self.preset {
 			join(preset);
 		}
-		if let Some(compensation) = &mut self.compensation {
+		for compensation in [&mut self.compensation, &mut self.target_compensation].into_iter().flatten() {
 			if builtin_compensation(compensation).is_none() {
 				*compensation = base.join(&*compensation).to_string_lossy().into_owned();
 			}
@@ -97,13 +100,8 @@ impl Job {
 		if self.measurement_compensated {
 			measurement.meta.domain = Domain::Compensated;
 		}
-		let compensation = match &self.compensation {
-			None => None,
-			Some(id) => Some(match builtin_compensation(id) {
-				Some(curve) => curve,
-				None => load_curve(Path::new(id))?,
-			}),
-		};
+		let compensation = self.compensation.as_deref().map(load_compensation).transpose()?;
+		let goal_compensation = self.target_compensation.as_deref().map(load_compensation).transpose()?;
 		let compensated = |path: &Path| -> JobResult<Curve> {
 			let mut curve = load_curve(path)?;
 			curve.meta.domain = Domain::Compensated;
@@ -123,7 +121,14 @@ impl Job {
 			GoalSpec::BoundsCenter { upper, lower } => Goal::BoundsCenter { upper: compensated(upper)?, lower: compensated(lower)? },
 			GoalSpec::KeepShape { upper, lower } => Goal::KeepShape { upper: compensated(upper)?, lower: compensated(lower)? },
 		};
-		Ok(SolveRequest { measurement, compensation, goal, profile: self.load_profile()?, options: self.options.clone() })
+		Ok(SolveRequest {
+			measurement,
+			compensation,
+			goal_compensation,
+			goal,
+			profile: self.load_profile()?,
+			options: self.options.clone(),
+		})
 	}
 
 	fn load_profile(&self) -> JobResult<DeviceProfile> {
@@ -154,4 +159,11 @@ pub fn load_curve(path: &Path) -> JobResult<Curve> {
 		1 => parsed.curves.remove(0),
 		_ => eq_core::curve_math::average(&parsed.curves.iter().collect::<Vec<_>>(), eq_core::smoothing::Averaging::Db),
 	})
+}
+
+fn load_compensation(id: &str) -> JobResult<Curve> {
+	match builtin_compensation(id) {
+		Some(curve) => Ok(curve),
+		None => load_curve(Path::new(id)),
+	}
 }

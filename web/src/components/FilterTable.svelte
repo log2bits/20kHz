@@ -1,5 +1,6 @@
 <script lang="ts">
 	import SlotLimits from './SlotLimits.svelte';
+	import { FREQUENCY_RANGE, regionColor } from '../lib/plot';
 	import { isIdle, type Studio } from '../lib/studio.svelte';
 	import type { Setup } from '../lib/setup.svelte';
 	import type { Filter, LockKind, SlotType } from '../lib/types';
@@ -21,10 +22,20 @@
 	/** Knockouts below this rms z change are shown as a dash. */
 	const NEGLIGIBLE_KNOCKOUT = 0.005;
 	const COLUMN_COUNT = 9;
+	/** The dB meters stretch to the biggest gain in the table, but never past this zoom. */
+	const MIN_GAIN_SCALE_DB = 6;
+	/** The Q meter runs on a log scale over this range. */
+	const Q_METER_RANGE: [number, number] = [0.1, 10];
+
+	/** Where `value` sits between `low` and `high` on a log scale, from 0 to 1. */
+	function logPosition(value: number, [low, high]: [number, number]): number {
+		return Math.min(1, Math.max(0, Math.log(value / low) / Math.log(high / low)));
+	}
 
 	const slots = $derived(setup.slots);
 	const filters = $derived(studio.shown?.filters ?? []);
 	const typeChoices = $derived(studio.inputs.profile?.type_choices ?? []);
+	const gainScale = $derived(Math.max(MIN_GAIN_SCALE_DB, ...filters.map((filter) => Math.abs(filter.gain))));
 	let openLimits = $state<number | null>(null);
 	let tbody = $state<HTMLTableSectionElement | null>(null);
 	/** A row being dragged by its grip, and the position it would land in. */
@@ -116,7 +127,7 @@
 					<td class="grip-cell">
 						<button class="grip" aria-label="Move filter {slot + 1}" title="Drag to reorder" onpointerdown={(event) => grab(slot, event)} onpointermove={dragRow} onpointerup={dropRow} onpointercancel={() => (moving = null)}></button>
 					</td>
-					<td>{slot + 1}</td>
+					<td><span class="number" style:background={filter ? regionColor(filter.frequency) : 'var(--border)'}>{slot + 1}</span></td>
 					<td class="type" class:editable={typeChoices.length > 0}>
 						{#if typeChoices.length > 0 && filter}
 							<select value={filter.type} onchange={(e) => studio.setSlotType(slot, e.currentTarget.value as SlotType)} aria-label="Filter {slot + 1} type">
@@ -129,9 +140,30 @@
 						{/if}
 					</td>
 					{#if filter}
-						<td><input value={filter.frequency.toFixed(0)} inputmode="decimal" onchange={(e) => edit(slot, 'frequency', e.currentTarget.value)} aria-label="Filter {slot + 1} frequency" /></td>
-						<td><input value={(Math.round(filter.gain * 10) / 10 || 0).toFixed(1)} inputmode="decimal" onchange={(e) => edit(slot, 'gain', e.currentTarget.value)} aria-label="Filter {slot + 1} gain" /></td>
-						<td><input value={filter.q.toFixed(2)} inputmode="decimal" onchange={(e) => edit(slot, 'q', e.currentTarget.value)} aria-label="Filter {slot + 1} Q" /></td>
+						{@const gainShare = (50 * Math.min(Math.abs(filter.gain), gainScale)) / gainScale}
+						<td class="value">
+							<input value={filter.frequency.toFixed(0)} inputmode="decimal" onchange={(e) => edit(slot, 'frequency', e.currentTarget.value)} aria-label="Filter {slot + 1} frequency" />
+							<span class="meter" aria-hidden="true">
+								<span class="dot" style:left="{100 * logPosition(filter.frequency, FREQUENCY_RANGE)}%" style:background={regionColor(filter.frequency)}></span>
+							</span>
+						</td>
+						<td class="value">
+							<input value={(Math.round(filter.gain * 10) / 10 || 0).toFixed(1)} inputmode="decimal" onchange={(e) => edit(slot, 'gain', e.currentTarget.value)} aria-label="Filter {slot + 1} gain" />
+							<span class="meter centered" aria-hidden="true">
+								<span
+									class="bar"
+									style:left="{filter.gain >= 0 ? 50 : 50 - gainShare}%"
+									style:width="{gainShare}%"
+									style:background={filter.gain >= 0 ? 'var(--boost)' : 'var(--cut)'}
+								></span>
+							</span>
+						</td>
+						<td class="value">
+							<input value={filter.q.toFixed(2)} inputmode="decimal" onchange={(e) => edit(slot, 'q', e.currentTarget.value)} aria-label="Filter {slot + 1} Q" />
+							<span class="meter" aria-hidden="true">
+								<span class="bar" style:left="0" style:width="{100 * logPosition(filter.q, Q_METER_RANGE)}%" style:background="var(--q)"></span>
+							</span>
+						</td>
 						<td class="knockout">{knock === null || knock < NEGLIGIBLE_KNOCKOUT ? '-' : `+${knock.toFixed(2)}`}</td>
 						<td>
 							<button
@@ -196,6 +228,49 @@
 	}
 	tr.idle td {
 		color: var(--muted);
+	}
+	tr.idle .number,
+	tr.idle .meter {
+		opacity: 0.45;
+	}
+	.number {
+		display: inline-block;
+		min-width: 1.7em;
+		padding: 1px 4px;
+		border-radius: 4px;
+		text-align: center;
+		color: var(--on-accent);
+		font-weight: 600;
+	}
+	.value {
+		padding-bottom: 5px;
+	}
+	/* A thin track under each number: where the filter sits, how big and how narrow. */
+	.meter {
+		position: relative;
+		display: block;
+		width: calc(5.2em - 8px);
+		height: 4px;
+		margin: 1px 4px 0;
+		border-radius: 2px;
+		background: var(--grid);
+	}
+	.meter.centered {
+		background: linear-gradient(var(--border), var(--border)) 50% 0 / 1px 100% no-repeat, var(--grid);
+	}
+	.meter .bar {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		border-radius: 2px;
+	}
+	.meter .dot {
+		position: absolute;
+		top: -2px;
+		width: 8px;
+		height: 8px;
+		margin-left: -4px;
+		border-radius: 50%;
 	}
 	select {
 		font: inherit;
@@ -299,6 +374,9 @@
 		}
 		input {
 			width: 4.3em;
+		}
+		.meter {
+			width: calc(4.3em - 8px);
 		}
 		td,
 		th {

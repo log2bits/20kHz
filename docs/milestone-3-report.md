@@ -92,3 +92,14 @@ I checked AutoEQ's numbers against the apps where I could find a source:
 - **Unconfirmed:** the gain and Q ranges for miniDSP, Neutron, Qudelix, USB Audio Player PRO and the Q of Spotify's bands. Their notes say so.
 
 The convolution apps (JamesDSP, Viper4Android) and the GraphicEQ curve formats (Wavelet, Equalizer APO GraphicEq) aren't filter sets, so they aren't profiles. Wavelet export already exists.
+
+## Easier for people new to EQ
+
+- **What DF compensation is.** The Measurement panel's DF menu is now "Measured on (DF compensation)", with a note under each choice saying which rig it's for and a "What's DF compensation?" section that explains the 3 kHz ear bump and when to tick Already DF-compensated.
+- **A rig for the target.** A raw target, or the other headphone in match mode, gets its own "Target made on" menu. eq-core's `SolveRequest` has a new `goal_compensation`, the DF taken off raw goal curves. Left empty it's the measurement's DF, so nothing changes for old jobs. So a raw target made on a 5128 can be used with a 711 measurement: each curve loses its own rig's DF and the two line up. A compensated target and bounds don't show the menu, since they have no ear in them. The CLI takes `--target-compensation` and `target_compensation` in job files.
+- **Two more DF curves** from AutoEQ, GRAS KEMAR and ISO 11904-1, under AutoEQ's MIT license (copied next to them). The built-in IEM DF's note says it's for 711-style couplers. That's my reading of where the fixture came from, not something I could confirm.
+- **Colors in the filter table.** Each filter's number is colored by the region it's in, the same colors as the band names under the graph and the rings on the filter handles. Under each number is a small meter: a dot on a 20 Hz to 20 kHz track, a pink boost or blue cut bar from the middle (scaled to the biggest gain, at least 6 dB), and a lavender Q bar on a log scale from 0.1 to 10. Unused filters fade.
+
+Checked in headless Chromium: matching the Logitech to the FT1 with the FT1 marked as measured on the IEM DF changes the EQ, and switching back to the same rig gives the original filters. Both themes look right, and there's no sideways scroll at 390 px.
+
+I also tried forcing every filter into use by changing the gain cost. On the 31-band graphic EQ a quadratic cost used 30 or 31 bands instead of 18 to 20 and fit slightly better. On parametric EQs it either made +27 dB filters fighting -22 dB ones (no cost) or added filters under 1 dB that didn't help. The cost stays as it is.

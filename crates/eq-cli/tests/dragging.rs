@@ -39,7 +39,9 @@ fn a_locked_filter_stays_put_through_every_stage() {
 	assert_eq!(done.stage, Stage::Done);
 	let solution = solver.solution().unwrap();
 	let output_index = solution.slot_order.iter().position(|&slot| slot == LOCKED_SLOT).unwrap();
-	let held_at = |filter: eq_core::Filter| (filter.frequency - 1000.0).abs() < 1e-9 && (filter.gain - 3.0).abs() < 1e-9 && (filter.q - 1.0).abs() < 1e-9;
+	let held_at = |filter: eq_core::Filter| {
+		(filter.frequency - 1000.0).abs() < 1e-9 && (filter.gain - 3.0).abs() < 1e-9 && (filter.q - 1.0).abs() < 1e-9
+	};
 	assert!(steps.iter().all(|progress| held_at(progress.filters[LOCKED_SLOT])));
 	assert!(held_at(done.filters[output_index]));
 	assert!(solution.cost.is_finite());

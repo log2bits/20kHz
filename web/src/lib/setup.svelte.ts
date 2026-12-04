@@ -7,9 +7,11 @@ import type { Studio } from './studio.svelte';
 import { blankProfile, moveItem, slotLike, slotsOf, withSlots } from './profileEdit';
 import type { DeviceProfile, NamedCurve, Slot } from './types';
 
-export type CurveSlot = 'measurement' | 'compensation' | 'upper' | 'lower' | 'target';
+export type CurveSlot = 'measurement' | 'compensation' | 'upper' | 'lower' | 'target' | 'targetCompensation';
 export const CUSTOM_COMPENSATION = 'custom';
 export const NO_COMPENSATION = 'none';
+/** The target menu's choice for a target made on the measurement's rig. */
+export const SAME_RIG = 'same';
 /** The device menu's entry for a profile built or changed by hand. */
 export const CUSTOM_PROFILE = 'custom';
 /** Two shelves and ten peaks, the layout most people start from by hand. */
@@ -26,6 +28,7 @@ export class Setup {
 	/** What the parser found in each loaded file, shown under its input. */
 	loaded = $state<Partial<Record<CurveSlot, LoadedCurve>>>({});
 	compensationChoice = $state(NO_COMPENSATION);
+	targetCompensationChoice = $state(SAME_RIG);
 	/** The device menu's choice. `CUSTOM_PROFILE` once anything was changed by hand. */
 	profileName = $state('');
 	customProfiles = $state<DeviceProfile[]>([]);
@@ -62,6 +65,13 @@ export class Setup {
 		if (id === CUSTOM_COMPENSATION) return;
 		delete this.loaded.compensation;
 		this.studio.update({ compensation: this.compensations.find((c) => c.id === id)?.curve ?? null });
+	}
+
+	chooseTargetCompensation(id: string): void {
+		this.targetCompensationChoice = id;
+		if (id === CUSTOM_COMPENSATION) return;
+		delete this.loaded.targetCompensation;
+		this.studio.update({ targetCompensation: this.compensations.find((c) => c.id === id)?.curve ?? null });
 	}
 
 	/** Fills every device field from a built-in or uploaded profile, or a blank one. */
@@ -146,6 +156,7 @@ export class Setup {
 					: { target: await fetchExampleCurve([example.goal.target]) };
 			this.loaded = { measurement, ...goalCurves };
 			this.compensationChoice = example.compensation ?? NO_COMPENSATION;
+			this.targetCompensationChoice = SAME_RIG;
 			this.profileName = example.profile;
 			const profile = structuredClone($state.snapshot(this.allProfiles.find((p) => p.name === example.profile)!));
 			this.studio.update({
@@ -157,6 +168,7 @@ export class Setup {
 				lower: goalCurves.lower?.curve ?? null,
 				target: goalCurves.target?.curve ?? null,
 				targetIsRaw: true,
+				targetCompensation: null,
 				profile,
 			});
 		} catch (error) {

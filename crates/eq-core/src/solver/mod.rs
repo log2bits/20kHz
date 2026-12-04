@@ -25,8 +25,8 @@
 mod cost;
 mod import;
 mod lm;
-mod problem;
 mod preview;
+mod problem;
 mod pursuit;
 mod quantize;
 mod report;
@@ -34,9 +34,9 @@ mod rng;
 mod search;
 mod stepper;
 
-use problem::Problem;
 pub use import::{place_preset, Placement};
 pub use preview::{preview, Preview, PreviewRequest};
+use problem::Problem;
 pub use report::{FilterReport, Report, ShapeStats};
 pub use stepper::{EqCurves, Refitter, Solver};
 
@@ -204,6 +204,10 @@ pub struct SolveRequest {
 	pub measurement: Curve,
 	/// DF curve subtracted from every raw curve. None when everything is already compensated.
 	pub compensation: Option<Curve>,
+	/// DF of the rig a raw target or other headphone was measured on, when it isn't the
+	/// measurement's rig. Taking each curve's own DF off is what converts between rigs.
+	#[serde(default)]
+	pub goal_compensation: Option<Curve>,
 	pub goal: Goal,
 	pub profile: DeviceProfile,
 	#[serde(default)]
@@ -366,7 +370,8 @@ pub(crate) mod tests {
 			Goal::BoundsCenter { upper, lower }
 		};
 		let options = SolveOptions { zero_mean: keep_shape, ..SolveOptions::default() };
-		Problem::new(&SolveRequest { measurement: curve(values), compensation: None, goal, profile, options }).unwrap()
+		Problem::new(&SolveRequest { measurement: curve(values), compensation: None, goal_compensation: None, goal, profile, options })
+			.unwrap()
 	}
 
 	/// Parameters with every filter active and inside its limits.
@@ -381,5 +386,33 @@ pub(crate) mod tests {
 		}
 		params[problem.offset_index()] = problem.initial_offset;
 		params
+	}
+
+	/// A raw 5128 target used on a 711 measurement: its center should be the target minus the
+	/// 5128 DF, while the measurement loses the IEM DF.
+	#[test]
+	fn a_raw_target_loses_its_own_rigs_df() {
+		use crate::compensation::builtin_compensation;
+		let frequencies = crate::grid::log_grid(60, 20.0, 20000.0);
+		let raw = |name: &str| {
+			let mut curve = Curve::from_pairs(name, frequencies.iter().map(|&f| (f, 80.0)).collect());
+			curve.meta.domain = Domain::Raw;
+			curve
+		};
+		let (measurement_df, target_df) = (builtin_compensation("iem").unwrap(), builtin_compensation("5128").unwrap());
+		let request = |goal_compensation: Option<Curve>| SolveRequest {
+			measurement: raw("measurement"),
+			compensation: Some(measurement_df.clone()),
+			goal_compensation,
+			goal: Goal::Target { target: raw("target"), tolerance: Tolerance::default() },
+			profile: DeviceProfile::from_json(TEST_PROFILE).unwrap(),
+			options: SolveOptions::default(),
+		};
+		let converted = Problem::new(&request(Some(target_df.clone()))).unwrap();
+		let same_rig = Problem::new(&request(None)).unwrap();
+		for (index, &frequency) in converted.frequencies.iter().enumerate().step_by(7) {
+			assert!((converted.center[index] - (80.0 - target_df.value_at(frequency))).abs() < 0.05, "{frequency} Hz");
+			assert!((same_rig.center[index] - (80.0 - measurement_df.value_at(frequency))).abs() < 0.05, "{frequency} Hz");
+		}
 	}
 }

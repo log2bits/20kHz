@@ -90,19 +90,22 @@ impl Problem {
 		}
 
 		let frequencies = log_grid(points, AUDIBLE_MIN_HZ, AUDIBLE_MAX_HZ);
-		let compensation = match &request.compensation {
-			Some(curve) => {
-				check_curve(curve, "compensation")?;
-				interp_log(&frequencies, &curve.frequencies, &curve.values)
-			}
-			None => vec![0.0; frequencies.len()],
+		let on_grid = |curve: Option<&Curve>, name: &str| -> Result<Option<Vec<f64>>, SolveError> {
+			let Some(curve) = curve else { return Ok(None) };
+			check_curve(curve, name)?;
+			Ok(Some(interp_log(&frequencies, &curve.frequencies, &curve.values)))
 		};
-		let compensate = |curve: &Curve, values: Vec<f64>| -> Vec<f64> {
+		let compensation = on_grid(request.compensation.as_ref(), "compensation")?.unwrap_or_else(|| vec![0.0; frequencies.len()]);
+		let goal_compensation =
+			on_grid(request.goal_compensation.as_ref(), "target rig compensation")?.unwrap_or_else(|| compensation.clone());
+		let remove_df = |df: &[f64], curve: &Curve, values: Vec<f64>| -> Vec<f64> {
 			match curve.meta.domain {
-				Domain::Raw => values.iter().zip(&compensation).map(|(v, d)| v - d).collect(),
+				Domain::Raw => values.iter().zip(df).map(|(v, d)| v - d).collect(),
 				Domain::Compensated => values,
 			}
 		};
+		let compensate = |curve: &Curve, values: Vec<f64>| remove_df(&compensation, curve, values);
+		let compensate_goal = |curve: &Curve, values: Vec<f64>| remove_df(&goal_compensation, curve, values);
 		let measurement = &request.measurement;
 		let response = compensate(measurement, smooth_onto(measurement, options.smoothing, &frequencies));
 		let response_unsmoothed = compensate(measurement, smooth_onto(measurement, Smoothing::None, &frequencies));
@@ -111,15 +114,15 @@ impl Problem {
 			Goal::Target { target, tolerance } | Goal::Match { target, tolerance } => {
 				check_curve(target, "target")?;
 				let smoothing = if matches!(request.goal, Goal::Match { .. }) { options.smoothing } else { Smoothing::None };
-				let center = compensate(target, smooth_onto(target, smoothing, &frequencies));
+				let center = compensate_goal(target, smooth_onto(target, smoothing, &frequencies));
 				let half = frequencies.iter().map(|&f| tolerance.at(f)).collect();
 				(center, half, BandCost::Power { exponent: TARGET_EXPONENT }, false)
 			}
 			Goal::BoundsCenter { upper, lower } | Goal::KeepShape { upper, lower } => {
 				check_curve(upper, "upper bound")?;
 				check_curve(lower, "lower bound")?;
-				let upper_values = compensate(upper, interp_log(&frequencies, &upper.frequencies, &upper.values));
-				let lower_values = compensate(lower, interp_log(&frequencies, &lower.frequencies, &lower.values));
+				let upper_values = compensate_goal(upper, interp_log(&frequencies, &upper.frequencies, &upper.values));
+				let lower_values = compensate_goal(lower, interp_log(&frequencies, &lower.frequencies, &lower.values));
 				if upper_values.iter().zip(&lower_values).any(|(u, l)| u <= l) {
 					return Err(SolveError("the upper bound has to sit above the lower bound everywhere".into()));
 				}
@@ -319,7 +322,9 @@ impl Problem {
 			}
 			let positions: Vec<usize> = (first..self.filter_count()).filter(|&slot| self.slots[slot] == self.slots[first]).collect();
 			let mut members = positions.clone();
-			members.sort_by(|&a, &b| is_idle(a).cmp(&is_idle(b)).then(params[a * PARAMS_PER_FILTER].total_cmp(&params[b * PARAMS_PER_FILTER])));
+			members.sort_by(|&a, &b| {
+				is_idle(a).cmp(&is_idle(b)).then(params[a * PARAMS_PER_FILTER].total_cmp(&params[b * PARAMS_PER_FILTER]))
+			});
 			for (&position, &member) in positions.iter().zip(&members) {
 				order[position] = member;
 				grouped[position] = true;
@@ -330,7 +335,8 @@ impl Problem {
 
 	/// `params` with the slots moved into `order`.
 	pub(crate) fn reorder_slots(&self, params: &[f64], order: &[usize]) -> Vec<f64> {
-		let mut reordered: Vec<f64> = order.iter().flat_map(|&slot| params[slot * PARAMS_PER_FILTER..(slot + 1) * PARAMS_PER_FILTER].iter().copied()).collect();
+		let mut reordered: Vec<f64> =
+			order.iter().flat_map(|&slot| params[slot * PARAMS_PER_FILTER..(slot + 1) * PARAMS_PER_FILTER].iter().copied()).collect();
 		reordered.push(params[self.offset_index()]);
 		reordered
 	}

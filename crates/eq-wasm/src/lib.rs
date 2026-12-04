@@ -43,13 +43,15 @@ pub fn builtin_profiles() -> String {
 struct NamedCurve {
 	id: &'static str,
 	name: &'static str,
+	note: &'static str,
 	curve: Curve,
 }
 
 /// `[{id, name, curve}]`, the DF curves that ship with the app.
 #[wasm_bindgen]
 pub fn builtin_compensations() -> String {
-	let all: Vec<NamedCurve> = BUILTIN_COMPENSATIONS.iter().map(|c| NamedCurve { id: c.id, name: c.name, curve: c.curve() }).collect();
+	let all: Vec<NamedCurve> =
+		BUILTIN_COMPENSATIONS.iter().map(|c| NamedCurve { id: c.id, name: c.name, note: c.note, curve: c.curve() }).collect();
 	to_json(&all)
 }
 
@@ -82,7 +84,9 @@ pub fn parse_preset(text: &str) -> JsResult<String> {
 pub fn place_preset(text: &str, profile_json: &str) -> JsResult<String> {
 	let profile = DeviceProfile::from_json(profile_json).map_err(fail)?;
 	match parse_preset_text(text).map_err(fail)? {
-		ParsedPreset::Parametric(preset) => solver::place_preset(&profile, &preset).map(|placement| to_json(&placement)).map_err(|e| JsError::new(&e)),
+		ParsedPreset::Parametric(preset) => {
+			solver::place_preset(&profile, &preset).map(|placement| to_json(&placement)).map_err(|e| JsError::new(&e))
+		}
 		ParsedPreset::Graphic(_) => Err(JsError::new("a GraphicEQ preset has no filters to load")),
 	}
 }

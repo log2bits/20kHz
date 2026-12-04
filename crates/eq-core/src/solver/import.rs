@@ -49,7 +49,12 @@ pub fn place_preset(profile: &DeviceProfile, preset: &Preset) -> Result<Placemen
 			continue;
 		}
 		if !profile.type_choices.contains(&wanted_types[index]) {
-			return Err(format!("{} has no free {} slot for the filter at {:.0} Hz", profile.name, type_name(wanted_types[index]), filter.frequency));
+			return Err(format!(
+				"{} has no free {} slot for the filter at {:.0} Hz",
+				profile.name,
+				type_name(wanted_types[index]),
+				filter.frequency
+			));
 		}
 		let slot = best_free_slot(&profile.slots(), &taken, filter.frequency, |_| true).expect("there are as many slots as filters");
 		profile = profile.with_slot_type(slot, wanted_types[index]).map_err(|e| e.to_string())?;
@@ -101,7 +106,9 @@ fn best_free_slot(slots: &[Slot], taken: &[bool], frequency: f64, allowed: impl 
 			0.0
 		}
 	};
-	(0..slots.len()).filter(|&slot| !taken[slot] && allowed(slot)).min_by(|&a, &b| octaves_outside(&slots[a].fc).total_cmp(&octaves_outside(&slots[b].fc)))
+	(0..slots.len())
+		.filter(|&slot| !taken[slot] && allowed(slot))
+		.min_by(|&a, &b| octaves_outside(&slots[a].fc).total_cmp(&octaves_outside(&slots[b].fc)))
 }
 
 fn limit_warnings(filter: &Filter, slot: &Slot, index: usize) -> Vec<String> {

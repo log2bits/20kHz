@@ -28,6 +28,7 @@ GOAL is one of:
 
 OPTIONS:
   --compensation 5128|iem|FILE   DF curve removed from raw curves
+  --target-compensation ID|FILE  DF of the rig a raw target or other headphone was measured on
   --compensated                  the measurement already has the DF removed
   --profile NAME|FILE.json       device profile (default \"Equalizer APO\")
   --filters N                    filter count for uniform profiles
@@ -192,6 +193,7 @@ fn job_from_flags(flags: &mut Flags, needs_preset: bool) -> Result<Job, String> 
 		measurement,
 		measurement_compensated: flags.switch("--compensated"),
 		compensation: flags.value("--compensation")?,
+		target_compensation: flags.value("--target-compensation")?,
 		goal,
 		profile: flags.value("--profile")?.unwrap_or_else(|| "Equalizer APO".into()),
 		filter_count: flags.number("--filters")?.map(|n| n as usize),

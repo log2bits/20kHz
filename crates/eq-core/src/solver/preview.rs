@@ -60,7 +60,8 @@ pub fn preview(request: &PreviewRequest) -> Preview {
 }
 
 fn level_of(frequencies: &[f64], values: &[f64]) -> f64 {
-	let in_range: Vec<f64> = frequencies.iter().zip(values).filter(|(&f, _)| (LEVEL_FROM_HZ..=LEVEL_TO_HZ).contains(&f)).map(|(_, &v)| v).collect();
+	let in_range: Vec<f64> =
+		frequencies.iter().zip(values).filter(|(&f, _)| (LEVEL_FROM_HZ..=LEVEL_TO_HZ).contains(&f)).map(|(_, &v)| v).collect();
 	in_range.iter().sum::<f64>() / in_range.len().max(1) as f64
 }
 
@@ -74,7 +75,12 @@ mod tests {
 
 	#[test]
 	fn a_flat_measurement_levels_to_zero_and_takes_the_eq() {
-		let request = PreviewRequest { measurement: Some(flat(85.0)), compensation: None, sample_rate: DEFAULT_SAMPLE_RATE, filters: vec![Filter::peak(1000.0, 6.0, 1.0)] };
+		let request = PreviewRequest {
+			measurement: Some(flat(85.0)),
+			compensation: None,
+			sample_rate: DEFAULT_SAMPLE_RATE,
+			filters: vec![Filter::peak(1000.0, 6.0, 1.0)],
+		};
 		let preview = preview(&request);
 		let before = preview.before.unwrap();
 		assert!(before.iter().all(|value| value.abs() < 1e-9));

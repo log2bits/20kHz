@@ -1,9 +1,10 @@
 <script lang="ts">
 	import CurveFileInput from './CurveFileInput.svelte';
+	import DfPicker from './DfPicker.svelte';
 	import Panel from './Panel.svelte';
 	import Planned from './Planned.svelte';
 	import { COLORS } from '../lib/plot';
-	import { CUSTOM_COMPENSATION, NO_COMPENSATION, type Setup } from '../lib/setup.svelte';
+	import { NO_COMPENSATION, type Setup } from '../lib/setup.svelte';
 	import type { Studio } from '../lib/studio.svelte';
 
 	let { studio, setup }: { studio: Studio; setup: Setup } = $props();
@@ -12,27 +13,36 @@
 <Panel title="Measurement" swatch={COLORS.before}>
 	<div class="group">
 		<CurveFileInput {setup} slot="measurement" label="Frequency response (pick two files for left and right)" multiple />
+	</div>
+
+	<div class="group">
+		<DfPicker
+			{setup}
+			label="Measured on (DF compensation)"
+			value={setup.compensationChoice}
+			first={{ id: NO_COMPENSATION, label: 'None' }}
+			uploadSlot="compensation"
+			onchoose={(id) => setup.chooseCompensation(id)}
+		/>
 		<label class="check">
 			<input type="checkbox" checked={studio.inputs.measurementCompensated} onchange={(event) => studio.update({ measurementCompensated: event.currentTarget.checked })} />
 			Already DF-compensated
 		</label>
-	</div>
-
-	<div class="group">
-		<label class="field">
-			<span>DF compensation</span>
-			<select value={setup.compensationChoice} onchange={(event) => setup.chooseCompensation(event.currentTarget.value)}>
-				<option value={NO_COMPENSATION}>None</option>
-				{#each setup.compensations as compensation (compensation.id)}
-					<option value={compensation.id}>{compensation.name}</option>
-				{/each}
-				<option value={CUSTOM_COMPENSATION}>Upload a DF curve</option>
-			</select>
-		</label>
-		{#if setup.compensationChoice === CUSTOM_COMPENSATION}
-			<CurveFileInput {setup} slot="compensation" label="DF curve" />
-		{/if}
-		<p class="hint">Taken off a raw measurement and a raw target, so both are compared without the ear.</p>
+		<details class="explain">
+			<summary>What's DF compensation?</summary>
+			<p>
+				Measurements are made on a fake head or ear, and every ear boosts sound around 3 kHz by 10 dB or more. That bump comes from the shape of the ear canal. Everyone hears it in
+				everything, so it isn't something to EQ away.
+			</p>
+			<p>
+				A diffuse field (DF) curve is what one rig's ear does to sound coming evenly from every direction. Taking it off the measurement leaves what the headphone itself does,
+				and that's what gets compared to the target.
+			</p>
+			<p>
+				Pick the rig the measurement was made on. Sites usually say, like "B&K 5128" or "711 coupler". If the graph you downloaded has no big bump around 3 kHz, the site already
+				took it off, so tick Already DF-compensated.
+			</p>
+		</details>
 	</div>
 
 	<div class="group">
@@ -51,22 +61,9 @@
 		flex-direction: column;
 		gap: 8px;
 	}
-	.field {
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-	}
 	.check {
 		display: flex;
 		align-items: center;
 		gap: 8px;
-	}
-	select {
-		max-width: 100%;
-	}
-	.hint {
-		margin: 0;
-		font-size: 12px;
-		color: var(--muted);
 	}
 </style>

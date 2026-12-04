@@ -28,7 +28,7 @@
 
 <script lang="ts">
 	import { line } from 'd3-shape';
-	import { FREQUENCY_REGIONS, FREQUENCY_TICKS, COLORS, formatFrequency, frequencyScale, levelScale, nearestIndex } from '../lib/plot';
+	import { FREQUENCY_REGIONS, FREQUENCY_TICKS, COLORS, formatFrequency, frequencyScale, levelScale, nearestIndex, regionColor } from '../lib/plot';
 
 	interface Props {
 		title: string;
@@ -109,7 +109,7 @@
 	const bandNames = $derived(
 		FREQUENCY_REGIONS.map((region) => ({ ...region, left: x(region.from), right: x(region.to) }))
 			.filter((region) => region.right - region.left >= region.name.length * MIN_PX_PER_CHARACTER)
-			.map((region) => ({ name: region.name, center: (region.left + region.right) / 2, left: region.left })),
+			.map((region) => ({ name: region.name, color: region.color, center: (region.left + region.right) / 2, left: region.left })),
 	);
 	const visibleSeries = $derived(series.filter((s) => !hidden.has(s.id)));
 	const peakLabels = $derived(
@@ -217,7 +217,7 @@
 			{#if showBandNames}
 				{#each bandNames as region (region.name)}
 					<line x1={region.left} x2={region.left} y1={plotHeight + 20} y2={plotHeight + 32} style:stroke="var(--border)" />
-					<text x={region.center} y={plotHeight + 30} text-anchor="middle" style:fill="var(--faint)" font-size="10">{region.name}</text>
+					<text x={region.center} y={plotHeight + 30} text-anchor="middle" style:fill={region.color} font-size="10">{region.name}</text>
 				{/each}
 			{/if}
 			<g clip-path="url(#{clipId})">
@@ -277,8 +277,8 @@
 					<circle
 						r={HANDLE_RADIUS}
 						style:fill={handle.locked ? COLORS.locked : 'var(--grid)'}
-						style:stroke={selectedSlot === handle.slot ? 'var(--text)' : 'var(--text-secondary)'}
-						stroke-width="1.5"
+						style:stroke={regionColor(handle.frequency)}
+						stroke-width={selectedSlot === handle.slot ? 3 : 2}
 					/>
 					<text dy="0.35em" text-anchor="middle" style:fill={handle.locked ? 'var(--background)' : 'var(--text)'} font-size="10" font-weight="700">
 						{handle.label}

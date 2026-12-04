@@ -114,6 +114,8 @@ export interface SolveOptions {
 export interface SolveRequest {
 	measurement: Curve;
 	compensation: Curve | null;
+	/** DF of the rig a raw target or other headphone was measured on. Null: the measurement's. */
+	goal_compensation?: Curve | null;
 	goal: Goal;
 	profile: DeviceProfile;
 	options: SolveOptions;
@@ -214,6 +216,8 @@ export interface Preview {
 export interface NamedCurve {
 	id: string;
 	name: string;
+	/** Which rig or use it's for. */
+	note?: string;
 	curve: Curve;
 }
 
