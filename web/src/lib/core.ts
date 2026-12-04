@@ -57,6 +57,11 @@ export function checkProfile(text: string): DeviceProfile {
 	return JSON.parse(wasm.check_profile(text));
 }
 
+/** Scores a preset against the request's goal, level-aligned like a solve. */
+export function evaluate(request: SolveRequest, preset: ParsedPreset): Report {
+	return JSON.parse(wasm.evaluate(JSON.stringify(request), JSON.stringify(preset)));
+}
+
 export type ExportFormat = 'apo' | 'graphic_eq' | 'table';
 
 export function exportPreset(preset: Preset, format: ExportFormat, sampleRate: number): string {

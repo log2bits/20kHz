@@ -1,6 +1,6 @@
 // App state and what the user can do with it: load inputs, solve, drag filters.
 
-import { profileWithSlotType, Session } from './core';
+import { evaluate, parsePreset, profileWithSlotType, Session, type ParsedPreset } from './core';
 import { buildRequest, type Inputs } from './request';
 import { SolverClient } from './solverClient';
 import type { SolveMode } from './solverMessages';
@@ -14,6 +14,16 @@ const IDLE_GAIN_DB = 0.05;
 
 export function isIdle(filter: Filter): boolean {
 	return Math.abs(filter.gain) < IDLE_GAIN_DB;
+}
+
+/** A preset from elsewhere, scored against the same goal as the solve. */
+export interface Comparison {
+	id: number;
+	name: string;
+	preset: ParsedPreset;
+	/** Null until there's a complete request to score against, or when scoring failed. */
+	report: Report | null;
+	error: string;
 }
 
 export type Status = 'waiting' | 'solving' | 'dragging' | 'solved' | 'error';
@@ -65,6 +75,7 @@ export class Studio {
 	locks = $state<Lock[]>([]);
 	selectedSlot = $state<number | null>(null);
 	timing = $state<Timing | null>(null);
+	comparisons = $state<Comparison[]>([]);
 
 	request: SolveRequest | null = null;
 	private requestKey = '';
@@ -78,6 +89,7 @@ export class Studio {
 	private heldSlot: number | null = null;
 	private wheelTimer: ReturnType<typeof setTimeout> | undefined;
 	private reportCount = 0;
+	private nextComparisonId = 1;
 
 	/** Applies a change to the inputs, then rebuilds the problem and solves if it's complete. */
 	update(change: Partial<Inputs>): void {
@@ -94,12 +106,14 @@ export class Studio {
 		this.selectedSlot = null;
 		if ('missing' in built) {
 			this.request = null;
+			this.rescoreComparisons();
 			this.status = 'waiting';
 			this.message = `Still needs ${built.missing.join(', ')}.`;
 			this.clearResults();
 			return;
 		}
 		this.request = built.request;
+		this.rescoreComparisons();
 		try {
 			this.session = new Session(built.request);
 		} catch (error) {
@@ -267,6 +281,35 @@ export class Studio {
 		if (!this.request) return;
 		this.locks = kept;
 		this.solve({ kind: 'full', warmStart: start });
+	}
+
+	/** Parses a preset and adds it to the comparisons. Returns the parser's error, if any. */
+	compare(name: string, text: string): string | null {
+		let preset: ParsedPreset;
+		try {
+			preset = parsePreset(text);
+		} catch (error) {
+			return error instanceof Error ? error.message : String(error);
+		}
+		this.comparisons.push({ id: this.nextComparisonId++, name, preset, ...this.score(preset) });
+		return null;
+	}
+
+	removeComparison(id: number): void {
+		this.comparisons = this.comparisons.filter((comparison) => comparison.id !== id);
+	}
+
+	private score(preset: ParsedPreset): { report: Report | null; error: string } {
+		if (!this.request) return { report: null, error: '' };
+		try {
+			return { report: evaluate(this.request, preset), error: '' };
+		} catch (error) {
+			return { report: null, error: error instanceof Error ? error.message : String(error) };
+		}
+	}
+
+	private rescoreComparisons(): void {
+		for (const comparison of this.comparisons) Object.assign(comparison, this.score($state.snapshot(comparison.preset) as ParsedPreset));
 	}
 
 	unlock(slot: number): void {
