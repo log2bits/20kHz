@@ -3,12 +3,12 @@
 	import InputPanel from './components/InputPanel.svelte';
 	import FilterTable from './components/FilterTable.svelte';
 	import ExportPanel from './components/ExportPanel.svelte';
-	import ComparePanel from './components/ComparePanel.svelte';
+	import ImportPanel from './components/ImportPanel.svelte';
 	import { builtinCompensations, builtinProfiles, loadCore } from './lib/core';
 	import { savePng, saveSvg } from './lib/imageExport';
-	import { COLORS, comparisonColor, niceDomain } from './lib/plot';
+	import { COLORS, niceDomain } from './lib/plot';
 	import { isIdle, STAGE_LABELS, Studio } from './lib/studio.svelte';
-	import type { DeviceProfile, NamedCurve, Report, ShapeStats, ValueRange } from './lib/types';
+	import type { DeviceProfile, NamedCurve, ShapeStats, ValueRange } from './lib/types';
 
 	/** z beyond this is drawn at the edge of the z panel. */
 	const Z_LIMIT = 3;
@@ -48,7 +48,7 @@
 		}
 		series.push({ id: 'before', label: 'Before', color: COLORS.before, values: report.before });
 		if (curves) series.push({ id: 'after', label: 'After EQ', color: COLORS.after, values: curves.after, width: 2.1 });
-		return [...series, ...comparisonSeries((comparison) => comparison.after)];
+		return series;
 	});
 	const mainDomain = $derived(report && band ? niceDomain([report.before, band.upper, band.lower], 5, 2) : ([-10, 10] as [number, number]));
 
@@ -57,19 +57,8 @@
 		const z = (values: number[]) => values.map((v, i) => (v - center[i]) / report.half_width[i]);
 		const series: Series[] = [{ id: 'before', label: 'Before', color: COLORS.before, values: z(report.before), width: 1.5 }];
 		if (curves) series.push({ id: 'after', label: 'After EQ', color: COLORS.after, values: z(curves.after), width: 1.8 });
-		// Against each preset's own report, which is scored on the goal without tweaks.
-		const presetZ = (preset: Report) => preset.after.map((v, i) => (v - preset.center[i]) / preset.half_width[i]);
-		return [...series, ...comparisonSeries(presetZ)];
+		return series;
 	});
-
-	/** One series per scored preset, in its comparison color. */
-	function comparisonSeries(values: (report: Report) => number[]): Series[] {
-		return studio.comparisons.flatMap((comparison, index): Series[] =>
-			comparison.report
-				? [{ id: `preset-${comparison.id}`, label: comparison.name, color: comparisonColor(index), values: values(comparison.report), width: 1.4 }]
-				: [],
-		);
-	}
 
 	const shownFilters = $derived(studio.shown?.filters ?? []);
 	const thinLines = $derived(
@@ -188,8 +177,8 @@
 				<FilterTable {studio} />
 			{/if}
 
-			<h3 class="section">Compare with other presets</h3>
-			<ComparePanel {studio} />
+			<h3 class="section">Import a preset</h3>
+			<ImportPanel {studio} />
 
 			{#if studio.solution && studio.inputs.profile}
 				<h3 class="section">Export</h3>

@@ -5,11 +5,6 @@ import { scaleLog, scaleLinear } from 'd3-scale';
 export const FREQUENCY_RANGE: [number, number] = [20, 20000];
 export const FREQUENCY_TICKS = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000];
 export const SERIES_COLORS = ['#199e70', '#c98500', '#d55181', '#9085e9'];
-/** Colors for compared presets, in the order they were added. */
-export function comparisonColor(index: number): string {
-	return SERIES_COLORS[index % SERIES_COLORS.length];
-}
-
 export const COLORS = {
 	before: '#d95926',
 	after: '#3987e5',

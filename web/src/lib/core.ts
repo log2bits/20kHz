@@ -13,6 +13,7 @@ import type {
 	Report,
 	SolveRequest,
 	SlotType,
+	Placement,
 } from './types';
 
 let ready: Promise<unknown> | null = null;
@@ -57,9 +58,9 @@ export function checkProfile(text: string): DeviceProfile {
 	return JSON.parse(wasm.check_profile(text));
 }
 
-/** Scores a preset against the request's goal, level-aligned like a solve. */
-export function evaluate(request: SolveRequest, preset: ParsedPreset): Report {
-	return JSON.parse(wasm.evaluate(JSON.stringify(request), JSON.stringify(preset)));
+/** A preset's filters placed in the profile's slots, each pinned. */
+export function placePreset(text: string, profile: DeviceProfile): Placement {
+	return JSON.parse(wasm.place_preset(text, JSON.stringify(profile)));
 }
 
 export type ExportFormat = 'apo' | 'graphic_eq' | 'table';

@@ -164,6 +164,14 @@ export interface Solution {
 	report: Report;
 }
 
+export interface Placement {
+	profile: DeviceProfile;
+	locks: Lock[];
+	/** Every slot's filter in slot order, 0 dB where nothing was placed. */
+	filters: Filter[];
+	warnings: string[];
+}
+
 export interface EqCurves {
 	eq: number[];
 	/** The target or bounds center, moved by any tweaks. */

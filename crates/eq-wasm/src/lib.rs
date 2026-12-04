@@ -76,6 +76,17 @@ pub fn parse_preset(text: &str) -> JsResult<String> {
 	parse_preset_text(text).map(|preset| to_json(&preset)).map_err(fail)
 }
 
+/// Preset text and profile JSON in, a `Placement` out: the preset's filters in the profile's
+/// slots, each with a pin.
+#[wasm_bindgen]
+pub fn place_preset(text: &str, profile_json: &str) -> JsResult<String> {
+	let profile = DeviceProfile::from_json(profile_json).map_err(fail)?;
+	match parse_preset_text(text).map_err(fail)? {
+		ParsedPreset::Parametric(preset) => solver::place_preset(&profile, &preset).map(|placement| to_json(&placement)).map_err(|e| JsError::new(&e)),
+		ParsedPreset::Graphic(_) => Err(JsError::new("a GraphicEQ preset has no filters to load")),
+	}
+}
+
 /// Profile JSON in, checked profile out, with `count` slots if it has uniform slots.
 #[wasm_bindgen]
 pub fn profile_with_filter_count(profile_json: &str, count: usize) -> JsResult<String> {
