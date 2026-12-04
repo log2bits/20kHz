@@ -6,7 +6,7 @@
 	import { COLORS, niceDomain } from '../lib/plot';
 	import { isIdle, type Studio } from '../lib/studio.svelte';
 	import { viewport } from '../lib/viewport.svelte';
-	import type { CurveMeta, Rig, ShapeStats, ValueRange } from '../lib/types';
+	import type { CurveMeta, Rig, ShapeStats } from '../lib/types';
 
 	let { studio }: { studio: Studio } = $props();
 
@@ -36,7 +36,10 @@
 	/** z beyond this is drawn at the edge of the band view. */
 	const Z_LIMIT = 3;
 	/** Room above and below the largest gain a profile allows, in dB. */
-	const GAIN_HEADROOM_DB = 2;
+	/** The filter graph shows at least +-this much, so a flat EQ doesn't look like a big one. */
+	const MIN_FILTER_RANGE_DB = 6;
+	const FILTER_GRID_STEP_DB = 3;
+	const FILTER_PADDING_DB = 1;
 
 	let lowerView = $state<View>('filters');
 	let phoneView = $state<View>('response');
@@ -107,17 +110,23 @@
 			.filter((handle) => byHand || !isIdle(shownFilters[handle.slot]) || handle.slot === studio.selectedSlot),
 	);
 	const idleCount = $derived(shownFilters.filter(isIdle).length);
-	const filterDomain = $derived.by((): [number, number] => {
-		const profile = studio.inputs.profile;
-		if (!profile) return [-12, 12];
-		const slots = Array.isArray(profile.slots) ? profile.slots : [profile.slots];
-		const rangeMax = (range: ValueRange) => {
-			const values = Array.isArray(range) ? range.slice(0, 2) : range.values;
-			return Math.max(...values.map(Math.abs));
-		};
-		const limit = Math.max(...slots.map((slot) => rangeMax(slot.gain))) + GAIN_HEADROOM_DB;
-		return [-limit, limit];
-	});
+	/** The range that fits every filter, the combined EQ and the handles, with room to spare. */
+	const fittedFilterDomain = $derived(
+		niceDomain(
+			[curves?.eq ?? [], ...(curves?.filters ?? []), handles.map((handle) => handle.gain), [-MIN_FILTER_RANGE_DB, MIN_FILTER_RANGE_DB]],
+			FILTER_GRID_STEP_DB,
+			FILTER_PADDING_DB,
+		),
+	);
+	/** Held while a handle is dragged, so the scale doesn't move under the pointer. */
+	let heldFilterDomain = $state<[number, number] | null>(null);
+	const filterDomain = $derived(heldFilterDomain ?? fittedFilterDomain);
+
+	function dragHandle(slot: number, phase: 'start' | 'move' | 'end', frequency: number, gain: number) {
+		if (phase === 'start') heldFilterDomain = fittedFilterDomain;
+		if (phase === 'end') heldFilterDomain = null;
+		studio.drag(slot, phase, frequency, gain);
+	}
 
 	function compare(before: ShapeStats, after: ShapeStats): string {
 		return `outside ${before.outside_percent.toFixed(0)}% to ${after.outside_percent.toFixed(1)}%, error SD ${before.error_sd_db.toFixed(2)} to ${after.error_sd_db.toFixed(2)} dB`;
@@ -187,7 +196,7 @@
 			selectedSlot={studio.selectedSlot}
 			yDomain={filterDomain}
 			{height}
-			onHandleDrag={(slot, phase, frequency, gain) => studio.drag(slot, phase, frequency, gain)}
+			onHandleDrag={dragHandle}
 			onHandleWheel={(slot, factor) => studio.wheelQ(slot, factor)}
 			onSelect={(slot) => (studio.selectedSlot = slot)}
 		/>

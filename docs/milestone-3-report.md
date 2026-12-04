@@ -104,3 +104,7 @@ The convolution apps (JamesDSP, Viper4Android) and the GraphicEQ curve formats (
 Checked in headless Chromium: matching the Logitech to the FT1 with the FT1 marked as measured on the IEM DF changes the EQ, and switching back to the same rig gives the original filters. Both themes look right, and there's no sideways scroll at 390 px.
 
 I also tried forcing every filter into use by changing the gain cost. On the 31-band graphic EQ a quadratic cost used 30 or 31 bands instead of 18 to 20 and fit slightly better. On parametric EQs it either made +27 dB filters fighting -22 dB ones (no cost) or added filters under 1 dB that didn't help. The cost stays as it is.
+
+## Filter graph range
+
+The filter graph used the device's largest gain limit plus 2 dB as its range. With Equalizer APO's +-30 dB that squashed everything, and stacked filters could still sum past one filter's limit and leave the graph. Now the range fits every filter curve, the combined EQ and the handles, with 1 dB to spare, rounded out to 3 dB steps and never less than +-6 dB. While a handle is being dragged the range holds still, so the scale doesn't move under the pointer, and it refits on release.
