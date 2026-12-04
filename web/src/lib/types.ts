@@ -4,6 +4,9 @@ export type Rig = 'bk5128' | 'iec711' | 'gras43ag' | 'gras45ca' | 'gras45cc' | '
 export type Domain = 'raw' | 'compensated';
 export type DeviceKind = 'over_ear' | 'iem';
 
+/** What the EQ does to loudness. The app offers the last two. Free is the core's default. */
+export type Volume = 'free' | 'avoid_clipping' | 'keep_volume';
+
 export interface CurveMeta {
 	name: string;
 	rig: Rig;
@@ -108,7 +111,7 @@ export interface SolveOptions {
 	fit_limits?: FitLimits;
 	seed?: number;
 	fit_range?: [number, number];
-	zero_mean?: boolean;
+	volume?: Volume;
 }
 
 export interface SolveRequest {
@@ -163,6 +166,8 @@ export interface Report {
 	preamp: number;
 	max_eq_db: number;
 	eq_erb_mean_db: number;
+	/** How much louder the EQ with its preamp is on average, in dB. */
+	volume_change_db: number;
 	filters: FilterReport[];
 }
 

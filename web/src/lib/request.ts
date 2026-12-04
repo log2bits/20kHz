@@ -1,9 +1,16 @@
 // Turns the curves picked in the EQ panel into a SolveRequest. Each curve carries its own DF:
 // with one it's raw and loses that DF, without one it's taken as already compensated.
 
-import type { Curve, DeviceProfile, FitLimits, Goal, SolveRequest, Tolerance } from './types';
+import type { Curve, DeviceProfile, FitLimits, Goal, SolveRequest, Tolerance, Volume } from './types';
 
 export type GoalMode = 'bounds_center' | 'keep_shape' | 'target' | 'match';
+
+export type AppVolume = Exclude<Volume, 'free'>;
+
+export const VOLUME_LABELS: Record<AppVolume, string> = {
+	avoid_clipping: 'Avoid clipping',
+	keep_volume: 'Keep the volume the same',
+};
 
 export const GOAL_LABELS: Record<GoalMode, string> = {
 	bounds_center: 'Bounds, pull to center',
@@ -29,7 +36,7 @@ export interface Inputs {
 	goalDf: Curve | null;
 	profile: DeviceProfile | null;
 	fitMaxHz: number;
-	zeroMean: boolean;
+	volume: AppVolume;
 	seed: number;
 	fitLimits: FitLimits;
 }
@@ -66,7 +73,7 @@ export function buildRequest(inputs: Inputs): { request: SolveRequest } | { miss
 			goal_compensation: inputs.goalDf,
 			goal,
 			profile: inputs.profile,
-			options: { seed: inputs.seed, fit_range: [AUDIBLE_MIN_HZ, inputs.fitMaxHz], zero_mean: inputs.zeroMean, fit_limits: inputs.fitLimits },
+			options: { seed: inputs.seed, fit_range: [AUDIBLE_MIN_HZ, inputs.fitMaxHz], volume: inputs.volume, fit_limits: inputs.fitLimits },
 		},
 	};
 }

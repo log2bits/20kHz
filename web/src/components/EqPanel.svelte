@@ -117,10 +117,6 @@
 					These keep free filters sensible, inside what the device allows. Narrow peaks chase measurement noise, shelves overshoot past Q 1, and the split keeps a low shelf low and
 					a high shelf high. Pinned filters only follow the device.
 				</p>
-				<label class="check">
-					<input type="checkbox" checked={studio.inputs.zeroMean} onchange={(event) => studio.update({ zeroMean: event.currentTarget.checked })} />
-					Keep loudness the same (zero-mean EQ)
-				</label>
 				<Planned title="Target builder" detail="Start from any target and adjust the bass shelf, tilt and ear gain." when="Milestone 3" />
 				<Planned title="Weighting curve" detail="Make some frequencies count more in the fit." when="Planned" />
 			</div>
@@ -134,8 +130,7 @@
 </Panel>
 
 <style>
-	.toggle,
-	.check {
+	.toggle {
 		display: flex;
 		align-items: center;
 		gap: 8px;

@@ -1,9 +1,23 @@
 <script lang="ts">
 	import { slotsOf } from '../lib/profileEdit';
+	import { VOLUME_LABELS, type AppVolume } from '../lib/request';
 	import { CUSTOM_PROFILE, type Setup } from '../lib/setup.svelte';
+	import type { Studio } from '../lib/studio.svelte';
 	import type { DeviceProfile } from '../lib/types';
 
-	let { setup }: { setup: Setup } = $props();
+	let { studio, setup }: { studio: Studio; setup: Setup } = $props();
+
+	/** What each mode does, with and without a preamp. */
+	const VOLUME_HINTS: Record<AppVolume, { preamp: string; none: string }> = {
+		avoid_clipping: {
+			preamp: "The preamp takes the EQ's highest point down to 0 dB.",
+			none: 'No preamp, so the filters only cut.',
+		},
+		keep_volume: {
+			preamp: 'The preamp makes up what the filters add or take away.',
+			none: 'No preamp, so the filters are fitted to average 0 dB.',
+		},
+	};
 
 	const MAX_FILTERS = 31;
 	/** A graphic EQ's every band has one frequency it can't leave. */
@@ -14,6 +28,15 @@
 	];
 
 	const profile = $derived(setup.profile);
+	const report = $derived(studio.report);
+	const volume = $derived(studio.inputs.volume);
+	const hint = $derived(profile ? VOLUME_HINTS[volume][profile.preamp ? 'preamp' : 'none'] : '');
+
+	function decibels(value: number | undefined): string {
+		if (value === undefined) return '-';
+		const rounded = Math.round(value * 10) / 10;
+		return `${rounded > 0 ? '+' : ''}${rounded === 0 ? '0.0' : rounded.toFixed(1)} dB`;
+	}
 </script>
 
 <div class="device-bar">
@@ -36,13 +59,29 @@
 			<span>Filters</span>
 			<input class="count" type="number" min="1" max={MAX_FILTERS} value={setup.slots.length} onchange={(event) => setup.setFilterCount(Number(event.currentTarget.value))} />
 		</label>
+		<label class="field">
+			<span>Volume</span>
+			<select class="volume" value={volume} title={hint} onchange={(event) => studio.update({ volume: event.currentTarget.value as AppVolume })}>
+				{#each Object.entries(VOLUME_LABELS) as [mode, label] (mode)}
+					<option value={mode}>{label}</option>
+				{/each}
+			</select>
+		</label>
 		<div class="checks">
 			<label><input type="checkbox" checked={profile.preamp} onchange={(event) => setup.editDevice({ preamp: event.currentTarget.checked })} /> Has a preamp</label>
-			<label><input type="checkbox" checked={profile.cuts_only} onchange={(event) => setup.editDevice({ cuts_only: event.currentTarget.checked })} /> Cuts only</label>
 			<label title="Off keeps the order you drag them into">
 				<input type="checkbox" checked={!profile.keep_order} onchange={(event) => setup.editDevice({ keep_order: !event.currentTarget.checked })} /> List by frequency
 			</label>
 		</div>
+		<div class="readouts" aria-live="polite">
+			{#if profile.preamp}
+				<div class="readout"><span>Preamp</span><strong>{decibels(report?.preamp)}</strong></div>
+			{/if}
+			<div class="readout" title="The EQ's average change in loudness, with the preamp, weighted the way hearing spreads over frequency">
+				<span>Volume change</span><strong>{decibels(report?.volume_change_db)}</strong>
+			</div>
+		</div>
+		<p class="hint">{hint}</p>
 	{/if}
 </div>
 
@@ -83,6 +122,33 @@
 		gap: 4px 14px;
 		padding-bottom: 6px;
 		font-size: 13px;
+	}
+	.volume {
+		width: auto;
+	}
+	.readouts {
+		display: flex;
+		gap: 14px;
+		padding-bottom: 4px;
+	}
+	.readout {
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+		font-size: 11.5px;
+		color: var(--text-secondary);
+	}
+	.readout strong {
+		font-family: var(--font-mono);
+		font-size: 14px;
+		font-weight: 500;
+		color: var(--text);
+	}
+	.hint {
+		flex-basis: 100%;
+		margin: -2px 0 0;
+		font-size: 12px;
+		color: var(--muted);
 	}
 	.checks label {
 		display: flex;

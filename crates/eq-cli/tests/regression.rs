@@ -3,7 +3,7 @@
 
 use eq_cli::job::{load_curve, Job};
 use eq_core::profile::ValueRange;
-use eq_core::solver::{self, Report, Solution, Stage};
+use eq_core::solver::{self, Report, Solution, Stage, Volume};
 use serde::Deserialize;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
@@ -229,7 +229,7 @@ fn shelves_solve_and_stay_in_their_slots() {
 fn zero_mean_holds_loudness_and_fit_cap_ignores_the_treble() {
 	let (job, _) = load("logitech_bounds");
 	let mut request = job.request().unwrap();
-	request.options.zero_mean = true;
+	request.options.volume = Volume::KeepVolume;
 	request.options.fit_range = (20.0, 10000.0);
 	let solution = solver::solve(&request).unwrap();
 	println!("zero mean: ERB mean {:+.3} dB, cost {:.5}", solution.report.eq_erb_mean_db, solution.cost);
@@ -278,4 +278,51 @@ fn a_graphic_eq_export_scores_like_the_parametric_preset() {
 	println!("parametric rms z {:.4}, SD {:.3} dB; graphic rms z {:.4}, SD {:.3} dB", a.rms_z, a.error_sd_db, b.rms_z, b.error_sd_db);
 	assert!((a.rms_z - b.rms_z).abs() < 0.02 && (a.error_sd_db - b.error_sd_db).abs() < 0.05);
 	assert!(graphic.filters.is_empty());
+}
+
+/// Solves the Logitech bounds with `volume`, on a profile with or without a preamp.
+fn solve_with_volume(volume: Volume, preamp: bool) -> Solution {
+	let (mut job, _) = load("logitech_bounds");
+	job.profile = "Equalizer APO with shelves".into();
+	let mut request = job.request().unwrap();
+	request.profile.preamp = preamp;
+	request.options.volume = volume;
+	let solution = solver::solve(&request).unwrap();
+	let report = &solution.report;
+	println!(
+		"{volume:?}, preamp {preamp}: peak {:+.2}, average {:+.2}, preamp {:+.2}, volume change {:+.2} dB, outside {:.1}%",
+		report.max_eq_db, report.eq_erb_mean_db, report.preamp, report.volume_change_db, report.after_stats.outside_percent
+	);
+	assert!((report.volume_change_db - (report.eq_erb_mean_db + report.preamp)).abs() < 1e-9);
+	solution
+}
+
+#[test]
+fn avoiding_clipping_without_a_preamp_only_cuts() {
+	let solution = solve_with_volume(Volume::AvoidClipping, false);
+	assert_eq!(solution.preamp, 0.0);
+	assert!(solution.filters.iter().all(|filter| filter.gain <= 0.0));
+	assert!(solution.report.max_eq_db <= 1e-6);
+}
+
+#[test]
+fn avoiding_clipping_with_a_preamp_lowers_the_peak_to_0_db() {
+	let solution = solve_with_volume(Volume::AvoidClipping, true);
+	assert!(solution.filters.iter().any(|filter| filter.gain > 0.0));
+	assert!((solution.preamp + solution.report.max_eq_db.max(0.0)).abs() < 1e-9);
+}
+
+#[test]
+fn keeping_the_volume_with_a_preamp_cancels_the_average() {
+	let solution = solve_with_volume(Volume::KeepVolume, true);
+	assert!((solution.preamp + solution.report.eq_erb_mean_db).abs() < 1e-9);
+	assert!(solution.report.volume_change_db.abs() < 1e-9);
+	assert!(solution.report.after_stats.outside_percent <= 1.0);
+}
+
+#[test]
+fn keeping_the_volume_without_a_preamp_fits_filters_that_average_0_db() {
+	let solution = solve_with_volume(Volume::KeepVolume, false);
+	assert_eq!(solution.preamp, 0.0);
+	assert!(solution.report.volume_change_db.abs() < 0.1);
 }

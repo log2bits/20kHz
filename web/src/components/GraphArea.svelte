@@ -148,6 +148,7 @@
 		const parts = [compare(report.before_stats, report.after_stats)];
 		parts.push(`max EQ ${report.max_eq_db >= 0 ? '+' : ''}${report.max_eq_db.toFixed(1)} dB`);
 		if (studio.inputs.profile?.preamp) parts.push(`preamp ${report.preamp.toFixed(1)} dB`);
+		parts.push(`volume ${report.volume_change_db >= 0 ? '+' : ''}${report.volume_change_db.toFixed(1)} dB`);
 		if (idleCount > 0) parts.push(`${idleCount} unused`);
 		return `${parts.join(', ')}. Drag a number to pin a filter there, scroll on it to change Q.`;
 	});

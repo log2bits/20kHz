@@ -1,6 +1,7 @@
 //! Before and after curves and statistics for a solution or an existing preset.
 
 use super::problem::{BandCost, Problem};
+use super::Volume;
 use crate::filter::Filter;
 use serde::{Deserialize, Serialize};
 
@@ -52,6 +53,8 @@ pub struct Report {
 	pub max_eq_db: f64,
 	/// ERB-weighted average of the EQ, a rough loudness change.
 	pub eq_erb_mean_db: f64,
+	/// How much louder the EQ with its preamp is on average, by the same measure.
+	pub volume_change_db: f64,
 	pub filters: Vec<FilterReport>,
 }
 
@@ -96,6 +99,12 @@ fn build_with_offset(problem: &Problem, filters: &[Filter], eq: Vec<f64>, offset
 		})
 		.collect();
 	let max_eq = eq.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+	let eq_erb_mean: f64 = eq.iter().zip(&problem.erb_weights).map(|(e, w)| e * w).sum();
+	let preamp = match (problem.has_preamp, problem.volume) {
+		(false, _) => 0.0,
+		(true, Volume::KeepVolume) => -eq_erb_mean,
+		(true, _) => -max_eq.max(0.0),
+	};
 	Report {
 		before_stats: shape_stats(problem, &before, &before_unsmoothed),
 		after_stats: shape_stats(problem, &after, &after_unsmoothed),
@@ -105,9 +114,10 @@ fn build_with_offset(problem: &Problem, filters: &[Filter], eq: Vec<f64>, offset
 		is_bounds: problem.is_bounds,
 		offset_before_db: offset_before,
 		offset_after_db: offset,
-		preamp: if problem.has_preamp { -max_eq.max(0.0) } else { 0.0 },
+		preamp,
 		max_eq_db: max_eq,
-		eq_erb_mean_db: eq.iter().zip(&problem.erb_weights).map(|(e, w)| e * w).sum(),
+		eq_erb_mean_db: eq_erb_mean,
+		volume_change_db: eq_erb_mean + preamp,
 		filters: filter_reports,
 		before,
 		after,

@@ -14,7 +14,7 @@
 <section class="filters-panel" aria-label="EQ filters">
 	<header>
 		<h2>EQ filters</h2>
-		<DeviceBar {setup} />
+		<DeviceBar {studio} {setup} />
 		<button class="more" onclick={() => (showDevice = !showDevice)} aria-expanded={showDevice}>
 			{showDevice ? 'Hide device settings' : 'Device settings'}
 		</button>
@@ -41,10 +41,10 @@
 		border: 1px solid var(--grid);
 		border-radius: var(--radius);
 	}
+	/* The device row wraps inside itself, so the settings button stays at the top right. */
 	header {
 		display: flex;
-		flex-wrap: wrap;
-		align-items: flex-end;
+		align-items: flex-start;
 		gap: 8px 20px;
 		padding: 10px 14px;
 		border-bottom: 1px solid var(--grid);
@@ -53,9 +53,17 @@
 		font-size: 14px;
 		padding-bottom: 6px;
 	}
+	header > :global(.device-bar) {
+		flex: 1 1 auto;
+	}
+	h2 {
+		flex: none;
+		align-self: flex-start;
+		margin-top: 20px;
+	}
 	.more {
-		margin-left: auto;
-		margin-bottom: 2px;
+		flex: none;
+		margin-top: 16px;
 		font-size: 12.5px;
 	}
 	.device-settings {
@@ -73,5 +81,14 @@
 	}
 	.muted {
 		margin: 6px 0;
+	}
+	@media (max-width: 800px) {
+		header {
+			flex-wrap: wrap;
+		}
+		h2,
+		.more {
+			margin-top: 0;
+		}
 	}
 </style>

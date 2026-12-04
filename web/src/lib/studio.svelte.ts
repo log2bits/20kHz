@@ -47,7 +47,7 @@ export function initialInputs(): Inputs {
 		goalDf: null,
 		profile: null,
 		fitMaxHz: 20000,
-		zeroMean: false,
+		volume: 'avoid_clipping',
 		seed: 0,
 		fitLimits: { ...DEFAULT_FIT_LIMITS },
 	};

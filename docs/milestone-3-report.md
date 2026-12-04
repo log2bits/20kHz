@@ -194,3 +194,25 @@ Checked in headless Chromium with the 10-filter Logitech example. At 2000 by 163
 
 Checked in headless Chromium at 2000 by 1630, 1300 by 820 and 390 px wide: the page height equals the window on desktop, Max boost set from the panel re-solves the EQ, and there are no console errors and no sideways scroll.
 
+## Volume modes
+
+Cuts only and the zero-mean box are replaced by a Volume menu in the filters panel with two modes. What each does depends on Has a preamp, and a line under the menu says which case you're in.
+
+- **Avoid clipping.** Without a preamp the filters only cut. With one, the preamp takes the EQ's highest point down to 0 dB.
+- **Keep the volume the same.** With a preamp the filters fit freely and the preamp makes up whatever they add or take away. Without one, the filters are fitted so the EQ averages 0 dB.
+
+The panel shows the preamp value when there is one, and the volume change after EQ always. Volume is the EQ's ERB-weighted average plus the preamp, so it weights frequencies the way hearing spreads them. It's in the graph's stats line too, and the exported preset carries the preamp.
+
+In eq-core, `SolveOptions.zero_mean` became `volume`, with `free`, `avoid_clipping` and `keep_volume`. Free is the old behavior and stays the default for the CLI and job files, so the regression fixtures don't move. The web app always sends one of the other two and starts on Avoid clipping. The CLI's `--zero-mean` is now `--volume keep-volume`. The report has a new `volume_change_db`. `cuts_only` stays on profiles as a device limit, but no built-in profile sets it and the app no longer shows it.
+
+On the Logitech bounds with a shelves-and-peaks profile:
+
+| Mode | Preamp | EQ peak | Preamp | Volume change |
+| --- | --- | --- | --- | --- |
+| Avoid clipping | no | -0.4 dB | 0 | -3.7 dB |
+| Avoid clipping | yes | -0.2 dB | 0 | -3.3 dB |
+| Keep volume | no | +3.3 dB | 0 | 0.0 dB |
+| Keep volume | yes | +4.1 dB | -0.85 dB | 0.0 dB |
+
+Avoid clipping with a preamp still ends up mostly cutting, because the boost cost that comes with a preamp makes boosts expensive. So the preamp often lands near 0. Four new regression tests check each case, and all the Rust tests pass. In the browser the four cases match, with no console errors and no sideways scroll.
+

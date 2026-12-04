@@ -29,8 +29,8 @@ pub fn report_summary(report: &Report) -> String {
 	.unwrap();
 	writeln!(
 		out,
-		"EQ peak {:+.1} dB, ERB-weighted average {:+.2} dB, preamp {:.1} dB",
-		report.max_eq_db, report.eq_erb_mean_db, report.preamp
+		"EQ peak {:+.1} dB, ERB-weighted average {:+.2} dB, preamp {:.1} dB, volume change {:+.2} dB",
+		report.max_eq_db, report.eq_erb_mean_db, report.preamp, report.volume_change_db
 	)
 	.unwrap();
 	writeln!(out, "  #  type   frequency     gain      Q   rms z if removed").unwrap();

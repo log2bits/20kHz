@@ -3,7 +3,7 @@
 //! Parameters are `[log10 fc, gain dB, log10 q]` per slot, then the level offset in dB.
 
 use super::quantize::snap_slot;
-use super::{FitLimits, Goal, Lock, Regularization, SolveError, SolveRequest, TrebleQCap};
+use super::{FitLimits, Goal, Lock, Regularization, SolveError, SolveRequest, TrebleQCap, Volume};
 use crate::curve::{Curve, Domain};
 use crate::filter::{Filter, FilterType, FrequencyBasis};
 use crate::grid::{interp_log, log_grid, AUDIBLE_MAX_HZ, AUDIBLE_MIN_HZ};
@@ -49,6 +49,7 @@ pub struct Problem {
 	pub(crate) band_cost: BandCost,
 	pub(crate) regularization: Regularization,
 	pub(crate) zero_mean: bool,
+	pub(crate) volume: Volume,
 	pub(crate) boost_penalty: f64,
 	pub(crate) max_boost: Option<f64>,
 	pub(crate) has_preamp: bool,
@@ -154,7 +155,8 @@ impl Problem {
 
 		let slots = profile.slots();
 		let filter_types: Vec<FilterType> = slots.iter().map(|s| s.slot_type.into()).collect();
-		let (device_lower, device_upper) = parameter_bounds(&slots, profile.cuts_only);
+		let only_cuts = profile.cuts_only || (options.volume == Volume::AvoidClipping && !profile.preamp);
+		let (device_lower, device_upper) = parameter_bounds(&slots, only_cuts);
 		let (lower, upper) = fit_bounds(&slots, &device_lower, &device_upper, &options.fit_limits);
 		let mut offsets: Vec<f64> = center.iter().zip(&response).map(|(c, r): (&f64, &f64)| c - r).collect();
 		offsets.sort_by(f64::total_cmp);
@@ -164,7 +166,8 @@ impl Problem {
 		lower.push(initial_offset - OFFSET_SEARCH_DB);
 		upper.push(initial_offset + OFFSET_SEARCH_DB);
 
-		let boost_penalty = options.boost_penalty.unwrap_or(if profile.preamp && !options.zero_mean { DEFAULT_BOOST_PENALTY } else { 0.0 });
+		let keep_volume = options.volume == Volume::KeepVolume;
+		let boost_penalty = options.boost_penalty.unwrap_or(if profile.preamp && !keep_volume { DEFAULT_BOOST_PENALTY } else { 0.0 });
 		Ok(Problem {
 			basis: FrequencyBasis::new(&frequencies, profile.sample_rate),
 			erb_weights: erb_weights(&frequencies),
@@ -177,7 +180,9 @@ impl Problem {
 			point_weights,
 			band_cost,
 			regularization: options.regularization.unwrap_or_else(|| Regularization::for_goal(&request.goal)),
-			zero_mean: options.zero_mean,
+			// With a preamp the preamp keeps the volume, so the filters are free.
+			zero_mean: keep_volume && !profile.preamp,
+			volume: options.volume,
 			boost_penalty,
 			max_boost: profile.max_boost,
 			has_preamp: profile.preamp,

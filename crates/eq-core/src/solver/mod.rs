@@ -147,16 +147,31 @@ pub struct SolveOptions {
 	pub fit_range: (f64, f64),
 	/// Optional per-frequency weight (linear, 1 = normal) on the band cost.
 	pub weighting: Option<Curve>,
-	/// Hold the ERB-weighted average of the EQ at 0 dB, so loudness doesn't change.
-	pub zero_mean: bool,
-	/// Cost on positive EQ. `None`: 0.1 when the profile has a preamp and zero_mean is off,
-	/// otherwise 0. With no preamp and a DSP that handles boosts there's nothing to save.
+	/// What the EQ does to loudness, and how the preamp is set.
+	pub volume: Volume,
+	/// Cost on positive EQ. `None`: 0.1 when the profile has a preamp and the volume isn't
+	/// kept, otherwise 0. With no preamp and a DSP that handles boosts there's nothing to save.
 	pub boost_penalty: Option<f64>,
 	/// Soft cap on Q above a frequency, so filters don't chase narrow treble detail.
 	pub treble_q_cap: Option<TrebleQCap>,
 	pub regularization: Option<Regularization>,
 	/// What the fit lets free filters do, inside what the device allows.
 	pub fit_limits: FitLimits,
+}
+
+/// What the EQ does to loudness. Loudness is the EQ's ERB-weighted average, a rough guide.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Volume {
+	/// Boosts are allowed. A preamp takes the EQ's highest point down to 0 dB.
+	#[default]
+	Free,
+	/// Nothing ends up louder than it was: cuts only without a preamp, or a preamp that takes
+	/// the EQ's highest point down to 0 dB.
+	AvoidClipping,
+	/// Average loudness stays the same. A preamp makes up whatever the filters add or take
+	/// away. Without one, the filters are fitted to average 0 dB.
+	KeepVolume,
 }
 
 /// Limits the solver puts on free filters on top of the device's, because past them filters
@@ -190,7 +205,7 @@ impl Default for SolveOptions {
 			smoothing: Smoothing::Erb { width: 1.0 },
 			fit_range: (crate::grid::AUDIBLE_MIN_HZ, crate::grid::AUDIBLE_MAX_HZ),
 			weighting: None,
-			zero_mean: false,
+			volume: Volume::Free,
 			boost_penalty: None,
 			treble_q_cap: None,
 			regularization: None,
@@ -355,9 +370,19 @@ pub(crate) mod tests {
 		} else {
 			Goal::BoundsCenter { upper, lower }
 		};
-		let options = SolveOptions { zero_mean: keep_shape, ..SolveOptions::default() };
-		Problem::new(&SolveRequest { measurement: curve(values), compensation: None, goal_compensation: None, goal, profile, options })
-			.unwrap()
+		let mut problem = Problem::new(&SolveRequest {
+			measurement: curve(values),
+			compensation: None,
+			goal_compensation: None,
+			goal,
+			profile,
+			options: SolveOptions::default(),
+		})
+		.unwrap();
+		// The test profile has a preamp, so keeping the volume wouldn't add the zero-mean term.
+		// The slope checks want it covered.
+		problem.zero_mean = keep_shape;
+		problem
 	}
 
 	/// Parameters with every filter active and inside its limits.

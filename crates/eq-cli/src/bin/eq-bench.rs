@@ -55,7 +55,7 @@ fn cases() -> Vec<(&'static str, SolveRequest)> {
 	let Goal::BoundsCenter { upper, lower } = keep_shape.goal.clone() else { unreachable!() };
 	keep_shape.goal = Goal::KeepShape { upper, lower };
 	let mut zero_mean = request(&fixture("logitech_bounds"));
-	zero_mean.options.zero_mean = true;
+	zero_mean.options.volume = eq_core::solver::Volume::KeepVolume;
 	zero_mean.options.fit_range = (20.0, 10000.0);
 	vec![
 		("Logitech, bounds, G Hub", request(&fixture("logitech_bounds"))),
