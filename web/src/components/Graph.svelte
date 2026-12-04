@@ -8,7 +8,7 @@
 		width?: number;
 	}
 
-	/** A thin gray line with a number at its biggest point, for one filter. */
+	/** One filter's own curve. The graph draws just its top, fading out toward 0 dB. */
 	export interface ThinLine {
 		label: string;
 		values: number[];
@@ -51,6 +51,8 @@
 		onHandleWheel?: (slot: number, qFactor: number) => void;
 		onSelect?: (slot: number | null) => void;
 		svgElement?: SVGSVGElement | null;
+		/** Series ids that start hidden. Their legend keys turn them on. */
+		startHidden?: string[];
 	}
 
 	let {
@@ -72,6 +74,7 @@
 		onHandleWheel,
 		onSelect,
 		svgElement = $bindable(null),
+		startHidden = [],
 	}: Props = $props();
 
 	const uid = $props.id();
@@ -87,12 +90,19 @@
 	/** Below this many pixels a region's name is left out rather than overlap its neighbors. */
 	const MIN_PX_PER_CHARACTER = 6.5;
 	const HANDLE_RADIUS = 9;
+	/** A filter's top is where it's at least this share of its peak. Below that it's faded out. */
+	const FILTER_TOP_SHARE = 0.3;
+	/** Filters smaller than this (dB) don't get a top drawn. */
+	const MIN_FILTER_TOP_DB = 0.1;
+	const FILTER_TOP_FADE_STOPS = 16;
 	const MIN_HOVER_BOX_WIDTH = 100;
 	const HOVER_BOX_PADDING = 8;
 	const WHEEL_Q_STEP = 1.08;
 
 	let width = $state(600);
-	let hidden = $state<Set<string>>(new Set());
+	// Only the starting value is wanted here, so later changes to the prop are ignored.
+	// svelte-ignore state_referenced_locally
+	let hidden = $state<Set<string>>(new Set(startHidden));
 	let hoverIndex = $state<number | null>(null);
 	let dragging = $state<number | null>(null);
 	let hoverText = $state<SVGGElement | null>(null);
@@ -151,6 +161,41 @@
 			.map((region) => ({ name: region.name, center: (region.left + region.right) / 2, left: region.left })),
 	);
 	const visibleSeries = $derived(series.filter((s) => !hidden.has(s.id)));
+	/** A path through `values` at just the points in `indices`. */
+	function partialPath(values: number[], indices: number[]): string {
+		const partial = line<number>()
+			.x((index) => x(frequencies[index]))
+			.y((index) => y(Math.max(yDomain[0] - 50, Math.min(yDomain[1] + 50, values[index]))));
+		return partial(indices) ?? '';
+	}
+
+	/** The part of a filter curve near its peak, with a fade that follows its size there. */
+	function filterTop(thin: ThinLine, index: number) {
+		const values = thin.values;
+		let peak = 0;
+		values.forEach((value, i) => {
+			if (Math.abs(value) > Math.abs(values[peak])) peak = i;
+		});
+		const peakSize = Math.abs(values[peak] ?? 0);
+		if (peakSize < MIN_FILTER_TOP_DB) return null;
+		const share = (i: number) => Math.abs(values[i]) / peakSize;
+		let start = peak;
+		let end = peak;
+		while (start > 0 && share(start - 1) >= FILTER_TOP_SHARE) start--;
+		while (end < values.length - 1 && share(end + 1) >= FILTER_TOP_SHARE) end++;
+		if (end === start) return null;
+		const indices = Array.from({ length: end - start + 1 }, (_, offset) => start + offset);
+		const d = partialPath(values, indices);
+		const left = x(frequencies[start]);
+		const right = x(frequencies[end]);
+		const stops = Array.from({ length: FILTER_TOP_FADE_STOPS + 1 }, (_, step) => {
+			const i = Math.round(start + ((end - start) * step) / FILTER_TOP_FADE_STOPS);
+			const opacity = Math.min(1, Math.max(0, (share(i) - FILTER_TOP_SHARE) / (1 - FILTER_TOP_SHARE)));
+			return { offset: (x(frequencies[i]) - left) / Math.max(right - left, 1), opacity };
+		});
+		return { id: `${clipId}-top-${index}`, d, left, right, stops, highlighted: thin.highlighted ?? false };
+	}
+	const filterTops = $derived(thinLines.map(filterTop).filter((top) => top !== null));
 	const peakLabels = $derived(
 		thinLines.map((thin) => {
 			let best = 0;
@@ -272,14 +317,15 @@
 			{#each guides as guide (guide)}
 				<line x1="0" x2={plotWidth} y1={y(guide)} y2={y(guide)} style:stroke="var(--muted)" stroke-dasharray="4 4" stroke-width="1" />
 			{/each}
-			{#each thinLines as thin, i (i)}
-				<path
-					d={path(thin.values)}
-					fill="none"
-					style:stroke={thin.highlighted ? 'var(--text-secondary)' : 'var(--muted)'}
-					stroke-width={thin.highlighted ? 1.6 : 1}
-					opacity={thin.highlighted ? 1 : 0.8}
-				/>
+			{#each filterTops as top (top.id)}
+				{@const color = top.highlighted ? 'var(--text)' : 'var(--text-secondary)'}
+				<linearGradient id={top.id} gradientUnits="userSpaceOnUse" x1={top.left} x2={top.right} y1="0" y2="0">
+					{#each top.stops as stop, i (i)}
+						<stop offset={stop.offset} style:stop-color={color} stop-opacity={stop.opacity} />
+					{/each}
+				</linearGradient>
+				<path d={top.d} fill="none" stroke="url(#{top.id})" stroke-width={top.highlighted ? 5 : 4} opacity="0.18" stroke-linecap="round" />
+				<path d={top.d} fill="none" stroke="url(#{top.id})" stroke-width={top.highlighted ? 1.8 : 1.3} stroke-linecap="round" />
 			{/each}
 			{#each peakLabels as peak, i (i)}
 				{#if handles.length === 0}

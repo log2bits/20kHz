@@ -81,7 +81,7 @@
 	const mainSeries = $derived.by((): Series[] => {
 		const series: Series[] = [];
 		if (!report) {
-			if (drawn?.before) series.push({ id: 'before', label: 'Measurement', color: COLORS.before, values: drawn.before });
+			if (drawn?.before) series.push({ id: 'measurement', label: 'Measurement', color: COLORS.before, values: drawn.before });
 			if (drawn?.before && !eqIsFlat && drawn.after) series.push({ id: 'after', label: 'With EQ', color: COLORS.after, values: drawn.after, width: 2.1 });
 		} else {
 			series.push({ id: 'center', label: `${goalName}${hasTweaks ? ' with tweaks' : ''}`, color: COLORS.center, values: leveled(center), dashed: true, width: 1.3 });
@@ -183,6 +183,7 @@
 		showBandNames
 		{height}
 		bind:svgElement={mainSvg}
+		startHidden={['before', 'eq']}
 		onHandleDrag={dragHandle}
 		onHandleWheel={(slot, factor) => studio.wheelQ(slot, factor)}
 		onSelect={(slot) => (studio.selectedSlot = slot)}
