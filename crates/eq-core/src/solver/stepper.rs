@@ -205,6 +205,8 @@ fn report_on(fine: &Problem, stage: Stage, params: &[f64]) -> Progress {
 pub struct EqCurves {
 	/// Summed EQ in dB.
 	pub eq: Vec<f64>,
+	/// The target or bounds center, moved by any tweaks, as `Report::center`.
+	pub center: Vec<f64>,
 	/// Smoothed response with the EQ and level offset applied, as `Report::after`.
 	pub after: Vec<f64>,
 	/// Each filter's own curve, in slot order.
@@ -222,37 +224,35 @@ impl Refitter {
 		Ok(Refitter { problem: Problem::new(request)? })
 	}
 
+	/// The problem with `locks` applied. Copying it is cheap next to an LM iteration.
+	fn locked(&self, locks: &[Lock]) -> Result<Problem, SolveError> {
+		let mut problem = self.problem.clone();
+		problem.lock(locks)?;
+		Ok(problem)
+	}
+
 	/// A few LM iterations from `current` with the locked filters held. Nothing new is picked
 	/// or reseeded, so filters move smoothly from one call to the next.
 	pub fn refit(&self, current: &Progress, locks: &[Lock]) -> Result<Progress, SolveError> {
-		let problem = &self.problem;
-		let mut start = params_of(problem, current);
-		let mut active = vec![true; problem.param_count()];
-		for lock in locks {
-			if lock.slot >= problem.filter_count() {
-				return Err(SolveError(format!("can't lock filter {}, the profile has {}", lock.slot + 1, problem.filter_count())));
-			}
-			let base = lock.slot * PARAMS_PER_FILTER;
-			start[base..base + PARAMS_PER_FILTER].copy_from_slice(&problem.locked_params(lock));
-			active[base..base + PARAMS_PER_FILTER].fill(false);
-		}
-		let (cost, params) = minimize(problem, &start, REFIT_ITERATIONS, Some(&active));
-		Ok(progress_of(problem, Stage::Fit, cost, &params))
+		let problem = self.locked(locks)?;
+		let (cost, params) = minimize(&problem, &params_of(&problem, current), REFIT_ITERATIONS, None);
+		Ok(progress_of(&problem, Stage::Fit, cost, &params))
 	}
 
 	/// Curves and statistics for an EQ in slot order, as `refit` returns it.
-	pub fn report(&self, current: &Progress) -> Report {
-		report::build(&self.problem, &params_of(&self.problem, current))
+	pub fn report(&self, current: &Progress, locks: &[Lock]) -> Result<Report, SolveError> {
+		let problem = self.locked(locks)?;
+		Ok(report::build(&problem, &params_of(&problem, current)))
 	}
 
 	/// Just the curves, without the statistics. Cheap enough to call every animation frame.
-	pub fn curves(&self, current: &Progress) -> EqCurves {
-		let problem = &self.problem;
-		let params = params_of(problem, current);
+	pub fn curves(&self, current: &Progress, locks: &[Lock]) -> Result<EqCurves, SolveError> {
+		let problem = self.locked(locks)?;
+		let params = params_of(&problem, current);
 		let eq = problem.eq_curve(&params);
 		let offset = params[problem.offset_index()];
 		let after = problem.response.iter().zip(&eq).map(|(response, eq)| response + eq + offset).collect();
-		EqCurves { eq, after, filters: problem.filter_curves(&params) }
+		Ok(EqCurves { eq, center: problem.center.clone(), after, filters: problem.filter_curves(&params) })
 	}
 }
 

@@ -242,6 +242,20 @@ pub struct Lock {
 	pub frequency: f64,
 	pub gain: f64,
 	pub q: f64,
+	#[serde(default)]
+	pub kind: LockKind,
+}
+
+/// What a lock means for the rest of the fit.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LockKind {
+	/// The other filters fit the goal around this one, undoing what it changes where they can.
+	#[default]
+	Pin,
+	/// A change on top of the goal. The target or bounds move by this filter's curve, so the
+	/// other filters fit the original goal and leave this one's effect alone.
+	Tweak,
 }
 
 /// Full solve, no progress reports.

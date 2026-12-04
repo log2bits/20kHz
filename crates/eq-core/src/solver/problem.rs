@@ -3,7 +3,7 @@
 //! Parameters are `[log10 fc, gain dB, log10 q]` per slot, then the level offset in dB.
 
 use super::quantize::snap_slot;
-use super::{Goal, Lock, Regularization, SolveError, SolveRequest, TrebleQCap};
+use super::{Goal, Lock, LockKind, Regularization, SolveError, SolveRequest, TrebleQCap};
 use crate::curve::{Curve, Domain};
 use crate::filter::{Filter, FilterType, FrequencyBasis};
 use crate::grid::{interp_log, log_grid, AUDIBLE_MAX_HZ, AUDIBLE_MIN_HZ};
@@ -31,6 +31,7 @@ pub(crate) enum BandCost {
 	KeepShape,
 }
 
+#[derive(Clone)]
 pub struct Problem {
 	pub(crate) frequencies: Vec<f64>,
 	pub(crate) basis: FrequencyBasis,
@@ -216,8 +217,21 @@ impl Problem {
 				self.upper[base + k] = value;
 			}
 			self.locked[lock.slot] = true;
+			if lock.kind == LockKind::Tweak {
+				self.move_goal_by(lock.slot);
+			}
 		}
 		Ok(())
+	}
+
+	/// Adds a locked slot's curve to the center, which moves the target or both bounds.
+	fn move_goal_by(&mut self, slot: usize) {
+		let mut curve = vec![0.0; self.frequencies.len()];
+		// A locked slot's bounds are its values.
+		self.filter_curve_into(&self.lower, slot, &mut curve);
+		for (center, shift) in self.center.iter_mut().zip(curve) {
+			*center += shift;
+		}
 	}
 
 	/// A lock's parameters, inside the slot's limits and snapped to the device grid.

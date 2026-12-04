@@ -194,15 +194,17 @@ impl Session {
 		self.refitter.refit(&current, &locks).map(|progress| to_json(&progress)).map_err(fail)
 	}
 
-	/// `Progress` in, `Report` out.
-	pub fn report(&self, current_json: &str) -> JsResult<String> {
+	/// `Progress` and `[Lock]` in, `Report` out. Tweak locks move the goal.
+	pub fn report(&self, current_json: &str, locks_json: &str) -> JsResult<String> {
 		let current: Progress = from_json(current_json, "progress")?;
-		Ok(to_json(&self.refitter.report(&current)))
+		let locks: Vec<Lock> = from_json(locks_json, "locks")?;
+		self.refitter.report(&current, &locks).map(|report| to_json(&report)).map_err(fail)
 	}
 
-	/// `Progress` in, `EqCurves` out.
-	pub fn curves(&self, current_json: &str) -> JsResult<String> {
+	/// `Progress` and `[Lock]` in, `EqCurves` out.
+	pub fn curves(&self, current_json: &str, locks_json: &str) -> JsResult<String> {
 		let current: Progress = from_json(current_json, "progress")?;
-		Ok(to_json(&self.refitter.curves(&current)))
+		let locks: Vec<Lock> = from_json(locks_json, "locks")?;
+		self.refitter.curves(&current, &locks).map(|curves| to_json(&curves)).map_err(fail)
 	}
 }
