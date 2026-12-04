@@ -7,7 +7,7 @@
 	import { builtinCompensations, builtinProfiles, loadCore } from './lib/core';
 	import { savePng, saveSvg } from './lib/imageExport';
 	import { COLORS, niceDomain } from './lib/plot';
-	import { STAGE_LABELS, Studio } from './lib/studio.svelte';
+	import { isIdle, STAGE_LABELS, Studio } from './lib/studio.svelte';
 	import type { DeviceProfile, NamedCurve, ShapeStats, ValueRange } from './lib/types';
 
 	/** z beyond this is drawn at the edge of the z panel. */
@@ -61,11 +61,14 @@
 	const thinLines = $derived(
 		(curves?.filters ?? []).map((values, slot): ThinLine => ({ label: String(slot + 1), values, highlighted: studio.selectedSlot === slot })),
 	);
+	// Unused filters would all sit on top of each other at 0 dB. They're in the table instead,
+	// where typing a gain brings one into play. The dragged one stays even if it reaches 0 dB.
 	const handles = $derived(
-		shownFilters.map(
-			(filter, slot): Handle => ({ slot, label: String(slot + 1), frequency: filter.frequency, gain: filter.gain, locked: studio.isLocked(slot) }),
-		),
+		shownFilters
+			.map((filter, slot): Handle => ({ slot, label: String(slot + 1), frequency: filter.frequency, gain: filter.gain, locked: studio.isLocked(slot) }))
+			.filter((handle) => !isIdle(shownFilters[handle.slot]) || handle.slot === studio.selectedSlot),
 	);
+	const idleCount = $derived(shownFilters.filter(isIdle).length);
 	const filterDomain = $derived.by((): [number, number] => {
 		const profile = studio.inputs.profile;
 		if (!profile) return [-12, 12];
@@ -101,7 +104,7 @@
 			case 'solving':
 				return studio.shown ? `${STAGE_LABELS[studio.shown.stage]}...` : 'Solving...';
 			case 'dragging':
-				return 'Dragging. The other filters refit as you go, and letting go re-solves around the locked ones.';
+				return 'Dragging. The other filters refit as you go, and letting go settles them where they are.';
 			case 'error':
 				return studio.message;
 			default:
@@ -157,7 +160,7 @@
 			{#if curves}
 				<Graph
 					title="Filters"
-					stats="{filterStats}. Drag a number to move a filter, scroll on it to change Q."
+					stats="{filterStats}. Drag a number to move a filter, scroll on it to change Q.{idleCount > 0 ? ` ${idleCount} unused, set them in the table.` : ''}"
 					{frequencies}
 					series={[{ id: 'eq', label: 'Combined EQ', color: COLORS.after, values: curves.eq, width: 2 }]}
 					{thinLines}

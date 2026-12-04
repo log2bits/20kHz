@@ -3,7 +3,8 @@
 import { Session } from './core';
 import { buildRequest, type Inputs } from './request';
 import { SolverClient } from './solverClient';
-import type { EqCurves, Lock, Progress, Report, Solution, SolveRequest, Stage } from './types';
+import type { SolveMode } from './solverMessages';
+import type { EqCurves, Filter, Lock, Progress, Report, Solution, SolveRequest, Stage } from './types';
 
 /** Wait this long after the last wheel notch before re-solving. */
 const WHEEL_SETTLE_MS = 350;
@@ -11,6 +12,13 @@ const WHEEL_SETTLE_MS = 350;
 const REPLAY_MS = 3000;
 /** But no step shows for less than this, so short solves don't flash by. */
 const MIN_REPLAY_FRAME_MS = 25;
+
+/** Matches eq-core: less gain than this does nothing audible. */
+const IDLE_GAIN_DB = 0.05;
+
+export function isIdle(filter: Filter): boolean {
+	return Math.abs(filter.gain) < IDLE_GAIN_DB;
+}
 
 /** `scrubbing` is a replay paused on one step by the scrubber. */
 export type Status = 'waiting' | 'solving' | 'dragging' | 'replaying' | 'scrubbing' | 'solved' | 'error';
@@ -106,7 +114,7 @@ export class Studio {
 		this.clearResults();
 		// Before and band curves to draw while the first solve runs.
 		this.report = this.session.report({ stage: 'fit', cost: 0, filters: [], offset_db: 0 });
-		this.solve(null);
+		this.solve({ kind: 'full', warmStart: null });
 	}
 
 	private clearResults(): void {
@@ -118,8 +126,8 @@ export class Studio {
 		this.timing = null;
 	}
 
-	/** Full solve with the current locks, streaming every step onto the graphs. */
-	solve(warmStart: Progress | null): void {
+	/** Solves with the current locks, streaming every step onto the graphs. */
+	solve(mode: SolveMode): void {
 		if (!this.request) return;
 		this.stopReplay();
 		this.status = 'solving';
@@ -127,13 +135,14 @@ export class Studio {
 		this.frames = [];
 		this.solveStartedAt = performance.now();
 		this.firstReportMs = null;
-		this.solver.solve(this.request, $state.snapshot(this.locks), warmStart ? $state.snapshot(warmStart) : null, {
+		this.solver.solve(this.request, $state.snapshot(this.locks), $state.snapshot(mode) as SolveMode, {
 			onProgress: (reports) => {
 				this.firstReportMs ??= performance.now() - this.solveStartedAt;
 				this.frames.push(...reports);
 				this.show(reports[reports.length - 1]);
 			},
 			onDone: (solution, final, _workerMs, steps) => {
+				this.renumber(solution.slot_order);
 				this.frames.push(final);
 				this.solution = solution;
 				this.report = solution.report;
@@ -148,6 +157,15 @@ export class Studio {
 			},
 			onError: (message) => this.fail(message),
 		});
+	}
+
+	/** The answer lists filters in a new order. Moves locks, the selection and earlier steps
+	 *  to match, so filter numbers stay the same through a replay. */
+	private renumber(slotOrder: number[]): void {
+		const newIndex = (slot: number) => slotOrder.indexOf(slot);
+		this.locks = this.locks.map((lock) => ({ ...lock, slot: newIndex(lock.slot) }));
+		if (this.selectedSlot !== null) this.selectedSlot = newIndex(this.selectedSlot);
+		this.frames = this.frames.map((frame) => ({ ...frame, filters: slotOrder.map((slot) => frame.filters[slot]) }));
 	}
 
 	/** Draws an EQ. Curves are recomputed at most once per animation frame. */
@@ -222,12 +240,22 @@ export class Studio {
 
 	unlock(slot: number): void {
 		this.locks = this.locks.filter((lock) => lock.slot !== slot);
-		this.solve(this.shown);
+		this.settleFromShown();
 	}
 
 	unlockAll(): void {
 		this.locks = [];
-		this.solve(this.shown);
+		this.solveFromScratch();
+	}
+
+	/** A full search with the locks held, for when settling left a worse answer than a fresh
+	 *  start would find. Filters may move a lot. */
+	solveFromScratch(): void {
+		this.solve({ kind: 'full', warmStart: this.shown });
+	}
+
+	private settleFromShown(): void {
+		if (this.shown) this.solve({ kind: 'settle', start: this.shown });
 	}
 
 	private queueRefit(): void {
@@ -252,11 +280,11 @@ export class Studio {
 		}
 	}
 
-	/** After a drag: show the refit's statistics, then solve again with the locks. */
+	/** After a drag: show the refit's statistics, then polish and snap where the filters are. */
 	private settle(): void {
 		if (!this.session || !this.shown) return;
 		this.report = this.session.report($state.snapshot(this.shown) as Progress);
-		this.solve(this.shown);
+		this.settleFromShown();
 	}
 
 	replay(): void {

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Studio } from '../lib/studio.svelte';
+	import { isIdle, type Studio } from '../lib/studio.svelte';
 	import type { Filter } from '../lib/types';
 
 	let { studio }: { studio: Studio } = $props();
@@ -49,7 +49,7 @@
 			{#each filters as filter, slot (slot)}
 				{@const locked = studio.isLocked(slot)}
 				{@const knock = knockout(filter)}
-				<tr class:selected={studio.selectedSlot === slot} class:idle={Math.abs(filter.gain) < 0.05}>
+				<tr class:selected={studio.selectedSlot === slot} class:idle={isIdle(filter)}>
 					<td>{slot + 1}</td>
 					<td class="type">{TYPE_LABELS[filter.type]}</td>
 					<td><input value={filter.frequency.toFixed(0)} inputmode="decimal" onchange={(e) => edit(slot, 'frequency', e.currentTarget.value)} aria-label="Filter {slot + 1} frequency" /></td>
@@ -72,7 +72,10 @@
 	</table>
 </div>
 {#if studio.locks.length > 0}
-	<button class="unlock-all" onclick={() => studio.unlockAll()}>Unlock all and re-solve</button>
+	<div class="lock-actions">
+		<button onclick={() => studio.unlockAll()}>Unlock all and re-solve</button>
+		<button onclick={() => studio.solveFromScratch()} title="Search again with the locks held. Other filters may move a lot.">Re-solve around locks</button>
+	</div>
 {/if}
 
 <style>
@@ -124,8 +127,13 @@
 	.knockout {
 		color: var(--text-secondary);
 	}
-	.unlock-all {
+	.lock-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
 		margin-top: 8px;
+	}
+	.lock-actions button {
 		font-size: 12px;
 	}
 	.sr-only {

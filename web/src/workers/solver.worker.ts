@@ -66,8 +66,13 @@ self.onmessage = async (event: MessageEvent<ToWorker>) => {
 	stopRunning();
 	try {
 		const startedAt = performance.now();
-		const warmStart = message.warmStart ? JSON.stringify(message.warmStart) : '';
-		const solve = new Solve(JSON.stringify(message.request), JSON.stringify(message.locks), warmStart);
+		const request = JSON.stringify(message.request);
+		const locks = JSON.stringify(message.locks);
+		const mode = message.mode;
+		const solve =
+			mode.kind === 'settle'
+				? Solve.settle(request, locks, JSON.stringify(mode.start))
+				: new Solve(request, locks, mode.warmStart ? JSON.stringify(mode.warmStart) : '');
 		running = { id: message.id, solve, startedAt, steps: 0 };
 		runSlice();
 	} catch (error) {

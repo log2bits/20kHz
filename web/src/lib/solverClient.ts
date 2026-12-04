@@ -1,7 +1,7 @@
 // Talks to the solver worker. Only the newest solve's messages get through, so a solve
 // started by a drag never shows reports from the one it replaced.
 
-import type { FromWorker, ToWorker } from './solverMessages';
+import type { FromWorker, SolveMode, ToWorker } from './solverMessages';
 import type { Lock, Progress, Solution, SolveRequest } from './types';
 
 export interface SolveHandlers {
@@ -19,11 +19,11 @@ export class SolverClient {
 		this.worker.onmessage = (event: MessageEvent<FromWorker>) => this.receive(event.data);
 	}
 
-	solve(request: SolveRequest, locks: Lock[], warmStart: Progress | null, handlers: SolveHandlers): void {
+	solve(request: SolveRequest, locks: Lock[], mode: SolveMode, handlers: SolveHandlers): void {
 		this.currentId += 1;
 		this.handlers = handlers;
 		// Svelte state is wrapped in proxies, which can't be cloned into a worker message.
-		const plain = JSON.parse(JSON.stringify({ request, locks, warmStart }));
+		const plain = JSON.parse(JSON.stringify({ request, locks, mode }));
 		this.send({ type: 'solve', id: this.currentId, ...plain });
 	}
 

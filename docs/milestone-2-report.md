@@ -17,7 +17,7 @@ Then open http://localhost:5173 and click one of the dev example buttons at the 
 - **Inputs.** Upload a measurement (pick two files and they're averaged in dB as left and right), pick a DF (none, the built-in 5128 or IEM one, or an upload), pick a goal (bounds center, keep shape, target or match) and upload its curves, and pick a device profile. Uniform profiles like Equalizer APO get a filter count box, and you can upload a profile JSON. Fit range, zero-mean and seed are there too. Each file shows what the parser found ("2 channels averaged, 480 points, 20 Hz to 20.2 kHz (table)"), and a bad file shows the parser's error.
 - **Solving.** It solves on its own as soon as the inputs are complete. The solve runs in a Web Worker in 8 ms slices and streams every step, so the curves and filters move as it works. Changing any input cancels the solve in progress and starts a new one.
 - **Graphs.** Custom SVG on d3-scale and d3-shape in the spec's dark colors: the main graph (bounds band, dashed center, before in orange, after in blue), the z panel under it, and the filter breakdown (thin gray filters, combined EQ in blue). Every graph has a hover crosshair readout and a legend that toggles curves. The main graph saves as SVG or PNG.
-- **Dragging.** Each filter has a numbered handle on the filter graph. Dragging it refits the other filters every animation frame, about 1 ms each. Letting go locks the filter (it turns amber) and runs a full solve around it, warm-started from what you dragged to. Scrolling on a handle changes its Q. The table lets you type exact values, which lock the filter the same way, and its Lock buttons lock or unlock.
+- **Dragging.** Each filter has a numbered handle on the filter graph. Dragging it refits the other filters every animation frame, about 1 ms each. Letting go locks the filter (it turns amber), then polishes and snaps the rest where they are. That takes about 25 ms. "Re-solve around locks" runs the full search with the locks held. Unused filters have no handle. They're listed last in the table, and typing a gain brings one in. Scrolling on a handle changes its Q. The table lets you type exact values, which lock the filter the same way, and its Lock buttons lock or unlock.
 - **Replay.** "Replay the solve" plays back every step of the last solve over about 3 seconds. A scrubber under it, colored by stage, jumps to any step. You can see the pursuit picking filters one at a time, then the fit pulling them into place.
 - **Export.** Equalizer APO (also Peace, AutoEQ and squig.link), Wavelet GraphicEQ, and a table for typing into phone apps, with copy and download.
 - **Phone width.** At 390 px the layout stacks into one column with no sideways scroll. The type column hides and the table tightens.
@@ -50,9 +50,6 @@ Bundle size is 44 KB of gzipped JS plus 260 KB of gzipped wasm (720 KB raw). was
 
 ## What's rough
 
-- **Filter numbers don't match the export for APO-style profiles.** Handles and the table number filters by slot. The export sorts them by frequency, which is how eq-core outputs uniform profiles. On G Hub, filter 7 on the graph can be filter 3 in the APO text.
-- **Idle filters pile up.** A slot the solver leaves at 0 dB still gets a handle, and several can sit on top of each other on the 0 dB line.
-- **Letting go of a drag can move the other filters a lot.** The full solve starts from scratch, with your drag only as a warm-start candidate. It's the better answer, but filters can jump. The locked re-solve is also slower, at up to 238 ms and 376 steps, because the warm start adds a fit.
 - **Not tested in a real browser or on a phone.** I tested in headless Chromium at 1300 px and 390 px only, with simulated mouse drags. Touch dragging, the scroll wheel for Q, and the Windows to WSL dev server path are untested.
 - **Knockout is a table column, not a chart.** The spec lists a knockout chart and a separate difference panel. I did the z panel, and the knockout numbers sit in the filter table.
 - **Measurement credit and metadata.** The spec wants source, measurer and rig on every graph. Graphs show the curve name only, and there's no UI to set metadata.
@@ -69,7 +66,8 @@ Bundle size is 44 KB of gzipped JS plus 260 KB of gzipped wasm (720 KB raw). was
 - **The examples use the built-in IEM DF** rather than the fixture's DF file.
 - **Drag refits run on the main thread.** Full solves run in the worker. A refit is about 1 ms, and running it in the worker would add a message round trip per frame.
 - **Dragging a filter locks it,** and it stays locked until you click Locked in the table or "Unlock all".
-- **Letting go runs a full solve with the lock,** warm-started from the drag, so the final answer is never worse than the drag left it (checked on the coarse grid).
+- **Letting go settles instead of searching.** `Solver::settle` runs only the polish and the snap. The full search is behind a button.
+- **Uniform profiles number filters by frequency, unused ones last.** The solver reorders slots at the end and returns `slot_order`, so the UI can carry locks over.
 - **Constants I picked:**
   - 12 LM iterations per drag refit.
   - 8 ms work slices in the worker.

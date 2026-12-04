@@ -147,6 +147,8 @@ export interface Report {
 
 export interface Solution {
 	filters: Filter[];
+	/** `filters[i]` was solver slot `slot_order[i]`. */
+	slot_order: number[];
 	preamp: number;
 	cost: number;
 	continuous_cost: number | null;
