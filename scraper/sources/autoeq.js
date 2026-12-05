@@ -5,7 +5,8 @@
 // changed. Each file is one curve, left and right already averaged.
 //
 // Layout: measurements/<measurer>/data/<form>/[<rig>/]<model>.csv. A rig folder
-// names the rig. Otherwise the measurer's name_index.tsv says, per model.
+// names the rig. Otherwise the measurer's name_index.tsv says, per model, unless
+// the curve came from a squig.link site that marks which rig each curve is from.
 // AutoEQ ships no DF per measurer, so these sites have none.
 
 import fs from "node:fs";
@@ -13,6 +14,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { OUT_DIR, Sites } from "../lib/store.js";
 import { categoryFrom, importMeasurement, isCurveFile, rigFrom, withoutExtension } from "./folder.js";
+import { rigForName } from "../lib/rig.js";
 
 const SOURCE = "autoeq";
 const REPO_URL = "https://github.com/jaakkopasanen/AutoEq.git";
@@ -38,20 +40,44 @@ function syncRepo(repo) {
 }
 
 // name_index.tsv: url, source_name, name, form, rig. `name` is the file name,
-// or empty when it's the same as source_name.
-function rigsByModel(measurerDir) {
+// or empty when it's the same as source_name. `url` is where AutoEQ got the curve.
+function indexByModel(measurerDir) {
   const file = path.join(measurerDir, "name_index.tsv");
-  const rigs = new Map();
-  if (!fs.existsSync(file)) return rigs;
+  const byModel = new Map();
+  if (!fs.existsSync(file)) return byModel;
   const [header, ...lines] = fs.readFileSync(file, "utf8").split(/\r?\n/);
   const columns = header.split("\t");
   const at = (fields, name) => fields[columns.indexOf(name)] ?? "";
   for (const line of lines) {
     const fields = line.split("\t");
     const model = at(fields, "name") || at(fields, "source_name");
-    if (model && at(fields, "rig").trim()) rigs.set(model, at(fields, "rig").trim());
+    if (model) byModel.set(model, { rig: at(fields, "rig").trim(), url: at(fields, "url") });
   }
-  return rigs;
+  return byModel;
+}
+
+// The squig.link site with a rig marker that a curve came from, and the curve's file name there.
+function markedSource(url, markedSites) {
+  const site = markedSites.find((record) => url.startsWith(`${record.base}${record.folder}data/`));
+  return site && { rigMarker: site.rigMarker, name: decodeURIComponent(url.slice(url.lastIndexOf("/") + 1)) };
+}
+
+// Picks each AutoEQ curve's rig. A rig folder names it. A curve copied from a squig.link site
+// that marks its rigs takes the rig its file name marks, since AutoEQ gives the whole site one
+// rig. Otherwise name_index.tsv says. `markedSites` are site records with a `rigMarker`.
+export function autoeqRigs(root, markedSites) {
+  const indexes = new Map();
+  return (measurer, model, rigFolder) => {
+    if (rigFolder) return rigFrom(rigFolder);
+    if (!indexes.has(measurer)) indexes.set(measurer, indexByModel(path.join(root, measurer)));
+    const indexed = indexes.get(measurer).get(model);
+    const marked = indexed?.url && markedSource(indexed.url, markedSites);
+    return marked ? rigForName(marked.rigMarker, marked.name) : rigFrom(indexed?.rig);
+  };
+}
+
+export function autoeqRoot() {
+  return path.join(OUT_DIR, "repos", SOURCE, MEASUREMENTS);
 }
 
 function subfolders(dir) {
@@ -63,16 +89,15 @@ function curveFiles(dir) {
 }
 
 export async function scrapeAutoeq(manifest, { progress, limitPhones } = {}) {
-  const repo = path.join(OUT_DIR, "repos", SOURCE);
   console.log("autoeq: syncing the AutoEQ repo");
-  syncRepo(repo);
+  syncRepo(path.join(OUT_DIR, "repos", SOURCE));
   const sites = new Sites();
   const before = progress.newCount;
-  const root = path.join(repo, MEASUREMENTS);
+  const root = autoeqRoot();
+  const rigOf = autoeqRigs(root, [...sites.byKey.values()].filter((record) => record.rigMarker));
   for (const measurer of subfolders(root).sort()) {
     const dataDir = path.join(root, measurer, "data");
     if (!fs.existsSync(dataDir)) continue;
-    const indexedRigs = rigsByModel(path.join(root, measurer));
     for (const form of subfolders(dataDir)) {
       const category = categoryFrom(form);
       if (!category) continue;
@@ -93,7 +118,7 @@ export async function scrapeAutoeq(manifest, { progress, limitPhones } = {}) {
             source: SOURCE,
             measurer,
             folder,
-            ...rigFrom(rigFolder ?? indexedRigs.get(model)),
+            ...rigOf(measurer, model, rigFolder),
             model,
             brand: "",
             url: `${BLOB_URL}/${[...relative, file].map(encodeURIComponent).join("/")}`,

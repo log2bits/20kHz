@@ -31,7 +31,8 @@ import { Progress } from "./lib/progress.js";
 import { scrapeSquiglink, scrapeTargets, indexSites } from "./sources/squiglink.js";
 import { scrapeHeadphoneDatabase, HEADPHONE_DATABASE_RIG } from "./sources/headphonedatabase.js";
 import { scrapePeqdb } from "./sources/peqdb.js";
-import { scrapeAutoeq } from "./sources/autoeq.js";
+import { scrapeAutoeq, autoeqRigs, autoeqRoot } from "./sources/autoeq.js";
+import { rigForName } from "./lib/rig.js";
 import { scrapeLocal } from "./sources/local.js";
 
 function parseArgs(argv) {
@@ -100,9 +101,10 @@ function showStatus() {
   }
 }
 
-// Refresh rig labels on data already scraped, using current configs, without
-// re-downloading any curves. Rewrites each squig.link manifest entry's rig from
-// the freshly classified site index, and headphonedatabase entries from its fixed rig.
+// Refresh rig labels on data already scraped, using current configs, without re-downloading
+// any curves. squig.link entries take their site's rig, or the rig their name marks when the
+// site marks them. AutoEQ entries are worked out as a fresh AutoEQ scrape would, and
+// headphonedatabase entries take its fixed rig.
 async function relabel() {
   const jsonlPath = path.join(OUT_DIR, "manifest.jsonl");
   if (!fs.existsSync(jsonlPath)) {
@@ -111,19 +113,28 @@ async function relabel() {
   }
   console.log("reclassifying rigs from current configs...");
   const index = await indexSites();
+  const autoeqRig = autoeqRigs(autoeqRoot(), [...index.values()].filter((record) => record.rigMarker));
+  const freshRig = (entry) => {
+    if (entry.source === "headphonedatabase") return { rig: HEADPHONE_DATABASE_RIG.rig, rigLabel: HEADPHONE_DATABASE_RIG.rigLabel };
+    if (entry.source === "autoeq") {
+      const [measurer, , , rigFolder] = entry.folder.split("/").filter(Boolean);
+      return autoeqRig(measurer, entry.model, rigFolder);
+    }
+    const record = index.get(`${entry.source}|${entry.folder || "/"}`);
+    if (!record) return null;
+    const { rig, rigLabel, rigConfidence, rigGuess, rigGuessLabel, convertsTo, rigMarker } = record;
+    const shareName = new URL(entry.url).searchParams.get("share") ?? "";
+    return { rig, rigLabel, rigConfidence, rigGuess, rigGuessLabel, convertsTo, ...(rigMarker ? rigForName(rigMarker, shareName) : {}) };
+  };
   const lines = fs.readFileSync(jsonlPath, "utf8").split("\n").filter((l) => l.trim());
-  let changed = 0;
+  const changes = new Map();
   const out = lines.map((line) => {
     const entry = JSON.parse(line);
-    const record = entry.source === "headphonedatabase" ? HEADPHONE_DATABASE_RIG : index.get(`${entry.source}|${entry.folder || "/"}`);
-    if (record && (entry.rig !== record.rig || entry.convertsTo !== record.convertsTo || entry.rigConfidence !== record.rigConfidence || entry.rigGuess !== record.rigGuess)) {
-      entry.rig = record.rig;
-      entry.rigLabel = record.rigLabel;
-      entry.rigConfidence = record.rigConfidence;
-      entry.rigGuess = record.rigGuess;
-      entry.rigGuessLabel = record.rigGuessLabel;
-      entry.convertsTo = record.convertsTo;
-      changed++;
+    const fresh = freshRig(entry);
+    if (fresh && Object.keys(fresh).some((key) => (entry[key] ?? null) !== (fresh[key] ?? null))) {
+      const change = `${entry.measurer}${entry.folder}: ${entry.rig} -> ${fresh.rig}`;
+      changes.set(change, (changes.get(change) ?? 0) + 1);
+      Object.assign(entry, fresh);
     }
     return JSON.stringify(entry);
   });
@@ -132,7 +143,8 @@ async function relabel() {
   const manifest = new Manifest();
   const file = manifest.finalize();
   manifest.close();
-  console.log(`relabeled ${changed} of ${lines.length} entries; manifest at ${file}`);
+  for (const [change, count] of [...changes].sort((a, b) => b[1] - a[1])) console.log(`  ${count.toString().padStart(5)}  ${change}`);
+  console.log(`relabeled ${[...changes.values()].reduce((a, b) => a + b, 0)} of ${lines.length} entries; manifest at ${file}`);
 }
 
 async function main() {

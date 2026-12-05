@@ -9,7 +9,7 @@ import { getText, getJson, request } from "../lib/http.js";
 import { parseCurve, curveToText, parseHeader, averageCurves } from "../lib/parse.js";
 import { decryptAesJson, randomKey } from "../lib/aesjson.js";
 import { writeCurve, writeTarget, Sites, OUT_DIR } from "../lib/store.js";
-import { classifyRig } from "../lib/rig.js";
+import { classifyRig, rigForName } from "../lib/rig.js";
 import { pMap } from "../lib/concurrency.js";
 
 const REGISTRY_URL = "https://squig.link/squigsites.json";
@@ -134,7 +134,7 @@ async function scrapeDatabase(site, db, { manifest, sites, limitPhones, progress
 
   const configJs = await loadConfig(site.base, folder);
   const deltaReady = Boolean(db.deltaReady);
-  const { rig, rigLabel, rigSource, rigConfidence, rigGuess, rigGuessLabel, rigRaw, convertsTo } = classifyRig({ configJs, dbType: db.type, deltaReady });
+  const { rig, rigLabel, rigSource, rigConfidence, rigGuess, rigGuessLabel, rigRaw, convertsTo, rigMarker } = classifyRig({ configJs, dbType: db.type, deltaReady });
   sites.set({
     source: site.username,
     measurer: site.name,
@@ -150,6 +150,7 @@ async function scrapeDatabase(site, db, { manifest, sites, limitPhones, progress
     rigGuessLabel,
     rigRaw,
     convertsTo,
+    rigMarker,
     targets: extractTargets(configJs),
   });
 
@@ -208,12 +209,12 @@ async function scrapeDatabase(site, db, { manifest, sites, limitPhones, progress
       }
 
       if (Object.keys(got).length) {
+        const shareName = Array.isArray(phone.file) ? phone.file[0] : (phone.file || phone.name);
         manifest.add({
           source: site.username,
           measurer: site.name,
           folder,
-          rig,
-          rigLabel,
+          ...(rigMarker ? rigForName(rigMarker, shareName) : { rig, rigLabel }),
           rigConfidence,
           rigGuess,
           rigGuessLabel,
@@ -224,7 +225,7 @@ async function scrapeDatabase(site, db, { manifest, sites, limitPhones, progress
           header,
           reviewScore: phone.reviewScore || null,
           shopLink: phone.shopLink || null,
-          url: `${site.base}${folder}?share=${encodeURIComponent(Array.isArray(phone.file) ? phone.file[0] : (phone.file || phone.name))}`,
+          url: `${site.base}${folder}?share=${encodeURIComponent(shareName)}`,
         });
         progress.hit(site.username);
       }
@@ -310,10 +311,10 @@ export async function indexSites({ concurrency = 12 } = {}) {
     const folder = db.folder || "/";
     const configJs = await loadConfig(site.base, folder);
     const deltaReady = Boolean(db.deltaReady);
-    const { rig, rigLabel, rigSource, rigConfidence, rigGuess, rigGuessLabel, rigRaw, convertsTo } = classifyRig({ configJs, dbType: db.type, deltaReady });
+    const { rig, rigLabel, rigSource, rigConfidence, rigGuess, rigGuessLabel, rigRaw, convertsTo, rigMarker } = classifyRig({ configJs, dbType: db.type, deltaReady });
     const record = {
       source: site.username, measurer: site.name, base: site.base, folder,
-      category: db.type, deltaReady, rig, rigLabel, rigSource, rigConfidence, rigGuess, rigGuessLabel, rigRaw, convertsTo,
+      category: db.type, deltaReady, rig, rigLabel, rigSource, rigConfidence, rigGuess, rigGuessLabel, rigRaw, convertsTo, rigMarker,
       targets: extractTargets(configJs),
     };
     sites.set(record);

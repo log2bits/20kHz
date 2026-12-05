@@ -29,21 +29,45 @@ export function matchRig(text) {
   return null;
 }
 
+// A config string field's value. Reads to the matching close quote, so an apostrophe inside a
+// double-quoted string (world's) doesn't cut the value short. Template literals span lines.
+function configField(configJs, name) {
+  const m = configJs.match(new RegExp(String.raw`\b${name}\s*=\s*(["'` + "`" + String.raw`])((?:\\[\s\S]|(?!\1)[\s\S])*)\1`, "i"));
+  return m ? m[2] : "";
+}
+
 // Pull the config fields that plausibly name a rig, in the order we trust them.
 // `rig_description` is the author's own on-graph label, so it wins.
 export function rigSignalsFromConfig(configJs) {
-  // Match the opening quote and read to the matching close, so an apostrophe
-  // inside a double-quoted string (world's) doesn't cut the value short.
-  const field = (name) => {
-    const m = configJs.match(new RegExp(`${name}\\s*=\\s*(["'])((?:\\\\.|(?!\\1).)*)\\1`, "i"));
-    return m ? m[2] : "";
-  };
   return [
-    { source: "rig_description", text: field("rig_description") },
-    { source: "watermark_text", text: field("watermark_text") },
-    { source: "page_description", text: field("page_description") },
-    { source: "page_title", text: field("page_title") },
+    { source: "rig_description", text: configField(configJs, "rig_description") },
+    { source: "watermark_text", text: configField(configJs, "watermark_text") },
+    { source: "page_description", text: configField(configJs, "page_description") },
+    { source: "page_title", text: configField(configJs, "page_title") },
   ].filter((s) => s.text);
+}
+
+// Some sites measure on two rigs and mark the curves from one, like Kuulokenurkka's watermark
+// "** Measured with KB501X pinna". Their about text names the rig the unmarked curves are from
+// and mentions the same marker. Null unless the config says both.
+export function rigMarkerFromConfig(configJs) {
+  const watermark = configField(configJs, "watermark_text").match(/^\s*([^\w\s]+)\s+(.+)$/);
+  const marked = watermark && matchRig(watermark[2]);
+  if (!marked) return null;
+  const marker = watermark[1];
+  const aboutField = configJs.match(/\bwhichAccessoriesToUse\s*=\s*(\w+)/)?.[1];
+  const about = aboutField ? configField(configJs, aboutField) : "";
+  if (!about.includes(marker)) return null;
+  const unmarked = RIGS.find((rig) => rig.id !== marked.id && rig.re.test(about));
+  if (!unmarked) return null;
+  return { marker, rig: marked.id, rigLabel: marked.label, unmarkedRig: unmarked.id, unmarkedRigLabel: unmarked.label };
+}
+
+// The rig of one curve on a site with a rig marker, from the curve's file name.
+export function rigForName(rigMarker, name) {
+  return name.includes(rigMarker.marker)
+    ? { rig: rigMarker.rig, rigLabel: rigMarker.rigLabel }
+    : { rig: rigMarker.unmarkedRig, rigLabel: rigMarker.unmarkedRigLabel };
 }
 
 // Decide a rig from config signals, the registry's database type, and the
@@ -54,6 +78,10 @@ export function rigSignalsFromConfig(configJs) {
 // delta-ready site publishes its native curves plus a delta to another rig,
 // applied in the browser. The raw files we scrape are the native rig.
 export function classifyRig({ configJs = "", dbType = "", deltaReady = false } = {}) {
+  return { ...siteRig({ configJs, dbType, deltaReady }), rigMarker: rigMarkerFromConfig(configJs) };
+}
+
+function siteRig({ configJs, dbType, deltaReady }) {
   // `rigConfidence` says how much to trust the rig: "stated" when the site
   // names it, "registry" from the registry's own type, "inferred" when we
   // deduced it (overridable in the app), "none" when unknown.
