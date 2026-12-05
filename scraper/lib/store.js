@@ -36,6 +36,15 @@ export function writeCurve(source, model, channel, text, folder = "/") {
   fs.writeFileSync(curvePath(source, model, channel, folder), text);
 }
 
+// Target/compensation curves (Diffuse Field, Harman, etc.) a site ships, stored
+// under out/targets/ so the app can DF-compensate each measurement by its own
+// site's target. Same text format as curves.
+export function writeTarget(source, name, text, folder = "/") {
+  const dir = path.join(OUT_DIR, "targets", safeName(source), folderSegment(folder));
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, `${safeName(name)}.txt`), text);
+}
+
 // Identifies one model within one database, so resume can skip it.
 export function entryKey({ source, folder = "/", model }) {
   return `${source}|${folder}|${model}`;

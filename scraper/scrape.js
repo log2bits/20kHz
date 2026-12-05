@@ -23,7 +23,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Manifest, OUT_DIR } from "./lib/store.js";
 import { Progress } from "./lib/progress.js";
-import { scrapeSquiglink, indexSites } from "./sources/squiglink.js";
+import { scrapeSquiglink, scrapeTargets, indexSites } from "./sources/squiglink.js";
 import { scrapeHeadphoneDatabase } from "./sources/headphonedatabase.js";
 import { scrapePeqdb } from "./sources/peqdb.js";
 
@@ -49,6 +49,9 @@ const RUNNERS = {
   squiglink: scrapeSquiglink,
   headphonedatabase: scrapeHeadphoneDatabase,
   peqdb: scrapePeqdb,
+  // Target/compensation curves (DF, Harman, ...). Ignores the manifest; keeps
+  // its own out/targets.jsonl. Run with `node scrape.js targets`.
+  targets: (_manifest, options) => scrapeTargets(options),
 };
 
 // Print what a run has done so far, read from the files it writes. Safe to call

@@ -3,10 +3,12 @@
 // audio) block direct file access and hand curves through a /d-c.php endpoint
 // that encrypts with a key we supply, so we fall back to that per site.
 
+import fs from "node:fs";
+import path from "node:path";
 import { getText, getJson, request } from "../lib/http.js";
 import { parseCurve, curveToText, parseHeader, averageCurves } from "../lib/parse.js";
 import { decryptAesJson, randomKey } from "../lib/aesjson.js";
-import { writeCurve, Sites } from "../lib/store.js";
+import { writeCurve, writeTarget, Sites, OUT_DIR } from "../lib/store.js";
 import { classifyRig } from "../lib/rig.js";
 import { pMap } from "../lib/concurrency.js";
 
@@ -249,6 +251,49 @@ export async function scrapeSquiglink(manifest, { limitSites, limitPhones, site,
   await pMap(tasks, ({ site, db }) =>
     scrapeDatabase(site, db, { manifest, sites, limitPhones, progress, gapMs }), concurrency);
   return progress.newCount - before;
+}
+
+// Fetch each site's target/compensation curves (Diffuse Field, Harman, the
+// reviewer's own target, etc.), stored as `data/<name> Target.txt`. These are
+// what the app DF-compensates measurements against. Written under out/targets/
+// with a small out/targets.jsonl manifest. Same direct/encrypted paths as
+// curves, so hangout-hosted sites (crinacle) come through /d-c.php too.
+export async function scrapeTargets({ concurrency = 8, gapMs = 150, progress } = {}) {
+  const registry = await getJson(REGISTRY_URL, { minGapMs: 300 });
+  if (!registry) throw new Error("could not load squigsites.json");
+  const sitesList = registry.map((s) => ({ ...s, base: siteBase(s) })).filter((s) => s.base);
+  const tasks = sitesList.flatMap((s) => s.dbs.map((db) => ({ site: s, db })));
+  console.log(`targets: ${tasks.length} databases, concurrency ${concurrency}`);
+  const records = [];
+  await pMap(tasks, async ({ site, db }) => {
+    const folder = db.folder || "/";
+    let configJs;
+    try {
+      configJs = await loadConfig(site.base, folder);
+    } catch {
+      return;
+    }
+    const names = extractTargets(configJs);
+    let encrypted = false; // first file resolves direct vs /d-c.php
+    for (const name of names) {
+      const fileName = `${name} Target`;
+      let raw = null;
+      if (!encrypted) {
+        const direct = await fetchDirect(site.base, folder, fileName, gapMs);
+        if (direct.forbidden) encrypted = true;
+        else raw = direct.text;
+      }
+      if (encrypted) raw = await fetchEncrypted(site.base, site, folder, fileName, gapMs);
+      const points = parseCurve(raw);
+      if (!points) continue;
+      writeTarget(site.username, name, curveToText(points), folder);
+      records.push({ source: site.username, folder, name, points: points.length, url: `${site.base}${folder}` });
+      if (progress) progress.hit(`${site.username}:targets`);
+    }
+  }, concurrency);
+  fs.writeFileSync(path.join(OUT_DIR, "targets.jsonl"), records.map((r) => JSON.stringify(r)).join("\n") + "\n");
+  console.log(`targets: wrote ${records.length} target curves across sites`);
+  return records.length;
 }
 
 // Classify every (site, database)'s rig from configs only, no curve fetching.
