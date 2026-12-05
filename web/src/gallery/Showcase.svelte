@@ -18,6 +18,17 @@
 	let filterType = $state('Low shelf');
 	let display = $state('After EQ');
 
+	// Some browsers give a scrollbar its own room and some draw it over the content, taking none.
+	// The list pads by whatever its scrollbar leaves of the panel's padding, so the rows end in
+	// the same place either way.
+	function measureScrollbar(list: HTMLElement) {
+		const measure = () => list.style.setProperty('--scrollbar-room', `${list.offsetWidth - list.clientWidth}px`);
+		measure();
+		const observer = new ResizeObserver(measure);
+		observer.observe(list);
+		return () => observer.disconnect();
+	}
+
 	// Moves a segmented control's highlight under the picked option, and keeps it there when the
 	// control resizes. The first placement doesn't slide, so the page doesn't animate on load.
 	function followPicked(current: string) {
@@ -80,7 +91,7 @@
 				</div>
 			</header>
 			<div class="body">
-				<ul class="rows" style:--visible-rows={VISIBLE_ROWS}>
+				<ul class="rows" style:--visible-rows={VISIBLE_ROWS} {@attach measureScrollbar}>
 					{#each CURVES as curve (curve.tag)}
 						<li class:fake-hover={curve.look === 'hover'} class:selected={curve.look === 'selected'} class:hidden-curve={curve.look === 'hidden'}>
 							<span class="swatch" style:--swatch="var(--curve-{curve.color})"></span>
@@ -452,15 +463,15 @@
 	   same: swatch, tag, name, then any pills. Past a few rows, the list scrolls. */
 	.rows {
 		list-style: none;
+		/* The list reaches into the panel's right padding, for the scrollbar. */
 		margin: 0 calc(var(--pad) * -1) 0 0;
-		padding: 0;
+		padding: 0 max(0px, calc(var(--pad) - var(--scrollbar-room, 0px))) 0 0;
 		display: grid;
 		grid-template-columns: auto max-content minmax(0, 1fr) auto;
 		row-gap: var(--space-stack);
 		max-height: calc(var(--visible-rows) * var(--row) + (var(--visible-rows) - 1) * var(--space-stack));
 		overflow-y: auto;
-		/* The scrollbar gets its own lane in the panel's padding, always kept, so the rows stay as
-		   wide as everything else whether the list scrolls or not. */
+		/* Room for the scrollbar is kept even when the list fits, so rows never change width. */
 		scrollbar-gutter: stable;
 		/* Where rows are hidden above or below, the whole list fades out, scrollbar too, instead
 		   of stopping at a hard edge. */
