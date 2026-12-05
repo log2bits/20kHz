@@ -126,6 +126,21 @@ export class MeasurementDb {
 		return this.database ? JSON.parse(this.database.similar(product, count)) : [];
 	}
 
+	/** Products of `category` closest to a compensated curve, like one drawn in the app. */
+	similarToCurve(frequencies: number[], values: number[], category: ProductCategory, count: number, skipMeasurement?: number): SimilarProduct[] {
+		if (!this.database) return [];
+		const real = values.map((value, index) => [frequencies[index], value]).filter(([, value]) => Number.isFinite(value));
+		if (real.length < 2) return [];
+		const json = this.database.similar_to_curve(
+			Float64Array.from(real, ([frequency]) => frequency),
+			Float64Array.from(real, ([, value]) => value),
+			category,
+			count,
+			skipMeasurement,
+		);
+		return JSON.parse(json);
+	}
+
 	/** One measurement's left and right curves, fetching the curve file the first time. */
 	async curves(measurement: number): Promise<Curve[]> {
 		const database = await this.withCurves();

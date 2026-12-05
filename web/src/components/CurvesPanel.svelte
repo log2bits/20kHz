@@ -2,6 +2,7 @@
 	import CurveSettings from './CurveSettings.svelte';
 	import FloatingPanel from './FloatingPanel.svelte';
 	import Panel from './Panel.svelte';
+	import SimilarPanel from './SimilarPanel.svelte';
 	import WarningIcon from './WarningIcon.svelte';
 	import { tagList } from '../lib/expression';
 	import { DISPLAY_CYCLE, DISPLAY_LABELS, type Library, type LibraryItem } from '../lib/library.svelte';
@@ -55,6 +56,7 @@
 	})();
 
 	const settingsPanelId = (id: string) => `curve-settings-${id}`;
+	const similarPanelId = (id: string) => `curve-similar-${id}`;
 </script>
 
 <Panel title="Curves">
@@ -101,6 +103,16 @@
 						</button>
 						<button
 							class="icon"
+							class:on={library.similarId === item.id}
+							popovertarget={similarPanelId(item.id)}
+							aria-expanded={library.similarId === item.id}
+							aria-label="Headphones that sound like {item.name}"
+							title="Find headphones that sound like this"
+						>
+							<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2" /><path d="M10.2 10.2 14 14" /></svg>
+						</button>
+						<button
+							class="icon"
 							class:on={library.openId === item.id}
 							popovertarget={settingsPanelId(item.id)}
 							aria-expanded={library.openId === item.id}
@@ -120,6 +132,17 @@
 						}
 					>
 						<CurveSettings {library} {sources} {item} {compensations} />
+					</FloatingPanel>
+					<FloatingPanel
+						id={similarPanelId(item.id)}
+						title="Sounds like {item.name}"
+						width={440}
+						bind:open={
+							() => library.similarId === item.id,
+							(isOpen) => (library.similarId = isOpen ? item.id : library.similarId === item.id ? null : library.similarId)
+						}
+					>
+						{#if library.similarId === item.id}<SimilarPanel {library} {sources} {item} />{/if}
 					</FloatingPanel>
 				</li>
 			{/each}

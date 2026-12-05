@@ -115,7 +115,7 @@
 	</div>
 
 	<div class="graph-column">
-		<GraphArea {studio} {library} {sources} belowMain={coreReady && !viewport.isPhone ? eqPanel : undefined} />
+		<GraphArea {studio} {library} belowMain={coreReady && !viewport.isPhone ? eqPanel : undefined} />
 	</div>
 
 	{#if coreReady && viewport.isPhone}

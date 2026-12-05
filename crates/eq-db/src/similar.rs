@@ -6,7 +6,7 @@
 //! step, u32 product count, one byte per product (1 when it has a shape), then the shapes as
 //! i8 steps.
 
-use crate::catalog::Catalog;
+use crate::catalog::{Catalog, Category};
 use crate::grid;
 use crate::DbError;
 
@@ -124,16 +124,23 @@ impl Shapes {
 		if !self.present.get(product).copied().unwrap_or(false) {
 			return Vec::new();
 		}
-		let reference = self.raw(product);
-		let category = catalog.products[product].category;
-		let family = catalog.products[product].family;
+		let reference: Vec<f32> = self.raw(product).iter().map(|&steps| steps as f32 * self.step).collect();
+		let entry = &catalog.products[product];
+		self.nearest_to(catalog, &reference, entry.category, Some(entry.family), count)
+	}
+
+	/// The `count` products of `category` closest to `shape`, from `shape_of`, leaving out
+	/// `skip_family`.
+	pub fn nearest_to(&self, catalog: &Catalog, shape: &[f32], category: Category, skip_family: Option<u32>, count: usize) -> Vec<Match> {
 		let mut matches: Vec<Match> = (0..self.len())
 			.filter(|&other| {
-				self.present[other] && catalog.products[other].category == category && catalog.products[other].family != family
+				let entry = &catalog.products[other];
+				self.present[other] && entry.category == category && Some(entry.family) != skip_family
 			})
 			.map(|other| {
-				let squared: i32 = reference.iter().zip(self.raw(other)).map(|(&a, &b)| (a as i32 - b as i32).pow(2)).sum();
-				Match { product: other, distance_db: (squared as f32 / self.points as f32).sqrt() * self.step }
+				let squared: f32 =
+					shape.iter().zip(self.raw(other)).map(|(&value, &steps)| (value - steps as f32 * self.step).powi(2)).sum();
+				Match { product: other, distance_db: (squared / self.points as f32).sqrt() }
 			})
 			.collect();
 		matches.sort_by(|a, b| a.distance_db.total_cmp(&b.distance_db).then(a.product.cmp(&b.product)));
@@ -145,7 +152,7 @@ impl Shapes {
 #[cfg(test)]
 mod tests {
 	use super::*;
-	use crate::catalog::{Category, Measurements, Product, CATALOG_FORMAT};
+	use crate::catalog::{Measurements, Product, CATALOG_FORMAT};
 
 	fn catalog(products: Vec<(u32, Category)>) -> Catalog {
 		Catalog {
@@ -177,6 +184,15 @@ mod tests {
 		assert_eq!(found.iter().map(|found| found.product).collect::<Vec<_>>(), vec![2, 1]);
 		assert!(found[0].distance_db < found[1].distance_db);
 		assert!(parsed.nearest(&catalog, 3, 5).is_empty());
+	}
+
+	#[test]
+	fn any_curve_finds_its_closest_products() {
+		let shapes = vec![Some(tilt(0.0)), Some(tilt(0.05)), Some(tilt(0.01))];
+		let parsed = Shapes::parse(&write(&shapes)).unwrap();
+		let catalog = catalog(vec![(0, Category::Iem), (1, Category::Iem), (2, Category::Iem)]);
+		let found = parsed.nearest_to(&catalog, &tilt(0.045), Category::Iem, None, 2);
+		assert_eq!(found.iter().map(|found| found.product).collect::<Vec<_>>(), vec![1, 2]);
 	}
 
 	#[test]

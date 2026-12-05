@@ -8,7 +8,7 @@ use eq_db::blob::CurveBlob;
 use eq_db::catalog::{self, Catalog, Category, Compensation, Target};
 use eq_db::grid;
 use eq_db::search::SearchIndex;
-use eq_db::similar::Shapes;
+use eq_db::similar::{self, Shapes};
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
@@ -200,6 +200,34 @@ impl MeasurementDatabase {
 			})
 			.collect::<JsResult<Vec<Curve>>>()?;
 		Ok(to_json(&curves))
+	}
+
+	/// `[ProductSummary + distance_db]`: products of `category` ("iem", "earbuds" or
+	/// "headphones") closest to any compensated curve, like one drawn in the app. A
+	/// `skip_measurement` of a database curve leaves out its own model.
+	pub fn similar_to_curve(
+		&self,
+		frequencies: &[f64],
+		values: &[f64],
+		category: &str,
+		count: usize,
+		skip_measurement: Option<usize>,
+	) -> JsResult<String> {
+		let category: Category = serde_json::from_value(serde_json::Value::String(category.into()))
+			.map_err(|_| JsError::new(&format!("no category {category}")))?;
+		let points: Vec<(f64, f64)> = frequencies.iter().copied().zip(values.iter().copied()).collect();
+		let resampled = grid::resample(&points).ok_or_else(|| JsError::new("the curve needs at least two points"))?;
+		let shape = similar::shape_of(&resampled.values);
+		let skip_family = skip_measurement
+			.and_then(|measurement| self.catalog.measurements.product.get(measurement))
+			.map(|&product| self.catalog.products[product as usize].family);
+		let found: Vec<Similar> = self
+			.shapes
+			.nearest_to(&self.catalog, &shape, category, skip_family, count)
+			.into_iter()
+			.map(|found| Similar { product: self.summary(found.product), distance_db: found.distance_db })
+			.collect();
+		Ok(to_json(&found))
 	}
 
 	/// `{left, right}`, each a `Curve` or null.

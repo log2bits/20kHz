@@ -8,13 +8,12 @@
 	import { Tween } from 'svelte/motion';
 	import { cubicOut } from 'svelte/easing';
 	import type { Display, Library, LibraryItem } from '../lib/library.svelte';
-	import type { Sources } from '../lib/sources.svelte';
 	import { isIdle, type Studio } from '../lib/studio.svelte';
 	import { viewport } from '../lib/viewport.svelte';
 	import type { CurveMeta, ShapeStats } from '../lib/types';
 
 	/** `belowMain` goes under the main graph, sharing the first screen with it. */
-	let { studio, library, sources, belowMain }: { studio: Studio; library: Library; sources: Sources; belowMain?: Snippet } = $props();
+	let { studio, library, belowMain }: { studio: Studio; library: Library; belowMain?: Snippet } = $props();
 
 	const PHONE_HEIGHT = 230;
 	/** The main graph shows at least +-this much, so a flat EQ doesn't look like a big one. */

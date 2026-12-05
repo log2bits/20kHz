@@ -152,6 +152,14 @@ export class Sources {
 		});
 	}
 
+	/** A product's only measurement, or every one of them faint with their average. */
+	async addProduct(product: ProductSummary): Promise<void> {
+		const detail = this.database.product(product.product);
+		if (!detail) return;
+		if (detail.measurement_list.length === 1) await this.addMeasurement(detail, detail.measurement_list[0]);
+		else await this.addAverage(detail, detail.measurement_list);
+	}
+
 	async loadExample(example: Example): Promise<void> {
 		this.library.error = '';
 		try {
