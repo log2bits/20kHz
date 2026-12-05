@@ -1,9 +1,7 @@
 <script lang="ts" module>
 	export type Alternates = {
-		shadedFooter: boolean;
 		roundRadius: boolean;
 		circleIcons: boolean;
-		normalCaseButtons: boolean;
 	};
 </script>
 
@@ -26,7 +24,7 @@
 {#snippet cross()}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>{/snippet}
 <!-- The label sits inside the box, before the value. -->
 {#snippet numberField(label: string, value: string, unit = '')}
-	<label class="inline-field"><span class="inline-label">{label}</span><input {value} />{#if unit}<span class="unit">{unit}</span>{/if}</label>
+	<label class="inline-field"><span class="inline-label">{label}</span><input {value} />{#if unit}<span class="unit unit-symbol">{unit}</span>{/if}</label>
 {/snippet}
 {#snippet selectField(label: string, choices: string[])}
 	<label class="inline-field"><span class="inline-label">{label}</span><select>{#each choices as choice (choice)}<option>{choice}</option>{/each}</select></label>
@@ -35,7 +33,7 @@
 	<span class="title"><span class="caps">{text}</span>{#if help}<button class="help" aria-label="About {text}">{@render question()}</button>{/if}</span>
 {/snippet}
 
-<div class="composite" class:shaded-footer={alternates.shadedFooter} class:round={alternates.roundRadius} class:circle-icons={alternates.circleIcons} class:normal-case={alternates.normalCaseButtons}>
+<div class="composite" class:round={alternates.roundRadius} class:circle-icons={alternates.circleIcons}>
 	<section class="surface">
 		<header class="head">
 			{@render title('Curves')}
@@ -66,7 +64,7 @@
 					<button aria-pressed="false">EQ curve</button>
 				</div>
 				{@render selectField('Smoothing', ['1/6 octave', '1/3 octave', 'Psychoacoustic'])}
-				<button class="toggle" aria-pressed={lineUp} onclick={() => (lineUp = !lineUp)}>Line up at 0 dB</button>
+				<button class="toggle" aria-pressed={lineUp} onclick={() => (lineUp = !lineUp)}>Line up at 0 <span class="unit-symbol">dB</span></button>
 			</div>
 		</div>
 		<footer class="foot">
@@ -78,7 +76,7 @@
 
 	<section class="surface floating">
 		<header class="head">
-			{@render title('Filter 3', false)}
+			<span class="panel-name">Filter 3</span>
 			<div class="icons">
 				<button aria-label="Close">{@render cross()}</button>
 			</div>
@@ -128,12 +126,17 @@
 		--r: 8px;
 		--r-card: 14px;
 		--caps-size: 10.5px;
+		--title-size: 12.5px;
 		/* Every line: panel edges, dividers, fieldsets, section rules and control borders. */
 		--line: var(--border);
-		/* Everything you can click or type in. */
-		--field: var(--panel);
-		--field-hover: color-mix(in srgb, var(--text) 7%, var(--panel));
-		--header-shade: color-mix(in srgb, var(--text) 5%, transparent);
+		/* Three backgrounds. A for a panel's header and footer, B for its body, and C for anything
+		   you can click or type in. A control is always one step darker than what it sits on, so in
+		   a header or footer it takes B. */
+		--background-a: var(--card-lifted);
+		--background-b: var(--card);
+		--background-c: var(--panel);
+		--field: var(--background-c);
+		--field-hover: color-mix(in srgb, var(--text) 7%, var(--field));
 		display: flex;
 		flex-wrap: wrap;
 		align-items: flex-start;
@@ -184,10 +187,33 @@
 	   button, not the room kept below for descenders. */
 	.caps {
 		text-box: trim-both cap alphabetic;
+		color: var(--faint);
+	}
+	/* Anything fixed is in small caps: titles, labels, button text and badges. Anything that can
+	   change, like names and values, keeps its case. */
+	.caps,
+	.inline-label,
+	.segmented button,
+	.foot button,
+	.toggle,
+	.badge {
 		font-size: var(--caps-size);
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
-		color: var(--faint);
+	}
+	/* Unit symbols keep their case, so dB never reads DB. */
+	.unit-symbol {
+		text-transform: none;
+	}
+	/* A panel's own title is the first thing to read, so it's bigger and brighter. */
+	.head .caps,
+	.panel-name {
+		font-size: var(--title-size);
+		font-weight: 600;
+		color: var(--text);
+	}
+	.head .caps {
+		letter-spacing: 0.06em;
 	}
 	.help {
 		display: grid;
@@ -231,7 +257,7 @@
 		max-width: 320px;
 		display: flex;
 		flex-direction: column;
-		background: var(--card);
+		background: var(--background-b);
 		border: 1px solid var(--line);
 		border-radius: var(--r-card);
 		box-shadow: 0 6px 20px rgb(0 0 0 / 0.35);
@@ -248,17 +274,15 @@
 		align-items: center;
 		gap: var(--space-inline);
 		padding: var(--pad);
+		background: var(--background-a);
+		--field: var(--background-b);
 	}
 	.head {
 		padding-left: calc(var(--pad) * 2);
 		border-bottom: 1px solid var(--line);
-		background: var(--header-shade);
 	}
 	.foot {
 		border-top: 1px solid var(--line);
-	}
-	.shaded-footer .foot {
-		background: var(--header-shade);
 	}
 	/* Above and below, the body keeps the same space as between the things stacked in it. */
 	.body {
@@ -347,8 +371,6 @@
 		corner-shape: round;
 		border: 1px solid color-mix(in srgb, var(--tone) 50%, transparent);
 		font-size: 9.5px;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
 		color: var(--tone);
 	}
 	.badge.accent {
@@ -421,13 +443,9 @@
 	.inline-field:focus-within {
 		border-color: var(--accent);
 	}
-	/* Small caps, like titles. */
 	.inline-label {
 		flex: none;
 		color: var(--faint);
-		font-size: var(--caps-size);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
 	}
 	.inline-field input,
 	.inline-field select {
@@ -446,15 +464,6 @@
 	}
 	.inline-field select:hover {
 		background: transparent;
-	}
-
-	/* Plain case for text buttons and segments, leaving small caps to titles. */
-	.normal-case .foot button,
-	.normal-case .toggle,
-	.normal-case .segmented button {
-		font-size: var(--text-detail);
-		letter-spacing: normal;
-		text-transform: none;
 	}
 
 	/* Segmented: one field-colored control. Each option is full height, and the picked one's
@@ -477,9 +486,6 @@
 		border-color: transparent;
 		background: transparent;
 		color: var(--muted);
-		font-size: var(--caps-size);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
 		white-space: nowrap;
 	}
 	.segmented button:first-child {
@@ -515,9 +521,6 @@
 	.toggle {
 		height: var(--row);
 		padding: 0 10px;
-		font-size: var(--caps-size);
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
 	}
 	/* The main action: accent text, with the usual border since nothing is picked. */
 	.primary {

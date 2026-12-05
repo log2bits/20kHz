@@ -41,12 +41,10 @@
 	}
 
 	const ALTERNATE_LABELS: Record<keyof Alternates, string> = {
-		shadedFooter: 'Dividers D: shade the footer too',
 		roundRadius: 'Radius D: 8, 14, 22',
 		circleIcons: 'Icon buttons as circles',
-		normalCaseButtons: 'Buttons and segments in normal case',
 	};
-	const NONE: Alternates = { shadedFooter: false, roundRadius: false, circleIcons: false, normalCaseButtons: false };
+	const NONE: Alternates = { roundRadius: false, circleIcons: false };
 	let alternates = $state<Alternates>({ ...NONE });
 
 	const groupOf = (id: string) => GROUPS.find((group) => group.id === id)!;
@@ -118,7 +116,7 @@
 	<section>
 		<div class="group-head">
 			<h2>Your picks together</h2>
-			<p>Left is your picks with spacing A, shaded headers, field-colored controls and rows, labels inside boxes and the outlined segmented control. Right is the same, with the alternates you switch on.</p>
+			<p>Left is your picks with spacing A, shaded headers and footers, controls one shade darker than what they sit on, small caps for anything fixed. Right is the same, with the alternates you switch on.</p>
 		</div>
 		<div class="together">
 			<div class="together-column">

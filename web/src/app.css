@@ -5,6 +5,8 @@
 	--panel: #181825; /* mantle */
 	--card: #1e1e2e; /* base */
 	--raised: #313244; /* surface0 */
+	/* A card lightened a step, for panel headers and footers. */
+	--card-lifted: color-mix(in srgb, var(--text) 5%, var(--card));
 	--text: #cdd6f4; /* text */
 	--text-secondary: #bac2de; /* subtext1 */
 	--muted: #a6adc8; /* subtext0 */
@@ -69,6 +71,7 @@
 	--panel: #e6e9ef;
 	--card: #eff1f5;
 	--raised: #ccd0da;
+	--card-lifted: color-mix(in srgb, white 60%, var(--card));
 	--text: #4c4f69;
 	--text-secondary: #5c5f77;
 	--muted: #7c7f93;
