@@ -27,7 +27,7 @@
 	{/if}
 	<span class="planned share" title="Share links come in milestone 5">Share link, planned</span>
 	<button class="theme" onclick={() => theme.toggle()} aria-label="Switch to {theme.current === 'dark' ? 'light' : 'dark'} mode">
-		{theme.current === 'dark' ? 'Light' : 'Dark'}<span class="wide-only"> mode</span>
+		{theme.current === 'dark' ? 'Light' : 'Dark'}<span class="wide-only">&nbsp;mode</span>
 	</button>
 	<p class="status" class:error={isError} aria-live="polite" title={status}>{status}</p>
 </header>
