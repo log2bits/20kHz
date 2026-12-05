@@ -231,6 +231,29 @@ pub fn all(mut published: PublishedFields, sites: &[SiteFacts]) -> DiffuseFields
 	result
 }
 
+/// Drops a credit in parentheses to a site that doesn't publish the file, like JaRaBa's
+/// "HMSii.3 DF (RTINGS)", since RTINGS never published it and the name reads as if it had.
+fn without_other_sites(name: &str, field: &Published, sites: &[SiteFacts]) -> String {
+	let publishers: Vec<String> = field.sites.iter().map(|(site, _)| sites[*site].site.name.to_lowercase()).collect();
+	let is_other_site = |credit: &str| {
+		let credit = credit.trim().to_lowercase();
+		!publishers.contains(&credit) && sites.iter().any(|facts| facts.site.name.to_lowercase() == credit)
+	};
+	let mut kept = String::new();
+	let mut rest = name;
+	while let Some(open) = rest.find('(') {
+		let Some(close) = rest[open..].find(')').map(|offset| open + offset) else { break };
+		if is_other_site(&rest[open + 1..close]) {
+			kept.push_str(rest[..open].trim_end());
+		} else {
+			kept.push_str(&rest[..=close]);
+		}
+		rest = &rest[close + 1..];
+	}
+	kept.push_str(rest);
+	kept.trim().to_string()
+}
+
 /// A built-in keeps its name. Others take the most common name that says which rig, or the
 /// rig the sites measure on.
 fn base_name(field: &Published, sites: &[SiteFacts]) -> String {
@@ -245,7 +268,7 @@ fn base_name(field: &Published, sites: &[SiteFacts]) -> String {
 	}
 	let best = counts.into_iter().max_by(|(a, a_count), (b, b_count)| a_count.cmp(b_count).then(b.len().cmp(&a.len())));
 	match (best, field.sites.first()) {
-		(Some((name, _)), _) => name,
+		(Some((name, _)), _) => without_other_sites(&name, field, sites),
 		(None, Some((site, _))) if sites[*site].rig_label != UNKNOWN_RIG => format!("{} DF", short_rig(sites[*site].rig_label)),
 		(None, Some((site, _))) => format!("{} DF", sites[*site].site.name),
 		(None, None) => String::new(),
@@ -412,6 +435,21 @@ mod tests {
 		assert_eq!(names, ["KEMAR DF (KB50xx)", "GRAS 43AG DF", "4128 DF (IEC 711)"]);
 		assert!(fields.curves[2].iter().all(|value| (value - 2.0).abs() < 1e-5), "the two 4128 DFs average");
 		assert_eq!(fields.site_df, [Some(0), Some(1), Some(2), Some(2)]);
+	}
+
+	#[test]
+	fn a_credit_to_a_site_that_doesnt_publish_it_is_dropped() {
+		let sites = [site("JaRaBa"), site("rtings")];
+		let facts: Vec<SiteFacts> = sites
+			.iter()
+			.map(|site| SiteFacts { site, folder: "/", category: Category::Iem, rig_label: UNKNOWN_RIG, only_rig: None, measurements: 10 })
+			.collect();
+		let hms = field(0.0, &[(0, "HMSii.3 DF (RTINGS)")]);
+		assert_eq!(base_name(&hms, &facts), "HMSii.3 DF");
+		let own = field(0.0, &[(1, "HMSii.3 DF (RTINGS)")]);
+		assert_eq!(base_name(&own, &facts), "HMSii.3 DF (RTINGS)", "rtings may credit itself");
+		let rig = field(0.0, &[(0, "KEMAR DF (KB50xx)")]);
+		assert_eq!(base_name(&rig, &facts), "KEMAR DF (KB50xx)");
 	}
 
 	#[test]
