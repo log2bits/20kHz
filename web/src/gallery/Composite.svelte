@@ -1,10 +1,8 @@
 <script lang="ts" module>
 	export type Alternates = {
-		shadedDividers: boolean;
-		compactRoomyFieldsets: boolean;
+		shadedFooter: boolean;
 		roundRadius: boolean;
 		circleIcons: boolean;
-		shadedPanelHeader: boolean;
 	};
 </script>
 
@@ -18,19 +16,13 @@
 {#snippet plus()}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>{/snippet}
 {#snippet dots()}<svg viewBox="0 0 16 16" aria-hidden="true" class="filled"><circle cx="3.5" cy="8" r="1.3" /><circle cx="8" cy="8" r="1.3" /><circle cx="12.5" cy="8" r="1.3" /></svg>{/snippet}
 {#snippet cross()}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>{/snippet}
-{#snippet title(text: string)}
-	<span class="title"><span class="caps">{text}</span><button class="help" aria-label="About {text}">{@render question()}</button></span>
+{#snippet title(text: string, help = true)}
+	<span class="title"><span class="caps">{text}</span>{#if help}<button class="help" aria-label="About {text}">{@render question()}</button>{/if}</span>
 {/snippet}
 
-<div
-	class="composite"
-	class:shaded-dividers={alternates.shadedDividers}
-	class:compact={alternates.compactRoomyFieldsets}
-	class:round={alternates.roundRadius}
-	class:circle-icons={alternates.circleIcons}
->
-	<section class="card">
-		<header class="card-head">
+<div class="composite" class:shaded-footer={alternates.shadedFooter} class:round={alternates.roundRadius} class:circle-icons={alternates.circleIcons}>
+	<section class="surface">
+		<header class="head">
 			{@render title('Curves')}
 			<span class="count">3</span>
 			<div class="icons">
@@ -39,7 +31,7 @@
 				<button aria-label="Close">{@render cross()}</button>
 			</div>
 		</header>
-		<div class="card-body">
+		<div class="body">
 			<ul class="rows">
 				<li class="fake-hover"><span class="swatch" style:--swatch="var(--curve-1)"></span><span class="tag">c1</span><span class="name">Sennheiser HD 650</span><span class="badge accent">EQ</span></li>
 				<li class="selected"><span class="swatch" style:--swatch="var(--curve-2)"></span><span class="tag">c2</span><span class="name">Harman 2018</span><span class="badge">target</span></li>
@@ -47,84 +39,90 @@
 			</ul>
 			<fieldset>
 				<legend>{@render title('Adjust')}</legend>
-				<div class="field-pair">
+				<div class="pair">
 					<label class="field"><span class="label">Bass</span><span class="box"><input value="+2.0" /><span class="unit">dB</span></span></label>
 					<label class="field"><span class="label">Treble</span><span class="box"><input value="-1.5" /><span class="unit">dB</span></span></label>
 				</div>
 			</fieldset>
 			<div class="inset">
-			<h4 class="section">{@render title('Display')}</h4>
-			<div class="segmented">
-				<button aria-pressed="true">after EQ</button>
-				<button aria-pressed="false">EQ curve</button>
-			</div>
-			<label class="field"><span class="label">Smoothing</span><select><option>1/6 octave</option><option>1/3 octave</option></select></label>
-			<label class="check"><input type="checkbox" checked /> Line up at 0 dB</label>
+				<h4 class="section">{@render title('Display')}</h4>
+				<div class="segmented">
+					<button aria-pressed="true">after EQ</button>
+					<button aria-pressed="false">EQ curve</button>
+				</div>
+				<label class="field"><span class="label">Smoothing</span><select><option>1/6 octave</option><option>1/3 octave</option></select></label>
+				<label class="check"><input type="checkbox" checked /> Line up at 0 dB</label>
 			</div>
 		</div>
-		<footer class="card-foot">
+		<footer class="foot">
 			<button>Save</button>
 			<button class="primary">EQ this</button>
 			<button class="danger">Remove</button>
 		</footer>
 	</section>
 
-	<div class="panel" class:shaded-header={alternates.shadedPanelHeader}>
-		<header class="panel-head">
-			{#if alternates.shadedPanelHeader}<span class="caps">Filter 3</span>{:else}<strong>Filter 3</strong>{/if}
-			<button class="close" aria-label="Close">{@render cross()}</button>
+	<section class="surface floating">
+		<header class="head">
+			{@render title('Filter 3', false)}
+			<div class="icons">
+				<button aria-label="Close">{@render cross()}</button>
+			</div>
 		</header>
-		<div class="panel-body">
+		<div class="body">
 			<fieldset>
 				<legend>{@render title('Limits')}</legend>
-				<div class="field-pair">
+				<div class="pair">
 					<label class="field"><span class="label">Min</span><span class="box"><input value="20" /><span class="unit">Hz</span></span></label>
 					<label class="field"><span class="label">Max</span><span class="box"><input value="20000" /><span class="unit">Hz</span></span></label>
 				</div>
-				<div class="field-pair">
+				<div class="pair">
 					<label class="field"><span class="label">Q min</span><span class="box"><input value="0.5" /></span></label>
 					<label class="field"><span class="label">Q max</span><span class="box"><input value="6" /></span></label>
 				</div>
 			</fieldset>
-			<div class="buttons">
-				<button>Every filter</button>
-				<button class="danger">Remove</button>
-			</div>
 		</div>
-	</div>
+		<footer class="foot">
+			<button>Every filter</button>
+			<button class="danger">Remove</button>
+		</footer>
+	</section>
 </div>
 
 <style>
-	/* Picks: radius A, spacing B, dividers A, surface C, icons A, panel chrome E. */
+	/* Every size and space comes from these, so one change reaches every panel. */
 	.composite {
-		--pad: 8px;
-		--row: 28px;
-		--gap: 8px;
+		/* Space inside a panel's edge. Boxes like rows and fieldsets start here, and text and
+		   controls start one more step in. */
+		--pad: 6px;
+		--row: 24px;
+		/* Between stacked things in a panel: a list, a fieldset, a section, a field. */
+		--space-stack: 12px;
+		/* Between rows of a list. */
+		--space-list: 4px;
+		/* Between a label and its control. */
+		--space-label: 4px;
+		/* Between things side by side. */
+		--space-inline: 8px;
+		--fieldset-pad: 12px;
+		--legend-gap: 6px;
 		--r-small: 5px;
 		--r: 8px;
 		--r-card: 14px;
-		--fieldset-pad: 12px;
-		--fieldset-space: 2px;
 		--caps-size: 10.5px;
-		--legend-gap: 6px;
+		/* Everything you can click or type in. */
+		--field: var(--panel);
+		--field-hover: color-mix(in srgb, var(--text) 7%, var(--panel));
+		--header-shade: color-mix(in srgb, var(--text) 5%, transparent);
 		display: flex;
 		flex-wrap: wrap;
 		align-items: flex-start;
 		gap: 16px;
+		font-size: var(--text-detail);
 	}
 	.composite.round {
 		--r-small: 8px;
 		--r: 14px;
 		--r-card: 22px;
-	}
-	/* Spacing A, with more room inside and around each fieldset. */
-	.composite.compact {
-		--pad: 6px;
-		--row: 24px;
-		--gap: 6px;
-		--fieldset-pad: 12px;
-		--fieldset-space: 8px;
-		font-size: var(--text-detail);
 	}
 
 	svg {
@@ -140,10 +138,19 @@
 		fill: currentColor;
 		stroke: none;
 	}
+
+	/* One look for every button and field. */
 	button,
 	input,
 	select {
+		border: 1px solid var(--border);
 		border-radius: var(--r);
+		background: var(--field);
+		color: var(--text);
+	}
+	button:hover,
+	select:hover {
+		background: var(--field-hover);
 	}
 
 	/* Titles */
@@ -164,10 +171,8 @@
 		width: 16px;
 		height: 16px;
 		padding: 0;
-		border: 1px solid var(--border);
 		border-radius: 50%;
 		corner-shape: round;
-		background: transparent;
 		color: var(--muted);
 	}
 	.help svg {
@@ -181,8 +186,8 @@
 		font-size: var(--text-small);
 	}
 
-	/* Docked card, surface C */
-	.card {
+	/* Docked and floating panels share one surface, header, body and footer. */
+	.surface {
 		flex: 1 1 290px;
 		max-width: 320px;
 		display: flex;
@@ -193,33 +198,38 @@
 		box-shadow: 0 6px 20px rgb(0 0 0 / 0.35);
 		overflow: hidden;
 	}
-	.card-head,
-	.card-foot {
+	.surface.floating {
+		flex-basis: 250px;
+		max-width: 280px;
+		border-color: var(--border);
+		box-shadow: 0 12px 30px rgb(0 0 0 / 0.4);
+	}
+	.head,
+	.foot {
 		display: flex;
 		align-items: center;
-		gap: 6px;
-		padding: var(--pad) var(--pad) var(--pad) calc(var(--pad) * 2);
+		gap: var(--space-inline);
+		padding: var(--pad);
 	}
-	.card-head {
+	.head {
+		padding-left: calc(var(--pad) * 2);
 		border-bottom: 1px solid var(--grid);
+		background: var(--header-shade);
 	}
-	.card-foot {
+	.foot {
 		border-top: 1px solid var(--grid);
-		padding-left: var(--pad);
 	}
-	.shaded-dividers .card-head,
-	.shaded-dividers .card-foot {
-		border: none;
-		background: color-mix(in srgb, var(--text) 4%, transparent);
+	.shaded-footer .foot {
+		background: var(--header-shade);
 	}
-	.card-body {
+	.body {
 		display: flex;
 		flex-direction: column;
-		gap: var(--gap);
+		gap: var(--space-stack);
 		padding: var(--pad);
 	}
 
-	/* Icon buttons A, or circles */
+	/* Icon buttons */
 	.icons {
 		display: flex;
 		gap: 4px;
@@ -231,34 +241,32 @@
 		width: var(--row);
 		height: var(--row);
 		padding: 0;
-		background: transparent;
 		color: var(--muted);
 	}
 	.icons button:hover {
 		color: var(--text);
-		background: var(--hover);
 	}
-	.circle-icons .icons button,
-	.circle-icons .close {
+	.circle-icons .icons button {
 		border-radius: 50%;
 		corner-shape: round;
 	}
 
-	/* Rows C */
+	/* Rows */
 	.rows {
 		list-style: none;
 		margin: 0;
 		padding: 0;
 		display: flex;
 		flex-direction: column;
-		gap: 2px;
+		gap: var(--space-list);
 	}
 	.rows li {
 		display: flex;
 		align-items: center;
-		gap: 8px;
+		gap: var(--space-inline);
 		height: var(--row);
-		padding: 0 var(--pad);
+		/* Less the border, so the swatch lines up with the titles. */
+		padding: 0 calc(var(--pad) - 1px);
 		border: 1px solid transparent;
 		border-radius: var(--r);
 	}
@@ -284,7 +292,7 @@
 		white-space: nowrap;
 	}
 
-	/* Badges A */
+	/* Badges */
 	.badge {
 		--tone: var(--muted);
 		flex: none;
@@ -303,14 +311,14 @@
 		--tone: var(--accent);
 	}
 
-	/* Fieldset A. Its radius is the card's minus the padding around it, so the corners run
+	/* Fieldset. Its radius is the panel's minus the padding around it, so the corners run
 	   parallel. */
 	fieldset {
-		margin: var(--fieldset-space) 0;
+		margin: 0;
 		min-width: 0;
 		display: flex;
 		flex-direction: column;
-		gap: var(--gap);
+		gap: var(--space-stack);
 		padding: 2px var(--fieldset-pad) var(--fieldset-pad);
 		border: 1px solid var(--border);
 		border-radius: max(var(--r), calc(var(--r-card) - var(--pad)));
@@ -321,20 +329,20 @@
 		margin-left: calc(var(--legend-gap) * -1);
 	}
 
-	/* Text and controls sit one padding further in than boxes like rows and fieldsets. */
+	/* Text and controls outside a box sit one padding further in than boxes. */
 	.inset {
 		display: flex;
 		flex-direction: column;
-		gap: var(--gap);
+		gap: var(--space-stack);
 		padding: 0 var(--pad);
 	}
 
-	/* Section title B */
+	/* Section title */
 	.section {
 		display: flex;
 		align-items: center;
-		gap: 8px;
-		margin: 4px 0 0;
+		gap: var(--space-inline);
+		margin: 0;
 		font-weight: 400;
 	}
 	.section::after {
@@ -343,16 +351,16 @@
 		border-top: 1px solid var(--grid);
 	}
 
-	/* Label layout E, boxes A and dropdowns A */
-	.field-pair {
+	/* Fields: a small caps label above its control */
+	.pair {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
-		gap: var(--gap);
+		gap: var(--space-inline);
 	}
 	.field {
 		display: flex;
 		flex-direction: column;
-		gap: 3px;
+		gap: var(--space-label);
 		min-width: 0;
 	}
 	.label {
@@ -370,25 +378,26 @@
 		flex: 1;
 		min-width: 0;
 		height: var(--row);
+		padding: 0 8px;
 	}
 	select {
 		align-self: flex-start;
 		min-height: var(--row);
-		background: transparent;
 	}
 
-	/* Segmented E */
+	/* Segmented: a field-colored track, with the picked option tinted like a selection. */
 	.segmented {
 		display: inline-flex;
 		align-self: flex-start;
-		padding: 3px;
+		padding: 2px;
 		gap: 2px;
+		border: 1px solid var(--border);
 		border-radius: var(--r);
-		background: var(--background);
+		background: var(--field);
 	}
 	.segmented button {
-		height: calc(var(--row) - 4px);
-		padding: 0 9px;
+		height: calc(var(--row) - 6px);
+		padding: 0 8px;
 		border: none;
 		border-radius: max(2px, calc(var(--r) - 3px));
 		background: transparent;
@@ -398,16 +407,19 @@
 		text-transform: uppercase;
 		white-space: nowrap;
 	}
-	.segmented button[aria-pressed='true'] {
-		background: var(--raised);
+	.segmented button:hover {
 		color: var(--text);
 	}
+	.segmented button[aria-pressed='true'] {
+		background: var(--selected);
+		color: var(--accent);
+	}
 
-	/* On and off C */
+	/* Checkbox */
 	.check {
 		display: flex;
 		align-items: center;
-		gap: 8px;
+		gap: var(--space-inline);
 		cursor: pointer;
 	}
 	.check input {
@@ -416,9 +428,7 @@
 		width: 16px;
 		height: 16px;
 		margin: 0;
-		border: 1px solid var(--border);
 		border-radius: var(--r-small);
-		background: var(--hover);
 		cursor: pointer;
 	}
 	.check input:checked {
@@ -437,12 +447,10 @@
 		transform: rotate(45deg);
 	}
 
-	/* Buttons F */
-	.card-foot button,
-	.buttons button {
+	/* Text buttons */
+	.foot button {
 		height: var(--row);
 		padding: 0 10px;
-		background: transparent;
 		font-size: var(--caps-size);
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
@@ -454,53 +462,7 @@
 	.danger {
 		color: var(--danger);
 	}
-	.card-foot .danger,
-	.buttons .danger {
+	.foot .danger {
 		margin-left: auto;
-	}
-	.buttons {
-		display: flex;
-		gap: 6px;
-	}
-
-	/* Floating panel, chrome E or C */
-	.panel {
-		flex: 1 1 250px;
-		max-width: 280px;
-		background: var(--panel);
-		border: 1px solid var(--border);
-		border-radius: var(--r-card);
-		box-shadow: 0 12px 30px rgb(0 0 0 / 0.35);
-		overflow: hidden;
-	}
-	.panel-head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 6px;
-		padding: var(--pad) var(--pad) var(--pad) calc(var(--pad) * 2);
-		border-bottom: 1px solid var(--grid);
-	}
-	.shaded-header .panel-head {
-		background: color-mix(in srgb, var(--text) 5%, transparent);
-	}
-	.close {
-		display: grid;
-		place-items: center;
-		width: var(--row);
-		height: var(--row);
-		padding: 0;
-		border-color: transparent;
-		background: transparent;
-		color: var(--muted);
-	}
-	.close:hover {
-		background: var(--hover);
-	}
-	.panel-body {
-		display: flex;
-		flex-direction: column;
-		gap: var(--gap);
-		padding: var(--pad);
 	}
 </style>
