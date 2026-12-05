@@ -61,12 +61,26 @@ impl Scrape {
 		serde_json::from_str(&read(&self.root.join("sites.json"))?).map_err(|error| format!("sites.json: {error}"))
 	}
 
+	/// squig.link's targets in `targets.jsonl`, then any other source's `targets-*.jsonl`.
 	pub fn targets(&self) -> Result<Vec<TargetRecord>, String> {
-		let text = read(&self.root.join("targets.jsonl"))?;
-		text.lines()
-			.filter(|line| !line.trim().is_empty())
-			.map(|line| serde_json::from_str(line).map_err(|error| format!("targets.jsonl: {error}")))
-			.collect()
+		let mut files = vec![self.root.join("targets.jsonl")];
+		let mut others: Vec<PathBuf> = fs::read_dir(&self.root)
+			.map_err(|error| format!("{}: {error}", self.root.display()))?
+			.filter_map(|entry| entry.ok().map(|entry| entry.path()))
+			.filter(|path| {
+				path.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.starts_with("targets-") && name.ends_with(".jsonl"))
+			})
+			.collect();
+		others.sort();
+		files.extend(others);
+		let mut records = Vec::new();
+		for file in files {
+			let name = file.display().to_string();
+			for line in read(&file)?.lines().filter(|line| !line.trim().is_empty()) {
+				records.push(serde_json::from_str(line).map_err(|error| format!("{name}: {error}"))?);
+			}
+		}
+		Ok(records)
 	}
 
 	/// One channel of a measurement on the grid. None when the file is missing or unreadable.

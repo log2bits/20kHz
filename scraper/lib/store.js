@@ -12,9 +12,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-export const OUT_DIR = path.join(here, "..", "out");
+// SCRAPER_OUT puts the output somewhere else, like a server's data disk.
+export const OUT_DIR = process.env.SCRAPER_OUT ? path.resolve(process.env.SCRAPER_OUT) : path.join(here, "..", "out");
 
-function safeName(name) {
+export function safeName(name) {
   return name.replace(/[^\w.\- ]+/g, "_").replace(/\s+/g, " ").trim();
 }
 
@@ -34,6 +35,15 @@ export function curvePath(source, model, channel, folder = "/") {
 
 export function writeCurve(source, model, channel, text, folder = "/") {
   fs.writeFileSync(curvePath(source, model, channel, folder), text);
+}
+
+// One record per target curve, the way scrapeTargets writes out/targets.jsonl.
+// Other sources write their own targets-<source>.jsonl so a squig.link target
+// run can't wipe them. The packer reads every targets*.jsonl.
+export function writeTargetList(source, records) {
+  fs.mkdirSync(OUT_DIR, { recursive: true });
+  const file = path.join(OUT_DIR, `targets-${safeName(source)}.jsonl`);
+  fs.writeFileSync(file, records.map((record) => JSON.stringify(record)).join("\n") + (records.length ? "\n" : ""));
 }
 
 // Target/compensation curves (Diffuse Field, Harman, etc.) a site ships, stored

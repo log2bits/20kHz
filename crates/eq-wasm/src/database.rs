@@ -57,6 +57,8 @@ struct MeasurementInfo<'a> {
 	url: &'a str,
 	left: bool,
 	right: bool,
+	/// One curve the source averaged from left and right.
+	average: bool,
 }
 
 #[derive(Serialize)]
@@ -70,6 +72,7 @@ struct ProductDetail<'a> {
 struct Channels {
 	left: Option<Curve>,
 	right: Option<Curve>,
+	average: Option<Curve>,
 	/// The site's Diffuse Field, by index into `diffuse_fields`.
 	df: Option<u32>,
 	compensation: Compensation,
@@ -185,6 +188,7 @@ impl MeasurementDatabase {
 					url: &measurements.url[index],
 					left: measurements.channels[index] & catalog::LEFT != 0,
 					right: measurements.channels[index] & catalog::RIGHT != 0,
+					average: measurements.channels[index] & catalog::AVERAGE != 0,
 				}
 			})
 			.collect();
@@ -271,7 +275,7 @@ impl MeasurementDatabase {
 		Ok(to_json(&found))
 	}
 
-	/// `{left, right, df, compensation}`: each channel a `Curve` or null, and the site's
+	/// `{left, right, average, df, compensation}`: each channel a `Curve` or null, and the site's
 	/// Diffuse Field by index with where it came from.
 	pub fn curves(&mut self, measurement: usize) -> JsResult<String> {
 		if measurement >= self.catalog.measurement_count() {
@@ -290,12 +294,14 @@ impl MeasurementDatabase {
 		};
 		let left = read(channels & catalog::LEFT != 0)?;
 		let right = read(channels & catalog::RIGHT != 0)?;
+		let average = read(channels & catalog::AVERAGE != 0)?;
 		let site = &self.catalog.sites[self.catalog.measurements.site[measurement] as usize];
 		let (df, compensation) = (site.df, site.compensation);
 		let to_curve = |values: Vec<f32>, channel: Channel| self.to_curve(measurement, values, channel);
 		Ok(to_json(&Channels {
 			left: left.map(|values| to_curve(values, Channel::Left)),
 			right: right.map(|values| to_curve(values, Channel::Right)),
+			average: average.map(|values| to_curve(values, Channel::Average)),
 			df,
 			compensation,
 		}))

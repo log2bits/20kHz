@@ -2,7 +2,9 @@
 //
 //   node scrape.js squiglink
 //   node scrape.js headphonedatabase
-//   node scrape.js all
+//   node scrape.js autoeq            AutoEQ's measurements, through git
+//   node scrape.js local             folders under scraper/local/, see sources/local.js
+//   node scrape.js all               every source above plus peqdb
 //   node scrape.js --status          show progress of a run without touching it
 //
 // Flags:
@@ -10,6 +12,9 @@
 //   --limit-phones N   only the first N models per site/source
 //   --site <username>  one squig.link site, e.g. --site crinacle
 //   --concurrency N    squig.link databases fetched in parallel (default 6)
+//   --local-dir DIR    where the local source looks (default scraper/local)
+//
+// SCRAPER_OUT=<dir> writes somewhere other than scraper/out.
 //
 // Rerunning with out/ intact only fetches models not already in the manifest,
 // so an update grabs new entries instead of rescraping everything. Each source/
@@ -26,6 +31,8 @@ import { Progress } from "./lib/progress.js";
 import { scrapeSquiglink, scrapeTargets, indexSites } from "./sources/squiglink.js";
 import { scrapeHeadphoneDatabase } from "./sources/headphonedatabase.js";
 import { scrapePeqdb } from "./sources/peqdb.js";
+import { scrapeAutoeq } from "./sources/autoeq.js";
+import { scrapeLocal } from "./sources/local.js";
 
 function parseArgs(argv) {
   const sources = [];
@@ -39,6 +46,7 @@ function parseArgs(argv) {
     else if (arg === "--gap") options.gapMs = Number(argv[++i]);
     else if (arg === "--hdb-gap") options.hdbGapMs = Number(argv[++i]);
     else if (arg === "--status") options.status = true;
+    else if (arg === "--local-dir") options.localDir = path.resolve(argv[++i]);
     else if (arg === "--relabel") options.relabel = true;
     else sources.push(arg);
   }
@@ -49,10 +57,14 @@ const RUNNERS = {
   squiglink: scrapeSquiglink,
   headphonedatabase: scrapeHeadphoneDatabase,
   peqdb: scrapePeqdb,
+  autoeq: scrapeAutoeq,
+  local: scrapeLocal,
   // Target/compensation curves (DF, Harman, ...). Ignores the manifest; keeps
   // its own out/targets.jsonl. Run with `node scrape.js targets`.
   targets: (_manifest, options) => scrapeTargets(options),
 };
+
+const ALL_SOURCES = ["squiglink", "headphonedatabase", "peqdb", "autoeq", "local"];
 
 // Print what a run has done so far, read from the files it writes. Safe to call
 // while a scrape is running.
@@ -135,7 +147,7 @@ async function main() {
   }
 
   const requested = sources.includes("all") || sources.length === 0
-    ? ["squiglink", "headphonedatabase", "peqdb"]
+    ? ALL_SOURCES
     : sources;
 
   const manifest = new Manifest();

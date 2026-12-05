@@ -1,6 +1,6 @@
 # Measurement database
 
-The scraper collects 40,813 measurements from squig.link, Hangout Audio, headphonedatabase.com and peqDB, with permission from each. `eq-db-pack` turns them into four files the app loads, and `eq-db` reads them in the browser through eq-wasm's `MeasurementDatabase`.
+The scraper collects 47,628 measurements from squig.link, Hangout Audio, headphonedatabase.com, peqDB and AutoEQ, with permission from each. `scripts/update-database.sh` scrapes what's new and repacks, for a daily timer (see `server-update.md`). `eq-db-pack` turns them into four files the app loads, and `eq-db` reads them in the browser through eq-wasm's `MeasurementDatabase`.
 
 ```bash
 cargo run --release -p eq-db-pack -- --scrape scraper/out --dest web/public/db --review /tmp/review.txt
@@ -12,12 +12,14 @@ It takes about 12 seconds.
 
 | File | Size | What it holds |
 | --- | --- | --- |
-| `curves.bin` | 5.42 MB | 63,147 curves (L and R) |
-| `catalog.json.zst` | 0.57 MB | Products, sites, measurers, rigs, targets, credit and source links |
-| `shapes.bin.zst` | 0.46 MB | One 48-point shape per product, for similarity |
-| `targets.bin` | 0.09 MB | 547 curves: targets, bounds, Diffuse Fields and measurement spreads |
+| `curves.bin` | 5.91 MB | 68,105 curves (L and R, or one averaged curve from AutoEQ) |
+| `catalog.json.zst` | 0.66 MB | Products, sites, measurers, rigs, targets, DFs, credit and source links |
+| `shapes.bin.zst` | 0.22 MB | One 48-point shape per product with a DF, for similarity |
+| `targets.bin` | 0.05 MB | 387 curves: targets, bounds, Diffuse Fields and measurement spreads |
 
-From the 40,813 measurements, 5,350 peqDB copies of curves another source already has are dropped, along with 50 whose names a site cut short (like "M"). That leaves 35,412 measurements in 18,226 products and 10,006 models.
+peqDB and AutoEQ re-host measurers who also run their own sites. So a peqDB curve is dropped when a direct source has the same product within 0.5 dB, and an AutoEQ curve when a direct source or peqDB does. That drops 7,207 copies, 1,857 of them from AutoEQ, along with 50 whose names a site cut short (like "M"). That leaves 40,370 measurements in 21,157 products and 11,519 models.
+
+24,281 of those come from sites that publish no DF, so they're raw. Only products with at least one compensated measurement get a shape: 6,865 of 15,509 IEMs, 772 of 5,551 headphones and 3 of 97 earbuds.
 
 ## Curves
 
@@ -43,7 +45,7 @@ A product is a brand, a model and a variant like tips or pads. Variants of one m
 
 ## Similarity
 
-Each measurement is compensated by its own site's Diffuse Field, from the DF list below. A site's DF is picked by name, skipping deltas, tilts and targets with added bass or treble. For a site that ships none and has at least 20 measurements, the DF is estimated as its median measurement minus how far a median measurement sits above Diffuse Field on the sites that have one. Sites with fewer measurements share a typical estimate per category. Each site in the catalog records which it got.
+Each measurement is compensated by its own site's Diffuse Field, from the DF list below. A site's DF is picked by name, skipping deltas, tilts and targets with added bass or treble. A site that publishes no DF gets none. I used to estimate one from the site's own measurements, but that's a guess dressed up as data, so now those curves stay raw. They have no shape, so they're left out of similar products and the measurement spread, and the app asks for a DF when one is added.
 
 ## Diffuse Fields
 
@@ -52,9 +54,7 @@ Each measurement is compensated by its own site's Diffuse Field, from the DF lis
 - Every plain DF any site publishes is compared with the built-ins and with each other, leveled from 200 Hz to 2 kHz. Within 0.5 dB RMS from 20 Hz to 16 kHz is the same curve.
 - One that matches a built-in takes the built-in's name and id. The app lists the built-in once and adds who publishes it to its note. That covers 5128 DF, ISO 11904-1 DF and GRAS KEMAR DF.
 - Others take their most common name that says which rig, like "KEMAR DF (KB50xx)". One only ever called "Diffuse Field" is named for the rig its site measures on, or the site. Two different curves under one name get their first site after it, like the two 4128 DFs.
-- Then come the estimates: one per site that has one, named "Estimated DF for" the site, and one typical estimate per category.
-
-That's 13 published DFs and 93 estimates. The catalog lists them as `diffuse_fields`, and a site or target points into that list. The app shows the same list in every DF dropdown, grouped published then estimated, and in search. The built-in AutoEQ ISO 11904-1 curve was dropped, since the squig one is the same within 0.16 dB.
+The catalog lists them as `diffuse_fields`, and a site or target points into that list. The app shows the same list in every DF dropdown and in search. The built-in AutoEQ ISO 11904-1 curve was dropped, since the squig one is the same within 0.16 dB.
 
 A product's shape is its measurements' average from 20 Hz to 10 kHz in 48 bins, minus its own mean. Similar products are the closest shapes by RMS dB in the same category (IEM, earbuds or headphones), leaving out the product's own variants. The HD 600's nearest are the HD 6XX, HD 650 and HD 580. Over 18,226 products it takes about 1 ms in wasm.
 
@@ -68,10 +68,10 @@ Opening the catalog and shapes takes 45 ms, a search 3 ms, similar products 1 ms
 
 It holds four kinds of curve:
 
-- **Diffuse Fields.** The DF list above, published and estimated. The app takes a measurement's own site DF off it.
-- **Site targets.** Every target the sites publish besides their DFs, 435 kept from 1,333. Many sites carry the same files, so a copy is merged when it matches another of the same name within 0.5 dB RMS, raw or with each site's DF off. The most widely carried keeps the plain name, and other versions get their site's name after it. A target is stored as its site drew it, with that site's DF to take off, except deltas (names with a delta mark), which are drawn against DF already. Plain DFs aren't listed here, since they're in the DF list.
+- **Diffuse Fields.** The DF list above. The app takes a measurement's own site DF off it.
+- **Site targets.** Every target the sites publish besides their DFs, from sites that publish a DF (a raw target needs one to come off), 368 kept from 1,333. Many sites carry the same files, so a copy is merged when it matches another of the same name within 0.5 dB RMS, raw or with each site's DF off. The most widely carried keeps the plain name, and other versions get their site's name after it. A target is stored as its site drew it, with that site's DF to take off, except deltas (names with a delta mark), which are drawn against DF already. Plain DFs aren't listed here, since they're in the DF list.
 - **Listed targets.** `crates/eq-db-pack/targets.json` lists targets and bounds by hand. Each names its files, upper then lower for bounds, in any format the app reads. The two preference bounds there are traced from a Headphones.com article, which has said yes. An entry marked `dev_only` is left out unless the packer gets `--include-dev-only`.
-- **Measurement spreads.** How far measurements of one headphone sit apart at each frequency, per category. For every product measured on two or more sites, each measurement's distance from the product's average, with site DFs off and curves leveled at 200 Hz to 2 kHz, is pooled into a median absolute deviation, scaled to an SD and smoothed over about 1/6 octave. IEMs come from 3,054 products and headphones from 642. Earbuds have too few. The app adds it either side of a target curve to make bounds, so an EQ doesn't chase what nobody can pin down for one listener.
+- **Measurement spreads.** How far measurements of one headphone sit apart at each frequency, per category. For every product measured on two or more sites, each measurement's distance from the product's average, with site DFs off and curves leveled at 200 Hz to 2 kHz, is pooled into a median absolute deviation, scaled to an SD and smoothed over about 1/6 octave. IEMs come from 2,018 products and headphones from 152, now that sites without a DF are left out. Earbuds have too few. The app adds it either side of a target curve to make bounds, so an EQ doesn't chase what nobody can pin down for one listener.
 
 | Hz | 30 | 100 | 500 | 1k | 3k | 6k | 10k | 16k |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -82,7 +82,7 @@ It holds four kinds of curve:
 
 With nothing typed, the search bar shows the five most measured products, the most widely carried targets, the bounds and the DF curves, each with a row that lists all of its kind. Typing finds products ahead of everything else. Picking a product opens it in the dropdown: every measurement with who made it, the rig, the sample and a link to where it was published, each with an Add button, and "Average all", which adds every measurement faint plus an expression curve averaging them.
 
-Add averages left and right and picks the site's own DF in the curve's DF menu. A warning shows when that DF is estimated. Sites with neither fall back to a built-in DF picked from the rig. It can be changed in the curve's settings like any other.
+Add averages left and right and picks the site's own DF in the curve's DF menu. When the site publishes none, the curve comes in raw with a warning saying so, and a DF can be picked in its settings like any other.
 
 Similar products moved out of the dropdown. Every curve on the graph has a button that finds the ten products closest to it as drawn, so custom curves and expressions work too.
 

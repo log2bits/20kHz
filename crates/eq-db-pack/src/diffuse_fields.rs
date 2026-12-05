@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use eq_core::compensation::BUILTIN_COMPENSATIONS;
 use eq_core::curve::DeviceKind;
-use eq_db::catalog::{Category, Compensation, DiffuseField, Site};
+use eq_db::catalog::{Category, DiffuseField, Site};
 use eq_db::grid::{self, GRID_POINTS};
 
 use crate::input::{Scrape, TargetRecord};
@@ -17,7 +17,6 @@ use crate::matching::{leveled, rms_difference, SAME_CURVE_RMS_DB};
 const GENERIC_NAMES: &[&str] = &["diffuse field", "generic diffuse field", "diffuse field unsmoothened"];
 const GENERIC_PREFIX: &str = "Generic ";
 const UNKNOWN_RIG: &str = "Unknown";
-const PEQDB: &str = "peqdb";
 
 /// Picks a site's Diffuse Field target by name. Deltas, tilts, and targets with added bass or
 /// treble aren't plain Diffuse Field.
@@ -131,19 +130,12 @@ pub struct DiffuseFields {
 	pub list: Vec<DiffuseField>,
 	/// Parallel to `list`.
 	pub curves: Vec<Vec<f32>>,
-	/// Per site, its field in `list`.
+	/// Per site, its field in `list`, or None when it publishes none.
 	pub site_df: Vec<Option<u32>>,
 }
 
-/// The full list: published fields any site uses, then estimates for sites without one.
-/// `site_compensation` and `site_curves` come from estimating, one per site.
-pub fn all(
-	published: PublishedFields,
-	sites: &[SiteFacts],
-	site_compensation: &[Compensation],
-	site_curves: &[Option<Vec<f32>>],
-	site_measurements: &[usize],
-) -> DiffuseFields {
+/// The published fields any site uses, each with its name and credit.
+pub fn all(published: PublishedFields, sites: &[SiteFacts]) -> DiffuseFields {
 	let mut result = DiffuseFields { list: Vec::new(), curves: Vec::new(), site_df: vec![None; sites.len()] };
 	let names = published_names(&published, sites);
 	let mut kept: Vec<Option<u32>> = vec![None; published.fields.len()];
@@ -155,7 +147,6 @@ pub fn all(
 		let category = field.category.unwrap_or_else(|| most_common(field.sites.iter().map(|(site, _)| sites[*site].category)));
 		result.list.push(DiffuseField {
 			name: names[index].clone(),
-			kind: Compensation::Target,
 			category,
 			credit: published_credit(&field.sites, sites),
 			curve: 0,
@@ -166,67 +157,7 @@ pub fn all(
 	for (site, field) in published.site_field.iter().enumerate() {
 		result.site_df[site] = field.and_then(|field| kept[field]);
 	}
-
-	let site_labels = distinct_site_labels(sites);
-	let mut typical: HashMap<Category, u32> = HashMap::new();
-	for (site, facts) in sites.iter().enumerate() {
-		let Some(curve) = &site_curves[site] else { continue };
-		let index = match site_compensation[site] {
-			Compensation::Target => continue,
-			Compensation::Estimated => {
-				result.list.push(DiffuseField {
-					name: format!("Estimated DF for {}", site_labels[site]),
-					kind: Compensation::Estimated,
-					category: facts.category,
-					credit: format!(
-						"{} doesn't publish a DF, so this is estimated from its {} measurements",
-						facts.site.name, site_measurements[site]
-					),
-					curve: 0,
-					builtin: None,
-				});
-				result.curves.push(curve.clone());
-				result.list.len() as u32 - 1
-			}
-			Compensation::None => *typical.entry(facts.category).or_insert_with(|| {
-				result.list.push(DiffuseField {
-					name: format!("Typical {} DF estimate", category_word(facts.category)),
-					kind: Compensation::None,
-					category: facts.category,
-					credit: "For sites that publish no DF and have too few measurements to estimate one".into(),
-					curve: 0,
-					builtin: None,
-				});
-				result.curves.push(curve.clone());
-				result.list.len() as u32 - 1
-			}),
-		};
-		result.site_df[site] = Some(index);
-	}
 	result
-}
-
-/// Site names, with where on the site when one name covers several folders, like a site's
-/// IEMs and its headphones, or its copies on peqDB.
-fn distinct_site_labels(sites: &[SiteFacts]) -> Vec<String> {
-	let mut labels: Vec<String> = sites.iter().map(|facts| facts.site.name.clone()).collect();
-	let detailed: [&dyn Fn(&SiteFacts) -> String; 2] = [
-		&|facts| match facts.site.source.as_str() {
-			PEQDB => format!("{} on peqDB", facts.site.name),
-			_ => format!("{} {}", facts.site.name, category_plural(facts.category)),
-		},
-		&|facts| format!("{} {}", facts.site.name, facts.folder.trim_matches('/')),
-	];
-	for detail in detailed {
-		let mut counts: HashMap<String, usize> = HashMap::new();
-		labels.iter().for_each(|label| *counts.entry(label.clone()).or_default() += 1);
-		for (index, facts) in sites.iter().enumerate() {
-			if counts[&labels[index]] > 1 {
-				labels[index] = detail(facts);
-			}
-		}
-	}
-	labels
 }
 
 /// A built-in keeps its name. Others take the most common name that says which rig, or the
@@ -294,22 +225,6 @@ fn published_credit(publishers: &[(usize, String)], sites: &[SiteFacts]) -> Stri
 	format!("Published as {} by {by}", quoted.join(" or "))
 }
 
-fn category_word(category: Category) -> &'static str {
-	match category {
-		Category::Iem => "IEM",
-		Category::Earbuds => "earbud",
-		Category::Headphones => "headphone",
-	}
-}
-
-fn category_plural(category: Category) -> &'static str {
-	match category {
-		Category::Iem => "IEMs",
-		Category::Earbuds => "earbuds",
-		Category::Headphones => "headphones",
-	}
-}
-
 fn most_common(categories: impl Iterator<Item = Category>) -> Category {
 	let mut counts: HashMap<Category, usize> = HashMap::new();
 	categories.for_each(|category| *counts.entry(category).or_default() += 1);
@@ -333,7 +248,7 @@ mod tests {
 	}
 
 	fn site(name: &str) -> Site {
-		Site { source: name.into(), name: name.into(), url: String::new(), compensation: Compensation::None, df: None }
+		Site { source: name.into(), name: name.into(), url: String::new(), compensation: eq_db::catalog::Compensation::None, df: None }
 	}
 
 	#[test]

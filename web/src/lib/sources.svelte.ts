@@ -9,26 +9,17 @@ import {
 	MeasurementDb,
 	productName,
 	type MeasurementInfo,
-	type ProductCategory,
 	type ProductSummary,
 } from './database.svelte';
 import { tagList } from './expression';
 import { NO_COMPENSATION, type Library, type LibraryItem, type NewItem } from './library.svelte';
 import { curveFromFiles, fetchCurve, fetchExampleCurve, type Example, type LoadedCurve } from './loading';
 import type { Setup } from './setup.svelte';
-import type { Curve, NamedCurve, Rig } from './types';
+import type { Curve, NamedCurve } from './types';
 
 /** The search id of a database measurement, so the list knows it's on the graph. */
 export function databaseEntryId(measurement: number): string {
 	return `db-${measurement}`;
-}
-
-/** The built-in DF that fits a database curve's rig. Unknown rigs go by what was measured. */
-function databaseDf(rig: Rig, category: ProductCategory): string {
-	if (rig === 'bk5128') return '5128';
-	if (rig === 'iec711') return 'iem';
-	if (rig === 'gras43ag') return 'kemar';
-	return category === 'headphones' ? 'kemar' : 'iem';
 }
 
 function errorText(error: unknown): string {
@@ -73,7 +64,7 @@ export class Sources {
 				continue;
 			}
 			const curve = { ...df.points, meta: { ...df.points.meta, kind: df.category === 'headphones' ? 'over_ear' : 'iem' } } as Curve;
-			added.push({ id: databaseDfId(df), name: df.name, note: `${df.credit}.`, curve, estimated: df.kind !== 'target' });
+			added.push({ id: databaseDfId(df), name: df.name, note: `${df.credit}.`, curve });
 		}
 		this.setup.compensations = [...this.setup.compensations, ...added];
 	}
@@ -163,13 +154,14 @@ export class Sources {
 		const { channels, df, compensation } = await this.database.curves(info.measurement);
 		const curve = channels.length > 1 ? averageCurves(channels) : channels[0];
 		curve.meta = { ...channels[0].meta, name, channel: channels.length > 1 ? 'average' : channels[0].meta.channel };
-		const note = `${info.label}, from ${info.site}${channels.length > 1 ? ', left and right averaged' : ''}`;
+		const averaged = channels.length > 1 || info.average;
+		const note = `${info.label}, from ${info.site}${averaged ? ', left and right averaged' : ''}`;
 		return {
 			kind: 'curve',
 			name,
 			catalogId: databaseEntryId(info.measurement),
-			df: df ?? databaseDf(curve.meta.rig, product.category),
-			warning: df ? compensationWarning(compensation, info.site) : "The site's DF isn't known, so this guesses one from the rig.",
+			df: df ?? NO_COMPENSATION,
+			warning: compensationWarning(compensation, info.site),
 			source: { curve, note, warnings: [] },
 		};
 	}

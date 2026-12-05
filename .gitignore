@@ -7,3 +7,4 @@
 
 # Packed measurement database (built by eq-db-pack, about 6.4 MB)
 /web/public/db
+/scraper/local

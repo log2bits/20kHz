@@ -232,8 +232,6 @@ export interface NamedCurve {
 	/** Which rig or use it's for. */
 	note?: string;
 	curve: Curve;
-	/** Estimated from one site's measurements, rather than published for a rig. */
-	estimated?: boolean;
 }
 
 export interface FilterReport {

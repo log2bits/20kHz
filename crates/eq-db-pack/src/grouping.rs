@@ -1,5 +1,5 @@
-//! Puts measurements into products, drops peqDB's copies of curves other sources already
-//! have, orders everything so a product's curves sit together, and builds the catalog.
+//! Puts measurements into products, drops peqDB's and AutoEQ's copies of curves other
+//! sources already have, orders everything so a product's curves sit together, and builds the catalog.
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write;
@@ -17,7 +17,11 @@ use crate::spread::{self, Spread};
 
 const PEQDB: &str = "peqdb";
 const PEQDB_URL: &str = "https://peqdb.com/studio/";
-/// A peqDB curve this close to another source's curve of the same product is that curve.
+const AUTOEQ: &str = "autoeq";
+/// Sources that re-host other measurers' curves. A copy gives way to a direct source, or to
+/// a re-host earlier in this list.
+const REHOSTS: &[&str] = &[PEQDB, AUTOEQ];
+/// A re-hosted curve this close to another source's curve of the same product is that curve.
 const DUPLICATE_RMS_DB: f32 = 0.5;
 /// Models of one brand this close in shape with similar names are flagged for review.
 const REVIEW_RMS_DB: f32 = 0.6;
@@ -76,7 +80,7 @@ struct Entry {
 
 pub fn group(
 	records: &[Record],
-	curves: &[[Option<Vec<f32>>; 2]],
+	curves: &[[Option<Vec<f32>>; 3]],
 	sites: &[SiteInfo],
 	targets: &[TargetRecord],
 	scrape: &Scrape,
@@ -84,7 +88,8 @@ pub fn group(
 ) -> Grouped {
 	let site_info: HashMap<(&str, &str), &SiteInfo> =
 		sites.iter().map(|site| ((site.source.as_str(), site.folder.as_str()), site)).collect();
-	let brands = Brands::new(records.iter().filter(|record| record.source != PEQDB).map(|record| record.brand.as_str()));
+	let brands =
+		Brands::new(records.iter().filter(|record| is_direct(record) && !record.brand.is_empty()).map(|record| record.brand.as_str()));
 	let mut names: Vec<ParsedName> = records
 		.iter()
 		.map(|record| {
@@ -121,7 +126,7 @@ pub fn group(
 		.collect();
 
 	let before = entries.len();
-	drop_peqdb_copies(&mut entries, records);
+	drop_rehost_copies(&mut entries, records);
 	let dropped_copies = before - entries.len();
 
 	let brand_names =
@@ -177,15 +182,12 @@ pub fn group(
 		let rig = ids.rig.id(record.rig.clone(), || rigs.push(Rig { id: record.rig.clone(), label: record.rig_label.clone() }));
 		let measurer = ids.measurer.id(record.measurer.clone(), || measurers.push(record.measurer.clone()));
 
-		let [left, right] = &curves[entry.record];
 		let mut channels = 0;
-		if let Some(curve) = left {
-			channels |= catalog::LEFT;
-			blob_curves.push(curve.clone());
-		}
-		if let Some(curve) = right {
-			channels |= catalog::RIGHT;
-			blob_curves.push(curve.clone());
+		for (curve, bit) in curves[entry.record].iter().zip([catalog::LEFT, catalog::RIGHT, catalog::AVERAGE]) {
+			if let Some(curve) = curve {
+				channels |= bit;
+				blob_curves.push(curve.clone());
+			}
 		}
 		measurements.product.push(product as u32);
 		measurements.site.push(site as u16);
@@ -206,8 +208,6 @@ pub fn group(
 		.map(|(site, folder)| site_category(&site.source, site_info.get(&(site.source.as_str(), folder.as_str())).copied()))
 		.collect();
 	let site_rig_labels = most_common_rig_labels(catalog_sites.len(), &measurements, &rigs);
-	let mut site_measurements = vec![0; catalog_sites.len()];
-	measurements.site.iter().for_each(|&site| site_measurements[site as usize] += 1);
 	let measured: Vec<Measured> = entries
 		.iter()
 		.enumerate()
@@ -228,13 +228,14 @@ pub fn group(
 		})
 		.collect();
 	let published = diffuse_fields::published(&site_facts, targets, scrape);
-	let compensated = compensation::compensate(&measured, &published.site_curves());
-	let fields = diffuse_fields::all(published, &site_facts, &compensated.site_compensation, &compensated.site_dfs, &site_measurements);
+	let site_dfs = published.site_curves();
+	let compensated = compensation::compensate(&measured, &site_dfs);
+	let fields = diffuse_fields::all(published, &site_facts);
 	for (index, site) in catalog_sites.iter_mut().enumerate() {
 		site.compensation = compensated.site_compensation[index];
 		site.df = fields.site_df[index];
 	}
-	let spreads = spread::spreads(&measured, &measurements.product, &compensated.site_dfs);
+	let spreads = spread::spreads(&measured, &measurements.product, &site_dfs);
 	let shapes = mean_shapes(products.len(), &measurements.product, &compensated.shapes);
 	let family_shapes = mean_shapes(family_keys.len(), &products_to_families(&products, &measurements.product), &compensated.shapes);
 	let mut family_measurements = vec![0; family_keys.len()];
@@ -264,7 +265,7 @@ pub fn group(
 		family_shapes,
 		site_folders,
 		site_categories,
-		site_dfs: compensated.site_dfs,
+		site_dfs,
 		diffuse_field_curves: fields.curves,
 		spreads,
 	}
@@ -341,11 +342,12 @@ fn percent_decode(text: &str) -> Option<String> {
 	String::from_utf8(out).ok()
 }
 
-fn average_of(pair: &[Option<Vec<f32>>; 2]) -> Option<Vec<f32>> {
-	match pair {
-		[Some(left), Some(right)] => Some(left.iter().zip(right).map(|(a, b)| (a + b) / 2.0).collect()),
-		[Some(only), None] | [None, Some(only)] => Some(only.clone()),
-		[None, None] => None,
+fn average_of(channels: &[Option<Vec<f32>>; 3]) -> Option<Vec<f32>> {
+	match channels {
+		[_, _, Some(average)] => Some(average.clone()),
+		[Some(left), Some(right), None] => Some(left.iter().zip(right).map(|(a, b)| (a + b) / 2.0).collect()),
+		[Some(only), None, None] | [None, Some(only), None] => Some(only.clone()),
+		[None, None, None] => None,
 	}
 }
 
@@ -378,24 +380,32 @@ fn origin_of(url: &str) -> String {
 	format!("{}/", &url[..end])
 }
 
-/// Drops a peqDB measurement when another source has the same product with a curve this
-/// close. peqDB re-hosts many measurers who also run their own site.
-fn drop_peqdb_copies(entries: &mut Vec<Entry>, records: &[Record]) {
+/// 0 for a source that measures itself, then each re-host in `REHOSTS` order.
+fn rehost_rank(record: &Record) -> usize {
+	REHOSTS.iter().position(|source| *source == record.source).map_or(0, |position| position + 1)
+}
+
+fn is_direct(record: &Record) -> bool {
+	rehost_rank(record) == 0
+}
+
+/// Drops a re-hosted measurement when a source ranked before it has the same product with a
+/// curve this close. peqDB and AutoEQ re-host many measurers who also run their own site.
+fn drop_rehost_copies(entries: &mut Vec<Entry>, records: &[Record]) {
 	let shapes: Vec<Vec<f32>> = entries.iter().map(|entry| similar::shape_of(&entry.average)).collect();
-	let mut direct: HashMap<&str, Vec<usize>> = HashMap::new();
+	let ranks: Vec<usize> = entries.iter().map(|entry| rehost_rank(&records[entry.record])).collect();
+	let mut by_product: HashMap<&str, Vec<usize>> = HashMap::new();
 	for (index, entry) in entries.iter().enumerate() {
-		if records[entry.record].source != PEQDB {
-			direct.entry(entry.product_key.as_str()).or_default().push(index);
-		}
+		by_product.entry(entry.product_key.as_str()).or_default().push(index);
 	}
 	let keep: Vec<bool> = entries
 		.iter()
 		.enumerate()
 		.map(|(index, entry)| {
-			records[entry.record].source != PEQDB
-				|| !direct
-					.get(entry.product_key.as_str())
-					.is_some_and(|others| others.iter().any(|&other| rms_difference(&shapes[index], &shapes[other]) < DUPLICATE_RMS_DB))
+			ranks[index] == 0
+				|| !by_product[entry.product_key.as_str()]
+					.iter()
+					.any(|&other| ranks[other] < ranks[index] && rms_difference(&shapes[index], &shapes[other]) < DUPLICATE_RMS_DB)
 		})
 		.collect();
 	let mut flags = keep.into_iter();
@@ -412,7 +422,7 @@ fn best_spellings<'a>(spellings: impl Iterator<Item = (String, String, &'a Recor
 	let mut counts: HashMap<String, BTreeMap<String, (usize, usize)>> = HashMap::new();
 	for (key, spelling, record) in spellings {
 		let (direct, total) = counts.entry(key).or_default().entry(spelling).or_default();
-		*direct += usize::from(record.source != PEQDB);
+		*direct += usize::from(is_direct(record));
 		*total += 1;
 	}
 	counts

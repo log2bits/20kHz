@@ -62,7 +62,7 @@ export function compensationEntries(compensations: NamedCurve[]): CatalogEntry[]
     id: `df-${compensation.id}`,
     kind: "compensation",
     name: compensation.name,
-    keywords: ["diffuse field", "df", "compensation", compensation.estimated ? "estimated" : ""],
+    keywords: ["diffuse field", "df", "compensation"],
     deviceKind: compensation.curve.meta.kind,
     source: compensation.note,
     compensationId: compensation.id,

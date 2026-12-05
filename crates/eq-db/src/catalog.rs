@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::DbError;
 
-pub const CATALOG_FORMAT: u32 = 4;
+pub const CATALOG_FORMAT: u32 = 5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -27,8 +27,8 @@ pub struct Site {
 	pub source: String,
 	pub name: String,
 	pub url: String,
-	/// Where its Diffuse Field came from: the site's own target, or one estimated from its
-	/// measurements when it ships none.
+	/// Target when the site publishes a Diffuse Field, None when it doesn't and its curves
+	/// stay raw.
 	pub compensation: Compensation,
 	/// That Diffuse Field, as an index into the catalog's `diffuse_fields`.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
@@ -36,13 +36,10 @@ pub struct Site {
 }
 
 /// One rig's Diffuse Field. Sites publish the same few files, so each distinct curve is kept
-/// once with every site that publishes it. A site without one gets an estimate.
+/// once with every site that publishes it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DiffuseField {
 	pub name: String,
-	/// Target when sites publish it, Estimated when it comes from one site's measurements,
-	/// None for the typical one sites with too few measurements share.
-	pub kind: Compensation,
 	pub category: Category,
 	/// Where it came from, for credit.
 	pub credit: String,
@@ -57,7 +54,6 @@ pub struct DiffuseField {
 #[serde(rename_all = "snake_case")]
 pub enum Compensation {
 	Target,
-	Estimated,
 	None,
 }
 
@@ -143,6 +139,8 @@ impl TargetKind {
 
 pub const LEFT: u8 = 1;
 pub const RIGHT: u8 = 2;
+/// One curve with left and right already averaged, as AutoEQ ships them.
+pub const AVERAGE: u8 = 4;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Catalog {

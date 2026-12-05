@@ -18,8 +18,6 @@
 	} = $props();
 
 	const note = $derived(compensations.find((compensation) => compensation.id === value)?.note);
-	const published = $derived(compensations.filter((compensation) => !compensation.estimated));
-	const estimated = $derived(compensations.filter((compensation) => compensation.estimated));
 
 	function upload(event: Event & { currentTarget: HTMLInputElement }) {
 		const files = [...(event.currentTarget.files ?? [])];
@@ -31,19 +29,10 @@
 <label class="field">
 	<span>Measured on (DF compensation)</span>
 	<select {value} onchange={(event) => onchoose(event.currentTarget.value)}>
-		<option value={NO_COMPENSATION}>None, already compensated</option>
-		<optgroup label="Published for a rig">
-			{#each published as compensation (compensation.id)}
-				<option value={compensation.id}>{compensation.name}</option>
-			{/each}
-		</optgroup>
-		{#if estimated.length > 0}
-			<optgroup label="Estimated for a site without one">
-				{#each estimated as compensation (compensation.id)}
-					<option value={compensation.id}>{compensation.name}</option>
-				{/each}
-			</optgroup>
-		{/if}
+		<option value={NO_COMPENSATION}>None</option>
+		{#each compensations as compensation (compensation.id)}
+			<option value={compensation.id}>{compensation.name}</option>
+		{/each}
 		<option value={CUSTOM_COMPENSATION}>Upload a DF curve</option>
 	</select>
 </label>

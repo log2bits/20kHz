@@ -12,11 +12,16 @@ const RIGS = [
   { id: "kemar-kb501x", label: "KEMAR KB501X pinna", re: /kb50(0|1)x/i },
   { id: "kemar-kb006x", label: "KEMAR KB006X pinna", re: /kb006x/i },
   { id: "kemar", label: "KEMAR", re: /kemar/i },
+  { id: "gras-45bc", label: "GRAS 45BC KEMAR", re: /45bc/i },
+  { id: "gras-43ac", label: "GRAS 43AC", re: /43ac/i },
+  { id: "hms-ii3", label: "HEAD acoustics HMS II.3", re: /hms\s*ii\.?3/i },
+  // GRAS RA0045 is an IEC 60318-4 ear simulator.
+  { id: "iec-60318-4", label: "IEC 60318-4 (711)", re: /ra0045/i },
   // 711 last: its clone wording overlaps nothing above, and it's the common case.
   { id: "iec-60318-4", label: "IEC 60318-4 (711)", re: /iec\s*-?\s*60318-?4|iec\s*-?\s*711|clone\s*iec\s*-?\s*711|\b711\b|711\s*coupler/i },
 ];
 
-function matchRig(text) {
+export function matchRig(text) {
   if (!text) return null;
   for (const rig of RIGS) {
     if (rig.re.test(text)) return rig;

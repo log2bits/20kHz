@@ -94,12 +94,12 @@ fn run() -> Result<(), String> {
 	let targets = scrape.targets()?;
 	eprintln!("read {} records, {} sites, {} site targets", records.len(), sites.len(), targets.len());
 
-	let curves: Vec<[Option<Vec<f32>>; 2]> = records
+	let curves: Vec<[Option<Vec<f32>>; 3]> = records
 		.par_iter()
 		.map(|record| {
 			let channel =
 				|name: &str| record.channels.contains_key(name).then(|| scrape.curve(record, name)).flatten().map(|curve| curve.values);
-			[channel("L"), channel("R")]
+			[channel("L"), channel("R"), channel("avg")]
 		})
 		.collect();
 	let unreadable = curves.iter().filter(|pair| pair.iter().all(Option::is_none)).count();
@@ -151,7 +151,7 @@ fn run() -> Result<(), String> {
 		.collect();
 	grouped.catalog.targets = listed.targets.into_iter().chain(from_sites.targets).chain(spreads).collect();
 	eprintln!(
-		"{} measurements in {} products ({} models), {} peqDB copies of other sources dropped",
+		"{} measurements in {} products ({} models), {} peqDB and AutoEQ copies of other sources dropped",
 		grouped.catalog.measurement_count(),
 		grouped.catalog.products.len(),
 		grouped.family_count,

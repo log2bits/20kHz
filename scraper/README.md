@@ -11,8 +11,15 @@ files. Plain Node, no dependencies (needs Node 20+ for built-in `fetch` and
 cd scraper
 node scrape.js squiglink
 node scrape.js headphonedatabase
+node scrape.js autoeq
+node scrape.js local
 node scrape.js all
 ```
+
+`all` runs every measurement source. Targets and DFs are a separate run,
+`node scrape.js targets`. For a daily update on a server, use
+`scripts/update-database.sh`, which runs both and repacks the database (see
+`docs/server-update.md`).
 
 Flags:
 
@@ -20,6 +27,9 @@ Flags:
 - `--limit-phones N` only the first N models per site/source
 - `--site <username>` one squig.link site, e.g. `--site crinacle`
 - `--concurrency N` squig.link databases fetched in parallel (default 6)
+- `--local-dir DIR` where the local source looks (default `scraper/local`)
+
+`SCRAPER_OUT=<dir>` writes somewhere other than `scraper/out`.
 
 ```bash
 node scrape.js squiglink --site crinacle --limit-phones 5
@@ -168,6 +178,52 @@ doesn't state which coupler each measurer used, so each entry is labeled
 curves across 7,564 models at last check. The 20 MB blob is cached under `out/`
 (keyed by its `?v=` content hash) so a resumed run doesn't re-download it.
 
+### AutoEQ (`autoeq`)
+
+AutoEQ's `measurements` folder on GitHub: oratory1990, Innerfidelity, Rtings,
+the old Headphone.com data and a dozen squig.link measurers. 6,815 curves at
+last check. Rather than thousands of HTTP requests, it keeps a shallow sparse
+git clone in `out/repos/autoeq` and fetches it again each run, which takes a
+few seconds.
+
+Files sit at `measurements/<measurer>/data/<form>/[<rig>/]<model>.csv`. Each is
+one curve with left and right already averaged, stored as channel `avg`. A rig
+folder names the rig. Otherwise the measurer's `name_index.tsv` does, per model,
+and Innerfidelity and the Headphone.com data don't say. Each measurer, form and
+rig folder is its own site. AutoEQ publishes no DF per measurer, so their
+curves are raw until someone picks one. Many are copies of curves another
+source has, and the packer drops those.
+
+### Your own folders (`local`)
+
+The easy way to add data that isn't on a site the scraper knows. Make a folder
+under `scraper/local/` (gitignored) for each measurer or rig:
+
+```
+local/jane-5128/source.json
+local/jane-5128/Sennheiser HD 600.txt        one curve, L and R averaged
+local/jane-5128/Sennheiser HD 650/L.txt      or a folder with L.txt and R.txt
+local/jane-5128/Sennheiser HD 650/R.txt
+local/jane-5128/targets/5128 DF.txt          targets, including its DF
+```
+
+`source.json`:
+
+```json
+{ "measurer": "Jane Doe", "url": "https://example.com", "rig": "B&K 5128", "category": "headphones" }
+```
+
+Curves can be any `.txt`, `.csv` or `.tsv` with frequency and dB per line. The
+model name is the file name, brand first. A target with "DF" or "Diffuse Field"
+in its name becomes the folder's DF, and it's merged with a matching built-in or
+site DF. Then run `node scrape.js local` and repack.
+
+To add a new website instead, write a module in `sources/` that exports one
+function taking `(manifest, options)`, writes curves with `writeCurve`, records
+each with `manifest.add`, and returns how many were new. `sources/folder.js`
+has the shared pieces. Register it in `RUNNERS` and `ALL_SOURCES` in
+`scrape.js`.
+
 ## Politeness and permission
 
 - One request at a time per host, with a minimum gap (300 ms for squig.link,
@@ -188,4 +244,7 @@ scraper/
   sources/squiglink.js
   sources/headphonedatabase.js
   sources/peqdb.js       embedded index + binary curve blob
+  sources/autoeq.js      AutoEQ's repo through a sparse git clone
+  sources/local.js       folders on disk
+  sources/folder.js      shared by autoeq and local
 ```

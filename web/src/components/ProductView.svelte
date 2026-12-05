@@ -48,7 +48,7 @@
 						{#if warning}<WarningIcon text={warning} />{/if}
 						{#if info.site !== info.measurer}<span class="muted">on {info.site}</span>{/if}
 						<div class="detail">
-							{[info.rig === 'Unknown' ? 'Rig not stated' : info.rig, info.sample, info.left && info.right ? 'L and R' : 'One channel'].filter(Boolean).join(', ')}
+							{[info.rig === 'Unknown' ? 'Rig not stated' : info.rig, info.sample, info.left && info.right ? 'L and R' : info.average ? 'L and R averaged' : 'One channel'].filter(Boolean).join(', ')}
 						</div>
 					</div>
 					<a class="source" href={info.url} target="_blank" rel="noopener noreferrer" title="Open it where it was published: {info.label}">Source</a>
