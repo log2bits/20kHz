@@ -109,6 +109,14 @@
 		overflow: hidden;
 		background: var(--panel);
 		color: var(--text);
+		/* It can sit inside a heading or legend, so it starts from plain text, not theirs. */
+		font-size: 14px;
+		font-weight: 400;
+		line-height: normal;
+		letter-spacing: normal;
+		text-transform: none;
+		text-align: left;
+		white-space: normal;
 		border: 1px solid var(--border);
 		border-radius: var(--radius);
 		box-shadow: 0 10px 30px rgb(0 0 0 / 0.35);
