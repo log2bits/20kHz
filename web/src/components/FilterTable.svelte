@@ -2,7 +2,7 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import CrossIcon from './CrossIcon.svelte';
 	import FloatingPanel from './FloatingPanel.svelte';
-	import Knob from './Knob.svelte';
+	import KnobInput from './KnobInput.svelte';
 	import SlotLimits from './SlotLimits.svelte';
 	import { FREQUENCY_RANGE } from '../lib/plot';
 	import { isIdle, type Studio } from '../lib/studio.svelte';
@@ -189,7 +189,7 @@
 						</td>
 						{#if filter}
 							<td class="value">
-								<Knob
+								<KnobInput
 									label="Turn filter {slot + 1} frequency"
 									value={filter.frequency}
 									range={FREQUENCY_RANGE}
@@ -197,11 +197,13 @@
 									log
 									disabled={isFixed(slotLimits.fc)}
 									onturn={(value, phase) => turn(slot, 'frequency', value, phase)}
+									text={filter.frequency.toFixed(0)}
+									inputLabel="Filter {slot + 1} frequency"
+									onedit={(text) => edit(slot, 'frequency', text)}
 								/>
-								<input value={filter.frequency.toFixed(0)} inputmode="decimal" onchange={(e) => edit(slot, 'frequency', e.currentTarget.value)} aria-label="Filter {slot + 1} frequency" />
 							</td>
 							<td class="value" title={cutsOnlyNote}>
-								<Knob
+								<KnobInput
 									label="Turn filter {slot + 1} gain"
 									value={filter.gain}
 									range={gainKnobRange(slotLimits)}
@@ -210,11 +212,13 @@
 									resetTo={0}
 									disabled={isFixed(slotLimits.gain)}
 									onturn={(value, phase) => turn(slot, 'gain', value, phase)}
+									text={(Math.round(filter.gain * 10) / 10 || 0).toFixed(1)}
+									inputLabel="Filter {slot + 1} gain"
+									onedit={(text) => edit(slot, 'gain', text)}
 								/>
-								<input value={(Math.round(filter.gain * 10) / 10 || 0).toFixed(1)} inputmode="decimal" onchange={(e) => edit(slot, 'gain', e.currentTarget.value)} aria-label="Filter {slot + 1} gain" />
 							</td>
 							<td class="value">
-								<Knob
+								<KnobInput
 									label="Turn filter {slot + 1} Q"
 									value={filter.q}
 									range={Q_KNOB_RANGE}
@@ -222,8 +226,10 @@
 									log
 									disabled={isFixed(slotLimits.q)}
 									onturn={(value, phase) => turn(slot, 'q', value, phase)}
+									text={filter.q.toFixed(2)}
+									inputLabel="Filter {slot + 1} Q"
+									onedit={(text) => edit(slot, 'q', text)}
 								/>
-								<input value={filter.q.toFixed(2)} inputmode="decimal" onchange={(e) => edit(slot, 'q', e.currentTarget.value)} aria-label="Filter {slot + 1} Q" />
 							</td>
 							<td class="knockout">{knock === null || knock < NEGLIGIBLE_KNOCKOUT ? '-' : `+${knock.toFixed(2)}`}</td>
 							<td>
@@ -321,24 +327,9 @@
 	.value {
 		white-space: nowrap;
 	}
-	.value :global(.knob) {
-		vertical-align: middle;
-		margin-right: 2px;
-	}
 	select {
 		font: inherit;
 		padding: 1px 2px;
-	}
-	input {
-		width: 5.2em;
-		padding: 2px 4px;
-		font: inherit;
-		background: transparent;
-		border-color: transparent;
-	}
-	input:hover,
-	input:focus {
-		border-color: var(--border);
 	}
 	.small {
 		font-size: 11px;
@@ -434,7 +425,7 @@
 		.knockout {
 			display: none;
 		}
-		input {
+		.value :global(input) {
 			width: 3.3em;
 			padding: 2px 1px;
 		}
@@ -445,7 +436,6 @@
 		.value :global(.knob) {
 			width: 18px;
 			height: 18px;
-			margin-right: 0;
 		}
 		select {
 			padding: 1px 0;

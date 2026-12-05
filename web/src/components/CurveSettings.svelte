@@ -1,6 +1,7 @@
 <script lang="ts">
 	import DfPicker from './DfPicker.svelte';
 	import Help from './Help.svelte';
+	import KnobInput from './KnobInput.svelte';
 	import Planned from './Planned.svelte';
 	import { PSYCHOACOUSTIC, type Smoothing } from '../lib/curveMath';
 	import { SMOOTHING_CHOICES, type Library, type LibraryItem } from '../lib/library.svelte';
@@ -29,19 +30,28 @@
 		return df ? { ...guess, name: df.name } : null;
 	});
 
-	const ADJUST_FIELDS: { field: keyof Adjustments; label: string; step: number }[] = [
-		{ field: 'bass', label: 'Bass, dB', step: 1 },
-		{ field: 'tilt', label: 'Tilt, dB/oct', step: 0.1 },
-		{ field: 'treble', label: 'Treble, dB', step: 0.5 },
-		{ field: 'ear', label: 'Ear gain, dB', step: 0.5 },
+	/** Each knob turns over `range` in steps of `step`. Typing can go past the range. */
+	const ADJUST_FIELDS: { field: keyof Adjustments; label: string; step: number; range: [number, number] }[] = [
+		{ field: 'bass', label: 'Bass, dB', step: 0.5, range: [-12, 12] },
+		{ field: 'tilt', label: 'Tilt, dB/oct', step: 0.1, range: [-2, 2] },
+		{ field: 'treble', label: 'Treble, dB', step: 0.5, range: [-12, 12] },
+		{ field: 'ear', label: 'Ear gain, dB', step: 0.5, range: [-12, 12] },
 	];
 	const smoothingId = $props.id();
 	const expressionId = `${smoothingId}-expression`;
 	let linkError = $state('');
 
-	function setAdjust(field: keyof Adjustments, text: string) {
-		const value = Number(text);
+	function setAdjust(field: keyof Adjustments, value: number) {
 		if (Number.isFinite(value)) library.change(item.id, { adjust: { ...item.adjust, [field]: value } });
+	}
+
+	/** Enough decimals to show the step, so 0.1 steps show 0.3 and whole steps show 3. */
+	function stepDecimals(step: number): number {
+		return Math.max(0, -Math.floor(Math.log10(step)));
+	}
+
+	function turnAdjust(field: keyof Adjustments, value: number, step: number) {
+		setAdjust(field, Number((Math.round(value / step) * step).toFixed(stepDecimals(step))));
 	}
 
 	function readLink(text: string) {
@@ -148,15 +158,26 @@
 				<Help title="Adjustments">
 					<p>These go on top of the curve, the same way squig.link's target tools work.</p>
 					<p>Bass is a low shelf at 105 Hz. Tilt tilts the whole curve, in dB per octave. Treble is a high shelf at 2.5 kHz. Ear gain is a peak at 2.75 kHz.</p>
+					<p>Drag a knob up or down, with Shift for fine steps, or type a number. Double-click a knob to set it back to 0.</p>
 					<p>Paste a squig.link share link to copy its numbers.</p>
 				</Help>
 			</legend>
 			<div class="adjust-row">
-				{#each ADJUST_FIELDS as { field, label, step } (field)}
-					<label class="field">
+				{#each ADJUST_FIELDS as { field, label, step, range } (field)}
+					<div class="field">
 						<span>{label}</span>
-						<input type="number" inputmode="decimal" {step} value={item.adjust[field]} onchange={(event) => setAdjust(field, event.currentTarget.value)} />
-					</label>
+						<KnobInput
+							label="Turn {label}"
+							value={item.adjust[field]}
+							{range}
+							bipolar
+							resetTo={0}
+							onturn={(value) => turnAdjust(field, value, step)}
+							text={item.adjust[field].toFixed(stepDecimals(step))}
+							inputLabel={label}
+							onedit={(text) => setAdjust(field, Number(text))}
+						/>
+					</div>
 				{/each}
 			</div>
 			<input aria-label="squig.link share link" placeholder="Paste a squig.link share link" onchange={(event) => readLink(event.currentTarget.value)} />
@@ -267,9 +288,8 @@
 	.adjust-row span {
 		font-size: 11.5px;
 	}
-	.adjust-row input {
-		width: 100%;
-		box-sizing: border-box;
+	.adjust-row :global(input) {
+		width: 3em;
 	}
 	.adjust > input {
 		font-size: 12px;
