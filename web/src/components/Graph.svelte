@@ -40,7 +40,7 @@
 </script>
 
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import { curveMonotoneX, line } from 'd3-shape';
 	import { FREQUENCY_GRID, FREQUENCY_REGIONS, FREQUENCY_TICKS, COLORS, formatFrequency, frequencyScale, levelScale, nearestIndex } from '../lib/plot';
 
@@ -63,6 +63,8 @@
 		onHandleDrag?: (slot: number, phase: DragPhase, frequency: number, gain: number) => void;
 		onHandleWheel?: (slot: number, qFactor: number) => void;
 		onSelect?: (slot: number | null) => void;
+		/** A double-click on a handle, which pins or unpins its filter. */
+		onHandleDoubleClick?: (slot: number) => void;
 		svgElement?: SVGSVGElement | null;
 		/** The series drawn bolder, like the curve picked in the list. */
 		pickedId?: string | null;
@@ -86,6 +88,7 @@
 		onHandleDrag,
 		onHandleWheel,
 		onSelect,
+		onHandleDoubleClick,
 		svgElement = $bindable(null),
 		pickedId = null,
 		onPick,
@@ -94,7 +97,10 @@
 	const uid = $props.id();
 	const clipId = `plot-${uid}`;
 	/** Room for a handle at the plot's edge. The axis numbers sit inside the plot. */
-	const MARGIN = { top: 10, right: 10, bottom: 4, left: 10 };
+	/** The plot runs to the graph's left and right edges. Handles at the edges hang over them. */
+	const MARGIN = { top: 8, right: 0, bottom: 0, left: 0 };
+	/** How far the axis numbers sit in from the plot's edges. */
+	const AXIS_INSET = 8;
 	const POPOVER_WIDTH = 236;
 	/** Roughly the filter popover's height, to keep it inside the plot. */
 	const POPOVER_HEIGHT = 112;
@@ -112,17 +118,15 @@
 	const MIN_PX_PER_CHARACTER = 7.5;
 	const HANDLE_RADIUS = 8;
 	const MIN_FILL_HEIGHT = 200;
-	/** A filter's top is where it's at least this share of its peak. Below that it's faded out. */
-	const FILTER_TOP_SHARE = 0.12;
-	/** From this share of its peak in, a filter's top is a solid line. */
-	const FILTER_SOLID_SHARE = 0.75;
-	/** One dash and its gap, in pixels, along a filter's top. */
-	const DOT_PERIOD_PX = 7;
-	/** Filters smaller than this (dB) don't get a top drawn. */
-	const MIN_FILTER_TOP_DB = 0.1;
+	/** Filters smaller than this (dB) aren't drawn. */
+	const MIN_FILTER_DB = 0.1;
+	/** A filter's shape is drawn where it's at least this share of its peak. */
+	const FILTER_SHAPE_SHARE = 0.03;
 	const MIN_HOVER_BOX_WIDTH = 100;
 	const HOVER_BOX_PADDING = 8;
 	const WHEEL_Q_STEP = 1.08;
+	/** A handle has to move this far, in pixels, before a press counts as a drag. */
+	const DRAG_THRESHOLD_PX = 3;
 	/** A line this close to the pointer, in pixels, is the one under it. */
 	const PICK_DISTANCE_PX = 8;
 	/** How much wider a line under the pointer or picked is drawn. */
@@ -135,7 +139,11 @@
 	let hoverIndex = $state<number | null>(null);
 	/** The line under the pointer, when lines are pickable. */
 	let nearId = $state<string | null>(null);
+	/** The handle held by the pointer, if any. */
 	let dragging = $state<number | null>(null);
+	/** Whether the held handle has moved yet. Until it does, it's a click, which only selects. */
+	let dragMoved = $state(false);
+	let grabStart: { clientX: number; clientY: number; frequency: number; gain: number } = { clientX: 0, clientY: 0, frequency: 0, gain: 0 };
 	let hoverText = $state<SVGGElement | null>(null);
 	/** The hover box fits its longest line, measured once it's drawn. */
 	let hoverTextWidth = $state(0);
@@ -164,9 +172,9 @@
 			const text = formatFrequency(tick);
 			const width = text.length * AXIS_CHARACTER_PX;
 			const last = index === ticks.length - 1;
-			const left = last ? x(tick) - 4 - width : x(tick) + 3;
+			const left = last ? x(tick) - AXIS_INSET - width : x(tick) + 3;
 			if (left < freeFrom) return;
-			labels.push({ text, x: last ? x(tick) - 4 : left, anchor: last ? 'end' : 'start' });
+			labels.push({ text, x: last ? x(tick) - AXIS_INSET : left, anchor: last ? 'end' : 'start' });
 			freeFrom = left + width + AXIS_LABEL_GAP_PX;
 		});
 		return labels;
@@ -201,8 +209,15 @@
 	);
 	const visibleSeries = $derived(series.filter((s) => !s.hidden));
 	const selectedHandle = $derived(handles.find((handle) => handle.slot === selectedSlot));
-	/** Right of the handle, or left of it near the right edge, kept inside the plot. */
-	const popoverPosition = $derived.by(() => {
+	/** Right of the handle, or left of it near the right edge, kept inside the plot. It's placed
+	 *  when a filter is picked, a drag ends or the graph resizes, and stays put while knobs turn
+	 *  the filter, so it doesn't slide out from under the pointer. */
+	let popoverPosition = $state<{ left: number; top: number } | null>(null);
+	$effect(() => {
+		void [selectedSlot, dragMoved, width, svgHeight];
+		popoverPosition = untrack(placePopover);
+	});
+	function placePopover(): { left: number; top: number } | null {
 		if (!selectedHandle) return null;
 		const hx = MARGIN.left + x(selectedHandle.frequency);
 		const hy = plotTop + y(Math.max(yDomain[0], Math.min(yDomain[1], selectedHandle.gain)));
@@ -210,65 +225,30 @@
 		const left = fitsRight ? hx + POPOVER_GAP : Math.max(MARGIN.left, hx - POPOVER_GAP - POPOVER_WIDTH);
 		const top = Math.max(plotTop, Math.min(plotTop + plotHeight - POPOVER_HEIGHT, hy - POPOVER_HEIGHT / 2));
 		return { left, top };
-	});
-	/** The part of a filter curve near its peak. It's solid at the peak and breaks into shorter
-	 *  dashes, then dots, toward where the filter fades to nothing. */
-	function filterTop(thin: ThinLine, index: number) {
+	}
+	/** A filter's own curve as a shape filled down to 0 dB, like a hill or a dip. It's cut to
+	 *  where the filter does something, so the flat tails don't pile up along 0 dB. */
+	function filterShape(thin: ThinLine, index: number) {
 		const values = thin.values;
 		let peak = 0;
 		values.forEach((value, i) => {
 			if (Math.abs(value) > Math.abs(values[peak])) peak = i;
 		});
 		const peakSize = Math.abs(values[peak] ?? 0);
-		if (peakSize < MIN_FILTER_TOP_DB) return null;
-		const share = (i: number) => Math.abs(values[i]) / peakSize;
+		if (peakSize < MIN_FILTER_DB) return null;
+		const reaches = (i: number) => Number.isFinite(values[i]) && Math.abs(values[i]) >= peakSize * FILTER_SHAPE_SHARE;
 		let start = peak;
 		let end = peak;
-		while (start > 0 && share(start - 1) >= FILTER_TOP_SHARE) start--;
-		while (end < values.length - 1 && share(end + 1) >= FILTER_TOP_SHARE) end++;
-		if (end === start) return null;
-		const points: { x: number; y: number; strength: number }[] = [];
-		for (let i = start; i <= end; i++) {
-			if (!Number.isFinite(values[i])) continue;
-			const strength = Math.min(1, (share(i) - FILTER_TOP_SHARE) / (FILTER_SOLID_SHARE - FILTER_TOP_SHARE));
-			points.push({ x: x(frequencies[i]), y: y(Math.max(yDomain[0] - 50, Math.min(yDomain[1] + 50, values[i]))), strength });
-		}
-		return { id: `${clipId}-top-${index}`, d: dottedPath(points), highlighted: thin.highlighted ?? false };
+		while (start > 0 && reaches(start - 1)) start--;
+		while (end < values.length - 1 && reaches(end + 1)) end++;
+		const zero = y(0);
+		const points: [number, number][] = [];
+		for (let i = start; i <= end; i++) points.push([x(frequencies[i]), y(Math.max(yDomain[0] - 50, Math.min(yDomain[1] + 50, values[i])))]);
+		const outline = `M${points.map(([px, py]) => `${px},${py}`).join('L')}`;
+		const area = `M${points[0][0]},${zero}L${points.map(([px, py]) => `${px},${py}`).join('L')}L${points[points.length - 1][0]},${zero}Z`;
+		return { id: `${clipId}-filter-${index}`, outline, area, highlighted: thin.highlighted ?? false };
 	}
-
-	/** Dashes along `points`, each one `strength` of a fixed period long, so full strength is a
-	 *  solid line and low strength leaves dots with wide gaps. */
-	function dottedPath(points: { x: number; y: number; strength: number }[]): string {
-		const lengths = [0];
-		for (let i = 1; i < points.length; i++) lengths.push(lengths[i - 1] + Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y));
-		const total = lengths[lengths.length - 1];
-		/** The point, and its strength, at a distance along the line. */
-		function at(distance: number) {
-			let i = 1;
-			while (i < lengths.length - 1 && lengths[i] < distance) i++;
-			const span = lengths[i] - lengths[i - 1] || 1;
-			const t = Math.min(1, Math.max(0, (distance - lengths[i - 1]) / span));
-			const from = points[i - 1];
-			const to = points[i];
-			return { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t, strength: from.strength + (to.strength - from.strength) * t, index: i };
-		}
-		const parts: string[] = [];
-		let distance = 0;
-		while (distance < total) {
-			const here = at(distance);
-			if (here.strength <= 0) {
-				distance += DOT_PERIOD_PX / 2;
-				continue;
-			}
-			const dashEnd = Math.min(total, distance + DOT_PERIOD_PX * here.strength);
-			const there = at(dashEnd);
-			const between = points.slice(here.index, there.index).filter((_, offset) => lengths[here.index + offset] < dashEnd);
-			parts.push(`M${here.x},${here.y}${between.map((point) => `L${point.x},${point.y}`).join('')}L${there.x},${there.y}`);
-			distance = dashEnd >= total ? total : distance + DOT_PERIOD_PX;
-		}
-		return parts.join('');
-	}
-	const filterTops = $derived(thinLines.map(filterTop).filter((top) => top !== null));
+	const filterShapes = $derived(thinLines.map(filterShape).filter((shape) => shape !== null));
 	const peakLabels = $derived(
 		thinLines.map((thin) => {
 			let best = 0;
@@ -319,12 +299,18 @@
 		const [px, py] = pointerPosition(event, (event.currentTarget as SVGGraphicsElement).ownerSVGElement!);
 		grabOffset = [px - x(handle.frequency), py - y(handle.gain)];
 		dragging = handle.slot;
+		dragMoved = false;
+		grabStart = { clientX: event.clientX, clientY: event.clientY, frequency: handle.frequency, gain: handle.gain };
 		onSelect?.(handle.slot);
-		onHandleDrag?.(handle.slot, 'start', handle.frequency, handle.gain);
 	}
 
 	function moveDrag(event: PointerEvent) {
 		if (dragging === null) return;
+		if (!dragMoved) {
+			if (Math.hypot(event.clientX - grabStart.clientX, event.clientY - grabStart.clientY) < DRAG_THRESHOLD_PX) return;
+			dragMoved = true;
+			onHandleDrag?.(dragging, 'start', grabStart.frequency, grabStart.gain);
+		}
 		const [frequency, gain] = draggedTo(event);
 		onHandleDrag?.(dragging, 'move', frequency, gain);
 	}
@@ -340,6 +326,8 @@
 		if (dragging === null) return;
 		const slot = dragging;
 		dragging = null;
+		if (!dragMoved) return;
+		dragMoved = false;
 		const [frequency, gain] = draggedTo(event);
 		onHandleDrag?.(slot, 'end', frequency, gain);
 	}
@@ -380,7 +368,7 @@
 		{#if showBandNames}
 			<g class="regions" transform="translate({MARGIN.left},{MARGIN.top})" pointer-events="none">
 				{#each bandNames as region, index (region.left)}
-					<rect x={region.left} width={Math.max(region.width - 1, 0)} height={BAND_NAMES_ROW} rx="3" style:fill="var(--grid)" fill-opacity={index % 2 === 0 ? 0.55 : 0.85} />
+					<rect x={region.left} width={Math.max(region.width - 1, 0)} height={BAND_NAMES_ROW} style:fill="var(--grid)" fill-opacity={index % 2 === 0 ? 0.5 : 1} />
 					{#if region.name}
 						<text x={region.center} y={BAND_NAMES_ROW / 2} dy="0.35em" text-anchor="middle" style:fill="var(--muted)" font-size="10" letter-spacing="0.08em">{region.name.toUpperCase()}</text>
 					{/if}
@@ -395,21 +383,21 @@
 				{@const labeled = FREQUENCY_TICKS.includes(frequency)}
 				<line x1={x(frequency)} x2={x(frequency)} y1="0" y2={plotHeight} style:stroke={labeled ? 'var(--border)' : 'var(--grid)'} />
 			{/each}
-			<rect width={plotWidth} height={plotHeight} fill="none" style:stroke="var(--grid)" />
 			<g class="axis-labels" font-size="11" pointer-events="none">
 				{#each levelLabels as label (label.tick)}
-					<text x="4" y={label.y - 3} style:fill="var(--muted)">{label.text}</text>
+					<text x={AXIS_INSET} y={label.y - 3} style:fill="var(--muted)">{label.text}</text>
 				{/each}
 				{#each frequencyLabels as label (label.text)}
-					<text x={label.x} y={plotHeight - 4} text-anchor={label.anchor} style:fill="var(--muted)">{label.text}</text>
+					<text x={label.x} y={plotHeight - 6} text-anchor={label.anchor} style:fill="var(--muted)">{label.text}</text>
 				{/each}
 			</g>
 			<g clip-path="url(#{clipId})">
 			{#each visibleBands as band (band.id)}
 				<path d={bandPath(band)} style:fill={band.color} fill-opacity={BAND_OPACITY * (band.opacity ?? 1)} />
 			{/each}
-			{#each filterTops as top (top.id)}
-				<path d={top.d} fill="none" style:stroke={top.highlighted ? 'var(--text)' : 'var(--text-secondary)'} stroke-width={top.highlighted ? 2.2 : 1.6} stroke-linecap="round" />
+			{#each filterShapes as shape (shape.id)}
+				<path d={shape.area} class="filter-area" class:highlighted={shape.highlighted} />
+				<path d={shape.outline} class="filter-outline" class:highlighted={shape.highlighted} />
 			{/each}
 			{#each peakLabels as peak, i (i)}
 				{#if handles.length === 0}
@@ -449,11 +437,12 @@
 					onpointerup={endDrag}
 					onpointercancel={endDrag}
 					onwheel={(event) => wheel(event, handle)}
+					ondblclick={() => onHandleDoubleClick?.(handle.slot)}
 				>
 					<circle r={HANDLE_RADIUS + 8} fill="transparent" />
 					<circle
 						r={HANDLE_RADIUS}
-						style:fill={handle.locked ? COLORS.locked : 'var(--grid)'}
+						style:fill={handle.locked ? COLORS.locked : 'var(--card)'}
 						style:stroke={selectedSlot === handle.slot ? 'var(--text)' : 'var(--text-secondary)'}
 						stroke-width="1.5"
 					/>
@@ -462,7 +451,7 @@
 					</text>
 				</g>
 			{/each}
-			{#if hoverIndex !== null && dragging === null && frequencies.length > 0}
+			{#if hoverIndex !== null && !dragMoved && frequencies.length > 0}
 				{@const hx = x(frequencies[hoverIndex])}
 				{@const flip = hx > plotWidth - hoverBoxWidth - 8}
 				<line x1={hx} x2={hx} y1="0" y2={plotHeight} style:stroke="var(--muted)" stroke-width="1" pointer-events="none" />
@@ -484,7 +473,7 @@
 			{/if}
 		</g>
 	</svg>
-	{#if handlePopover && selectedHandle && popoverPosition && dragging === null}
+	{#if handlePopover && selectedHandle && popoverPosition && !dragMoved}
 		<div class="handle-popover" style:left="{popoverPosition.left}px" style:top="{popoverPosition.top}px" style:width="{POPOVER_WIDTH}px">
 			{@render handlePopover(selectedHandle.slot)}
 		</div>
@@ -516,11 +505,32 @@
 	}
 	svg {
 		display: block;
+		overflow: visible;
 		touch-action: pan-y;
 		user-select: none;
 	}
 	svg.over-line {
 		cursor: pointer;
+	}
+	/* Each filter is a faint hill or dip from 0 dB. The picked one is drawn stronger. Text color
+	   rather than the accent, which a curve can share. */
+	.filter-area {
+		fill: var(--text);
+		fill-opacity: 0.03;
+	}
+	.filter-area.highlighted {
+		fill-opacity: 0.12;
+	}
+	.filter-outline {
+		fill: none;
+		stroke: var(--text);
+		stroke-opacity: 0.22;
+		stroke-width: 1.2;
+		stroke-linejoin: round;
+	}
+	.filter-outline.highlighted {
+		stroke-opacity: 0.85;
+		stroke-width: 2;
 	}
 	.handle {
 		cursor: grab;

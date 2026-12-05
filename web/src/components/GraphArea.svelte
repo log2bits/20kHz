@@ -257,6 +257,7 @@
 			onHandleDrag={dragHandle}
 			onHandleWheel={(slot, factor) => studio.wheelQ(slot, factor)}
 			onSelect={(slot) => (studio.selectedSlot = slot)}
+			onHandleDoubleClick={(slot) => studio.togglePin(slot)}
 			pickedId={library.selectedId}
 			onPick={(id) => (library.selectedId = library.find(id) ? id : null)}
 		/>
@@ -290,24 +291,26 @@
 </section>
 
 <style>
+	/* The header and toolbar keep the card's padding. The plot between them runs to the card's
+	   edges, so the card's border is the graph's only frame. */
 	.graph-card {
 		display: flex;
 		flex-direction: column;
-		gap: 6px;
-		padding: var(--card-padding);
 	}
 	.title-row {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: 10px;
-		min-height: var(--control-height);
+		padding: var(--card-padding);
+		border-bottom: 1px solid var(--grid);
 	}
 	.titles {
 		display: flex;
 		align-items: baseline;
 		gap: 10px;
 		min-width: 0;
+		line-height: 1;
 	}
 	.titles strong {
 		font-size: var(--text-title);
@@ -364,8 +367,7 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 4px 10px;
-		min-height: var(--control-height);
-		padding-top: var(--card-padding);
+		padding: var(--card-padding);
 		border-top: 1px solid var(--grid);
 		font-size: var(--text-detail);
 	}

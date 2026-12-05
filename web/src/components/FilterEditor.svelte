@@ -1,6 +1,7 @@
 <script lang="ts">
 	// The picked filter's knobs, floating beside its handle on the graph.
 	import Knob from './Knob.svelte';
+	import PinButton from './PinButton.svelte';
 	import CrossIcon from './CrossIcon.svelte';
 	import FilterTypeIcon from './FilterTypeIcon.svelte';
 	import { editFilter, frequencyText, gainKnobRange, gainLimits, gainText, isFixed, limitsOf, qText, Q_KNOB_RANGE, turnFilter, TYPE_LABELS, type FilterField } from '../lib/filterKnobs';
@@ -17,7 +18,6 @@
 	const filter = $derived(studio.shown?.filters[slot]);
 	const limits = $derived(setup.slots[slot]);
 	const typeChoices = $derived(studio.inputs.profile?.type_choices ?? []);
-	const pinned = $derived(studio.isLocked(slot));
 
 	const knobs = $derived.by(() => {
 		if (!filter || !limits) return [];
@@ -43,16 +43,7 @@
 		{:else}
 			<span class="type" title={TYPE_LABELS[filter.type]}><FilterTypeIcon type={filter.type} /></span>
 		{/if}
-		<button
-			class="icon-button pin"
-			class:on={pinned}
-			aria-pressed={pinned}
-			onclick={() => (pinned ? studio.unlock(slot) : studio.pin(slot))}
-			title={pinned ? 'Pinned. The others fit around it. Click to let the solver move it.' : 'Pin it here and fit the others around it'}
-			aria-label={pinned ? 'Unpin' : 'Pin'}
-		>
-			<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2h4l-.5 4 2.5 2.5H4L6.5 6zM8 8.5V14" /></svg>
-		</button>
+		<PinButton {studio} {filterSlot} />
 		<button class="icon-button close" onclick={() => (studio.selectedSlot = null)} aria-label="Close" title="Close"><CrossIcon /></button>
 	</div>
 	<div class="knobs">
@@ -103,9 +94,6 @@
 		width: 20px;
 		height: 20px;
 		border-color: transparent;
-	}
-	.pin.on {
-		color: var(--locked);
 	}
 	.close :global(svg) {
 		width: 13px;

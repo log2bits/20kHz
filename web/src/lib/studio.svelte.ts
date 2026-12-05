@@ -385,6 +385,12 @@ export class Studio {
 		this.setFilter(slot, this.shown.filters[slot]);
 	}
 
+	/** Pins a filter where it is, or lets the solver move it again. */
+	togglePin(slot: number): void {
+		if (this.isLocked(slot)) this.unlock(slot);
+		else this.pin(slot);
+	}
+
 	/** Switches a filter's type and pins it, since the type is now the user's choice. The
 	 *  others settle around it. */
 	setSlotType(slot: number, type: SlotType): void {

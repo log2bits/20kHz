@@ -28,6 +28,7 @@
 		height: 18px;
 		padding: 0;
 		border-radius: 50%;
+		corner-shape: round;
 		font-size: var(--text-small);
 		font-weight: 600;
 		line-height: 1;

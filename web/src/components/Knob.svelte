@@ -68,14 +68,15 @@
 	const angle = $derived(-SWEEP_DEGREES / 2 + toPosition(value) * SWEEP_DEGREES);
 	const arcStart = $derived(bipolar ? -SWEEP_DEGREES / 2 + toPosition(0) * SWEEP_DEGREES : -SWEEP_DEGREES / 2);
 
-	let grab: { y: number; position: number } | null = null;
+	/** Where a press started. It only counts as a turn once the pointer moves, so a click
+	 *  changes nothing. */
+	let grab: { y: number; position: number; turning: boolean } | null = null;
 
 	function down(event: PointerEvent & { currentTarget: SVGSVGElement }) {
 		if (disabled) return;
 		event.preventDefault();
 		event.currentTarget.setPointerCapture(event.pointerId);
-		grab = { y: event.clientY, position: toPosition(value) };
-		onturn(value, 'start');
+		grab = { y: event.clientY, position: toPosition(value), turning: false };
 	}
 
 	function positionAt(event: PointerEvent): number {
@@ -84,14 +85,21 @@
 	}
 
 	function move(event: PointerEvent) {
-		if (grab) onturn(fromPosition(positionAt(event)), 'move');
+		if (!grab) return;
+		if (!grab.turning) {
+			if (event.clientY === grab.y) return;
+			grab.turning = true;
+			onturn(value, 'start');
+		}
+		onturn(fromPosition(positionAt(event)), 'move');
 	}
 
 	function up(event: PointerEvent) {
 		if (!grab) return;
+		const turned = grab.turning;
 		const next = fromPosition(positionAt(event));
 		grab = null;
-		onturn(next, 'end');
+		if (turned) onturn(next, 'end');
 	}
 
 	function key(event: KeyboardEvent) {
@@ -142,6 +150,7 @@
 		cursor: ns-resize;
 		touch-action: none;
 		border-radius: 50%;
+		corner-shape: round;
 	}
 	.knob:focus-visible {
 		outline: 2px solid var(--knob);

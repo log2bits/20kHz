@@ -9,8 +9,9 @@
 	--text-secondary: #bac2de; /* subtext1 */
 	--muted: #a6adc8; /* subtext0 */
 	--faint: #7f849c; /* overlay1 */
-	--grid: #313244; /* surface0 */
-	--border: #45475a; /* surface1 */
+	/* Lines are the text color, see-through, so a border reads the same on any background. */
+	--grid: color-mix(in srgb, var(--text) 9%, transparent);
+	--border: color-mix(in srgb, var(--text) 17%, transparent);
 	--before: #fab387; /* peach */
 	--after: #89b4fa; /* blue */
 	--center: #9399b2; /* overlay2 */
@@ -36,9 +37,11 @@
 	--accent: #cba6f7; /* mauve */
 	--selected: color-mix(in srgb, var(--accent) 14%, transparent);
 	--hover: color-mix(in srgb, var(--text) 6%, transparent);
-	--radius-small: 5px;
-	--radius: 8px;
-	--radius-card: 14px;
+	/* Corners are squircles where the browser can draw them, which bend less than a circle
+	   at the same radius, so the radii are larger than they'd be for round corners. */
+	--radius-small: 7px;
+	--radius: 11px;
+	--radius-card: 20px;
 	/* Buttons, dropdowns and text boxes in a row all share this height. */
 	--control-height: 28px;
 	/* The space inside a card's edge, the same on every side. */
@@ -70,8 +73,8 @@
 	--text-secondary: #5c5f77;
 	--muted: #7c7f93;
 	--faint: #9ca0b0;
-	--grid: #ccd0da;
-	--border: #bcc0cc;
+	--grid: color-mix(in srgb, var(--text) 11%, transparent);
+	--border: color-mix(in srgb, var(--text) 20%, transparent);
 	--before: #fe640b;
 	--after: #1e66f5;
 	--center: #7c7f93;
@@ -97,6 +100,15 @@
 
 * {
 	box-sizing: border-box;
+}
+
+/* G2 corners: the curve eases into the straight edge instead of meeting it at a sharp bend.
+   Circles stay circles. */
+*,
+::before,
+::after,
+::picker(select) {
+	corner-shape: squircle;
 }
 
 body {
@@ -274,7 +286,7 @@ h3 {
 	border-radius: var(--radius-small);
 }
 .segmented button[aria-pressed='true'] {
-	background: var(--border);
+	background: var(--raised);
 	color: var(--text);
 }
 .segmented button:hover:not([aria-pressed='true']) {

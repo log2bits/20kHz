@@ -6,6 +6,7 @@
 	import FilterTypeIcon from './FilterTypeIcon.svelte';
 	import FloatingPanel from './FloatingPanel.svelte';
 	import Help from './Help.svelte';
+	import PinButton from './PinButton.svelte';
 	import ImportPanel from './ImportPanel.svelte';
 	import ParametersPanel from './ParametersPanel.svelte';
 	import StatsPanel from './StatsPanel.svelte';
@@ -45,7 +46,8 @@
 		{#if slots.length > 0}<span class="count">{inUse}/{slots.length}</span>{/if}
 		<Help title="Filters">
 			<p>The EQ's filters, fit so the curve marked EQ moves toward the target.</p>
-			<p>Click a row or a numbered dot on the graph to turn its knobs. Dragging a dot pins that filter where you drop it, and the others refit around it. Scroll on a dot to change its Q.</p>
+			<p>Click a row or a numbered dot on the graph to turn its knobs. Scroll on a dot to change its Q.</p>
+			<p>A pinned filter stays put and the others fit around it. Click the pin at the end of a row, or double-click a dot, to pin or unpin it. Dragging a dot pins it where you drop it.</p>
 			<p>Advanced has the full table with pins and limits, the solver's parameters and more numbers about the fit.</p>
 		</Help>
 		<button class="icon-button push" onclick={() => setup.addFilter()} disabled={!setup.profile} aria-label="Add a filter" title="Add a peak by hand. It's pinned, so drag it where you want it.">
@@ -79,11 +81,11 @@
 	{:else if rows.length === 0}
 		<p class="note">{slots.length === 0 ? 'No filters yet. Add one with +, or pick a device or app with its own set.' : 'No filters in use yet.'}</p>
 	{:else}
-		<div class="grid head" aria-hidden="true"><span>#</span><span></span><span>FREQ</span><span>GAIN</span><span>Q</span></div>
+		<div class="head" aria-hidden="true"><div class="grid"><span>#</span><span></span><span>FREQ</span><span>GAIN</span><span>Q</span></div><span class="pin-space"></span></div>
 		<ul class="rows">
 			{#each rows as slot (slot)}
 				{@const filter = filters[slot]}
-				<li>
+				<li class:selected={studio.selectedSlot === slot}>
 					<button
 						class="grid row"
 						class:selected={studio.selectedSlot === slot}
@@ -98,6 +100,7 @@
 						<span class="gain">{gainText(filter.gain)}</span>
 						<span class="q">{qText(filter.q)}</span>
 					</button>
+					<PinButton {studio} filterSlot={slot} />
 				</li>
 			{/each}
 		</ul>
@@ -179,13 +182,34 @@
 		text-align: right;
 	}
 	.head {
-		padding: 0 var(--card-padding) 2px;
+		display: flex;
+		padding: 0 4px 2px;
 		font-size: 10px;
 		letter-spacing: 0.08em;
 		color: var(--faint);
 	}
+	.head .grid {
+		flex: 1;
+		padding: 0 4px;
+	}
 	.head span:first-child {
 		text-align: left;
+	}
+	/* Room for the pin buttons, so the numbers line up over their columns. */
+	.pin-space {
+		flex: none;
+		width: 24px;
+	}
+	li {
+		display: flex;
+		align-items: center;
+		border-radius: var(--radius);
+	}
+	li:hover {
+		background: var(--hover);
+	}
+	li.selected {
+		background: var(--selected);
 	}
 	.rows {
 		list-style: none;
@@ -195,19 +219,14 @@
 		scrollbar-width: thin;
 	}
 	.row {
-		width: 100%;
+		flex: 1;
+		min-width: 0;
 		height: 26px;
 		padding: 0 4px;
 		border: none;
 		border-radius: var(--radius);
 		background: none;
 		font-size: var(--text-detail);
-	}
-	.row:hover {
-		background: var(--hover);
-	}
-	.row.selected {
-		background: var(--selected);
 	}
 	.row.idle {
 		color: var(--faint);
