@@ -31,8 +31,6 @@
 	const profile = $derived(setup.profile);
 	const volume = $derived(studio.inputs.volume);
 	const volumeHint = $derived(profile ? VOLUME_HINTS[volume][profile.preamp ? 'preamp' : 'none'] : '');
-	/** The goal weight slider runs from 1/10 to 10 times the default, on a log scale. */
-	const GOAL_WEIGHT_DECADES = 1;
 </script>
 
 <section class="eq-panel" aria-label="EQ">
@@ -91,19 +89,6 @@
 					{/each}
 				</select>
 			</label>
-			<label class="field weight" title="How hard the EQ chases the target or bounds, against keeping filters few and gentle">
-				<span>Goal weight <output>x{studio.inputs.goalWeight.toFixed(studio.inputs.goalWeight < 1 ? 2 : 1)}</output></span>
-				<input
-					type="range"
-					min={-GOAL_WEIGHT_DECADES}
-					max={GOAL_WEIGHT_DECADES}
-					step="0.02"
-					value={Math.log10(studio.inputs.goalWeight)}
-					oninput={(event) => studio.setGoalWeight(10 ** Number(event.currentTarget.value), false)}
-					onchange={(event) => studio.setGoalWeight(10 ** Number(event.currentTarget.value), true)}
-					ondblclick={() => studio.setGoalWeight(1, true)}
-				/>
-			</label>
 			<div class="buttons">
 				<button class:on={showParameters} popovertarget={PARAMETERS_PANEL_ID} aria-expanded={showParameters}>Parameters</button>
 				<button class:on={showStats} popovertarget={STATS_PANEL_ID} aria-expanded={showStats}>Stats</button>
@@ -128,13 +113,6 @@
 </section>
 
 <style>
-	.weight input {
-		width: 130px;
-	}
-	.weight output {
-		font-family: var(--font-mono);
-		color: var(--text-secondary);
-	}
 	.eq-panel {
 		display: flex;
 		flex-direction: column;

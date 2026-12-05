@@ -48,8 +48,6 @@ export interface Inputs {
 	/** The DF of the goal's rig, for the target or both bounds. Null when already compensated. */
 	goalDf: Curve | null;
 	profile: DeviceProfile | null;
-	/** How hard the fit chases the goal against keeping the EQ simple. 1 is the default. */
-	goalWeight: number;
 	fitMinHz: number;
 	fitMaxHz: number;
 	volume: AppVolume;
@@ -93,7 +91,6 @@ export function buildRequest(inputs: Inputs): { request: SolveRequest } | { miss
 			options: {
 				seed: inputs.seed,
 				fit_range: [inputs.fitMinHz, inputs.fitMaxHz],
-				band_weight: inputs.goalWeight,
 				volume: inputs.volume,
 				fit_limits: inputs.fitLimits,
 				free_types: inputs.profile.type_choices?.length ? inputs.typeLimits : undefined,
