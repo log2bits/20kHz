@@ -45,9 +45,11 @@
 		roundRadius: 'Radius D: 8, 14, 22',
 		circleIcons: 'Icon buttons as circles',
 		fullHeightCheckbox: 'Checkbox at full control height',
+		labelInside: 'Labels inside the box (field D)',
+		normalCaseButtons: 'Buttons and segments in normal case',
 	};
-	const NONE: Alternates = { shadedFooter: false, roundRadius: false, circleIcons: false, fullHeightCheckbox: false };
-	let alternates = $state<Alternates>({ ...NONE });
+	const NONE: Alternates = { shadedFooter: false, roundRadius: false, circleIcons: false, fullHeightCheckbox: false, labelInside: false, normalCaseButtons: false };
+	let alternates = $state<Alternates>({ ...NONE, labelInside: true });
 
 	const groupOf = (id: string) => GROUPS.find((group) => group.id === id)!;
 	const lower = (letter: string) => letter.toLowerCase();

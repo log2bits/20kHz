@@ -4,6 +4,8 @@
 		roundRadius: boolean;
 		circleIcons: boolean;
 		fullHeightCheckbox: boolean;
+		labelInside: boolean;
+		normalCaseButtons: boolean;
 	};
 </script>
 
@@ -17,11 +19,26 @@
 {#snippet plus()}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>{/snippet}
 {#snippet dots()}<svg viewBox="0 0 16 16" aria-hidden="true" class="filled"><circle cx="3.5" cy="8" r="1.3" /><circle cx="8" cy="8" r="1.3" /><circle cx="12.5" cy="8" r="1.3" /></svg>{/snippet}
 {#snippet cross()}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>{/snippet}
+<!-- A label above its box, or inside it before the value. -->
+{#snippet numberField(label: string, value: string, unit = '')}
+	{#if alternates.labelInside}
+		<label class="inline-field"><span class="inline-label">{label}</span><input {value} />{#if unit}<span class="unit">{unit}</span>{/if}</label>
+	{:else}
+		<label class="field"><span class="label">{label}</span><span class="box"><input {value} />{#if unit}<span class="unit">{unit}</span>{/if}</span></label>
+	{/if}
+{/snippet}
+{#snippet selectField(label: string, choices: string[])}
+	{#if alternates.labelInside}
+		<label class="inline-field"><span class="inline-label">{label}</span><select>{#each choices as choice (choice)}<option>{choice}</option>{/each}</select></label>
+	{:else}
+		<label class="field"><span class="label">{label}</span><select>{#each choices as choice (choice)}<option>{choice}</option>{/each}</select></label>
+	{/if}
+{/snippet}
 {#snippet title(text: string, help = true)}
 	<span class="title"><span class="caps">{text}</span>{#if help}<button class="help" aria-label="About {text}">{@render question()}</button>{/if}</span>
 {/snippet}
 
-<div class="composite" class:shaded-footer={alternates.shadedFooter} class:round={alternates.roundRadius} class:circle-icons={alternates.circleIcons} class:full-checkbox={alternates.fullHeightCheckbox}>
+<div class="composite" class:shaded-footer={alternates.shadedFooter} class:round={alternates.roundRadius} class:circle-icons={alternates.circleIcons} class:full-checkbox={alternates.fullHeightCheckbox} class:normal-case={alternates.normalCaseButtons}>
 	<section class="surface">
 		<header class="head">
 			{@render title('Curves')}
@@ -41,17 +58,17 @@
 			<fieldset>
 				<legend>{@render title('Adjust')}</legend>
 				<div class="pair">
-					<label class="field"><span class="label">Bass</span><span class="box"><input value="+2.0" /><span class="unit">dB</span></span></label>
-					<label class="field"><span class="label">Treble</span><span class="box"><input value="-1.5" /><span class="unit">dB</span></span></label>
+					{@render numberField('Bass', '+2.0', 'dB')}
+					{@render numberField('Treble', '-1.5', 'dB')}
 				</div>
 			</fieldset>
 			<div class="inset">
 				<h4 class="section">{@render title('Display')}</h4>
 				<div class="segmented">
-					<button aria-pressed="true">after EQ</button>
+					<button aria-pressed="true">After EQ</button>
 					<button aria-pressed="false">EQ curve</button>
 				</div>
-				<label class="field"><span class="label">Smoothing</span><select><option>1/6 octave</option><option>1/3 octave</option></select></label>
+				{@render selectField('Smoothing', ['1/6 octave', '1/3 octave', 'Psychoacoustic'])}
 				<label class="check"><input type="checkbox" checked /> Line up at 0 dB</label>
 			</div>
 		</div>
@@ -73,12 +90,12 @@
 			<fieldset>
 				<legend>{@render title('Limits')}</legend>
 				<div class="pair">
-					<label class="field"><span class="label">Min</span><span class="box"><input value="20" /><span class="unit">Hz</span></span></label>
-					<label class="field"><span class="label">Max</span><span class="box"><input value="20000" /><span class="unit">Hz</span></span></label>
+					{@render numberField('Min', '20', 'Hz')}
+					{@render numberField('Max', '20000', 'Hz')}
 				</div>
 				<div class="pair">
-					<label class="field"><span class="label">Q min</span><span class="box"><input value="0.5" /></span></label>
-					<label class="field"><span class="label">Q max</span><span class="box"><input value="6" /></span></label>
+					{@render numberField('Q min', '0.5')}
+					{@render numberField('Q max', '6')}
 				</div>
 			</fieldset>
 		</div>
@@ -384,6 +401,53 @@
 	select {
 		align-self: flex-start;
 		min-height: var(--row);
+	}
+
+	/* Label D: the label sits inside the box, before the value. */
+	.inline-field {
+		display: flex;
+		align-items: center;
+		gap: var(--space-inline);
+		min-width: 0;
+		height: var(--row);
+		padding: 0 8px;
+		border: 1px solid var(--border);
+		border-radius: var(--r);
+		background: var(--field);
+	}
+	.inline-field:focus-within {
+		border-color: var(--accent);
+	}
+	/* The same size as the value, so they share a line. Only the color sets it apart. */
+	.inline-label {
+		flex: none;
+		color: var(--faint);
+	}
+	.inline-field input,
+	.inline-field select {
+		flex: 1;
+		min-width: 0;
+		height: 100%;
+		min-height: 0;
+		padding: 0;
+		border: none;
+		border-radius: 0;
+		background: transparent;
+		outline: none;
+	}
+	.inline-field input {
+		text-align: right;
+	}
+	.inline-field select:hover {
+		background: transparent;
+	}
+
+	/* Plain case for text buttons and segments, leaving small caps to titles. */
+	.normal-case .foot button,
+	.normal-case .segmented button {
+		font-size: var(--text-detail);
+		letter-spacing: normal;
+		text-transform: none;
 	}
 
 	/* Segmented: one field-colored control. Each option is full height, and the picked one's
