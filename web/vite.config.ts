@@ -35,5 +35,13 @@ function devFixtures(): Plugin {
 export default defineConfig({
 	plugins: [svelte(), devFixtures()],
 	worker: { format: 'es' },
+	build: {
+		rollupOptions: {
+			input: {
+				main: join(import.meta.dirname, 'index.html'),
+				diffuseFields: join(import.meta.dirname, 'diffuse-fields.html'),
+			},
+		},
+	},
 	server: { port: 5173 },
 });

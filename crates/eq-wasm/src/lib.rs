@@ -47,14 +47,16 @@ struct NamedCurve {
 	id: &'static str,
 	name: &'static str,
 	note: &'static str,
+	iem_rigs: &'static [&'static str],
+	headphone_rigs: &'static [&'static str],
 	curve: Curve,
 }
 
-/// `[{id, name, curve}]`, the DF curves that ship with the app.
+/// `[{id, name, note, iem_rigs, headphone_rigs, curve}]`, the DF curves that ship with the app.
 #[wasm_bindgen]
 pub fn builtin_compensations() -> String {
 	let all: Vec<NamedCurve> =
-		BUILTIN_COMPENSATIONS.iter().map(|c| NamedCurve { id: c.id, name: c.name, note: c.note, curve: c.curve() }).collect();
+		BUILTIN_COMPENSATIONS.iter().map(|c| NamedCurve { id: c.id, name: c.name, note: c.note, iem_rigs: c.iem_rigs, headphone_rigs: c.headphone_rigs, curve: c.curve() }).collect();
 	to_json(&all)
 }
 

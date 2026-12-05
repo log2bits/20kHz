@@ -26,6 +26,7 @@
 		</select>
 	{/if}
 	<span class="planned share" title="Share links come in milestone 5">Share link, planned</span>
+	<a class="docs" href="./diffuse-fields.html">Diffuse fields</a>
 	<button class="theme" onclick={() => theme.toggle()} aria-label="Switch to {theme.current === 'dark' ? 'light' : 'dark'} mode">
 		{theme.current === 'dark' ? 'Light' : 'Dark'}<span class="wide-only">&nbsp;mode</span>
 	</button>
@@ -37,8 +38,8 @@
 	   dragged handle. */
 	header {
 		display: grid;
-		grid-template-columns: auto minmax(0, 640px) auto 1fr auto auto;
-		grid-template-areas: 'title search examples gap share theme' 'status status status status status status';
+		grid-template-columns: auto minmax(0, 640px) auto 1fr auto auto auto;
+		grid-template-areas: 'title search examples gap share docs theme' 'status status status status status status status';
 		align-items: center;
 		gap: 6px 12px;
 		padding: 10px 16px;
@@ -63,6 +64,12 @@
 	}
 	.share {
 		grid-area: share;
+	}
+	.docs {
+		grid-area: docs;
+		font-size: 12px;
+		color: var(--text-secondary);
+		white-space: nowrap;
 	}
 	.theme {
 		grid-area: theme;
@@ -90,8 +97,8 @@
 	}
 	@media (max-width: 800px) {
 		header {
-			grid-template-columns: auto 1fr auto;
-			grid-template-areas: 'title examples theme' 'search search search' 'status status status';
+			grid-template-columns: auto 1fr auto auto;
+			grid-template-areas: 'title examples docs theme' 'search search search search' 'status status status status';
 			padding: 8px 12px;
 		}
 		.planned,
