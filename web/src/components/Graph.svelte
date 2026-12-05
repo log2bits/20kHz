@@ -42,7 +42,7 @@
 <script lang="ts">
 	import { untrack, type Snippet } from 'svelte';
 	import { curveMonotoneX, line } from 'd3-shape';
-	import { FREQUENCY_GRID, FREQUENCY_REGIONS, FREQUENCY_TICKS, COLORS, formatFrequency, frequencyScale, levelScale, nearestIndex } from '../lib/plot';
+	import { FREQUENCY_GRID, FREQUENCY_RANGE, FREQUENCY_REGIONS, FREQUENCY_TICKS, COLORS, formatFrequency, frequencyScale, levelScale, nearestIndex } from '../lib/plot';
 
 	interface Props {
 		/** Read out by screen readers. The card around the graph shows the visible title. */
@@ -96,11 +96,14 @@
 
 	const uid = $props.id();
 	const clipId = `plot-${uid}`;
+	const edgeFadeId = `edge-fade-${uid}`;
 	/** Room for a handle at the plot's edge. The axis numbers sit inside the plot. */
 	/** The plot runs to the graph's left and right edges. Handles at the edges hang over them. */
 	const MARGIN = { top: 8, right: 0, bottom: 0, left: 0 };
 	/** How far the axis numbers sit in from the plot's edges. */
 	const AXIS_INSET = 8;
+	/** Level lines fade out over this many pixels at each side, so they don't run into the card's border. */
+	const EDGE_FADE_PX = 24;
 	const POPOVER_WIDTH = 236;
 	/** Roughly the filter popover's height, to keep it inside the plot. */
 	const POPOVER_HEIGHT = 112;
@@ -122,6 +125,9 @@
 	const MIN_FILTER_DB = 0.1;
 	/** A filter's shape is drawn where it's at least this share of its peak. */
 	const FILTER_SHAPE_SHARE = 0.03;
+	/** How solid a filter's fill is at its peak. It fades to nothing at 0 dB. */
+	const FILTER_FILL = 0.12;
+	const PICKED_FILTER_FILL = 0.3;
 	const MIN_HOVER_BOX_WIDTH = 100;
 	const HOVER_BOX_PADDING = 8;
 	const WHEEL_Q_STEP = 1.08;
@@ -156,6 +162,7 @@
 	let grabOffset: [number, number] = [0, 0];
 
 	const plotWidth = $derived(Math.max(width - MARGIN.left - MARGIN.right, 10));
+	const edgeFadeShare = $derived(Math.min(0.5, EDGE_FADE_PX / plotWidth));
 	/** The region strip sits over the plot, so the plot starts lower. */
 	const plotTop = $derived(MARGIN.top + (showBandNames ? BAND_NAMES_ROW + BAND_NAMES_GAP : 0));
 	const plotHeight = $derived(svgHeight - plotTop - MARGIN.bottom);
@@ -246,7 +253,8 @@
 		for (let i = start; i <= end; i++) points.push([x(frequencies[i]), y(Math.max(yDomain[0] - 50, Math.min(yDomain[1] + 50, values[i])))]);
 		const outline = `M${points.map(([px, py]) => `${px},${py}`).join('L')}`;
 		const area = `M${points[0][0]},${zero}L${points.map(([px, py]) => `${px},${py}`).join('L')}L${points[points.length - 1][0]},${zero}Z`;
-		return { id: `${clipId}-filter-${index}`, outline, area, highlighted: thin.highlighted ?? false };
+		const peakY = y(Math.max(yDomain[0], Math.min(yDomain[1], values[peak])));
+		return { id: `${clipId}-filter-${index}`, outline, area, peakY, zero, highlighted: thin.highlighted ?? false };
 	}
 	const filterShapes = $derived(thinLines.map(filterShape).filter((shape) => shape !== null));
 	const peakLabels = $derived(
@@ -364,6 +372,12 @@
 		<rect {width} height={svgHeight} style:fill="var(--card)" />
 		<defs>
 			<clipPath id={clipId}><rect x="0" y="0" width={plotWidth} height={plotHeight} /></clipPath>
+			<linearGradient id={edgeFadeId} gradientUnits="userSpaceOnUse" x1="0" x2={plotWidth} y1="0" y2="0">
+				<stop offset="0" style:stop-color="var(--grid)" stop-opacity="0" />
+				<stop offset={edgeFadeShare} style:stop-color="var(--grid)" />
+				<stop offset={1 - edgeFadeShare} style:stop-color="var(--grid)" />
+				<stop offset="1" style:stop-color="var(--grid)" stop-opacity="0" />
+			</linearGradient>
 		</defs>
 		{#if showBandNames}
 			<g class="regions" transform="translate({MARGIN.left},{MARGIN.top})" pointer-events="none">
@@ -377,9 +391,9 @@
 		{/if}
 		<g transform="translate({MARGIN.left},{plotTop})">
 			{#each yTicks as tick (tick)}
-				<line x1="0" x2={plotWidth} y1={y(tick)} y2={y(tick)} style:stroke="var(--grid)" />
+				<line x1="0" x2={plotWidth} y1={y(tick)} y2={y(tick)} stroke="url(#{edgeFadeId})" />
 			{/each}
-			{#each FREQUENCY_GRID as frequency (frequency)}
+			{#each FREQUENCY_GRID.filter((frequency) => frequency > FREQUENCY_RANGE[0] && frequency < FREQUENCY_RANGE[1]) as frequency (frequency)}
 				{@const labeled = FREQUENCY_TICKS.includes(frequency)}
 				<line x1={x(frequency)} x2={x(frequency)} y1="0" y2={plotHeight} style:stroke={labeled ? 'var(--border)' : 'var(--grid)'} />
 			{/each}
@@ -396,7 +410,11 @@
 				<path d={bandPath(band)} style:fill={band.color} fill-opacity={BAND_OPACITY * (band.opacity ?? 1)} />
 			{/each}
 			{#each filterShapes as shape (shape.id)}
-				<path d={shape.area} class="filter-area" class:highlighted={shape.highlighted} />
+				<linearGradient id={shape.id} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={shape.peakY} y2={shape.zero}>
+					<stop offset="0" style:stop-color="var(--text)" stop-opacity={shape.highlighted ? PICKED_FILTER_FILL : FILTER_FILL} />
+					<stop offset="1" style:stop-color="var(--text)" stop-opacity="0" />
+				</linearGradient>
+				<path d={shape.area} fill="url(#{shape.id})" />
 				<path d={shape.outline} class="filter-outline" class:highlighted={shape.highlighted} />
 			{/each}
 			{#each peakLabels as peak, i (i)}
@@ -512,15 +530,8 @@
 	svg.over-line {
 		cursor: pointer;
 	}
-	/* Each filter is a faint hill or dip from 0 dB. The picked one is drawn stronger. Text color
-	   rather than the accent, which a curve can share. */
-	.filter-area {
-		fill: var(--text);
-		fill-opacity: 0.03;
-	}
-	.filter-area.highlighted {
-		fill-opacity: 0.12;
-	}
+	/* Each filter is a hill or dip from 0 dB, filled most at its peak and fading out toward 0 dB.
+	   The picked one is drawn stronger. Text color rather than the accent, which a curve can share. */
 	.filter-outline {
 		fill: none;
 		stroke: var(--text);
