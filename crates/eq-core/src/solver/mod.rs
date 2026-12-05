@@ -2,15 +2,15 @@
 //!
 //! Error is measured in band units, `z = (response + eq + offset - center) / half_width`, so a
 //! wide band (treble) is corrected gently and a narrow one (mids) firmly. The level offset is
-//! alignment, not EQ, and is fitted freely. See `cost.rs` for every term of the cost.
+//! alignment, not EQ, and is fitted freely. So are the amounts of each measurement error
+//! shape, when there are some, at a price (`error_shapes.rs`). See `cost.rs` for every term of the cost.
 //!
 //! A solve runs in stages, and `solve_watched` reports each step so a UI can animate it:
 //!
 //! 1. Pursuit: matching pursuit picks filters one at a time from a dictionary of shapes,
 //!    refitting every gain after each pick (`pursuit.rs`).
 //! 2. Fit: bounded Levenberg-Marquardt with an exact Jacobian moves every frequency, gain
-//!    and Q at once (`lm.rs`). Steps 1 and 2 run twice, scoring picks two ways, and the
-//!    better fit goes on.
+//!    and Q at once (`lm.rs`).
 //! 3. Refine: basin hopping frees weak or crowded filters, reseeds them where the fit is
 //!    worst, and keeps any improvement, until rounds stop paying off (`search.rs`).
 //! 4. Polish: steps 1 to 3 run on a 160-point grid. The polish refits on the full grid,
@@ -23,7 +23,10 @@
 //! quick LM used while a filter is dragged. Locked filters stay where the user put them.
 
 mod cost;
+mod error_shapes;
+mod import;
 mod lm;
+mod preview;
 mod problem;
 mod pursuit;
 mod quantize;
@@ -32,14 +35,17 @@ mod rng;
 mod search;
 mod stepper;
 
+pub use import::{place_preset, Placement};
+pub use preview::{preview, Preview, PreviewRequest};
 use problem::Problem;
 pub use report::{FilterReport, Report, ShapeStats};
 pub use stepper::{EqCurves, Refitter, Solver};
 
 use crate::curve::Curve;
 use crate::filter::Filter;
-use crate::parse::preset::Preset;
-use crate::profile::DeviceProfile;
+use crate::grid::interp_log;
+use crate::parse::preset::{ParsedPreset, Preset};
+use crate::profile::{DeviceProfile, SlotType};
 use crate::smoothing::Smoothing;
 use serde::{Deserialize, Serialize};
 use std::ops::ControlFlow;
@@ -54,7 +60,7 @@ pub enum Goal {
 	Target { target: Curve, tolerance: Tolerance },
 	/// Make headphone A sound like headphone B. B gets the same smoothing as A.
 	Match { target: Curve, tolerance: Tolerance },
-	/// Pull toward the middle of preference bounds, gently (|z|^4).
+	/// Pull toward the middle of preference bounds, by least squares like a target.
 	BoundsCenter { upper: Curve, lower: Curve },
 	/// Stay inside preference bounds while changing the response as little as possible.
 	KeepShape { upper: Curve, lower: Curve },
@@ -104,7 +110,7 @@ pub struct Regularization {
 	pub q: f64,
 	/// Pushes filters apart when they sit closer than max(1/3 octave, half the narrower bandwidth).
 	pub repulsion: f64,
-	/// Weight of the band cost |z|^p (target and bounds-center goals).
+	/// Weight of the band cost z^2 (target, match and bounds-center goals).
 	pub band: f64,
 	/// Keep-shape only: cost per dB of EQ, roughly L1, so the smallest fix wins.
 	pub keep_shape_eq: f64,
@@ -142,14 +148,94 @@ pub struct SolveOptions {
 	pub fit_range: (f64, f64),
 	/// Optional per-frequency weight (linear, 1 = normal) on the band cost.
 	pub weighting: Option<Curve>,
-	/// Hold the ERB-weighted average of the EQ at 0 dB, so loudness doesn't change.
-	pub zero_mean: bool,
-	/// Cost on positive EQ. `None`: 0.1 when the profile has a preamp and zero_mean is off,
-	/// otherwise 0. With no preamp and a DSP that handles boosts there's nothing to save.
+	/// What the EQ does to loudness, and how the preamp is set.
+	pub volume: Volume,
+	/// Cost on positive EQ. `None`: 0.1 with a preamp in the free mode, otherwise 0.
 	pub boost_penalty: Option<f64>,
 	/// Soft cap on Q above a frequency, so filters don't chase narrow treble detail.
 	pub treble_q_cap: Option<TrebleQCap>,
 	pub regularization: Option<Regularization>,
+	/// Scales how much landing on the goal counts against keeping the EQ small and simple.
+	/// 1 is the default balance. Higher chases the goal harder, with more and sharper filters.
+	pub band_weight: f64,
+	/// What the fit lets free filters do, inside what the device allows.
+	pub fit_limits: FitLimits,
+	/// How measurements of one headphone disagree. With it, the fit doesn't chase misses
+	/// that look like measurement error. Keep-shape ignores it.
+	pub measurement_error: Option<MeasurementError>,
+	/// When set, and the profile has `type_choices`, the solver picks each filter's type itself,
+	/// using at most this many of each. Otherwise every slot keeps its profile type.
+	pub free_types: Option<TypeLimits>,
+}
+
+/// How measurements of one headphone disagree, in dB, from the database's spread. The miss
+/// at each point counts as some amount of each error shape, priced by how unlikely it is,
+/// plus independent noise the size of `leftover`.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct MeasurementError {
+	/// The spread the shapes don't explain, per frequency.
+	pub leftover: Curve,
+	/// Error shapes, each one standard deviation of its kind of error.
+	pub shapes: Vec<Curve>,
+}
+
+/// The most filters of each type a solve may use. `None` is no limit beyond the slot count.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TypeLimits {
+	pub peak: Option<usize>,
+	pub low_shelf: Option<usize>,
+	pub high_shelf: Option<usize>,
+}
+
+impl TypeLimits {
+	pub fn limit(&self, slot_type: SlotType) -> usize {
+		let limit = match slot_type {
+			SlotType::Peak => self.peak,
+			SlotType::LowShelf => self.low_shelf,
+			SlotType::HighShelf => self.high_shelf,
+		};
+		limit.unwrap_or(usize::MAX)
+	}
+}
+
+/// What the EQ does to loudness. Loudness is the EQ's ERB-weighted average, a rough guide.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Volume {
+	/// Boosts are allowed. A preamp takes the EQ's highest point down to 0 dB.
+	#[default]
+	Free,
+	/// Nothing ends up louder than it was: cuts only without a preamp, or a preamp that takes
+	/// the EQ's highest point down to 0 dB.
+	AvoidClipping,
+	/// Average loudness stays the same. A preamp makes up whatever the filters add or take
+	/// away. Without one, the filters are fitted to average 0 dB.
+	KeepVolume,
+}
+
+/// Limits the solver puts on free filters on top of the device's, because past them filters
+/// sound or behave badly, not because the app can't do it. Pinned filters only follow the device.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FitLimits {
+	/// Wider peaks act like tilts spread over most of the range.
+	pub peak_q_min: f64,
+	/// Narrower peaks chase measurement detail that moves with every reseat.
+	pub peak_q_max: f64,
+	/// A shelf overshoots above about Q 1 and gets too gradual to place below about 0.4.
+	pub shelf_q_min: f64,
+	pub shelf_q_max: f64,
+	/// Keeps a low shelf below and a high shelf above this, in Hz. Otherwise a fit can swap
+	/// them (a low shelf cutting at 2 kHz with a high shelf cutting at 40 Hz), which sums to
+	/// the same curve but reads as nonsense.
+	pub shelf_split_hz: f64,
+}
+
+impl Default for FitLimits {
+	fn default() -> FitLimits {
+		FitLimits { peak_q_min: 0.2, peak_q_max: 6.0, shelf_q_min: 0.4, shelf_q_max: 1.0, shelf_split_hz: 1000.0 }
+	}
 }
 
 impl Default for SolveOptions {
@@ -159,10 +245,14 @@ impl Default for SolveOptions {
 			smoothing: Smoothing::Erb { width: 1.0 },
 			fit_range: (crate::grid::AUDIBLE_MIN_HZ, crate::grid::AUDIBLE_MAX_HZ),
 			weighting: None,
-			zero_mean: false,
+			volume: Volume::Free,
 			boost_penalty: None,
 			treble_q_cap: None,
 			regularization: None,
+			band_weight: 1.0,
+			fit_limits: FitLimits::default(),
+			free_types: None,
+			measurement_error: None,
 		}
 	}
 }
@@ -172,6 +262,10 @@ pub struct SolveRequest {
 	pub measurement: Curve,
 	/// DF curve subtracted from every raw curve. None when everything is already compensated.
 	pub compensation: Option<Curve>,
+	/// DF of the rig a raw target or other headphone was measured on, when it isn't the
+	/// measurement's rig. Taking each curve's own DF off is what converts between rigs.
+	#[serde(default)]
+	pub goal_compensation: Option<Curve>,
 	pub goal: Goal,
 	pub profile: DeviceProfile,
 	#[serde(default)]
@@ -242,20 +336,9 @@ pub struct Lock {
 	pub frequency: f64,
 	pub gain: f64,
 	pub q: f64,
-	#[serde(default)]
-	pub kind: LockKind,
-}
-
-/// What a lock means for the rest of the fit.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum LockKind {
-	/// The other filters fit the goal around this one, undoing what it changes where they can.
-	#[default]
-	Pin,
-	/// A change on top of the goal. The target or bounds move by this filter's curve, so the
-	/// other filters fit the original goal and leave this one's effect alone.
-	Tweak,
+	/// The type to hold it at, when the solver picks types. Left out, the slot's type stays.
+	#[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
+	pub filter_type: Option<SlotType>,
 }
 
 /// Full solve, no progress reports.
@@ -278,21 +361,51 @@ pub fn solve_watched(request: &SolveRequest, mut on_progress: impl FnMut(&Progre
 }
 
 /// Scores an existing preset (say, someone else's EQ) against the same goal, without solving.
-pub fn evaluate(request: &SolveRequest, preset: &Preset) -> Result<Report, SolveError> {
+pub fn evaluate(request: &SolveRequest, preset: &ParsedPreset) -> Result<Report, SolveError> {
 	let problem = Problem::new(request)?;
-	Ok(report::build_for_filters(&problem, &preset.filters))
+	Ok(match preset {
+		ParsedPreset::Parametric(preset) => report::build_for_filters(&problem, &preset.filters),
+		ParsedPreset::Graphic(gains) => {
+			let eq = interp_log(&problem.frequencies, &gains.frequencies, &gains.values);
+			report::build_for_curve(&problem, eq)
+		}
+	})
 }
 
 #[cfg(test)]
 pub(crate) mod tests {
 	use super::*;
 	use crate::curve::{Curve, Domain};
-	use crate::profile::builtin_profile;
 
 	/// A made-up measurement with a bass bump, a 3 kHz dip and a treble peak, fitted to flat
-	/// bounds on Equalizer APO with shelves. `keep_shape` switches the goal and turns on zero
+	/// bounds on a shelves-and-peaks profile. `keep_shape` switches the goal and turns on zero
 	/// mean and a max boost, so every cost term shows up in one of the two.
+	const TEST_PROFILE: &str = r#"{
+		"name": "Test shelves and peaks",
+		"preamp": true,
+		"slots": [
+			{ "type": "low_shelf", "fc": [20, 400], "gain": [-12, 12], "q": [0.4, 1] },
+			{ "type": "peak", "fc": [20, 20000], "gain": [-12, 12], "q": [0.2, 6] },
+			{ "type": "peak", "fc": [20, 20000], "gain": [-12, 12], "q": [0.2, 6] },
+			{ "type": "peak", "fc": [20, 20000], "gain": [-12, 12], "q": [0.2, 6] },
+			{ "type": "peak", "fc": [20, 20000], "gain": [-12, 12], "q": [0.2, 6] },
+			{ "type": "peak", "fc": [20, 20000], "gain": [-12, 12], "q": [0.2, 6] },
+			{ "type": "peak", "fc": [20, 20000], "gain": [-12, 12], "q": [0.2, 6] },
+			{ "type": "peak", "fc": [20, 20000], "gain": [-12, 12], "q": [0.2, 6] },
+			{ "type": "peak", "fc": [20, 20000], "gain": [-12, 12], "q": [0.2, 6] },
+			{ "type": "high_shelf", "fc": [1000, 16000], "gain": [-12, 12], "q": [0.4, 1] }
+		]
+	}"#;
+
 	pub(crate) fn small_problem(keep_shape: bool) -> Problem {
+		let mut problem = Problem::new(&small_request(keep_shape)).unwrap();
+		// The test profile has a preamp, so keeping the volume wouldn't add the zero-mean term.
+		// The slope checks want it covered.
+		problem.zero_mean = keep_shape;
+		problem
+	}
+
+	pub(crate) fn small_request(keep_shape: bool) -> SolveRequest {
 		let frequencies = crate::grid::log_grid(120, 20.0, 20000.0);
 		let bump = |f: f64, center: f64, octaves: f64, db: f64| db * (-((f / center).log2() / octaves).powi(2)).exp();
 		let values =
@@ -303,15 +416,22 @@ pub(crate) mod tests {
 			curve
 		};
 		let (upper, lower) = (curve(vec![2.0; frequencies.len()]), curve(vec![-2.0; frequencies.len()]));
-		let mut profile = builtin_profile("equalizer apo with shelves").unwrap();
+		// Its own limits, so the tests don't move when a built-in profile changes.
+		let mut profile = DeviceProfile::from_json(TEST_PROFILE).unwrap();
 		let goal = if keep_shape {
 			profile.max_boost = Some(4.0);
 			Goal::KeepShape { upper, lower }
 		} else {
 			Goal::BoundsCenter { upper, lower }
 		};
-		let options = SolveOptions { zero_mean: keep_shape, ..SolveOptions::default() };
-		Problem::new(&SolveRequest { measurement: curve(values), compensation: None, goal, profile, options }).unwrap()
+		SolveRequest {
+			measurement: curve(values),
+			compensation: None,
+			goal_compensation: None,
+			goal,
+			profile,
+			options: SolveOptions::default(),
+		}
 	}
 
 	/// Parameters with every filter active and inside its limits.
@@ -326,5 +446,33 @@ pub(crate) mod tests {
 		}
 		params[problem.offset_index()] = problem.initial_offset;
 		params
+	}
+
+	/// A raw 5128 target used on a 711 measurement: its center should be the target minus the
+	/// 5128 DF, while the measurement loses the IEM DF.
+	#[test]
+	fn a_raw_target_loses_its_own_rigs_df() {
+		use crate::compensation::builtin_compensation;
+		let frequencies = crate::grid::log_grid(60, 20.0, 20000.0);
+		let raw = |name: &str| {
+			let mut curve = Curve::from_pairs(name, frequencies.iter().map(|&f| (f, 80.0)).collect());
+			curve.meta.domain = Domain::Raw;
+			curve
+		};
+		let (measurement_df, target_df) = (builtin_compensation("iem").unwrap(), builtin_compensation("5128").unwrap());
+		let request = |goal_compensation: Option<Curve>| SolveRequest {
+			measurement: raw("measurement"),
+			compensation: Some(measurement_df.clone()),
+			goal_compensation,
+			goal: Goal::Target { target: raw("target"), tolerance: Tolerance::default() },
+			profile: DeviceProfile::from_json(TEST_PROFILE).unwrap(),
+			options: SolveOptions::default(),
+		};
+		let converted = Problem::new(&request(Some(target_df.clone()))).unwrap();
+		let same_rig = Problem::new(&request(None)).unwrap();
+		for (index, &frequency) in converted.frequencies.iter().enumerate().step_by(7) {
+			assert!((converted.center[index] - (80.0 - target_df.value_at(frequency))).abs() < 0.05, "{frequency} Hz");
+			assert!((same_rig.center[index] - (80.0 - measurement_df.value_at(frequency))).abs() < 0.05, "{frequency} Hz");
+		}
 	}
 }

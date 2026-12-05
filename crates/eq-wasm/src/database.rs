@@ -1,0 +1,384 @@
+//! The packed measurement database for the browser. The catalog, shapes and targets load
+//! first, so search and similarity work right away. The measurement curve file can come
+//! later, when someone picks a measurement.
+
+use eq_core::curve::{Channel, CurveMeta, DeviceKind, Domain, Rig};
+use eq_core::Curve;
+use eq_db::blob::CurveBlob;
+use eq_db::catalog::{self, Catalog, Category, Compensation, DiffuseField, Target};
+use eq_db::df_guess::DfGuess;
+use eq_db::grid;
+use eq_db::search::SearchIndex;
+use eq_db::similar::{self, Shapes};
+use serde::Serialize;
+use wasm_bindgen::prelude::*;
+
+use crate::{fail, to_json, JsResult};
+
+#[wasm_bindgen]
+pub struct MeasurementDatabase {
+	catalog: Catalog,
+	index: SearchIndex,
+	shapes: Shapes,
+	curves: Option<CurveBlob>,
+	/// Targets, bounds and Diffuse Fields.
+	target_curves: CurveBlob,
+	first_curves: Vec<u32>,
+	by_product: Vec<Vec<u32>>,
+}
+
+#[derive(Serialize)]
+struct ProductSummary<'a> {
+	product: usize,
+	family: u32,
+	brand: &'a str,
+	model: &'a str,
+	variant: &'a str,
+	category: Category,
+	measurements: usize,
+}
+
+#[derive(Serialize)]
+struct Similar<'a> {
+	#[serde(flatten)]
+	product: ProductSummary<'a>,
+	distance_db: f32,
+}
+
+#[derive(Serialize)]
+struct MeasurementInfo<'a> {
+	measurement: u32,
+	site: &'a str,
+	site_url: &'a str,
+	compensation: Compensation,
+	measurer: &'a str,
+	rig: &'a str,
+	sample: &'a str,
+	label: &'a str,
+	url: &'a str,
+	left: bool,
+	right: bool,
+	/// One curve the source averaged from left and right.
+	average: bool,
+}
+
+#[derive(Serialize)]
+struct ProductDetail<'a> {
+	#[serde(flatten)]
+	product: ProductSummary<'a>,
+	measurement_list: Vec<MeasurementInfo<'a>>,
+}
+
+#[derive(Serialize)]
+struct Channels {
+	left: Option<Curve>,
+	right: Option<Curve>,
+	average: Option<Curve>,
+	/// The site's Diffuse Field, by index into `diffuse_fields`.
+	df: Option<u32>,
+	compensation: Compensation,
+}
+
+#[derive(Serialize)]
+struct TargetCurves {
+	curves: Vec<Curve>,
+	/// The Diffuse Field of the rig it was drawn on, by index into `diffuse_fields`. Null
+	/// when it's already compensated.
+	df: Option<u32>,
+}
+
+#[derive(Serialize)]
+struct DiffuseFieldCurve<'a> {
+	index: usize,
+	#[serde(flatten)]
+	entry: &'a DiffuseField,
+	/// The curve itself. `curve` is its place in the targets file.
+	points: Curve,
+}
+
+#[derive(Serialize)]
+struct TargetSummary<'a> {
+	target: usize,
+	#[serde(flatten)]
+	entry: &'a Target,
+}
+
+#[derive(Serialize)]
+struct Totals {
+	products: usize,
+	measurements: usize,
+	sites: usize,
+	measurers: usize,
+}
+
+#[wasm_bindgen]
+impl MeasurementDatabase {
+	/// The zstd catalog and shapes files and the targets file from eq-db-pack.
+	#[wasm_bindgen(constructor)]
+	pub fn new(catalog_file: &[u8], shapes_file: &[u8], targets_file: Vec<u8>) -> JsResult<MeasurementDatabase> {
+		let catalog = Catalog::from_zstd(catalog_file).map_err(fail)?;
+		let shapes = Shapes::from_zstd(shapes_file).map_err(fail)?;
+		let target_curves = CurveBlob::parse(targets_file).map_err(fail)?;
+		let target_curves_needed = catalog
+			.targets
+			.iter()
+			.map(|target| target.first_curve as usize + target.kind.curve_count())
+			.chain(catalog.diffuse_fields.iter().map(|field| field.curve as usize + 1))
+			.max()
+			.unwrap_or(0);
+		let fields_needed =
+			catalog.sites.iter().filter_map(|site| site.df).chain(catalog.targets.iter().filter_map(|target| target.df)).max();
+		let fields_missing = fields_needed.is_some_and(|needed| needed as usize >= catalog.diffuse_fields.len());
+		if shapes.len() != catalog.products.len() || target_curves.len() < target_curves_needed || fields_missing {
+			return Err(JsError::new("the database files are from different builds"));
+		}
+		let index = SearchIndex::new(&catalog);
+		let first_curves = catalog.first_curves();
+		let by_product = catalog.measurements_by_product();
+		Ok(MeasurementDatabase { catalog, index, shapes, curves: None, target_curves, first_curves, by_product })
+	}
+
+	/// The curve file. Until it's attached, `curves` throws.
+	pub fn attach_curves(&mut self, curve_file: Vec<u8>) -> JsResult<()> {
+		let blob = CurveBlob::parse(curve_file).map_err(fail)?;
+		if blob.len() != self.catalog.curve_count() {
+			return Err(JsError::new("the curve file and catalog are from different builds"));
+		}
+		self.curves = Some(blob);
+		Ok(())
+	}
+
+	pub fn has_curves(&self) -> bool {
+		self.curves.is_some()
+	}
+
+	/// `{products, measurements, sites, measurers}`
+	pub fn totals(&self) -> String {
+		to_json(&Totals {
+			products: self.catalog.products.len(),
+			measurements: self.catalog.measurement_count(),
+			sites: self.catalog.sites.len(),
+			measurers: self.catalog.measurers.len(),
+		})
+	}
+
+	/// `[ProductSummary]`, best match first.
+	pub fn search(&self, query: &str, limit: usize) -> String {
+		let found: Vec<ProductSummary> = self.index.search(query, limit).into_iter().map(|product| self.summary(product)).collect();
+		to_json(&found)
+	}
+
+	/// `ProductSummary` plus `measurement_list`, each with its credit and source link.
+	pub fn product(&self, product: usize) -> JsResult<String> {
+		self.check_product(product)?;
+		let measurements = &self.catalog.measurements;
+		let measurement_list = self.by_product[product]
+			.iter()
+			.map(|&measurement| {
+				let index = measurement as usize;
+				let site = &self.catalog.sites[measurements.site[index] as usize];
+				MeasurementInfo {
+					measurement,
+					site: &site.name,
+					site_url: &site.url,
+					compensation: site.compensation,
+					measurer: &self.catalog.measurers[measurements.measurer[index] as usize],
+					rig: &self.catalog.rigs[measurements.rig[index] as usize].label,
+					sample: &measurements.sample[index],
+					label: &measurements.label[index],
+					url: &measurements.url[index],
+					left: measurements.channels[index] & catalog::LEFT != 0,
+					right: measurements.channels[index] & catalog::RIGHT != 0,
+					average: measurements.channels[index] & catalog::AVERAGE != 0,
+				}
+			})
+			.collect();
+		Ok(to_json(&ProductDetail { product: self.summary(product), measurement_list }))
+	}
+
+	/// `[ProductSummary + distance_db]`: products of the same kind that sound most alike.
+	pub fn similar(&self, product: usize, count: usize) -> JsResult<String> {
+		self.check_product(product)?;
+		let found: Vec<Similar> = self
+			.shapes
+			.nearest(&self.catalog, product, count)
+			.into_iter()
+			.map(|found| Similar { product: self.summary(found.product), distance_db: found.distance_db })
+			.collect();
+		Ok(to_json(&found))
+	}
+
+	/// `[TargetSummary]`: every target and set of bounds, with its credit.
+	pub fn targets(&self) -> String {
+		let all: Vec<TargetSummary> =
+			self.catalog.targets.iter().enumerate().map(|(target, entry)| TargetSummary { target, entry }).collect();
+		to_json(&all)
+	}
+
+	/// `{curves, df}`: one curve for a target, upper then lower for bounds, and the Diffuse
+	/// Field they come off by.
+	pub fn target_curves(&mut self, target: usize) -> JsResult<String> {
+		let entry = self.catalog.targets.get(target).ok_or_else(|| JsError::new(&format!("no target {target}")))?.clone();
+		let first = entry.first_curve as usize;
+		let meta = CurveMeta {
+			name: entry.name.clone(),
+			kind: if entry.category == Category::Headphones { DeviceKind::OverEar } else { DeviceKind::Iem },
+			domain: if entry.df.is_some() { Domain::Raw } else { Domain::Compensated },
+			source: entry.credit.clone(),
+			..Default::default()
+		};
+		let curves = (first..first + entry.kind.curve_count())
+			.map(|index| self.target_curve(index as u32, meta.clone()))
+			.collect::<JsResult<Vec<Curve>>>()?;
+		Ok(to_json(&TargetCurves { curves, df: entry.df }))
+	}
+
+	/// `[DiffuseField + index + points]`: every Diffuse Field the database takes off curves,
+	/// each with its curve.
+	pub fn diffuse_fields(&mut self) -> JsResult<String> {
+		let fields = self.catalog.diffuse_fields.clone();
+		let all = fields
+			.iter()
+			.enumerate()
+			.map(|(index, entry)| {
+				let meta = CurveMeta { name: entry.name.clone(), domain: Domain::Raw, source: entry.credit.clone(), ..Default::default() };
+				Ok(DiffuseFieldCurve { index, entry, points: self.target_curve(entry.curve, meta)? })
+			})
+			.collect::<JsResult<Vec<_>>>()?;
+		Ok(to_json(&all))
+	}
+
+	/// `[ProductSummary + distance_db]`: products of `category` ("iem", "earbuds" or
+	/// "headphones") closest to any compensated curve, like one drawn in the app. A
+	/// `skip_measurement` of a database curve leaves out its own model.
+	pub fn similar_to_curve(
+		&self,
+		frequencies: &[f64],
+		values: &[f64],
+		category: &str,
+		count: usize,
+		skip_measurement: Option<usize>,
+	) -> JsResult<String> {
+		let category: Category = serde_json::from_value(serde_json::Value::String(category.into()))
+			.map_err(|_| JsError::new(&format!("no category {category}")))?;
+		let points: Vec<(f64, f64)> = frequencies.iter().copied().zip(values.iter().copied()).collect();
+		let resampled = grid::resample(&points).ok_or_else(|| JsError::new("the curve needs at least two points"))?;
+		let shape = similar::shape_of(&resampled.values);
+		let skip_family = skip_measurement
+			.and_then(|measurement| self.catalog.measurements.product.get(measurement))
+			.map(|&product| self.catalog.products[product as usize].family);
+		let found: Vec<Similar> = self
+			.shapes
+			.nearest_to(&self.catalog, &shape, category, skip_family, count)
+			.into_iter()
+			.map(|found| Similar { product: self.summary(found.product), distance_db: found.distance_db })
+			.collect();
+		Ok(to_json(&found))
+	}
+
+	/// `[DfGuess]`: which Diffuse Field a raw curve was likely measured with, likeliest first,
+	/// for a curve of `category` ("iem", "earbuds" or "headphones"). Empty when the database
+	/// has no guesser.
+	pub fn guess_df(&self, frequencies: &[f64], values: &[f64], category: &str) -> JsResult<String> {
+		let category: Category = serde_json::from_value(serde_json::Value::String(category.into()))
+			.map_err(|_| JsError::new(&format!("no category {category}")))?;
+		let Some(guesser) = &self.catalog.df_guesser else { return Ok(to_json(&Vec::<DfGuess>::new())) };
+		let points: Vec<(f64, f64)> = frequencies.iter().copied().zip(values.iter().copied()).collect();
+		let resampled = grid::resample(&points).ok_or_else(|| JsError::new("the curve needs at least two points"))?;
+		Ok(to_json(&guesser.guess(&resampled.values, category)))
+	}
+
+	/// `{left, right, average, df, compensation}`: each channel a `Curve` or null, and the site's
+	/// Diffuse Field by index with where it came from.
+	pub fn curves(&mut self, measurement: usize) -> JsResult<String> {
+		if measurement >= self.catalog.measurement_count() {
+			return Err(JsError::new(&format!("no measurement {measurement}")));
+		}
+		let channels = self.catalog.measurements.channels[measurement];
+		let first = self.first_curves[measurement] as usize;
+		let blob = self.curves.as_mut().ok_or_else(|| JsError::new("the curve file isn't loaded yet"))?;
+		let mut next = first;
+		let mut read = |wanted: bool| -> JsResult<Option<Vec<f32>>> {
+			if !wanted {
+				return Ok(None);
+			}
+			next += 1;
+			blob.curve(next - 1).map(Some).map_err(fail)
+		};
+		let left = read(channels & catalog::LEFT != 0)?;
+		let right = read(channels & catalog::RIGHT != 0)?;
+		let average = read(channels & catalog::AVERAGE != 0)?;
+		let site = &self.catalog.sites[self.catalog.measurements.site[measurement] as usize];
+		let (df, compensation) = (site.df, site.compensation);
+		let to_curve = |values: Vec<f32>, channel: Channel| self.to_curve(measurement, values, channel);
+		Ok(to_json(&Channels {
+			left: left.map(|values| to_curve(values, Channel::Left)),
+			right: right.map(|values| to_curve(values, Channel::Right)),
+			average: average.map(|values| to_curve(values, Channel::Average)),
+			df,
+			compensation,
+		}))
+	}
+}
+
+impl MeasurementDatabase {
+	fn target_curve(&mut self, index: u32, meta: CurveMeta) -> JsResult<Curve> {
+		let values = self.target_curves.curve(index as usize).map_err(fail)?;
+		Ok(Curve { frequencies: grid::frequencies(), values: values.into_iter().map(f64::from).collect(), meta, history: Vec::new() })
+	}
+
+	fn check_product(&self, product: usize) -> JsResult<()> {
+		if product >= self.catalog.products.len() {
+			return Err(JsError::new(&format!("no product {product}")));
+		}
+		Ok(())
+	}
+
+	fn summary(&self, product: usize) -> ProductSummary<'_> {
+		let entry = &self.catalog.products[product];
+		ProductSummary {
+			product,
+			family: entry.family,
+			brand: &self.catalog.brands[entry.brand as usize],
+			model: &entry.model,
+			variant: &entry.variant,
+			category: entry.category,
+			measurements: self.by_product[product].len(),
+		}
+	}
+
+	fn to_curve(&self, measurement: usize, values: Vec<f32>, channel: Channel) -> Curve {
+		let measurements = &self.catalog.measurements;
+		let product = measurements.product[measurement] as usize;
+		let entry = &self.catalog.products[product];
+		let site = &self.catalog.sites[measurements.site[measurement] as usize];
+		let sample = &measurements.sample[measurement];
+		let name =
+			if sample.is_empty() { self.catalog.product_name(product) } else { format!("{} {sample}", self.catalog.product_name(product)) };
+		Curve {
+			frequencies: grid::frequencies(),
+			values: values.into_iter().map(f64::from).collect(),
+			meta: CurveMeta {
+				name,
+				rig: Rig::from_scraper_id(&self.catalog.rigs[measurements.rig[measurement] as usize].id),
+				kind: if entry.category == Category::Headphones { DeviceKind::OverEar } else { DeviceKind::Iem },
+				channel,
+				coupling: entry.variant.clone(),
+				source: measurements.url[measurement].clone(),
+				measurer: credit(&self.catalog.measurers[measurements.measurer[measurement] as usize], &site.name),
+				..Default::default()
+			},
+			history: Vec::new(),
+		}
+	}
+}
+
+/// "Measurer (site)", or just the measurer when the site has their name.
+fn credit(measurer: &str, site: &str) -> String {
+	if measurer == site {
+		measurer.to_string()
+	} else {
+		format!("{measurer} ({site})")
+	}
+}
+

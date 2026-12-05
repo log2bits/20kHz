@@ -1,26 +1,79 @@
 :root {
-	--background: #1a1a19;
-	--panel: #222220;
-	--text: #f0efec;
-	--text-secondary: #c3c2b7;
-	--muted: #8a8980;
-	--grid: #2c2c2a;
-	--border: #3a3a37;
-	--band: rgba(107, 106, 99, 0.35);
-	--before: #d95926;
-	--after: #3987e5;
-	--series-1: #199e70;
-	--series-2: #c98500;
-	--series-3: #d55181;
-	--series-4: #9085e9;
-	--danger: #e5534b;
+	/* Catppuccin Mocha, from its darkest shades for more contrast. The names after each value
+	   are Catppuccin's. */
+	--background: #11111b; /* crust */
+	--panel: #181825; /* mantle */
+	--raised: #313244; /* surface0 */
+	--text: #cdd6f4; /* text */
+	--text-secondary: #bac2de; /* subtext1 */
+	--muted: #a6adc8; /* subtext0 */
+	--faint: #7f849c; /* overlay1 */
+	--grid: #313244; /* surface0 */
+	--border: #45475a; /* surface1 */
+	--before: #fab387; /* peach */
+	--after: #89b4fa; /* blue */
+	--center: #9399b2; /* overlay2 */
+	--locked: #f9e2af; /* yellow */
+	--series-1: #a6e3a1; /* green */
+	--series-2: #f9e2af; /* yellow */
+	--series-3: #f5c2e7; /* pink */
+	--series-4: #cba6f7; /* mauve */
+	--danger: #f38ba8; /* red */
+	/* Curves added to the graph. Blue is left out for the after-EQ line. */
+	--curve-1: #fab387; /* peach */
+	--curve-2: #a6e3a1; /* green */
+	--curve-3: #cba6f7; /* mauve */
+	--curve-4: #f5c2e7; /* pink */
+	--curve-5: #94e2d5; /* teal */
+	--curve-6: #f38ba8; /* red */
+	--curve-7: #f9e2af; /* yellow */
+	--curve-8: #f2cdcd; /* flamingo */
+	/* The filter table knobs. */
+	--knob: #b4befe; /* lavender */
+	--on-accent: #11111b; /* crust */
+	--selected: color-mix(in srgb, var(--after) 16%, transparent);
 	--radius: 6px;
-	font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+	--font-sans: 'Fira Sans', system-ui, sans-serif;
+	--font-mono: 'Fira Code', ui-monospace, monospace;
+	font-family: var(--font-sans);
 	font-size: 14px;
 	line-height: 1.4;
 	color: var(--text);
 	background: var(--background);
 	color-scheme: dark;
+}
+
+/* Catppuccin Latte. */
+:root[data-theme='light'] {
+	--background: #eff1f5;
+	--panel: #e6e9ef;
+	--raised: #dce0e8;
+	--text: #4c4f69;
+	--text-secondary: #5c5f77;
+	--muted: #7c7f93;
+	--faint: #9ca0b0;
+	--grid: #ccd0da;
+	--border: #bcc0cc;
+	--before: #fe640b;
+	--after: #1e66f5;
+	--center: #7c7f93;
+	--locked: #df8e1d;
+	--series-1: #40a02b;
+	--series-2: #df8e1d;
+	--series-3: #ea76cb;
+	--series-4: #8839ef;
+	--danger: #d20f39;
+	--curve-1: #fe640b;
+	--curve-2: #40a02b;
+	--curve-3: #8839ef;
+	--curve-4: #ea76cb;
+	--curve-5: #179299;
+	--curve-6: #d20f39;
+	--curve-7: #df8e1d;
+	--curve-8: #dd7878;
+	--knob: #7287fd;
+	--on-accent: #eff1f5;
+	color-scheme: light;
 }
 
 * {
@@ -61,7 +114,7 @@ button:disabled {
 button.primary {
 	background: var(--after);
 	border-color: var(--after);
-	color: #fff;
+	color: var(--on-accent);
 }
 
 input[type='checkbox'],
@@ -86,6 +139,26 @@ h3 {
 }
 
 .mono {
-	font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+	font-family: var(--font-mono);
 	font-variant-numeric: tabular-nums;
+}
+
+/* A "What's this?" explanation under a setting. */
+.explain {
+	font-size: 12.5px;
+	color: var(--text-secondary);
+	border-left: 2px solid var(--border);
+	padding-left: 10px;
+}
+.explain summary {
+	cursor: pointer;
+	color: var(--after);
+	width: fit-content;
+}
+.explain[open] summary {
+	margin-bottom: 4px;
+}
+.explain p {
+	margin: 0 0 6px;
+	line-height: 1.45;
 }

@@ -14,7 +14,9 @@ pub struct Preset {
 	pub filters: Vec<Filter>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+/// In JSON: `{"parametric": Preset}` or `{"graphic": Curve}`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ParsedPreset {
 	Parametric(Preset),
 	/// A fixed-band graphic EQ, as gain per frequency.

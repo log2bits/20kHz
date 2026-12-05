@@ -6,13 +6,16 @@ use eq_core::compensation::BUILTIN_COMPENSATIONS;
 use eq_core::curve_math::average;
 use eq_core::parse::preset::{parse_preset as parse_preset_text, to_equalizer_apo, to_graphic_eq, to_table, ParsedPreset, Preset};
 use eq_core::parse::{parse_curve as parse_curve_text, ParseOptions};
-use eq_core::profile::{builtin_profiles as all_builtin_profiles, DeviceProfile, SlotType};
+use eq_core::profile::{builtin_profiles as all_builtin_profiles, DeviceProfile};
 use eq_core::smoothing::Averaging;
 use eq_core::solver::{self, Lock, Progress, Refitter, Solver};
 use eq_core::{Curve, SolveRequest};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
+
+mod database;
+pub use database::MeasurementDatabase;
 
 type JsResult<T> = Result<T, JsError>;
 
@@ -43,13 +46,15 @@ pub fn builtin_profiles() -> String {
 struct NamedCurve {
 	id: &'static str,
 	name: &'static str,
+	note: &'static str,
 	curve: Curve,
 }
 
 /// `[{id, name, curve}]`, the DF curves that ship with the app.
 #[wasm_bindgen]
 pub fn builtin_compensations() -> String {
-	let all: Vec<NamedCurve> = BUILTIN_COMPENSATIONS.iter().map(|c| NamedCurve { id: c.id, name: c.name, curve: c.curve() }).collect();
+	let all: Vec<NamedCurve> =
+		BUILTIN_COMPENSATIONS.iter().map(|c| NamedCurve { id: c.id, name: c.name, note: c.note, curve: c.curve() }).collect();
 	to_json(&all)
 }
 
@@ -73,17 +78,20 @@ pub fn average_curves(curves_json: &str) -> JsResult<String> {
 /// `{"parametric": Preset}` or `{"graphic": Curve}`.
 #[wasm_bindgen]
 pub fn parse_preset(text: &str) -> JsResult<String> {
-	#[derive(Serialize)]
-	#[serde(rename_all = "snake_case")]
-	enum Out {
-		Parametric(Preset),
-		Graphic(Curve),
+	parse_preset_text(text).map(|preset| to_json(&preset)).map_err(fail)
+}
+
+/// Preset text and profile JSON in, a `Placement` out: the preset's filters in the profile's
+/// slots, each with a pin.
+#[wasm_bindgen]
+pub fn place_preset(text: &str, profile_json: &str) -> JsResult<String> {
+	let profile = DeviceProfile::from_json(profile_json).map_err(fail)?;
+	match parse_preset_text(text).map_err(fail)? {
+		ParsedPreset::Parametric(preset) => {
+			solver::place_preset(&profile, &preset).map(|placement| to_json(&placement)).map_err(|e| JsError::new(&e))
+		}
+		ParsedPreset::Graphic(_) => Err(JsError::new("a GraphicEQ preset has no filters to load")),
 	}
-	let out = match parse_preset_text(text).map_err(fail)? {
-		ParsedPreset::Parametric(preset) => Out::Parametric(preset),
-		ParsedPreset::Graphic(curve) => Out::Graphic(curve),
-	};
-	Ok(to_json(&out))
 }
 
 /// Profile JSON in, checked profile out, with `count` slots if it has uniform slots.
@@ -91,14 +99,6 @@ pub fn parse_preset(text: &str) -> JsResult<String> {
 pub fn profile_with_filter_count(profile_json: &str, count: usize) -> JsResult<String> {
 	let profile = DeviceProfile::from_json(profile_json).map_err(fail)?;
 	profile.with_filter_count(count).map(|p| p.to_json()).map_err(fail)
-}
-
-/// Profile JSON in, the same profile with slot `index` switched to `slot_type` out.
-#[wasm_bindgen]
-pub fn profile_with_slot_type(profile_json: &str, index: usize, slot_type: &str) -> JsResult<String> {
-	let profile = DeviceProfile::from_json(profile_json).map_err(fail)?;
-	let slot_type: SlotType = from_json(&format!("\"{slot_type}\""), "filter type")?;
-	profile.with_slot_type(index, slot_type).map(|p| p.to_json()).map_err(fail)
 }
 
 /// Checks a profile someone edited or uploaded. Returns it normalized.
@@ -119,11 +119,12 @@ pub fn export_preset(preset_json: &str, format: &str, sample_rate: f64) -> JsRes
 	}
 }
 
-/// Scores an existing preset against a request's goal. Returns a `Report`.
+/// Scores a preset, `{"parametric": Preset}` or `{"graphic": Curve}`, against a request's
+/// goal. Returns a `Report`.
 #[wasm_bindgen]
 pub fn evaluate(request_json: &str, preset_json: &str) -> JsResult<String> {
 	let request: SolveRequest = from_json(request_json, "solve request")?;
-	let preset: Preset = from_json(preset_json, "preset")?;
+	let preset: ParsedPreset = from_json(preset_json, "preset")?;
 	solver::evaluate(&request, &preset).map(|report| to_json(&report)).map_err(fail)
 }
 
@@ -181,6 +182,13 @@ impl Solve {
 	}
 }
 
+/// `PreviewRequest` in, `Preview` out: the measurement and EQ to draw before there's a goal.
+#[wasm_bindgen]
+pub fn preview(request_json: &str) -> JsResult<String> {
+	let request: solver::PreviewRequest = from_json(request_json, "preview request")?;
+	Ok(to_json(&solver::preview(&request)))
+}
+
 /// Curves and quick refits for one request, built once and reused.
 #[wasm_bindgen]
 pub struct Session {
@@ -202,7 +210,7 @@ impl Session {
 		self.refitter.refit(&current, &locks).map(|progress| to_json(&progress)).map_err(fail)
 	}
 
-	/// `Progress` and `[Lock]` in, `Report` out. Tweak locks move the goal.
+	/// `Progress` and `[Lock]` in, `Report` out.
 	pub fn report(&self, current_json: &str, locks_json: &str) -> JsResult<String> {
 		let current: Progress = from_json(current_json, "progress")?;
 		let locks: Vec<Lock> = from_json(locks_json, "locks")?;

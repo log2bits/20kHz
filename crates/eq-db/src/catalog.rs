@@ -1,0 +1,269 @@
+//! What each curve is: product, who measured it, on what, and where it came from. Stored as
+//! columns with small lookup tables, then zstd.
+
+use serde::{Deserialize, Serialize};
+
+use crate::df_guess::DfGuesser;
+use crate::DbError;
+
+pub const CATALOG_FORMAT: u32 = 9;
+/// How many measurement error shapes a spread carries.
+pub const ERROR_SHAPES: usize = 10;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Category {
+	Iem,
+	Earbuds,
+	Headphones,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Rig {
+	pub id: String,
+	pub label: String,
+}
+
+/// One database a measurement came from, like a squig.link site or a folder on peqDB.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Site {
+	pub source: String,
+	pub name: String,
+	pub url: String,
+	/// How the site came by `df`.
+	pub compensation: Compensation,
+	/// That Diffuse Field, as an index into the catalog's `diffuse_fields`.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub df: Option<u32>,
+}
+
+/// One rig's Diffuse Field. Sites publish the same few files, so each distinct curve is kept
+/// once with every site that publishes it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DiffuseField {
+	pub name: String,
+	pub category: Category,
+	/// Where it came from, for credit.
+	pub credit: String,
+	/// Its curve in the targets file.
+	pub curve: u32,
+	/// The app's built-in DF with the same curve, by id. The app lists that one instead.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub builtin: Option<String>,
+	/// How many measurements take it off. Zero for one only site targets are drawn on.
+	#[serde(default)]
+	pub measurements: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Compensation {
+	/// The site states its rig and publishes a DF for that rig.
+	Target,
+	/// The site states its rig but publishes no DF for it, so it gets the DF other sites on
+	/// that rig take off.
+	Rig,
+	/// The site doesn't state its rig, so its DF is the one the guesser picks from its curves.
+	/// A DF it publishes doesn't count, since squig.link sites keep the stock one whatever
+	/// they measure on.
+	Guessed,
+	None,
+}
+
+/// A brand and model, with a variant like tips or pads when there is one. Variants of one
+/// model share a family.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Product {
+	pub brand: u32,
+	pub model: String,
+	#[serde(default, skip_serializing_if = "String::is_empty")]
+	pub variant: String,
+	pub family: u32,
+	pub category: Category,
+}
+
+/// Columns, one entry per measurement. Curves are stored in this order, left then right.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Measurements {
+	pub product: Vec<u32>,
+	pub site: Vec<u16>,
+	pub measurer: Vec<u16>,
+	pub rig: Vec<u8>,
+	/// Bit 1 for a left curve, bit 2 for a right one.
+	pub channels: Vec<u8>,
+	/// Which unit, like "sample 2", when a measurer did more than one.
+	pub sample: Vec<String>,
+	/// The name as the source wrote it, for credit.
+	pub label: Vec<String>,
+	pub url: Vec<String>,
+}
+
+/// A target to EQ toward: one curve, or an upper and lower bound to land between. Stored as
+/// its site drew it, on that site's rig, with `df` to take off. Without a `df` it's already
+/// compensated.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Target {
+	pub name: String,
+	pub kind: TargetKind,
+	pub category: Category,
+	/// Who made it, for credit.
+	pub credit: String,
+	#[serde(default, skip_serializing_if = "String::is_empty")]
+	pub url: String,
+	/// Its curves in the targets file: one for a curve, upper then lower for bounds.
+	pub first_curve: u32,
+	/// The Diffuse Field of the rig it was drawn on, as an index into `diffuse_fields`.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub df: Option<u32>,
+	/// How many sites publish it, a rough guide to how well known it is.
+	#[serde(default = "one", skip_serializing_if = "is_one")]
+	pub sites: u32,
+	/// Only for the dev server, like curves we don't have permission to ship yet.
+	#[serde(default, skip_serializing_if = "std::ops::Not::not")]
+	pub dev_only: bool,
+}
+
+fn one() -> u32 {
+	1
+}
+
+fn is_one(count: &u32) -> bool {
+	*count == 1
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TargetKind {
+	Curve,
+	Bounds,
+	/// How measurements of one headphone disagree. Its curves are the whole spread per
+	/// frequency, then the spread the shapes leave over, then `ERROR_SHAPES` error shapes, all
+	/// in dB.
+	Spread,
+}
+
+impl TargetKind {
+	pub fn curve_count(self) -> usize {
+		match self {
+			TargetKind::Curve => 1,
+			TargetKind::Bounds => 2,
+			TargetKind::Spread => 2 + ERROR_SHAPES,
+		}
+	}
+}
+
+pub const LEFT: u8 = 1;
+pub const RIGHT: u8 = 2;
+/// One curve with left and right already averaged, as AutoEQ ships them.
+pub const AVERAGE: u8 = 4;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Catalog {
+	pub format: u32,
+	pub rigs: Vec<Rig>,
+	pub sites: Vec<Site>,
+	pub measurers: Vec<String>,
+	pub brands: Vec<String>,
+	pub products: Vec<Product>,
+	pub measurements: Measurements,
+	#[serde(default)]
+	pub targets: Vec<Target>,
+	#[serde(default)]
+	pub diffuse_fields: Vec<DiffuseField>,
+	/// Guesses a raw curve's DF. None when too few DFs had labeled measurements to learn.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub df_guesser: Option<DfGuesser>,
+}
+
+impl Catalog {
+	pub fn from_json(bytes: &[u8]) -> Result<Catalog, DbError> {
+		let catalog: Catalog = serde_json::from_slice(bytes).map_err(|error| DbError::new(format!("bad catalog: {error}")))?;
+		if catalog.format != CATALOG_FORMAT {
+			return Err(DbError::new(format!("catalog format {}, expected {CATALOG_FORMAT}", catalog.format)));
+		}
+		Ok(catalog)
+	}
+
+	pub fn from_zstd(bytes: &[u8]) -> Result<Catalog, DbError> {
+		Catalog::from_json(&crate::unzstd(bytes)?)
+	}
+
+	pub fn measurement_count(&self) -> usize {
+		self.measurements.product.len()
+	}
+
+	/// How many curves the measurement blob holds: every measurement's channels.
+	pub fn curve_count(&self) -> usize {
+		self.measurements.channels.iter().map(|channels| channels.count_ones() as usize).sum()
+	}
+
+	/// Each measurement's first curve in the blob. Curves go measurement by measurement,
+	/// left before right.
+	pub fn first_curves(&self) -> Vec<u32> {
+		let mut next = 0u32;
+		self.measurements
+			.channels
+			.iter()
+			.map(|channels| {
+				let first = next;
+				next += channels.count_ones();
+				first
+			})
+			.collect()
+	}
+
+	/// Measurements of each product, in catalog order.
+	pub fn measurements_by_product(&self) -> Vec<Vec<u32>> {
+		let mut by_product = vec![Vec::new(); self.products.len()];
+		for (measurement, &product) in self.measurements.product.iter().enumerate() {
+			by_product[product as usize].push(measurement as u32);
+		}
+		by_product
+	}
+
+	/// "Brand Model (variant)".
+	pub fn product_name(&self, product: usize) -> String {
+		let entry = &self.products[product];
+		let brand = &self.brands[entry.brand as usize];
+		if entry.variant.is_empty() {
+			format!("{brand} {}", entry.model)
+		} else {
+			format!("{brand} {} ({})", entry.model, entry.variant)
+		}
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn curves_follow_the_channels() {
+		let catalog = Catalog {
+			format: CATALOG_FORMAT,
+			rigs: vec![],
+			sites: vec![],
+			measurers: vec![],
+			brands: vec!["Moondrop".into()],
+			products: vec![Product { brand: 0, model: "Aria".into(), variant: "foam".into(), family: 0, category: Category::Iem }],
+			measurements: Measurements { product: vec![0, 0, 0], channels: vec![LEFT | RIGHT, LEFT, RIGHT], ..Default::default() },
+			targets: vec![Target {
+				name: "Bounds".into(),
+				kind: TargetKind::Bounds,
+				category: Category::Iem,
+				credit: String::new(),
+				url: String::new(),
+				first_curve: 0,
+				df: None,
+				sites: 1,
+				dev_only: true,
+			}],
+			diffuse_fields: vec![],
+			df_guesser: None,
+		};
+		assert_eq!(catalog.curve_count(), 4);
+		assert_eq!(catalog.first_curves(), vec![0, 2, 3]);
+		assert_eq!(catalog.product_name(0), "Moondrop Aria (foam)");
+		assert_eq!(catalog.measurements_by_product(), vec![vec![0, 1, 2]]);
+	}
+}

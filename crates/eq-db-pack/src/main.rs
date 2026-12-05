@@ -1,0 +1,253 @@
+//! Builds the packed measurement database from the scraper's output.
+//!
+//! cargo run --release -p eq-db-pack -- --scrape scraper/out --dest web/public/db
+
+mod compensation;
+mod df_training;
+mod diffuse_fields;
+mod error_shapes;
+mod grouping;
+mod input;
+mod matching;
+mod naming;
+mod rig_fields;
+mod site_targets;
+mod spread;
+mod targets;
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::time::Instant;
+
+use eq_db::blob::{self, BlobLayout};
+use eq_db::codec;
+use eq_db::grid::GRID_POINTS;
+use eq_db::similar;
+use rayon::prelude::*;
+
+use eq_db::catalog::{Target, TargetKind};
+use input::Scrape;
+use targets::TargetCurves;
+
+const DEFAULT_STEP_DB: f32 = 0.2;
+const DEFAULT_CURVES_PER_BLOCK: usize = 256;
+const ZSTD_LEVEL: i32 = 19;
+pub const CURVES_FILE: &str = "curves.bin";
+pub const CATALOG_FILE: &str = "catalog.json.zst";
+pub const SHAPES_FILE: &str = "shapes.bin.zst";
+pub const TARGETS_FILE: &str = "targets.bin";
+/// Targets are smooth and few, so finer steps cost little and keep slow slopes from turning
+/// into stairs.
+const TARGET_STEP_DB: f32 = 0.02;
+const TARGETS_PER_BLOCK: usize = 64;
+const SPREAD_REPORT_HZ: [f64; 8] = [30.0, 100.0, 500.0, 1000.0, 3000.0, 6000.0, 10000.0, 16000.0];
+
+struct Options {
+	scrape: PathBuf,
+	dest: PathBuf,
+	step: f32,
+	curves_per_block: usize,
+	aliases: Option<PathBuf>,
+	review: Option<PathBuf>,
+	targets: PathBuf,
+	include_dev_only: bool,
+}
+
+fn options() -> Result<Options, String> {
+	let mut options = Options {
+		scrape: PathBuf::from("scraper/out"),
+		dest: PathBuf::from("web/public/db"),
+		step: DEFAULT_STEP_DB,
+		curves_per_block: DEFAULT_CURVES_PER_BLOCK,
+		aliases: Some(PathBuf::from("crates/eq-db-pack/aliases.json")),
+		review: None,
+		targets: PathBuf::from("crates/eq-db-pack/targets.json"),
+		include_dev_only: false,
+	};
+	let mut arguments = std::env::args().skip(1);
+	while let Some(flag) = arguments.next() {
+		let mut value = || arguments.next().ok_or_else(|| format!("{flag} needs a value"));
+		match flag.as_str() {
+			"--scrape" => options.scrape = value()?.into(),
+			"--dest" => options.dest = value()?.into(),
+			"--step" => options.step = value()?.parse().map_err(|_| "--step takes dB, like 0.2")?,
+			"--block" => options.curves_per_block = value()?.parse().map_err(|_| "--block takes a curve count")?,
+			"--aliases" => options.aliases = Some(value()?.into()),
+			"--review" => options.review = Some(value()?.into()),
+			"--targets" => options.targets = value()?.into(),
+			// For the dev server: targets like the Headphones.com bounds, which can't ship yet.
+			"--include-dev-only" => options.include_dev_only = true,
+			other => return Err(format!("unknown flag {other}")),
+		}
+	}
+	Ok(options)
+}
+
+fn compress(bytes: &[u8]) -> Vec<u8> {
+	zstd::bulk::compress(bytes, ZSTD_LEVEL).expect("zstd compresses in memory")
+}
+
+fn run() -> Result<(), String> {
+	let options = options()?;
+	let started = Instant::now();
+	let scrape = Scrape::new(&options.scrape);
+	let records = scrape.records()?;
+	let sites = scrape.sites()?;
+	let targets = scrape.targets()?;
+	eprintln!("read {} records, {} sites, {} site targets", records.len(), sites.len(), targets.len());
+
+	let curves: Vec<[Option<Vec<f32>>; 3]> = records
+		.par_iter()
+		.map(|record| {
+			let channel =
+				|name: &str| record.channels.contains_key(name).then(|| scrape.curve(record, name)).flatten().map(|curve| curve.values);
+			[channel("L"), channel("R"), channel("avg")]
+		})
+		.collect();
+	let unreadable = curves.iter().filter(|pair| pair.iter().all(Option::is_none)).count();
+	eprintln!("resampled curves in {:.1}s, {unreadable} measurements had no readable curve", started.elapsed().as_secs_f64());
+
+	let aliases = match &options.aliases {
+		Some(path) if path.exists() => grouping::Aliases::load(path)?,
+		_ => grouping::Aliases::default(),
+	};
+	let mut grouped = grouping::group(&records, &curves, &sites, &targets, &scrape, &aliases);
+	let mut target_curves = TargetCurves::default();
+	let listed = targets::load(&options.targets, Path::new("."), options.include_dev_only, &mut target_curves)?;
+	let from_sites = site_targets::collect(&targets, &grouped, &scrape, &mut target_curves);
+	eprintln!(
+		"{} listed targets ({} dev-only left out), {} site targets after merging {} copies",
+		listed.targets.len(),
+		listed.left_out,
+		from_sites.targets.len(),
+		from_sites.copies_merged
+	);
+	let spreads: Vec<Target> = grouped
+		.spreads
+		.iter()
+		.map(|spread| {
+			let at = |hz: f64| format!("{:.1}", spread.sd_db[eq_db::grid::index_below(hz)]);
+			let report: Vec<String> = SPREAD_REPORT_HZ.iter().map(|&hz| format!("{hz} Hz {}", at(hz))).collect();
+			eprintln!(
+				"{:?} spread from {} products, {} measurements, SD in dB: {}. The top {} error shapes explain {:.0}% of it",
+				spread.category,
+				spread.products,
+				spread.measurements,
+				report.join(", "),
+				spread.shapes.len(),
+				spread.explained * 100.0
+			);
+			let first_curve = target_curves.push(spread.sd_db.clone());
+			target_curves.push(spread.leftover_db.clone());
+			spread.shapes.iter().for_each(|shape| {
+				target_curves.push(shape.clone());
+			});
+			Target {
+				name: format!("{:?} measurement spread", spread.category),
+				kind: TargetKind::Spread,
+				category: spread.category,
+				credit: format!("{} products measured on two or more sites", spread.products),
+				url: String::new(),
+				first_curve,
+				df: None,
+				sites: 1,
+				dev_only: false,
+			}
+		})
+		.collect();
+	grouped.catalog.targets = listed.targets.into_iter().chain(from_sites.targets).chain(spreads).collect();
+	if let Some(agreement) = &grouped.agreement {
+		eprintln!(
+			"Headphone rig DFs picked by how well the same headphone agrees across rigs: average gap {:.2} dB before, {:.2} dB after",
+			agreement.gap_before_db, agreement.gap_after_db
+		);
+		let name = |df: Option<u32>| df.map_or("none", |df| grouped.catalog.diffuse_fields[df as usize].name.as_str());
+		for choice in &agreement.choices {
+			eprintln!("  {} ({} sites): {} -> {}", choice.rig, choice.sites, name(choice.before), name(Some(choice.after)));
+		}
+	}
+	if let Some(training) = grouped.training.take() {
+		eprintln!(
+			"DF guesser: {} DFs from {} measurements on sites that state their rig. On held-out sites it guesses {:.0}% right, against {:.0}% for always the commonest. It picked the DF for {} sites that don't state their rig",
+			training.guesser.fields.len(),
+			training.examples,
+			training.held_out_accuracy * 100.0,
+			training.commonest_accuracy * 100.0,
+			grouped.guessed_sites
+		);
+		for &(df, right, sites) in &training.sites_right {
+			eprintln!("  {}: {right} of {sites} sites guessed right", grouped.catalog.diffuse_fields[df as usize].name);
+		}
+		for &(site, guess) in &training.sites_missed {
+			let entry = &grouped.catalog.sites[site];
+			let name = |df: Option<u32>| df.map_or("none", |df| grouped.catalog.diffuse_fields[df as usize].name.as_str());
+			eprintln!(
+				"  missed {} {}: takes off {}, guessed {}",
+				entry.name,
+				grouped.site_folders[site],
+				name(entry.df),
+				name(Some(guess))
+			);
+		}
+		grouped.catalog.df_guesser = Some(training.guesser);
+	}
+	let field_count = grouped.catalog.diffuse_fields.len();
+	diffuse_fields::drop_unused(&mut grouped.catalog, &mut grouped.diffuse_field_curves);
+	eprintln!("{} of {field_count} DFs are used. Measurements per DF:", grouped.catalog.diffuse_fields.len());
+	for (field, curve) in grouped.catalog.diffuse_fields.iter_mut().zip(&grouped.diffuse_field_curves) {
+		field.curve = target_curves.push(curve.clone());
+		eprintln!("  {}: {}", field.name, field.measurements);
+	}
+	eprintln!(
+		"{} measurements in {} products ({} models), {} peqDB and AutoEQ copies of other sources dropped",
+		grouped.catalog.measurement_count(),
+		grouped.catalog.products.len(),
+		grouped.family_count,
+		grouped.dropped_copies
+	);
+
+	let quantized: Vec<Vec<i16>> = grouped.curves.iter().map(|curve| codec::quantize(curve, options.step)).collect();
+	let layout = BlobLayout { points: GRID_POINTS, step: options.step, curves_per_block: options.curves_per_block };
+	let curve_file = blob::write(&quantized, &layout, compress).map_err(|error| error.0)?;
+	let catalog_json = serde_json::to_vec(&grouped.catalog).map_err(|error| error.to_string())?;
+	let catalog_file = compress(&catalog_json);
+	let shapes_file = compress(&similar::write(&grouped.shapes));
+	let target_layout = BlobLayout { points: GRID_POINTS, step: TARGET_STEP_DB, curves_per_block: TARGETS_PER_BLOCK };
+	let quantized_targets: Vec<Vec<i16>> = target_curves.curves.iter().map(|curve| codec::quantize(curve, TARGET_STEP_DB)).collect();
+	let targets_file = blob::write(&quantized_targets, &target_layout, compress).map_err(|error| error.0)?;
+
+	fs::create_dir_all(&options.dest).map_err(|error| format!("{}: {error}", options.dest.display()))?;
+	let files = [(CURVES_FILE, &curve_file), (CATALOG_FILE, &catalog_file), (SHAPES_FILE, &shapes_file), (TARGETS_FILE, &targets_file)];
+	for (name, bytes) in files {
+		fs::write(options.dest.join(name), bytes).map_err(|error| format!("{name}: {error}"))?;
+	}
+	let megabytes = |bytes: usize| bytes as f64 / 1e6;
+	eprintln!(
+		"wrote {} curves: {:.2} MB ({:.0} B each), catalog {:.2} MB ({:.2} MB as JSON), shapes {:.2} MB, {} target curves {:.2} MB, in {:.1}s",
+		quantized.len(),
+		megabytes(curve_file.len()),
+		curve_file.len() as f64 / quantized.len() as f64,
+		megabytes(catalog_file.len()),
+		megabytes(catalog_json.len()),
+		megabytes(shapes_file.len()),
+		target_curves.curves.len(),
+		megabytes(targets_file.len()),
+		started.elapsed().as_secs_f64()
+	);
+	if let Some(path) = &options.review {
+		fs::write(path, grouping::review(&grouped)).map_err(|error| format!("{}: {error}", path.display()))?;
+		eprintln!("wrote naming review to {}", path.display());
+	}
+	Ok(())
+}
+
+fn main() -> ExitCode {
+	match run() {
+		Ok(()) => ExitCode::SUCCESS,
+		Err(message) => {
+			eprintln!("eq-db-pack: {message}");
+			ExitCode::FAILURE
+		}
+	}
+}

@@ -9,10 +9,13 @@ import type {
 	NamedCurve,
 	Parsed,
 	Preset,
+	Preview,
+	PreviewRequest,
 	Progress,
 	Report,
 	SolveRequest,
 	SlotType,
+	Placement,
 } from './types';
 
 let ready: Promise<unknown> | null = null;
@@ -45,16 +48,18 @@ export function parsePreset(text: string): ParsedPreset {
 	return JSON.parse(wasm.parse_preset(text));
 }
 
-export function profileWithFilterCount(profile: DeviceProfile, count: number): DeviceProfile {
-	return JSON.parse(wasm.profile_with_filter_count(JSON.stringify(profile), count));
-}
 
-export function profileWithSlotType(profile: DeviceProfile, slot: number, type: SlotType): DeviceProfile {
-	return JSON.parse(wasm.profile_with_slot_type(JSON.stringify(profile), slot, type));
+export function preview(request: PreviewRequest): Preview {
+	return JSON.parse(wasm.preview(JSON.stringify(request)));
 }
 
 export function checkProfile(text: string): DeviceProfile {
 	return JSON.parse(wasm.check_profile(text));
+}
+
+/** A preset's filters placed in the profile's slots, each pinned. */
+export function placePreset(text: string, profile: DeviceProfile): Placement {
+	return JSON.parse(wasm.place_preset(text, JSON.stringify(profile)));
 }
 
 export type ExportFormat = 'apo' | 'graphic_eq' | 'table';

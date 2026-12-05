@@ -1,0 +1,23 @@
+{
+	"name": "miniDSP IL-DSP",
+	"sample_rate": 48000,
+	"preamp": false,
+	"type_choices": [
+		"peak",
+		"low_shelf",
+		"high_shelf"
+	],
+	"notes": "Layout and limits from AutoEQ's config for this app. There's no preamp, per AutoEQ. I couldn't confirm the limits in the app's own docs.",
+	"slots": [
+		{"type": "low_shelf", "fc": [20, 20000], "gain": [-16, 16], "q": [0.5, 6]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-16, 16], "q": [0.5, 6]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-16, 16], "q": [0.5, 6]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-16, 16], "q": [0.5, 6]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-16, 16], "q": [0.5, 6]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-16, 16], "q": [0.5, 6]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-16, 16], "q": [0.5, 6]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-16, 16], "q": [0.5, 6]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-16, 16], "q": [0.5, 6]},
+		{"type": "high_shelf", "fc": [20, 20000], "gain": [-16, 16], "q": [0.5, 6]}
+	]
+}

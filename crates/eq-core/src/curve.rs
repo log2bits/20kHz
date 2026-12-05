@@ -14,6 +14,18 @@ pub enum Rig {
 	Other,
 }
 
+impl Rig {
+	/// The scraper's rig ids as rigs. KEMAR pinnae and unknown rigs are `Other`.
+	pub fn from_scraper_id(id: &str) -> Rig {
+		match id {
+			"iec-60318-4" => Rig::Iec711,
+			"bk-5128" => Rig::Bk5128,
+			"gras-43ag" => Rig::Gras43ag,
+			_ => Rig::Other,
+		}
+	}
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DeviceKind {

@@ -4,6 +4,9 @@ export type Rig = 'bk5128' | 'iec711' | 'gras43ag' | 'gras45ca' | 'gras45cc' | '
 export type Domain = 'raw' | 'compensated';
 export type DeviceKind = 'over_ear' | 'iem';
 
+/** What the EQ does to loudness. The app offers the last two. Free is the core's default. */
+export type Volume = 'free' | 'avoid_clipping' | 'keep_volume';
+
 export interface CurveMeta {
 	name: string;
 	rig: Rig;
@@ -75,6 +78,10 @@ export interface DeviceProfile {
 	cuts_only: boolean;
 	/** Types any slot may switch to. Missing when every slot's type is fixed. */
 	type_choices?: SlotType[];
+	/** Keep filters in slot order instead of listing same-limit slots by frequency. */
+	keep_order?: boolean;
+	/** Where the limits came from and how sure they are. */
+	notes?: string;
 	slots: Slot[] | (Slot & { count: number });
 }
 
@@ -91,15 +98,46 @@ export type Goal =
 	| { mode: 'bounds_center'; upper: Curve; lower: Curve }
 	| { mode: 'keep_shape'; upper: Curve; lower: Curve };
 
+/** Limits the solver puts on free filters on top of the device's. */
+export interface FitLimits {
+	peak_q_min: number;
+	peak_q_max: number;
+	shelf_q_min: number;
+	shelf_q_max: number;
+	shelf_split_hz: number;
+}
+
+/** The most filters of each type a solve may use. Null or missing is no limit. */
+export interface TypeLimits {
+	peak?: number | null;
+	low_shelf?: number | null;
+	high_shelf?: number | null;
+}
+
+/** How measurements of one headphone disagree, in dB: the spread the error shapes leave
+ *  over, and the shapes themselves, each one typical error of its kind. */
+export interface MeasurementError {
+	leftover: Curve;
+	shapes: Curve[];
+}
+
 export interface SolveOptions {
+	fit_limits?: FitLimits;
+	/** Lets the solver pick each filter's type, for a profile with type choices. */
+	free_types?: TypeLimits;
 	seed?: number;
 	fit_range?: [number, number];
-	zero_mean?: boolean;
+	volume?: Volume;
+	band_weight?: number;
+	/** Lets the fit ignore misses that look like measurement error. */
+	measurement_error?: MeasurementError;
 }
 
 export interface SolveRequest {
 	measurement: Curve;
 	compensation: Curve | null;
+	/** DF of the rig a raw target or other headphone was measured on. Null: the measurement's. */
+	goal_compensation?: Curve | null;
 	goal: Goal;
 	profile: DeviceProfile;
 	options: SolveOptions;
@@ -115,16 +153,14 @@ export interface Progress {
 	offset_db: number;
 }
 
-/** `pin` keeps a filter where it is and fits the others around it. `tweak` also moves the
- *  goal by the filter's curve, so the others leave its effect alone. */
-export type LockKind = 'pin' | 'tweak';
-
+/** A pinned filter. The solver keeps it where it is and fits the others around it. */
 export interface Lock {
 	slot: number;
 	frequency: number;
 	gain: number;
 	q: number;
-	kind: LockKind;
+	/** Held too when the solver picks types. */
+	type?: SlotType;
 }
 
 export interface ShapeStats {
@@ -151,7 +187,9 @@ export interface Report {
 	preamp: number;
 	max_eq_db: number;
 	eq_erb_mean_db: number;
-	filters: { filter: Filter; knockout_rms_z: number }[];
+	/** How much louder the EQ with its preamp is on average, in dB. */
+	volume_change_db: number;
+	filters: FilterReport[];
 }
 
 export interface Solution {
@@ -164,16 +202,50 @@ export interface Solution {
 	report: Report;
 }
 
+export interface Placement {
+	profile: DeviceProfile;
+	locks: Lock[];
+	/** Every slot's filter in slot order, 0 dB where nothing was placed. */
+	filters: Filter[];
+	warnings: string[];
+}
+
 export interface EqCurves {
 	eq: number[];
-	/** The target or bounds center, moved by any tweaks. */
+	/** The target or bounds center. */
 	center: number[];
 	after: number[];
+	filters: number[][];
+}
+
+/** Curves to draw before there's a goal. */
+export interface PreviewRequest {
+	measurement: Curve | null;
+	compensation: Curve | null;
+	sample_rate: number;
+	filters: Filter[];
+}
+
+export interface Preview {
+	frequencies: number[];
+	/** The measurement, DF-compensated and leveled to 0 dB from 200 Hz to 2 kHz. */
+	before: number[] | null;
+	after: number[] | null;
+	eq: number[];
 	filters: number[][];
 }
 
 export interface NamedCurve {
 	id: string;
 	name: string;
+	/** Which rig or use it's for. */
+	note?: string;
+	/** For a DF, how many database measurements take it off, once the database loads. */
+	measurements?: number;
 	curve: Curve;
+}
+
+export interface FilterReport {
+	filter: Filter;
+	knockout_rms_z: number;
 }

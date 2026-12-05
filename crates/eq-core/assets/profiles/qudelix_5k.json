@@ -1,0 +1,23 @@
+{
+	"name": "Qudelix-5K",
+	"sample_rate": 48000,
+	"preamp": true,
+	"type_choices": [
+		"peak",
+		"low_shelf",
+		"high_shelf"
+	],
+	"notes": "10 bands per channel and the filter types are from Qudelix. The gain and Q limits are AutoEQ's and unconfirmed.",
+	"slots": [
+		{"type": "peak", "fc": [20, 20000], "gain": [-12, 12], "q": [0.1, 7]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-12, 12], "q": [0.1, 7]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-12, 12], "q": [0.1, 7]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-12, 12], "q": [0.1, 7]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-12, 12], "q": [0.1, 7]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-12, 12], "q": [0.1, 7]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-12, 12], "q": [0.1, 7]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-12, 12], "q": [0.1, 7]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-12, 12], "q": [0.1, 7]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-12, 12], "q": [0.1, 7]}
+	]
+}

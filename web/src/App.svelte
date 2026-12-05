@@ -1,112 +1,55 @@
 <script lang="ts">
-	import Graph, { type Handle, type Series, type ThinLine } from './components/Graph.svelte';
-	import InputPanel from './components/InputPanel.svelte';
-	import FilterTable from './components/FilterTable.svelte';
-	import ExportPanel from './components/ExportPanel.svelte';
+	import CurvesPanel from './components/CurvesPanel.svelte';
+	import ExportTab from './components/ExportTab.svelte';
+	import EqPanel from './components/EqPanel.svelte';
+	import GraphArea from './components/GraphArea.svelte';
+	import ImportTab from './components/ImportTab.svelte';
+	import ListenTab from './components/ListenTab.svelte';
+	import TopBar from './components/TopBar.svelte';
 	import { builtinCompensations, builtinProfiles, loadCore } from './lib/core';
-	import { savePng, saveSvg } from './lib/imageExport';
-	import { COLORS, niceDomain } from './lib/plot';
-	import { isIdle, STAGE_LABELS, Studio } from './lib/studio.svelte';
-	import type { DeviceProfile, NamedCurve, ShapeStats, ValueRange } from './lib/types';
+	import { loadCatalog } from './lib/catalog';
+	import { Library } from './lib/library.svelte';
+	import { Sources } from './lib/sources.svelte';
+	import { CUSTOM_PROFILE, Setup } from './lib/setup.svelte';
+	import { STAGE_LABELS, Studio } from './lib/studio.svelte';
+	import { viewport } from './lib/viewport.svelte';
 
-	/** z beyond this is drawn at the edge of the z panel. */
-	const Z_LIMIT = 3;
-	/** Room above and below the largest gain a profile allows, in dB. */
-	const GAIN_HEADROOM_DB = 2;
+	type Tab = 'import' | 'export' | 'listen';
+	const TAB_LABELS: Record<Tab, string> = { import: 'Import', export: 'Export', listen: 'Listen' };
+	const TABS = Object.keys(TAB_LABELS) as Tab[];
 
 	const studio = new Studio();
-	let profiles = $state<DeviceProfile[]>([]);
-	let compensations = $state<NamedCurve[]>([]);
+	const setup = new Setup(studio);
+	const library = new Library(studio, setup);
+	const sources = new Sources(library, setup);
+	let coreReady = $state(false);
 	let loadFailed = $state('');
-	let mainSvg = $state<SVGSVGElement | null>(null);
+	let tab = $state<Tab>('export');
+	let draggingFile = $state(false);
+	/** The main graph fills the window below this. */
+	let topBarHeight = $state(0);
 
 	loadCore()
 		.then(() => {
-			profiles = builtinProfiles();
-			compensations = builtinCompensations();
+			setup.profiles = builtinProfiles();
+			setup.compensations = builtinCompensations();
+			setup.chooseProfile(CUSTOM_PROFILE);
+			coreReady = true;
+			void sources.loadDatabase();
+			return loadCatalog().then((entries) => (sources.catalog = entries));
 		})
 		.catch((error) => (loadFailed = String(error)));
 
-	const report = $derived(studio.report);
-	const curves = $derived(studio.curves);
-	const frequencies = $derived(report?.frequencies ?? []);
-	const isBounds = $derived(report?.is_bounds ?? true);
-	const hasTweaks = $derived(studio.locks.some((lock) => lock.kind === 'tweak'));
-	const bandLabel = $derived(`${isBounds ? 'Bounds center' : 'Target'}${hasTweaks ? ' with tweaks' : ''}`);
-	// Tweaks move the goal, and the curves follow them every drag frame. The report only
-	// updates when a drag settles.
-	const center = $derived(curves?.center ?? report?.center ?? []);
-	const band = $derived(
-		report ? { upper: center.map((c, i) => c + report.half_width[i]), lower: center.map((c, i) => c - report.half_width[i]) } : null,
-	);
-	const mainSeries = $derived.by((): Series[] => {
-		if (!report) return [];
-		const series: Series[] = [{ id: 'center', label: bandLabel, color: COLORS.center, values: center, dashed: true, width: 1.3 }];
-		if (hasTweaks && studio.baseCenter) {
-			series.push({ id: 'original', label: isBounds ? 'Original center' : 'Original target', color: COLORS.center, values: studio.baseCenter, dashed: true, width: 0.8 });
-		}
-		series.push({ id: 'before', label: 'Before', color: COLORS.before, values: report.before });
-		if (curves) series.push({ id: 'after', label: 'After EQ', color: COLORS.after, values: curves.after, width: 2.1 });
-		return series;
-	});
-	const mainDomain = $derived(report && band ? niceDomain([report.before, band.upper, band.lower], 5, 2) : ([-10, 10] as [number, number]));
-
-	const zSeries = $derived.by((): Series[] => {
-		if (!report) return [];
-		const z = (values: number[]) => values.map((v, i) => (v - center[i]) / report.half_width[i]);
-		const series: Series[] = [{ id: 'before', label: 'Before', color: COLORS.before, values: z(report.before), width: 1.5 }];
-		if (curves) series.push({ id: 'after', label: 'After EQ', color: COLORS.after, values: z(curves.after), width: 1.8 });
-		return series;
-	});
-
-	const shownFilters = $derived(studio.shown?.filters ?? []);
-	const thinLines = $derived(
-		(curves?.filters ?? []).map((values, slot): ThinLine => ({ label: String(slot + 1), values, highlighted: studio.selectedSlot === slot })),
-	);
-	// Unused filters would all sit on top of each other at 0 dB. They're in the table instead,
-	// where typing a gain brings one into play. The dragged one stays even if it reaches 0 dB.
-	const handles = $derived(
-		shownFilters
-			.map((filter, slot): Handle => ({ slot, label: String(slot + 1), frequency: filter.frequency, gain: filter.gain, locked: studio.isLocked(slot) }))
-			.filter((handle) => !isIdle(shownFilters[handle.slot]) || handle.slot === studio.selectedSlot),
-	);
-	const idleCount = $derived(shownFilters.filter(isIdle).length);
-	const filterDomain = $derived.by((): [number, number] => {
-		const profile = studio.inputs.profile;
-		if (!profile) return [-12, 12];
-		const slots = Array.isArray(profile.slots) ? profile.slots : [profile.slots];
-		const rangeMax = (range: ValueRange) => {
-			const values = Array.isArray(range) ? range.slice(0, 2) : range.values;
-			return Math.max(...values.map(Math.abs));
-		};
-		const limit = Math.max(...slots.map((slot) => rangeMax(slot.gain))) + GAIN_HEADROOM_DB;
-		return [-limit, limit];
-	});
-
-	function compare(before: ShapeStats, after: ShapeStats): string {
-		return `outside ${before.outside_percent.toFixed(0)}% to ${after.outside_percent.toFixed(1)}%, error SD ${before.error_sd_db.toFixed(2)} to ${after.error_sd_db.toFixed(2)} dB`;
-	}
-
-	const mainStats = $derived.by(() => {
-		if (!report) return '';
-		const parts = [compare(report.before_stats, report.after_stats)];
-		if (studio.inputs.profile?.preamp) parts.push(`preamp ${report.preamp.toFixed(1)} dB`);
-		return parts.join(', ');
-	});
-	const filterStats = $derived(
-		report ? `max EQ ${report.max_eq_db >= 0 ? '+' : ''}${report.max_eq_db.toFixed(1)} dB, loudness change ${report.eq_erb_mean_db.toFixed(1)} dB` : '',
-	);
-	const measurementName = $derived(studio.inputs.measurement?.meta.name ?? 'Measurement');
-
 	const statusLine = $derived.by(() => {
+		if (loadFailed) return loadFailed;
 		const timing = studio.timing;
 		switch (studio.status) {
 			case 'waiting':
-				return studio.message || 'Load a measurement to start.';
+				return studio.message || 'Add a curve to start.';
 			case 'solving':
-				return studio.shown ? `${STAGE_LABELS[studio.shown.stage]}...` : 'Solving...';
+				return studio.shown && !studio.solvingQuietly ? `${STAGE_LABELS[studio.shown.stage]}...` : 'Solving...';
 			case 'dragging':
-				return 'Dragging. The goal moves with your filter, and the others keep fitting the original.';
+				return 'Dragging. The filter is pinned where you put it, and the others refit around it.';
 			case 'error':
 				return studio.message;
 			default:
@@ -114,150 +57,175 @@
 				return `Solved in ${timing.totalMs.toFixed(0)} ms, first filters at ${timing.firstReportMs?.toFixed(0) ?? '-'} ms, ${timing.reports} steps shown.`;
 		}
 	});
+
+	function hasFiles(event: DragEvent): boolean {
+		return event.dataTransfer?.types.includes('Files') ?? false;
+	}
+
+	function dragOver(event: DragEvent) {
+		if (!hasFiles(event)) return;
+		event.preventDefault();
+		draggingFile = true;
+	}
+
+	function drop(event: DragEvent) {
+		if (!hasFiles(event)) return;
+		event.preventDefault();
+		draggingFile = false;
+		if (coreReady) sources.addFiles([...(event.dataTransfer?.files ?? [])]);
+	}
 </script>
 
-<header>
-	<h1>EQ Studio</h1>
-	<p class="status" class:error={studio.status === 'error'} aria-live="polite" title={loadFailed || statusLine}>{loadFailed || statusLine}</p>
-</header>
+{#snippet eqPanel()}
+	<EqPanel {studio} {setup} {library} />
+{/snippet}
 
-<main>
-	<aside>
-		{#if profiles.length > 0}
-			<InputPanel {studio} {profiles} {compensations} />
-		{/if}
-	</aside>
+<svelte:window ondragover={dragOver} ondragleave={(event) => event.relatedTarget === null && (draggingFile = false)} ondrop={drop} />
 
-	<section class="results">
-		{#if report}
-			<Graph
-				title="{measurementName}, {studio.inputs.profile?.name ?? ''}"
-				stats={mainStats}
-				{frequencies}
-				series={mainSeries}
-				{band}
-				yDomain={mainDomain}
-				height={300}
-				bind:svgElement={mainSvg}
-			/>
-			<div class="graph-actions">
-				<div class="save">
-					<button onclick={() => mainSvg && saveSvg(mainSvg, measurementName)}>SVG</button>
-					<button onclick={() => mainSvg && savePng(mainSvg, measurementName)}>PNG</button>
-				</div>
-			</div>
+<div bind:clientHeight={topBarHeight}>
+	<TopBar {library} {sources} status={statusLine} isError={studio.status === 'error' || loadFailed !== ''} />
+</div>
 
-			<Graph
-				title={isBounds ? 'Position in band' : 'Error in tolerance units'}
-				stats="z = 0 is the {isBounds ? 'center' : 'target'}, z = 1 the edge"
-				{frequencies}
-				series={zSeries}
-				guides={[-1, 0, 1]}
-				yDomain={[-Z_LIMIT, Z_LIMIT]}
-				yUnit="z"
-				height={150}
-			/>
-
-			{#if curves}
-				<Graph
-					title="Filters"
-					stats="{filterStats}. Drag a number to tweak a filter on top of the fit, scroll on it to change Q.{idleCount > 0 ? ` ${idleCount} unused, set them in the table.` : ''}"
-					{frequencies}
-					series={[{ id: 'eq', label: 'Combined EQ', color: COLORS.after, values: curves.eq, width: 2 }]}
-					{thinLines}
-					{handles}
-					selectedSlot={studio.selectedSlot}
-					yDomain={filterDomain}
-					height={240}
-					onHandleDrag={(slot, phase, frequency, gain) => studio.drag(slot, phase, frequency, gain)}
-					onHandleWheel={(slot, factor) => studio.wheelQ(slot, factor)}
-					onSelect={(slot) => (studio.selectedSlot = slot)}
-				/>
-				<FilterTable {studio} />
-			{/if}
-
-			{#if studio.solution && studio.inputs.profile}
-				<h3 class="section">Export</h3>
-				<ExportPanel solution={studio.solution} sampleRate={studio.inputs.profile.sample_rate} name={measurementName} />
-			{/if}
+<main style:--top-bar-height="{topBarHeight}px">
+	<div class="side-column">
+		{#if coreReady}
+			<CurvesPanel {library} {sources} compensations={setup.compensations} />
 		{:else}
-			<div class="empty">
-				<p>Load a measurement, pick a goal and a device, and the solver runs on its own.</p>
-				<p class="muted">Everything runs in your browser. Nothing is uploaded.</p>
-			</div>
+			<p class="muted">{loadFailed ? 'The solver failed to load.' : 'Loading the solver...'}</p>
 		{/if}
-	</section>
+		{#if setup.loadError}<p class="load-error">{setup.loadError}</p>{/if}
+	{#if coreReady}
+	<aside class="side">
+		<nav class="tabs" aria-label="Panels">
+			{#each TABS as option (option)}
+				<button class:active={tab === option} aria-current={tab === option ? 'page' : undefined} onclick={() => (tab = option)}>{TAB_LABELS[option]}</button>
+			{/each}
+		</nav>
+		<div class="panel">
+			{#if tab === 'import'}
+				<ImportTab {studio} />
+			{:else if tab === 'listen'}
+				<ListenTab />
+			{:else}
+				<ExportTab {studio} />
+			{/if}
+		</div>
+	</aside>
+	{/if}
+	</div>
+
+	<div class="graph-column">
+		<GraphArea {studio} {library} belowMain={coreReady && !viewport.isPhone ? eqPanel : undefined} />
+	</div>
+
+	{#if coreReady && viewport.isPhone}
+		<div class="filters">{@render eqPanel()}</div>
+	{/if}
 </main>
 
+{#if draggingFile}
+	<div class="drop-hint" aria-hidden="true">Drop to add the curve</div>
+{/if}
+
 <style>
-	/* One line whatever the status says. A status that wrapped would shift the graphs under a
-	   dragged handle. */
-	header {
-		display: flex;
-		align-items: baseline;
-		gap: 4px 16px;
-		padding: 12px 16px;
-		border-bottom: 1px solid var(--grid);
-	}
-	h1 {
-		font-size: 18px;
-		flex: none;
-	}
-	.status {
-		margin: 0;
-		min-width: 0;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		color: var(--text-secondary);
-		font-size: 13px;
-	}
-	.status.error {
-		color: var(--danger);
-	}
+	/* Uses the whole window. The side column is a fixed width and the graph takes the rest. */
 	main {
+		--page-padding: 14px;
+		--main-graph-min-height: 420px;
+		--shared-graph-min-height: 300px;
 		display: grid;
-		grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
-		gap: 24px;
-		padding: 16px;
-		max-width: 1400px;
+		grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
+		grid-template-areas: 'side graph';
+		gap: 16px 20px;
+		padding: var(--page-padding) 16px;
+		align-items: start;
 	}
-	aside {
+	.graph-column {
+		grid-area: graph;
 		min-width: 0;
 	}
-	.results {
+	.filters {
+		grid-area: filters;
+		min-width: 0;
+	}
+	/* Stays in view with its own scroll while the graph column scrolls down to the filters. */
+	.side-column {
+		grid-area: side;
 		display: flex;
 		flex-direction: column;
 		gap: 14px;
 		min-width: 0;
+		position: sticky;
+		top: var(--page-padding);
+		max-height: calc(100dvh - var(--top-bar-height) - var(--page-padding) * 2);
+		overflow-y: auto;
+		scrollbar-width: thin;
 	}
-	.graph-actions {
+	.load-error {
+		color: var(--danger);
+		margin: 0;
+	}
+	.side {
+		min-width: 0;
+		background: var(--panel);
+		border: 1px solid var(--grid);
+		border-radius: var(--radius);
+	}
+	.tabs {
 		display: flex;
-		gap: 12px;
-		align-items: start;
-		margin-top: -6px;
+		border-bottom: 1px solid var(--grid);
 	}
-	.save {
-		display: flex;
-		gap: 4px;
-		margin-left: auto;
-	}
-	.save button {
-		font-size: 12px;
-		padding: 3px 8px;
-	}
-	.section {
-		font-size: 15px;
-		margin-top: 6px;
-	}
-	.empty {
-		padding: 40px 0;
+	.tabs button {
+		flex: 1;
+		background: transparent;
+		border: none;
+		border-bottom: 2px solid transparent;
+		border-radius: 0;
+		padding: 9px 4px;
 		color: var(--text-secondary);
+		font-size: 13px;
 	}
+	.tabs button.active {
+		color: var(--text);
+		border-bottom-color: var(--after);
+	}
+	.panel {
+		padding: 14px;
+	}
+	.drop-hint {
+		position: fixed;
+		inset: 12px;
+		display: grid;
+		place-items: center;
+		border: 2px dashed var(--after);
+		border-radius: 12px;
+		background: color-mix(in srgb, var(--background) 85%, transparent);
+		color: var(--text);
+		font-size: 18px;
+		pointer-events: none;
+		z-index: 10;
+	}
+	/* On a phone the graph sticks to the top and the tabs move to a bar at the bottom. */
 	@media (max-width: 800px) {
 		main {
 			grid-template-columns: minmax(0, 1fr);
-			padding: 12px 16px;
+			grid-template-areas: 'graph' 'filters' 'side';
+			grid-template-rows: auto;
+			gap: 12px;
+			padding: 0 12px 24px;
+		}
+		.side-column {
+			position: static;
+			max-height: none;
+			overflow-y: visible;
+		}
+		.graph-column {
+			position: sticky;
+			top: 0;
+			z-index: 2;
+			background: var(--background);
+			padding: 8px 0 6px;
+			border-bottom: 1px solid var(--grid);
 		}
 	}
 </style>

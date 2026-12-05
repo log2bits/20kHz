@@ -1,0 +1,23 @@
+{
+	"name": "Poweramp",
+	"sample_rate": 48000,
+	"preamp": true,
+	"type_choices": [
+		"peak",
+		"low_shelf",
+		"high_shelf"
+	],
+	"notes": "+-15 dB per Poweramp's forum. The app takes Q up to 12, but users report it ignores presets with Q over 10, so this stops at 10. Bands are added one at a time, and 2 shelves and 8 peaks is AutoEQ's layout.",
+	"slots": [
+		{"type": "low_shelf", "fc": [20, 20000], "gain": [-15, 15], "q": [0.1, 10]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-15, 15], "q": [0.1, 10]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-15, 15], "q": [0.1, 10]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-15, 15], "q": [0.1, 10]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-15, 15], "q": [0.1, 10]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-15, 15], "q": [0.1, 10]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-15, 15], "q": [0.1, 10]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-15, 15], "q": [0.1, 10]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-15, 15], "q": [0.1, 10]},
+		{"type": "high_shelf", "fc": [20, 20000], "gain": [-15, 15], "q": [0.1, 10]}
+	]
+}

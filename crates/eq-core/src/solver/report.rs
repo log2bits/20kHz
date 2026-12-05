@@ -1,6 +1,7 @@
 //! Before and after curves and statistics for a solution or an existing preset.
 
 use super::problem::{BandCost, Problem};
+use super::Volume;
 use crate::filter::Filter;
 use serde::{Deserialize, Serialize};
 
@@ -52,23 +53,34 @@ pub struct Report {
 	pub max_eq_db: f64,
 	/// ERB-weighted average of the EQ, a rough loudness change.
 	pub eq_erb_mean_db: f64,
+	/// How much louder the EQ with its preamp is on average, by the same measure.
+	pub volume_change_db: f64,
 	pub filters: Vec<FilterReport>,
 }
 
 pub(crate) fn build(problem: &Problem, params: &[f64]) -> Report {
 	let filters = problem.output_filters(params);
-	build_with_offset(problem, &filters, params[problem.offset_index()])
+	build_with_offset(problem, &filters, problem.basis.chain_db(&filters), params[problem.offset_index()])
 }
 
+/// For an existing parametric preset, level-aligned to the goal.
 pub(crate) fn build_for_filters(problem: &Problem, filters: &[Filter]) -> Report {
-	let eq = problem.basis.chain_db(filters);
-	let offset = best_data_offset(problem, &eq);
-	build_with_offset(problem, filters, offset)
+	build_for_eq(problem, filters, problem.basis.chain_db(filters))
 }
 
-fn build_with_offset(problem: &Problem, filters: &[Filter], offset: f64) -> Report {
+/// For an EQ given as a curve on the problem's grid, like a graphic EQ. There are no filters
+/// to knock out.
+pub(crate) fn build_for_curve(problem: &Problem, eq: Vec<f64>) -> Report {
+	build_for_eq(problem, &[], eq)
+}
+
+fn build_for_eq(problem: &Problem, filters: &[Filter], eq: Vec<f64>) -> Report {
+	let offset = best_data_offset(problem, &eq);
+	build_with_offset(problem, filters, eq, offset)
+}
+
+fn build_with_offset(problem: &Problem, filters: &[Filter], eq: Vec<f64>, offset: f64) -> Report {
 	let points = problem.frequencies.len();
-	let eq = problem.basis.chain_db(filters);
 	let zeros = vec![0.0; points];
 	let offset_before = best_data_offset(problem, &zeros);
 	let shifted = |values: &[f64], eq: &[f64], offset: f64| -> Vec<f64> { (0..points).map(|i| values[i] + eq[i] + offset).collect() };
@@ -87,6 +99,12 @@ fn build_with_offset(problem: &Problem, filters: &[Filter], offset: f64) -> Repo
 		})
 		.collect();
 	let max_eq = eq.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+	let eq_erb_mean: f64 = eq.iter().zip(&problem.erb_weights).map(|(e, w)| e * w).sum();
+	let preamp = match (problem.has_preamp, problem.volume) {
+		(false, _) => 0.0,
+		(true, Volume::KeepVolume) => -eq_erb_mean,
+		(true, _) => -max_eq.max(0.0),
+	};
 	Report {
 		before_stats: shape_stats(problem, &before, &before_unsmoothed),
 		after_stats: shape_stats(problem, &after, &after_unsmoothed),
@@ -96,9 +114,10 @@ fn build_with_offset(problem: &Problem, filters: &[Filter], offset: f64) -> Repo
 		is_bounds: problem.is_bounds,
 		offset_before_db: offset_before,
 		offset_after_db: offset,
-		preamp: if problem.has_preamp { -max_eq.max(0.0) } else { 0.0 },
+		preamp,
 		max_eq_db: max_eq,
-		eq_erb_mean_db: eq.iter().zip(&problem.erb_weights).map(|(e, w)| e * w).sum(),
+		eq_erb_mean_db: eq_erb_mean,
+		volume_change_db: eq_erb_mean + preamp,
 		filters: filter_reports,
 		before,
 		after,
@@ -137,26 +156,29 @@ fn error_sd_and_slope(problem: &Problem, values: &[f64]) -> (f64, f64) {
 }
 
 fn rms_z(problem: &Problem, eq: &[f64], offset: f64) -> f64 {
+	let z = problem.misses(eq, offset).z;
 	let fitted: Vec<usize> = problem.fitted_points().collect();
-	(fitted.iter().map(|&i| problem.z(i, eq[i], offset).powi(2)).sum::<f64>() / fitted.len() as f64).sqrt()
+	(fitted.iter().map(|&i| z[i].powi(2)).sum::<f64>() / fitted.len() as f64).sqrt()
 }
 
 /// Band cost alone, without the regularizers, for aligning a curve to the goal.
 fn data_cost(problem: &Problem, eq: &[f64], offset: f64) -> f64 {
 	let margin = problem.regularization.keep_shape_margin;
-	problem
+	let misses = problem.misses(eq, offset);
+	let band: f64 = problem
 		.fitted_points()
 		.map(|i| {
-			let z = problem.z(i, eq[i], offset);
+			let z = misses.z[i];
 			let weight = problem.point_weights[i].powi(2);
 			weight
 				* match problem.band_cost {
-					BandCost::Power { exponent } => z.abs().powf(exponent),
+					BandCost::Squared => z * z,
 					// The tiny z^2 term picks a center when the whole curve fits inside.
 					BandCost::KeepShape => (z.abs() - margin).max(0.0).powi(2) + 1e-6 * z * z,
 				}
 		})
-		.sum()
+		.sum();
+	band + problem.error_shapes.as_ref().map_or(0.0, |shapes| shapes.amounts_cost(&misses.shape_amounts))
 }
 
 /// Level offset that best aligns `response + eq` with the goal: a coarse scan, then golden section.

@@ -54,7 +54,7 @@ cargo install wasm-bindgen-cli --version 0.2.130 --locked
 cd web && npm install && npm run dev
 ```
 
-Then open http://localhost:5173. `npm run dev` builds the wasm first. While developing, the inputs panel has buttons that load the fixtures' data, which the dev server serves from `fixtures/data`. A production build (`npm run build`) leaves them out, so the traced bounds never ship.
+Then open http://localhost:5173. `npm run dev` builds the wasm first. Add curves with the search box at the top, the Curves panel, or by dropping files on the page, and turn on the EQ panel to fit one to another. While developing, the Dev examples menu loads the fixtures' data, which the dev server serves from `fixtures/data`. A production build (`npm run build`) leaves them out, so the traced bounds never ship.
 
 ```bash
 cd web && node scripts/bench-wasm.mjs
@@ -84,7 +84,7 @@ One solver, in four stages. `Solver` runs them one small step per call (a pursui
 
 On the 9 benchmark cases it takes a median of 80 ms on one thread (worst 190 ms) and 41 ms on 16. The answer shown is within 1% of the final cost after a median of 14 ms. The old solver ran 128 random multistarts plus heavy basin hopping and took 6 to 66 s on one thread. The new one's costs are a median of 0.5% higher, and its summed EQ is within 0.31 dB SD of the old one's on every case. The worst cost is a synthetic V shape at 30% higher, where the new EQ cuts up to 2 dB less above 8 kHz.
 
-Dragging uses two more pieces. A `Lock` holds a slot where the user put it, snapped to the device grid, so every stage works around it. A pin lock is fitted around. A tweak lock also moves the target or bounds by its own curve, so the other filters leave its effect alone. Dragging makes tweaks. `Refitter` runs 12 LM iterations with the locked filters held, which takes about 1 ms in wasm. Letting go runs `Solver::settle`, which only polishes and snaps from the dragged EQ.
+Dragging uses two more pieces. A `Lock` pins a slot where the user put it, snapped to the device grid, so every stage fits the other filters around it. Dragging a filter pins it. `Refitter` runs 12 LM iterations with the locked filters held, which takes about 1 ms in wasm. Letting go runs `Solver::settle`, which only polishes and snaps from the dragged EQ.
 
 ## Decisions and differences from the prototype
 

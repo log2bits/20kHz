@@ -1,0 +1,23 @@
+{
+	"name": "EasyEffects",
+	"sample_rate": 48000,
+	"preamp": true,
+	"type_choices": [
+		"peak",
+		"low_shelf",
+		"high_shelf"
+	],
+	"notes": "AutoEQ uses 2 shelves and 8 peaks for EasyEffects and gives no limits. I couldn't confirm the limits in the app's own docs.",
+	"slots": [
+		{"type": "low_shelf", "fc": [20, 20000], "gain": [-30, 30], "q": [0.05, 20]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-30, 30], "q": [0.05, 20]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-30, 30], "q": [0.05, 20]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-30, 30], "q": [0.05, 20]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-30, 30], "q": [0.05, 20]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-30, 30], "q": [0.05, 20]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-30, 30], "q": [0.05, 20]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-30, 30], "q": [0.05, 20]},
+		{"type": "peak", "fc": [20, 20000], "gain": [-30, 30], "q": [0.05, 20]},
+		{"type": "high_shelf", "fc": [20, 20000], "gain": [-30, 30], "q": [0.05, 20]}
+	]
+}

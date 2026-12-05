@@ -5,8 +5,8 @@
 	"goal": { "mode": "bounds_center", "upper": "data/bound_upper.txt", "lower": "data/bound_lower.txt" },
 	"profile": "Logitech G Hub",
 	"expected": {
-		"note": "Prototype: 10 PK, +/-6 dB, Q 0.2 to 6, no preamp so no boost penalty (BAEQ_REG_BOOST=0). 57% outside before, 0% after, cost 0.0041.",
-		"prototype_cost": 0.0041,
+		"note": "Prototype: 10 PK, +/-6 dB, Q 0.2 to 6, no preamp so no boost penalty (BAEQ_REG_BOOST=0). 57% outside before, 0% after, cost 0.0041 with the prototype's |z|^4 bounds cost. Bounds use least squares now, and the cost here is eq-core's own at that change.",
+		"prototype_cost": 0.00785,
 		"outside_before_percent": 57.0,
 		"outside_after_max_percent": 1.0,
 		"error_sd_after_max_db": 1.1,

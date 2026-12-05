@@ -1,0 +1,15 @@
+[package]
+name = "eq-db-pack"
+description = "Builds the packed measurement database from the scraper's out/ folder"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+eq-core = { path = "../eq-core" }
+eq-db = { path = "../eq-db" }
+serde.workspace = true
+serde_json.workspace = true
+rayon.workspace = true
+zstd = "=0.14.3"

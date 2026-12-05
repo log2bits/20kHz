@@ -1,0 +1,273 @@
+// The packed headphone measurement database built by eq-db-pack. The catalog and shapes load
+// with the app, so search and similar products work right away. The 5.4 MB curve file loads
+// the first time someone adds a measurement.
+
+import { MeasurementDatabase } from '../wasm/eq_wasm.js';
+import type { Curve, MeasurementError } from './types';
+
+const DATABASE_URL = `${import.meta.env.BASE_URL}db/`;
+const CATALOG_FILE = 'catalog.json.zst';
+const SHAPES_FILE = 'shapes.bin.zst';
+const TARGETS_FILE = 'targets.bin';
+const CURVES_FILE = 'curves.bin';
+
+export type ProductCategory = 'iem' | 'earbuds' | 'headphones';
+/** How a site came by its DF. Target: it states its rig and publishes that rig's DF. Rig: it
+ *  states its rig but not a DF for it, so it gets the DF other sites on that rig take off.
+ *  Guessed: it doesn't state its rig, so the DF guesser picked one from its curves. None: raw. */
+export type Compensation = 'target' | 'rig' | 'guessed' | 'none';
+
+export interface ProductSummary {
+	product: number;
+	family: number;
+	brand: string;
+	model: string;
+	variant: string;
+	category: ProductCategory;
+	measurements: number;
+}
+
+export interface SimilarProduct extends ProductSummary {
+	distance_db: number;
+}
+
+export interface MeasurementInfo {
+	measurement: number;
+	site: string;
+	site_url: string;
+	compensation: Compensation;
+	measurer: string;
+	/** The rig's name, like "B&K 5128" or "Unknown". */
+	rig: string;
+	sample: string;
+	/** The name as the source wrote it. */
+	label: string;
+	url: string;
+	left: boolean;
+	right: boolean;
+	/** One curve the source averaged from left and right. */
+	average: boolean;
+}
+
+export interface ProductDetail extends ProductSummary {
+	measurement_list: MeasurementInfo[];
+}
+
+export interface DatabaseTarget {
+	target: number;
+	/** Its rig's Diffuse Field, by index into the database's DF list. Left out when it's already compensated. */
+	df?: number;
+	/** How many sites publish it. */
+	sites?: number;
+	name: string;
+	kind: 'curve' | 'bounds' | 'spread';
+	category: ProductCategory;
+	credit: string;
+	url?: string;
+	dev_only?: boolean;
+}
+
+/** One measurement's channels, and its site's DF id with where that came from. */
+export interface MeasurementCurves {
+	channels: Curve[];
+	df: string | null;
+	compensation: Compensation;
+}
+
+export interface TargetCurves {
+	/** One for a target, upper then lower for bounds. */
+	curves: Curve[];
+	/** The DF id of the rig it was drawn on. Null when it's already compensated. */
+	df: string | null;
+}
+
+/** One Diffuse Field the database takes off curves. Sites share a few, so each is listed once. */
+export interface DatabaseDf {
+	index: number;
+	name: string;
+	category: ProductCategory;
+	credit: string;
+	/** The app's built-in DF with the same curve, which stands in for it. */
+	builtin?: string;
+	/** How many measurements take it off. Zero for one only site targets are drawn on. */
+	measurements: number;
+	points: Curve;
+}
+
+/** A database DF's id in the DF list. One that matches a built-in is the built-in. */
+export function databaseDfId(df: DatabaseDf): string {
+	return df.builtin ?? `db-df-${df.index}`;
+}
+
+/** What to know about a site's DF, or null when the site states it. */
+export function compensationWarning(compensation: Compensation, site: string): string | null {
+	if (compensation === 'none') return `${site} doesn't publish a DF, so this is raw. Pick its rig's DF in its settings.`;
+	if (compensation === 'guessed') return `${site} doesn't say what rig it measures on, so its DF is a guess from its curves. Check it in its settings.`;
+	return null;
+}
+
+export interface Totals {
+	products: number;
+	measurements: number;
+	sites: number;
+	measurers: number;
+}
+
+export const CATEGORY_LABELS: Record<ProductCategory, string> = {
+	iem: 'IEM',
+	earbuds: 'Earbuds',
+	headphones: 'Headphones',
+};
+
+export function productName(product: ProductSummary): string {
+	const name = `${product.brand} ${product.model}`;
+	return product.variant ? `${name} (${product.variant})` : name;
+}
+
+type Status = 'loading' | 'ready' | 'missing' | 'error';
+
+async function fetchBytes(name: string): Promise<Uint8Array | null> {
+	const response = await fetch(DATABASE_URL + name);
+	if (!response.ok) return null;
+	return new Uint8Array(await response.arrayBuffer());
+}
+
+/** How measurements of one headphone disagree. `total` is the whole spread per frequency, in
+ *  dB, for drawing. `error` is the same spread split into shapes, for the solver. */
+export interface MeasurementSpread {
+	total: Curve;
+	error: MeasurementError;
+}
+
+/** A DF from the DF list and how likely a curve was measured with it, from 0 to 1. */
+export interface DfGuess {
+	id: string;
+	probability: number;
+}
+
+export class MeasurementDb {
+	status = $state<Status>('loading');
+	totals = $state<Totals | null>(null);
+	/** Targets and bounds. Dev-only ones, which can't ship yet, only show on the dev server. */
+	targets = $state.raw<DatabaseTarget[]>([]);
+	/** How measurements of one headphone disagree, per category. */
+	spreads = $state.raw<Partial<Record<ProductCategory, MeasurementSpread>>>({});
+	/** Every DF the sites publish, each distinct curve once. */
+	diffuseFields = $state.raw<DatabaseDf[]>([]);
+	error = $state('');
+	private database: MeasurementDatabase | null = null;
+	private curvesLoading: Promise<void> | null = null;
+
+	/** Call once the wasm core is loaded. A missing database leaves search to the other entries. */
+	async load(): Promise<void> {
+		try {
+			const [catalog, shapes, targetFile] = await Promise.all([fetchBytes(CATALOG_FILE), fetchBytes(SHAPES_FILE), fetchBytes(TARGETS_FILE)]);
+			if (!catalog || !shapes || !targetFile) {
+				this.status = 'missing';
+				return;
+			}
+			this.database = new MeasurementDatabase(catalog, shapes, targetFile);
+			this.totals = JSON.parse(this.database.totals());
+			this.diffuseFields = JSON.parse(this.database.diffuse_fields());
+			const targets: DatabaseTarget[] = JSON.parse(this.database.targets());
+			const shipped = targets.filter((target) => import.meta.env.DEV || !target.dev_only);
+			this.targets = shipped.filter((target) => target.kind !== 'spread');
+			const spreads: Partial<Record<ProductCategory, MeasurementSpread>> = {};
+			for (const target of shipped.filter((target) => target.kind === 'spread')) {
+				const [total, leftover, ...shapes] = this.targetCurves(target.target).curves;
+				spreads[target.category] = { total, error: { leftover, shapes } };
+			}
+			this.spreads = spreads;
+			this.status = 'ready';
+		} catch (error) {
+			this.error = String(error);
+			this.status = 'error';
+		}
+	}
+
+	/** An empty query lists every product, most measured first. */
+	search(query: string, limit: number): ProductSummary[] {
+		if (!this.database) return [];
+		return JSON.parse(this.database.search(query, limit));
+	}
+
+	product(product: number): ProductDetail | null {
+		return this.database ? JSON.parse(this.database.product(product)) : null;
+	}
+
+	similar(product: number, count: number): SimilarProduct[] {
+		return this.database ? JSON.parse(this.database.similar(product, count)) : [];
+	}
+
+	/** Products of `category` closest to a compensated curve, like one drawn in the app. */
+	similarToCurve(frequencies: number[], values: number[], category: ProductCategory, count: number, skipMeasurement?: number): SimilarProduct[] {
+		if (!this.database) return [];
+		const real = values.map((value, index) => [frequencies[index], value]).filter(([, value]) => Number.isFinite(value));
+		if (real.length < 2) return [];
+		const json = this.database.similar_to_curve(
+			Float64Array.from(real, ([frequency]) => frequency),
+			Float64Array.from(real, ([, value]) => value),
+			category,
+			count,
+			skipMeasurement,
+		);
+		return JSON.parse(json);
+	}
+
+	/** One measurement's left and right curves and its DF, fetching the curve file the first time. */
+	async curves(measurement: number): Promise<MeasurementCurves> {
+		const database = await this.withCurves();
+		const read: { left: Curve | null; right: Curve | null; average: Curve | null; df: number | null; compensation: Compensation } = JSON.parse(
+			database.curves(measurement),
+		);
+		const channels = [read.left, read.right, read.average].filter((curve): curve is Curve => curve !== null);
+		return { channels, df: this.dfId(read.df), compensation: read.compensation };
+	}
+
+	/** A target's curve, or bounds' upper then lower, with the DF they come off by. */
+	targetCurves(target: number): TargetCurves {
+		if (!this.database) throw new Error("The measurement database isn't loaded");
+		const read: { curves: Curve[]; df: number | null } = JSON.parse(this.database.target_curves(target));
+		return { curves: read.curves, df: this.dfId(read.df) };
+	}
+
+	/** Which DF a raw curve was likely measured with, likeliest first, as ids in the DF list. */
+	guessDf(frequencies: number[], values: number[], category: ProductCategory): DfGuess[] {
+		if (!this.database) return [];
+		const real = values.map((value, index) => [frequencies[index], value]).filter(([, value]) => Number.isFinite(value));
+		if (real.length < 2) return [];
+		const guesses: { df: number; probability: number }[] = JSON.parse(
+			this.database.guess_df(
+				Float64Array.from(real, ([frequency]) => frequency),
+				Float64Array.from(real, ([, value]) => value),
+				category,
+			),
+		);
+		return guesses.flatMap(({ df, probability }) => {
+			const id = this.dfId(df);
+			return id ? [{ id, probability }] : [];
+		});
+	}
+
+	/** A DF's id in the DF list, from its index in the database. */
+	dfId(index: number | null | undefined): string | null {
+		const df = index === null || index === undefined ? undefined : this.diffuseFields[index];
+		return df ? databaseDfId(df) : null;
+	}
+
+	private async withCurves(): Promise<MeasurementDatabase> {
+		const database = this.database;
+		if (!database) throw new Error("The measurement database isn't loaded");
+		this.curvesLoading ??= fetchBytes(CURVES_FILE).then((bytes) => {
+			if (!bytes) throw new Error("Couldn't load the measurement curves");
+			database.attach_curves(bytes);
+		});
+		try {
+			await this.curvesLoading;
+		} catch (error) {
+			this.curvesLoading = null;
+			throw error;
+		}
+		return database;
+	}
+}

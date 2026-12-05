@@ -1,0 +1,17 @@
+{
+	"name": "Moondrop Free DSP",
+	"sample_rate": 48000,
+	"preamp": false,
+	"notes": "9 peaks with at most +3 dB each, which reviews confirm. AutoEQ says 40 Hz to 10 kHz, and one review says 60 Hz. The Q range is AutoEQ's and unconfirmed.",
+	"slots": [
+		{"type": "peak", "fc": [40, 10000], "gain": [-12, 3], "q": [0.5, 6]},
+		{"type": "peak", "fc": [40, 10000], "gain": [-12, 3], "q": [0.5, 6]},
+		{"type": "peak", "fc": [40, 10000], "gain": [-12, 3], "q": [0.5, 6]},
+		{"type": "peak", "fc": [40, 10000], "gain": [-12, 3], "q": [0.5, 6]},
+		{"type": "peak", "fc": [40, 10000], "gain": [-12, 3], "q": [0.5, 6]},
+		{"type": "peak", "fc": [40, 10000], "gain": [-12, 3], "q": [0.5, 6]},
+		{"type": "peak", "fc": [40, 10000], "gain": [-12, 3], "q": [0.5, 6]},
+		{"type": "peak", "fc": [40, 10000], "gain": [-12, 3], "q": [0.5, 6]},
+		{"type": "peak", "fc": [40, 10000], "gain": [-12, 3], "q": [0.5, 6]}
+	]
+}

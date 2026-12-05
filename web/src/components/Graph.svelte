@@ -6,9 +6,23 @@
 		values: number[];
 		dashed?: boolean;
 		width?: number;
+		/** Under 1 for a curve that sits back, like one that goes into an average. */
+		opacity?: number;
+		/** Only read when the graph has `onLegendToggle`. Otherwise the graph tracks it. */
+		hidden?: boolean;
 	}
 
-	/** A thin gray line with a number at its biggest point, for one filter. */
+	/** A shaded area between two curves, like a pair of bounds. */
+	export interface Band {
+		id: string;
+		upper: number[];
+		lower: number[];
+		color: string;
+		hidden?: boolean;
+		opacity?: number;
+	}
+
+	/** One filter's own curve. The graph draws just its top, fading out toward 0 dB. */
 	export interface ThinLine {
 		label: string;
 		values: number[];
@@ -27,26 +41,34 @@
 </script>
 
 <script lang="ts">
-	import { line } from 'd3-shape';
-	import { FREQUENCY_TICKS, COLORS, formatFrequency, frequencyScale, levelScale, nearestIndex } from '../lib/plot';
+	import type { Snippet } from 'svelte';
+	import { curveMonotoneX, line } from 'd3-shape';
+	import { FREQUENCY_REGIONS, FREQUENCY_TICKS, COLORS, formatFrequency, frequencyScale, levelScale, nearestIndex } from '../lib/plot';
 
 	interface Props {
 		title: string;
 		stats?: string;
 		frequencies: number[];
 		series: Series[];
-		band?: { upper: number[]; lower: number[] } | null;
-		guides?: number[];
+		bands?: Band[];
 		thinLines?: ThinLine[];
 		handles?: Handle[];
 		selectedSlot?: number | null;
 		yDomain: [number, number];
-		yUnit?: string;
+		/** Names the frequency regions under the axis, like Sub bass and Presence. */
+		showBandNames?: boolean;
+		/** Who measured it, on what, shown under the graph. */
+		credit?: string;
+		/** The plot's height in pixels. Left out, the graph fills its container's height. */
 		height?: number;
+		/** Buttons at the right end of the title row. */
+		actions?: Snippet;
 		onHandleDrag?: (slot: number, phase: DragPhase, frequency: number, gain: number) => void;
 		onHandleWheel?: (slot: number, qFactor: number) => void;
 		onSelect?: (slot: number | null) => void;
 		svgElement?: SVGSVGElement | null;
+		/** Hands showing and hiding a series to the caller, through `Series.hidden`. */
+		onLegendToggle?: (id: string) => void;
 	}
 
 	let {
@@ -54,50 +76,147 @@
 		stats = '',
 		frequencies,
 		series,
-		band = null,
-		guides = [],
+		bands = [],
 		thinLines = [],
 		handles = [],
 		selectedSlot = null,
 		yDomain,
-		yUnit = 'dB',
-		height = 280,
+		showBandNames = false,
+		credit = '',
+		height,
+		actions,
 		onHandleDrag,
 		onHandleWheel,
 		onSelect,
 		svgElement = $bindable(null),
+		onLegendToggle,
 	}: Props = $props();
 
 	const uid = $props.id();
 	const clipId = `plot-${uid}`;
-	const MARGIN = { top: 8, right: 12, bottom: 22, left: 36 };
+	/** Room for a handle at the plot's edge. The axis numbers sit inside the plot. */
+	const MARGIN = { top: 10, right: 10, bottom: 4, left: 10 };
+	/** Axis numbers closer than this to the plot's edge are left out rather than cut off. */
+	const AXIS_LABEL_CLEARANCE = 12;
+	/** Rough width of one character of the axis numbers, to keep neighbors from overlapping. */
+	const AXIS_CHARACTER_PX = 6;
+	const AXIS_LABEL_GAP_PX = 6;
+	const BAND_NAMES_ROW = 16;
+	const BAND_OPACITY = 0.2;
+	/** Below this many pixels a region's name is left out rather than overlap its neighbors. */
+	const MIN_PX_PER_CHARACTER = 6.5;
 	const HANDLE_RADIUS = 9;
+	const MIN_FILL_HEIGHT = 200;
+	/** A filter's top is where it's at least this share of its peak. Below that it's faded out. */
+	const FILTER_TOP_SHARE = 0.3;
+	/** Filters smaller than this (dB) don't get a top drawn. */
+	const MIN_FILTER_TOP_DB = 0.1;
+	const FILTER_TOP_FADE_STOPS = 16;
+	const MIN_HOVER_BOX_WIDTH = 100;
+	const HOVER_BOX_PADDING = 8;
 	const WHEEL_Q_STEP = 1.08;
 
 	let width = $state(600);
+	/** The plot area's height when the graph fills its container. */
+	let measuredHeight = $state(0);
+	const svgHeight = $derived(height ?? Math.max(measuredHeight, MIN_FILL_HEIGHT));
 	let hidden = $state<Set<string>>(new Set());
+	const isHidden = (s: Series) => (onLegendToggle ? (s.hidden ?? false) : hidden.has(s.id));
 	let hoverIndex = $state<number | null>(null);
 	let dragging = $state<number | null>(null);
+	let hoverText = $state<SVGGElement | null>(null);
+	/** The hover box fits its longest line, measured once it's drawn. */
+	let hoverTextWidth = $state(0);
+	$effect(() => {
+		if (hoverIndex === null || !hoverText) return;
+		hoverTextWidth = hoverText.getBBox().width;
+	});
+	const hoverBoxWidth = $derived(Math.max(MIN_HOVER_BOX_WIDTH, hoverTextWidth + 2 * HOVER_BOX_PADDING));
 	/** Pointer minus handle position at the grab, so a handle grabbed off-center doesn't jump. */
 	let grabOffset: [number, number] = [0, 0];
 
 	const plotWidth = $derived(Math.max(width - MARGIN.left - MARGIN.right, 10));
-	const plotHeight = $derived(height - MARGIN.top - MARGIN.bottom);
+	const plotHeight = $derived(svgHeight - MARGIN.top - MARGIN.bottom - (showBandNames ? BAND_NAMES_ROW : 0));
 	const x = $derived(frequencyScale(plotWidth));
 	const y = $derived(levelScale(yDomain, plotHeight));
 	const yTicks = $derived(y.ticks(Math.max(3, Math.round(plotHeight / 45))));
+	/** Frequency numbers sit right of their grid line along the bottom, the last one left of the
+	 *  edge. 20 Hz is the edge itself, and any that would overlap the one before are left out. */
+	const frequencyLabels = $derived.by(() => {
+		const ticks = FREQUENCY_TICKS.slice(1);
+		const labels: { text: string; x: number; anchor: 'start' | 'end' }[] = [];
+		let freeFrom = 0;
+		ticks.forEach((tick, index) => {
+			const text = formatFrequency(tick);
+			const width = text.length * AXIS_CHARACTER_PX;
+			const last = index === ticks.length - 1;
+			const left = last ? x(tick) - 4 - width : x(tick) + 3;
+			if (left < freeFrom) return;
+			labels.push({ text, x: last ? x(tick) - 4 : left, anchor: last ? 'end' : 'start' });
+			freeFrom = left + width + AXIS_LABEL_GAP_PX;
+		});
+		return labels;
+	});
+	/** Level numbers sit just above their grid line. The top one carries the unit, and ones
+	 *  that would hit the top or the frequency numbers along the bottom are left out. */
+	const levelLabels = $derived.by(() => {
+		const shown = yTicks.filter((tick) => y(tick) >= AXIS_LABEL_CLEARANCE && y(tick) <= plotHeight - AXIS_LABEL_CLEARANCE);
+		return shown.map((tick, index) => ({ tick, y: y(tick), text: index === shown.length - 1 ? `${tick} dB` : String(tick) }));
+	});
 	const path = $derived(
 		line<number>()
 			.x((_, i) => x(frequencies[i]))
-			.y((value) => y(Math.max(yDomain[0] - 50, Math.min(yDomain[1] + 50, value)))),
+			.y((value) => y(Math.max(yDomain[0] - 50, Math.min(yDomain[1] + 50, value))))
+			.curve(curveMonotoneX),
 	);
-	const bandPath = $derived.by(() => {
-		if (!band) return '';
+	function bandPath(band: Band): string {
 		const top = frequencies.map((f, i) => `${x(f)},${y(band.upper[i])}`);
 		const bottom = frequencies.map((f, i) => `${x(f)},${y(band.lower[i])}`).reverse();
 		return `M${top.join('L')}L${bottom.join('L')}Z`;
-	});
-	const visibleSeries = $derived(series.filter((s) => !hidden.has(s.id)));
+	}
+	const visibleBands = $derived(bands.filter((band) => !band.hidden && band.upper.length === frequencies.length));
+	const bandNames = $derived(
+		FREQUENCY_REGIONS.map((region) => ({ ...region, left: x(region.from), right: x(region.to) }))
+			.filter((region) => region.right - region.left >= region.name.length * MIN_PX_PER_CHARACTER)
+			.map((region) => ({ name: region.name, center: (region.left + region.right) / 2, left: region.left })),
+	);
+	const visibleSeries = $derived(series.filter((s) => !isHidden(s)));
+	/** A path through `values` at just the points in `indices`. */
+	function partialPath(values: number[], indices: number[]): string {
+		const partial = line<number>()
+			.x((index) => x(frequencies[index]))
+			.y((index) => y(Math.max(yDomain[0] - 50, Math.min(yDomain[1] + 50, values[index]))))
+			.curve(curveMonotoneX);
+		return partial(indices) ?? '';
+	}
+
+	/** The part of a filter curve near its peak, with a fade that follows its size there. */
+	function filterTop(thin: ThinLine, index: number) {
+		const values = thin.values;
+		let peak = 0;
+		values.forEach((value, i) => {
+			if (Math.abs(value) > Math.abs(values[peak])) peak = i;
+		});
+		const peakSize = Math.abs(values[peak] ?? 0);
+		if (peakSize < MIN_FILTER_TOP_DB) return null;
+		const share = (i: number) => Math.abs(values[i]) / peakSize;
+		let start = peak;
+		let end = peak;
+		while (start > 0 && share(start - 1) >= FILTER_TOP_SHARE) start--;
+		while (end < values.length - 1 && share(end + 1) >= FILTER_TOP_SHARE) end++;
+		if (end === start) return null;
+		const indices = Array.from({ length: end - start + 1 }, (_, offset) => start + offset);
+		const d = partialPath(values, indices);
+		const left = x(frequencies[start]);
+		const right = x(frequencies[end]);
+		const stops = Array.from({ length: FILTER_TOP_FADE_STOPS + 1 }, (_, step) => {
+			const i = Math.round(start + ((end - start) * step) / FILTER_TOP_FADE_STOPS);
+			const opacity = Math.min(1, Math.max(0, (share(i) - FILTER_TOP_SHARE) / (1 - FILTER_TOP_SHARE)));
+			return { offset: (x(frequencies[i]) - left) / Math.max(right - left, 1), opacity };
+		});
+		return { id: `${clipId}-top-${index}`, d, left, right, stops, highlighted: thin.highlighted ?? false };
+	}
+	const filterTops = $derived(thinLines.map(filterTop).filter((top) => top !== null));
 	const peakLabels = $derived(
 		thinLines.map((thin) => {
 			let best = 0;
@@ -109,6 +228,10 @@
 	);
 
 	function toggle(id: string) {
+		if (onLegendToggle) {
+			onLegendToggle(id);
+			return;
+		}
 		const next = new Set(hidden);
 		if (next.has(id)) next.delete(id);
 		else next.add(id);
@@ -170,55 +293,68 @@
 	}
 </script>
 
-<figure class="graph" bind:clientWidth={width}>
-	<figcaption>
-		<h3>{title}</h3>
-		{#if stats}<div class="stats">{stats}</div>{/if}
+<figure class="graph" class:fill={height === undefined} bind:clientWidth={width}>
+	<figcaption class="caption-row">
+		<div class="title">
+			<h3>{title}</h3>
+			{#if stats}<div class="stats">{stats}</div>{/if}
+		</div>
+		{#if actions}<div class="actions">{@render actions()}</div>{/if}
 	</figcaption>
+	<div class="plot" bind:clientHeight={measuredHeight}>
 	<svg
 		bind:this={svgElement}
 		{width}
-		{height}
+		height={svgHeight}
 		role="img"
 		aria-label={title}
 		onpointermove={hover}
 		onpointerleave={() => (hoverIndex = null)}
 		onpointerdown={() => onSelect?.(null)}
-		font-family="system-ui, sans-serif"
+		font-family="'Fira Sans', system-ui, sans-serif"
 	>
-		<rect {width} {height} fill="#1a1a19" />
+		<rect {width} height={svgHeight} style:fill="var(--background)" />
 		<defs>
 			<clipPath id={clipId}><rect x="0" y="0" width={plotWidth} height={plotHeight} /></clipPath>
 		</defs>
 		<g transform="translate({MARGIN.left},{MARGIN.top})">
 			{#each yTicks as tick (tick)}
-				<line x1="0" x2={plotWidth} y1={y(tick)} y2={y(tick)} stroke="#2c2c2a" />
-				<text x="-6" y={y(tick)} dy="0.32em" text-anchor="end" fill="#8a8980" font-size="11">{tick}</text>
+				<line x1="0" x2={plotWidth} y1={y(tick)} y2={y(tick)} style:stroke="var(--grid)" />
 			{/each}
 			{#each FREQUENCY_TICKS as tick (tick)}
-				<line x1={x(tick)} x2={x(tick)} y1="0" y2={plotHeight} stroke="#2c2c2a" />
-				<text x={x(tick)} y={plotHeight + 15} text-anchor="middle" fill="#8a8980" font-size="11">{formatFrequency(tick)}</text>
+				<line x1={x(tick)} x2={x(tick)} y1="0" y2={plotHeight} style:stroke="var(--grid)" />
 			{/each}
-			<text x="-30" y="-1" fill="#8a8980" font-size="10">{yUnit}</text>
-			<g clip-path="url(#{clipId})">
-			{#if band && frequencies.length > 0}
-				<path d={bandPath} fill="#6b6a63" fill-opacity="0.35" />
+			<rect width={plotWidth} height={plotHeight} fill="none" style:stroke="var(--grid)" />
+			<g class="axis-labels" font-size="10.5" pointer-events="none">
+				{#each levelLabels as label (label.tick)}
+					<text x="4" y={label.y - 3} style:fill="var(--muted)">{label.text}</text>
+				{/each}
+				{#each frequencyLabels as label (label.text)}
+					<text x={label.x} y={plotHeight - 4} text-anchor={label.anchor} style:fill="var(--muted)">{label.text}</text>
+				{/each}
+			</g>
+			{#if showBandNames}
+				{#each bandNames as region (region.name)}
+					<line x1={region.left} x2={region.left} y1={plotHeight + 3} y2={plotHeight + 15} style:stroke="var(--border)" />
+					<text x={region.center} y={plotHeight + 13} text-anchor="middle" style:fill="var(--faint)" font-size="10">{region.name}</text>
+				{/each}
 			{/if}
-			{#each guides as guide (guide)}
-				<line x1="0" x2={plotWidth} y1={y(guide)} y2={y(guide)} stroke="#8a8980" stroke-dasharray="4 4" stroke-width="1" />
+			<g clip-path="url(#{clipId})">
+			{#each visibleBands as band (band.id)}
+				<path d={bandPath(band)} style:fill={band.color} fill-opacity={BAND_OPACITY * (band.opacity ?? 1)} />
 			{/each}
-			{#each thinLines as thin, i (i)}
-				<path
-					d={path(thin.values)}
-					fill="none"
-					stroke={thin.highlighted ? '#c3c2b7' : '#8a8980'}
-					stroke-width={thin.highlighted ? 1.6 : 1}
-					opacity={thin.highlighted ? 1 : 0.8}
-				/>
+			{#each filterTops as top (top.id)}
+				{@const color = top.highlighted ? 'var(--text)' : 'var(--text-secondary)'}
+				<linearGradient id={top.id} gradientUnits="userSpaceOnUse" x1={top.left} x2={top.right} y1="0" y2="0">
+					{#each top.stops as stop, i (i)}
+						<stop offset={stop.offset} style:stop-color={color} stop-opacity={stop.opacity} />
+					{/each}
+				</linearGradient>
+				<path d={top.d} fill="none" stroke="url(#{top.id})" stroke-width={top.highlighted ? 1.8 : 1.3} stroke-linecap="round" />
 			{/each}
 			{#each peakLabels as peak, i (i)}
 				{#if handles.length === 0}
-					<text x={peak.x} y={peak.y + (peak.up ? -5 : 13)} text-anchor="middle" fill="#c3c2b7" font-size="11" font-weight="700">
+					<text x={peak.x} y={peak.y + (peak.up ? -5 : 13)} text-anchor="middle" style:fill="var(--text-secondary)" font-size="11" font-weight="700">
 						{peak.label}
 					</text>
 				{/if}
@@ -228,7 +364,8 @@
 					<path
 						d={path(s.values)}
 						fill="none"
-						stroke={s.color}
+						style:stroke={s.color}
+						stroke-opacity={s.opacity ?? 1}
 						stroke-width={s.width ?? 1.8}
 						stroke-dasharray={s.dashed ? '6 4' : undefined}
 						stroke-linejoin="round"
@@ -256,46 +393,43 @@
 					<circle r={HANDLE_RADIUS + 8} fill="transparent" />
 					<circle
 						r={HANDLE_RADIUS}
-						fill={handle.locked ? COLORS.locked : '#2c2c2a'}
-						stroke={selectedSlot === handle.slot ? '#f0efec' : '#c3c2b7'}
+						style:fill={handle.locked ? COLORS.locked : 'var(--grid)'}
+						style:stroke={selectedSlot === handle.slot ? 'var(--text)' : 'var(--text-secondary)'}
 						stroke-width="1.5"
 					/>
-					<text dy="0.35em" text-anchor="middle" fill={handle.locked ? '#1a1a19' : '#f0efec'} font-size="10" font-weight="700">
+					<text dy="0.35em" text-anchor="middle" style:fill={handle.locked ? 'var(--background)' : 'var(--text)'} font-size="10" font-weight="700">
 						{handle.label}
 					</text>
 				</g>
 			{/each}
 			{#if hoverIndex !== null && dragging === null && frequencies.length > 0}
 				{@const hx = x(frequencies[hoverIndex])}
-				{@const flip = hx > plotWidth - 130}
-				<line x1={hx} x2={hx} y1="0" y2={plotHeight} stroke="#8a8980" stroke-width="1" pointer-events="none" />
-				<g transform="translate({flip ? hx - 8 : hx + 8},4)" pointer-events="none">
-					<rect
-						x={flip ? -122 : 0}
-						width="122"
-						height={18 + 15 * visibleSeries.length}
-						rx="4"
-						fill="#222220"
-						stroke="#3a3a37"
-					/>
-					<text x={flip ? -114 : 8} y="14" fill="#f0efec" font-size="11" font-weight="700">
-						{frequencies[hoverIndex] >= 1000
-							? `${(frequencies[hoverIndex] / 1000).toFixed(2)} kHz`
-							: `${frequencies[hoverIndex].toFixed(0)} Hz`}
-					</text>
-					{#each visibleSeries as s, row (s.id)}
-						<text x={flip ? -114 : 8} y={29 + 15 * row} fill={s.color} font-size="11">
-							{s.label}: {readout(s.values[hoverIndex] ?? NaN)}
+				{@const flip = hx > plotWidth - hoverBoxWidth - 8}
+				<line x1={hx} x2={hx} y1="0" y2={plotHeight} style:stroke="var(--muted)" stroke-width="1" pointer-events="none" />
+				<g transform="translate({flip ? hx - 8 - hoverBoxWidth : hx + 8},4)" pointer-events="none">
+					<rect width={hoverBoxWidth} height={18 + 15 * visibleSeries.length} rx="4" style:fill="var(--panel)" style:stroke="var(--border)" />
+					<g bind:this={hoverText}>
+						<text x={HOVER_BOX_PADDING} y="14" style:fill="var(--text)" font-size="11" font-weight="700">
+							{frequencies[hoverIndex] >= 1000
+								? `${(frequencies[hoverIndex] / 1000).toFixed(2)} kHz`
+								: `${frequencies[hoverIndex].toFixed(0)} Hz`}
 						</text>
-					{/each}
+						{#each visibleSeries as s, row (s.id)}
+							<text x={HOVER_BOX_PADDING} y={29 + 15 * row} style:fill={s.color} font-size="11">
+								{s.label}: {readout(s.values[hoverIndex] ?? NaN)}
+							</text>
+						{/each}
+					</g>
 				</g>
 			{/if}
 		</g>
 	</svg>
+	</div>
+	{#if credit}<div class="credit">{credit}</div>{/if}
 	{#if series.length > 1}
 		<div class="legend">
 			{#each series as s (s.id)}
-				<button class="key" class:off={hidden.has(s.id)} onclick={() => toggle(s.id)} aria-pressed={!hidden.has(s.id)}>
+				<button class="key" class:off={isHidden(s)} onclick={() => toggle(s.id)} aria-pressed={!isHidden(s)}>
 					<span class="swatch" style:background={s.color} class:dashed={s.dashed}></span>{s.label}
 				</button>
 			{/each}
@@ -308,8 +442,35 @@
 		margin: 0;
 		min-width: 0;
 	}
-	figcaption {
+	/* Fills its container. The plot takes whatever height the title, credit and legend leave. */
+	.graph.fill {
+		height: 100%;
+		display: flex;
+		flex-direction: column;
+	}
+	.graph.fill .plot {
+		flex: 1 1 0;
+		min-height: 0;
+		position: relative;
+	}
+	.graph.fill svg {
+		position: absolute;
+		inset: 0;
+	}
+	.caption-row {
+		display: flex;
+		align-items: flex-start;
+		gap: 12px;
 		margin-bottom: 4px;
+	}
+	.title {
+		flex: 1;
+		min-width: 0;
+	}
+	.actions {
+		flex: none;
+		display: flex;
+		gap: 4px;
 	}
 	h3 {
 		font-size: 15px;
@@ -329,6 +490,11 @@
 	}
 	.handle:active {
 		cursor: grabbing;
+	}
+	.credit {
+		color: var(--muted);
+		font-size: 11px;
+		margin-top: 2px;
 	}
 	.legend {
 		display: flex;

@@ -75,13 +75,21 @@ export const EXAMPLES: Example[] = [
 	},
 ];
 
-export async function fetchExampleCurve(files: string[]): Promise<LoadedCurve> {
+/** Fetches one or more curve files and reads them like uploads. Two get averaged. */
+export async function fetchCurve(urls: string[]): Promise<LoadedCurve> {
 	const texts = await Promise.all(
-		files.map(async (name) => {
-			const response = await fetch(`/dev-fixtures/${encodeURIComponent(name)}`);
+		urls.map(async (url) => {
+			const response = await fetch(url);
+			const name = decodeURIComponent(url.split('/').pop() ?? url);
 			if (!response.ok) throw new Error(`couldn't load ${name}`);
 			return { name, text: await response.text() };
 		}),
 	);
 	return curveFromTexts(texts);
+}
+
+export const DEV_FIXTURES_URL = '/dev-fixtures/';
+
+export function fetchExampleCurve(files: string[]): Promise<LoadedCurve> {
+	return fetchCurve(files.map((name) => DEV_FIXTURES_URL + encodeURIComponent(name)));
 }

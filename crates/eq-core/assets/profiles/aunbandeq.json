@@ -1,0 +1,23 @@
+{
+	"name": "AUNBandEQ",
+	"sample_rate": 48000,
+	"preamp": true,
+	"type_choices": [
+		"peak",
+		"low_shelf",
+		"high_shelf"
+	],
+	"notes": "Apple's EQ audio unit. Gain -96 to +24 dB is from Apple's AVAudioUnitEQ docs. 16 Hz and bandwidths of 0.01 to 5 octaves (Q 0.18 to 144) are from AutoEQ's notes.",
+	"slots": [
+		{"type": "low_shelf", "fc": [16, 20000], "gain": [-96, 24], "q": [0.18, 144]},
+		{"type": "peak", "fc": [16, 20000], "gain": [-96, 24], "q": [0.18, 144]},
+		{"type": "peak", "fc": [16, 20000], "gain": [-96, 24], "q": [0.18, 144]},
+		{"type": "peak", "fc": [16, 20000], "gain": [-96, 24], "q": [0.18, 144]},
+		{"type": "peak", "fc": [16, 20000], "gain": [-96, 24], "q": [0.18, 144]},
+		{"type": "peak", "fc": [16, 20000], "gain": [-96, 24], "q": [0.18, 144]},
+		{"type": "peak", "fc": [16, 20000], "gain": [-96, 24], "q": [0.18, 144]},
+		{"type": "peak", "fc": [16, 20000], "gain": [-96, 24], "q": [0.18, 144]},
+		{"type": "peak", "fc": [16, 20000], "gain": [-96, 24], "q": [0.18, 144]},
+		{"type": "high_shelf", "fc": [16, 20000], "gain": [-96, 24], "q": [0.18, 144]}
+	]
+}

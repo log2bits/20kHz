@@ -5,9 +5,9 @@
 	"goal": { "mode": "bounds_center", "upper": "data/iem_bound_upper.txt", "lower": "data/iem_bound_lower.txt" },
 	"profile": "Nothing X",
 	"expected": {
-		"note": "Prototype: 8 fixed bands, gain step 0.5, Q 0.1 to 10 step 0.1, no preamp (BAEQ_REG_BOOST=0). 51% outside before, 0% after, cost 0.00884.",
-		"prototype_cost": 0.00884,
-		"outside_before_percent": 51.0,
+		"note": "Prototype: 8 fixed bands, gain step 0.5, Q 0.1 to 10 step 0.1, no preamp (BAEQ_REG_BOOST=0). 51% outside before (47% aligned by least squares), 0% after, cost 0.00884 with the prototype's |z|^4 bounds cost. Bounds use least squares now, and the cost here is eq-core's own at that change.",
+		"prototype_cost": 0.01209,
+		"outside_before_percent": 46.6,
 		"outside_after_max_percent": 1.0,
 		"error_sd_after_max_db": 1.0,
 		"prototype_curves": "prototype/nothing_ear3_iem_bounds_curves.csv"

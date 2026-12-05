@@ -2,12 +2,13 @@
 //!
 //! Parameters are `[log10 fc, gain dB, log10 q]` per slot, then the level offset in dB.
 
+use super::error_shapes::{ErrorShapes, Misses};
 use super::quantize::snap_slot;
-use super::{Goal, Lock, LockKind, Regularization, SolveError, SolveRequest, TrebleQCap};
+use super::{FitLimits, Goal, Lock, Regularization, SolveError, SolveRequest, TrebleQCap, TypeLimits, Volume};
 use crate::curve::{Curve, Domain};
 use crate::filter::{Filter, FilterType, FrequencyBasis};
 use crate::grid::{interp_log, log_grid, AUDIBLE_MAX_HZ, AUDIBLE_MIN_HZ};
-use crate::profile::Slot;
+use crate::profile::{Slot, SlotType};
 use crate::smoothing::{smooth_onto, Smoothing};
 
 /// Points on the grid the answer is polished and reported on, log spaced from 20 Hz to 20 kHz.
@@ -17,16 +18,12 @@ pub const IDLE_GAIN_DB: f64 = 0.05;
 pub const PARAMS_PER_FILTER: usize = 3;
 /// How far the level offset may move from its starting guess, in dB.
 const OFFSET_SEARCH_DB: f64 = 30.0;
-/// Band exponent for target matching (plain least squares).
-const TARGET_EXPONENT: f64 = 2.0;
-/// Band exponent for bounds: nearly flat near the center, steep past the bounds.
-const BOUNDS_EXPONENT: f64 = 4.0;
 const DEFAULT_BOOST_PENALTY: f64 = 0.1;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum BandCost {
-	/// weight * |z|^exponent
-	Power { exponent: f64 },
+	/// weight * z^2, for targets and bounds alike.
+	Squared,
 	/// max(|z| - margin, 0)^2 plus a small cost on the EQ itself.
 	KeepShape,
 }
@@ -41,6 +38,8 @@ pub struct Problem {
 	pub(crate) response_unsmoothed: Vec<f64>,
 	pub(crate) center: Vec<f64>,
 	pub(crate) half_width: Vec<f64>,
+	/// The measurement error shapes the fit may take out of the miss, at a price.
+	pub(crate) error_shapes: Option<ErrorShapes>,
 	/// sqrt(weight / total weight) per point, zero outside the fit range.
 	pub(crate) point_weights: Vec<f64>,
 	/// 1 / sqrt(points), for terms that cover the whole range.
@@ -48,18 +47,34 @@ pub struct Problem {
 	pub(crate) erb_weights: Vec<f64>,
 	pub(crate) band_cost: BandCost,
 	pub(crate) regularization: Regularization,
+	/// Multiplies the band cost, from `SolveOptions::band_weight`.
+	pub(crate) band_weight: f64,
 	pub(crate) zero_mean: bool,
+	pub(crate) volume: Volume,
 	pub(crate) boost_penalty: f64,
 	pub(crate) max_boost: Option<f64>,
 	pub(crate) has_preamp: bool,
 	pub(crate) treble_q_cap: Option<TrebleQCap>,
 	pub(crate) slots: Vec<Slot>,
+	pub(crate) keep_order: bool,
+	/// Each slot's current type. When the solver picks types, it changes as filters are placed.
 	pub(crate) filter_types: Vec<FilterType>,
+	/// Types the solver may put in any unlocked slot. Empty when every slot keeps its type.
+	pub(crate) type_choices: Vec<SlotType>,
+	pub(crate) type_limits: TypeLimits,
+	/// Slots held at 0 dB because no type has room left for them. They don't count toward
+	/// the type limits.
+	pub(crate) parked: Vec<bool>,
+	fit_limits: FitLimits,
 	/// Every pair of peak slots, for the repulsion terms.
 	pub(crate) peak_pairs: Vec<(usize, usize)>,
-	/// Bounds per parameter. A locked filter's parameters have equal bounds.
+	/// Bounds per parameter: the device's, narrowed by the fit limits. A locked filter's
+	/// parameters have equal bounds.
 	pub(crate) lower: Vec<f64>,
 	pub(crate) upper: Vec<f64>,
+	/// The device's own bounds, which a lock is held to.
+	device_lower: Vec<f64>,
+	device_upper: Vec<f64>,
 	/// Slots holding a filter the user placed. The solver works around them.
 	pub(crate) locked: Vec<bool>,
 	pub(crate) initial_offset: f64,
@@ -85,46 +100,45 @@ impl Problem {
 		}
 
 		let frequencies = log_grid(points, AUDIBLE_MIN_HZ, AUDIBLE_MAX_HZ);
-		let compensation = match &request.compensation {
-			Some(curve) => {
-				check_curve(curve, "compensation")?;
-				interp_log(&frequencies, &curve.frequencies, &curve.values)
-			}
-			None => vec![0.0; frequencies.len()],
+		let on_grid = |curve: Option<&Curve>, name: &str| -> Result<Option<Vec<f64>>, SolveError> {
+			let Some(curve) = curve else { return Ok(None) };
+			check_curve(curve, name)?;
+			Ok(Some(interp_log(&frequencies, &curve.frequencies, &curve.values)))
 		};
-		let compensate = |curve: &Curve, values: Vec<f64>| -> Vec<f64> {
+		let compensation = on_grid(request.compensation.as_ref(), "compensation")?.unwrap_or_else(|| vec![0.0; frequencies.len()]);
+		let goal_compensation =
+			on_grid(request.goal_compensation.as_ref(), "target rig compensation")?.unwrap_or_else(|| compensation.clone());
+		let remove_df = |df: &[f64], curve: &Curve, values: Vec<f64>| -> Vec<f64> {
 			match curve.meta.domain {
-				Domain::Raw => values.iter().zip(&compensation).map(|(v, d)| v - d).collect(),
+				Domain::Raw => values.iter().zip(df).map(|(v, d)| v - d).collect(),
 				Domain::Compensated => values,
 			}
 		};
+		let compensate = |curve: &Curve, values: Vec<f64>| remove_df(&compensation, curve, values);
+		let compensate_goal = |curve: &Curve, values: Vec<f64>| remove_df(&goal_compensation, curve, values);
 		let measurement = &request.measurement;
 		let response = compensate(measurement, smooth_onto(measurement, options.smoothing, &frequencies));
 		let response_unsmoothed = compensate(measurement, smooth_onto(measurement, Smoothing::None, &frequencies));
 
-		let (center, half_width, band_cost, is_bounds) = match &request.goal {
+		let (center, half_width, band_cost, is_bounds): (Vec<f64>, Vec<f64>, BandCost, bool) = match &request.goal {
 			Goal::Target { target, tolerance } | Goal::Match { target, tolerance } => {
 				check_curve(target, "target")?;
 				let smoothing = if matches!(request.goal, Goal::Match { .. }) { options.smoothing } else { Smoothing::None };
-				let center = compensate(target, smooth_onto(target, smoothing, &frequencies));
+				let center = compensate_goal(target, smooth_onto(target, smoothing, &frequencies));
 				let half = frequencies.iter().map(|&f| tolerance.at(f)).collect();
-				(center, half, BandCost::Power { exponent: TARGET_EXPONENT }, false)
+				(center, half, BandCost::Squared, false)
 			}
 			Goal::BoundsCenter { upper, lower } | Goal::KeepShape { upper, lower } => {
 				check_curve(upper, "upper bound")?;
 				check_curve(lower, "lower bound")?;
-				let upper_values = compensate(upper, interp_log(&frequencies, &upper.frequencies, &upper.values));
-				let lower_values = compensate(lower, interp_log(&frequencies, &lower.frequencies, &lower.values));
+				let upper_values = compensate_goal(upper, interp_log(&frequencies, &upper.frequencies, &upper.values));
+				let lower_values = compensate_goal(lower, interp_log(&frequencies, &lower.frequencies, &lower.values));
 				if upper_values.iter().zip(&lower_values).any(|(u, l)| u <= l) {
 					return Err(SolveError("the upper bound has to sit above the lower bound everywhere".into()));
 				}
 				let center = upper_values.iter().zip(&lower_values).map(|(u, l)| (u + l) / 2.0).collect();
 				let half = upper_values.iter().zip(&lower_values).map(|(u, l)| (u - l) / 2.0).collect();
-				let cost = if matches!(request.goal, Goal::KeepShape { .. }) {
-					BandCost::KeepShape
-				} else {
-					BandCost::Power { exponent: BOUNDS_EXPONENT }
-				};
+				let cost = if matches!(request.goal, Goal::KeepShape { .. }) { BandCost::KeepShape } else { BandCost::Squared };
 				(center, half, cost, true)
 			}
 		};
@@ -142,11 +156,27 @@ impl Problem {
 		if total_weight <= 0.0 {
 			return Err(SolveError("nothing to fit: the fit range or weighting leaves no points".into()));
 		}
-		let point_weights = raw_weights.iter().map(|w| (w / total_weight).sqrt()).collect();
+		let point_weights: Vec<f64> = raw_weights.iter().map(|w| (w / total_weight).sqrt()).collect();
+		let measurement_error = options.measurement_error.as_ref().filter(|_| band_cost == BandCost::Squared);
+		let (half_width, error_shapes) = match measurement_error {
+			None => (half_width, None),
+			Some(error) => {
+				check_curve(&error.leftover, "measurement error")?;
+				for shape in &error.shapes {
+					check_curve(shape, "measurement error shape")?;
+				}
+				let leftover = interp_log(&frequencies, &error.leftover.frequencies, &error.leftover.values);
+				let widened: Vec<f64> = half_width.iter().zip(&leftover).map(|(half, extra)| half.hypot(*extra)).collect();
+				let shapes = ErrorShapes::new(&error.shapes, &frequencies, &widened, &point_weights);
+				(widened, Some(shapes))
+			}
+		};
 
 		let slots = profile.slots();
 		let filter_types: Vec<FilterType> = slots.iter().map(|s| s.slot_type.into()).collect();
-		let (lower, upper) = parameter_bounds(&slots, profile.cuts_only);
+		let only_cuts = profile.cuts_only || (options.volume == Volume::AvoidClipping && !profile.preamp);
+		let (device_lower, device_upper) = parameter_bounds(&slots, only_cuts);
+		let (lower, upper) = fit_bounds(&slots, &device_lower, &device_upper, &options.fit_limits);
 		let mut offsets: Vec<f64> = center.iter().zip(&response).map(|(c, r): (&f64, &f64)| c - r).collect();
 		offsets.sort_by(f64::total_cmp);
 		let middle = offsets.len() / 2;
@@ -155,7 +185,11 @@ impl Problem {
 		lower.push(initial_offset - OFFSET_SEARCH_DB);
 		upper.push(initial_offset + OFFSET_SEARCH_DB);
 
-		let boost_penalty = options.boost_penalty.unwrap_or(if profile.preamp && !options.zero_mean { DEFAULT_BOOST_PENALTY } else { 0.0 });
+		let keep_volume = options.volume == Volume::KeepVolume;
+		// Only the free mode keeps the old cost on boosts with a preamp. The other modes set the
+		// preamp from the result, so boosts cost nothing extra.
+		let boost_penalty =
+			options.boost_penalty.unwrap_or(if profile.preamp && options.volume == Volume::Free { DEFAULT_BOOST_PENALTY } else { 0.0 });
 		Ok(Problem {
 			basis: FrequencyBasis::new(&frequencies, profile.sample_rate),
 			erb_weights: erb_weights(&frequencies),
@@ -165,20 +199,31 @@ impl Problem {
 			response_unsmoothed,
 			center,
 			half_width,
+			error_shapes,
 			point_weights,
 			band_cost,
 			regularization: options.regularization.unwrap_or_else(|| Regularization::for_goal(&request.goal)),
-			zero_mean: options.zero_mean,
+			band_weight: options.band_weight.max(0.0),
+			// With a preamp the preamp keeps the volume, so the filters are free.
+			zero_mean: keep_volume && !profile.preamp,
+			volume: options.volume,
 			boost_penalty,
 			max_boost: profile.max_boost,
 			has_preamp: profile.preamp,
 			treble_q_cap: options.treble_q_cap,
+			keep_order: profile.keep_order,
 			slots,
+			type_choices: if options.free_types.is_some() { profile.type_choices.clone() } else { Vec::new() },
+			type_limits: options.free_types.unwrap_or_default(),
+			parked: vec![false; filter_types.len()],
+			fit_limits: options.fit_limits,
 			locked: vec![false; filter_types.len()],
 			peak_pairs: peak_pairs(&filter_types),
 			filter_types,
 			lower,
 			upper,
+			device_lower: device_lower.clone(),
+			device_upper: device_upper.clone(),
 			initial_offset,
 			seed: options.seed,
 			is_bounds,
@@ -202,10 +247,15 @@ impl Problem {
 	}
 
 	/// Holds each locked filter where it is, on the device grid, by pinning its bounds.
+	/// When the solver picks types, a lock's type is held too, and the other slots are parked
+	/// and refilled within the type limits.
 	pub(crate) fn lock(&mut self, locks: &[Lock]) -> Result<(), SolveError> {
 		for lock in locks {
 			if lock.slot >= self.filter_count() {
 				return Err(SolveError(format!("can't lock filter {}, the profile has {}", lock.slot + 1, self.filter_count())));
+			}
+			if let Some(slot_type) = lock.filter_type.filter(|slot_type| self.type_choices.contains(slot_type)) {
+				self.retype(lock.slot, slot_type);
 			}
 			let params = self.locked_params(lock);
 			let base = lock.slot * PARAMS_PER_FILTER;
@@ -214,21 +264,156 @@ impl Problem {
 				self.upper[base + k] = value;
 			}
 			self.locked[lock.slot] = true;
-			if lock.kind == LockKind::Tweak {
-				self.move_goal_by(lock.slot);
-			}
+		}
+		if self.picks_types() {
+			self.park_unlocked();
+			self.fill_parked_slots();
 		}
 		Ok(())
 	}
 
-	/// Adds a locked slot's curve to the center, which moves the target or both bounds.
-	fn move_goal_by(&mut self, slot: usize) {
-		let mut curve = vec![0.0; self.frequencies.len()];
-		// A locked slot's bounds are its values.
-		self.filter_curve_into(&self.lower, slot, &mut curve);
-		for (center, shift) in self.center.iter_mut().zip(curve) {
-			*center += shift;
+	pub(crate) fn picks_types(&self) -> bool {
+		!self.type_choices.is_empty()
+	}
+
+	/// The types a slot could hold: its own, unless the solver picks types and it isn't locked.
+	pub(crate) fn type_options(&self, slot: usize) -> Vec<SlotType> {
+		if self.picks_types() && !self.locked[slot] {
+			self.type_choices.clone()
+		} else {
+			vec![self.slots[slot].slot_type]
 		}
+	}
+
+	/// Whether one more filter of this type fits under its limit.
+	pub(crate) fn has_room_for(&self, slot_type: SlotType) -> bool {
+		let in_use = (0..self.filter_count()).filter(|&slot| !self.parked[slot] && self.slots[slot].slot_type == slot_type).count();
+		in_use < self.type_limits.limit(slot_type)
+	}
+
+	/// Each slot's type, or None for a parked one.
+	pub(crate) fn typing(&self) -> Vec<Option<SlotType>> {
+		(0..self.filter_count()).map(|slot| (!self.parked[slot]).then_some(self.slots[slot].slot_type)).collect()
+	}
+
+	/// Sets every unlocked slot's type, or parks it for None.
+	pub(crate) fn set_typing(&mut self, typing: &[Option<SlotType>]) {
+		for (slot, &wanted) in typing.iter().enumerate() {
+			if self.locked[slot] {
+				continue;
+			}
+			match wanted {
+				Some(slot_type) => self.retype(slot, slot_type),
+				None => self.park(slot),
+			}
+		}
+	}
+
+	/// Types to match `filters`, as drawn on screen. Filters doing something keep their type
+	/// while it has room, biggest first, so a stricter limit drops the weakest ones. The rest
+	/// are parked and refilled within the limits.
+	pub(crate) fn type_from_filters(&mut self, filters: &[Filter]) {
+		if !self.picks_types() {
+			return;
+		}
+		self.park_unlocked();
+		let wanted = |slot: usize| -> Option<(SlotType, f64)> {
+			let filter = filters.get(slot)?;
+			let slot_type = SlotType::from_filter_type(filter.filter_type)?;
+			(filter.gain.abs() >= IDLE_GAIN_DB && self.type_choices.contains(&slot_type)).then_some((slot_type, filter.gain.abs()))
+		};
+		let mut active: Vec<(usize, SlotType, f64)> = (0..self.filter_count())
+			.filter(|&slot| !self.locked[slot])
+			.filter_map(|slot| wanted(slot).map(|(t, size)| (slot, t, size)))
+			.collect();
+		active.sort_by(|a, b| b.2.total_cmp(&a.2).then(a.0.cmp(&b.0)));
+		for (slot, slot_type, _) in active {
+			if self.has_room_for(slot_type) {
+				self.retype(slot, slot_type);
+			}
+		}
+		self.fill_parked_slots();
+	}
+
+	pub(crate) fn park_unlocked(&mut self) {
+		for slot in 0..self.filter_count() {
+			if !self.locked[slot] {
+				self.park(slot);
+			}
+		}
+	}
+
+	/// Gives each parked slot the first type with room, peaks first, so a later fit can still
+	/// use it. A slot no type has room for stays parked.
+	pub(crate) fn fill_parked_slots(&mut self) {
+		for slot in 0..self.filter_count() {
+			if !self.parked[slot] || self.locked[slot] {
+				continue;
+			}
+			let preferred = [SlotType::Peak, SlotType::LowShelf, SlotType::HighShelf];
+			if let Some(slot_type) = preferred.into_iter().find(|&t| self.type_choices.contains(&t) && self.has_room_for(t)) {
+				self.retype(slot, slot_type);
+			}
+		}
+	}
+
+	/// Switches a slot's type, with the fit limits for the new type.
+	pub(crate) fn retype(&mut self, slot: usize, slot_type: SlotType) {
+		let base = slot * PARAMS_PER_FILTER;
+		self.slots[slot].slot_type = slot_type;
+		self.filter_types[slot] = slot_type.into();
+		self.parked[slot] = false;
+		if !self.locked[slot] {
+			let bounds = slot_fit_bounds(&self.device_lower[base..], &self.device_upper[base..], slot_type, &self.fit_limits);
+			for (k, (low, high)) in bounds.into_iter().enumerate() {
+				(self.lower[base + k], self.upper[base + k]) = (low, high);
+			}
+		}
+		self.peak_pairs = peak_pairs(&self.filter_types);
+	}
+
+	fn park(&mut self, slot: usize) {
+		let base = slot * PARAMS_PER_FILTER;
+		self.parked[slot] = true;
+		self.lower[base + 1] = 0.0;
+		self.upper[base + 1] = 0.0;
+	}
+
+	/// The gains a slot allows when in use, even while it's parked. A lock pins it.
+	pub(crate) fn gain_range(&self, slot: usize) -> (f64, f64) {
+		let gain = slot * PARAMS_PER_FILTER + 1;
+		if self.locked[slot] {
+			(self.lower[gain], self.upper[gain])
+		} else {
+			(self.device_lower[gain], self.device_upper[gain])
+		}
+	}
+
+	/// Where a slot's frequency and Q may go with this type, in log10. Lets the pursuit only
+	/// offer shapes a slot could take.
+	pub(crate) fn fit_range(&self, slot: usize, slot_type: SlotType) -> [(f64, f64); PARAMS_PER_FILTER] {
+		let base = slot * PARAMS_PER_FILTER;
+		slot_fit_bounds(&self.device_lower[base..], &self.device_upper[base..], slot_type, &self.fit_limits)
+	}
+
+	/// The same problem with its slots moved into `order`, as `reorder_slots` moves parameters.
+	pub(crate) fn with_slot_order(&self, order: &[usize]) -> Problem {
+		let mut reordered = self.clone();
+		for (position, &slot) in order.iter().enumerate() {
+			reordered.slots[position] = self.slots[slot].clone();
+			reordered.filter_types[position] = self.filter_types[slot];
+			reordered.parked[position] = self.parked[slot];
+			reordered.locked[position] = self.locked[slot];
+			for k in 0..PARAMS_PER_FILTER {
+				let (to, from) = (position * PARAMS_PER_FILTER + k, slot * PARAMS_PER_FILTER + k);
+				reordered.lower[to] = self.lower[from];
+				reordered.upper[to] = self.upper[from];
+				reordered.device_lower[to] = self.device_lower[from];
+				reordered.device_upper[to] = self.device_upper[from];
+			}
+		}
+		reordered.peak_pairs = peak_pairs(&reordered.filter_types);
+		reordered
 	}
 
 	/// A lock's parameters, inside the slot's limits and snapped to the device grid.
@@ -237,7 +422,7 @@ impl Problem {
 		let mut params = vec![0.0; self.param_count()];
 		let wanted = [lock.frequency.max(f64::MIN_POSITIVE).log10(), lock.gain, lock.q.max(f64::MIN_POSITIVE).log10()];
 		for (k, value) in wanted.into_iter().enumerate() {
-			params[base + k] = value.clamp(self.lower[base + k], self.upper[base + k]);
+			params[base + k] = value.clamp(self.device_lower[base + k], self.device_upper[base + k]);
 		}
 		snap_slot(self, &mut params, lock.slot);
 		[params[base], params[base + 1], params[base + 2]]
@@ -300,14 +485,19 @@ impl Problem {
 	pub(crate) fn output_order(&self, params: &[f64]) -> Vec<usize> {
 		let is_idle = |slot: usize| params[slot * PARAMS_PER_FILTER + 1].abs() < IDLE_GAIN_DB;
 		let mut order: Vec<usize> = (0..self.filter_count()).collect();
+		if self.keep_order {
+			return order;
+		}
 		let mut grouped = vec![false; self.filter_count()];
 		for first in 0..self.filter_count() {
 			if grouped[first] {
 				continue;
 			}
-			let positions: Vec<usize> = (first..self.filter_count()).filter(|&slot| self.slots[slot] == self.slots[first]).collect();
+			let positions: Vec<usize> = (first..self.filter_count()).filter(|&slot| self.interchangeable(slot, first)).collect();
 			let mut members = positions.clone();
-			members.sort_by(|&a, &b| is_idle(a).cmp(&is_idle(b)).then(params[a * PARAMS_PER_FILTER].total_cmp(&params[b * PARAMS_PER_FILTER])));
+			members.sort_by(|&a, &b| {
+				is_idle(a).cmp(&is_idle(b)).then(params[a * PARAMS_PER_FILTER].total_cmp(&params[b * PARAMS_PER_FILTER]))
+			});
 			for (&position, &member) in positions.iter().zip(&members) {
 				order[position] = member;
 				grouped[position] = true;
@@ -316,9 +506,16 @@ impl Problem {
 		order
 	}
 
+	/// Slots with the same limits. When the solver picks types, the type doesn't matter.
+	fn interchangeable(&self, a: usize, b: usize) -> bool {
+		let (a, b) = (&self.slots[a], &self.slots[b]);
+		(self.picks_types() || a.slot_type == b.slot_type) && a.fc == b.fc && a.gain == b.gain && a.q == b.q
+	}
+
 	/// `params` with the slots moved into `order`.
 	pub(crate) fn reorder_slots(&self, params: &[f64], order: &[usize]) -> Vec<f64> {
-		let mut reordered: Vec<f64> = order.iter().flat_map(|&slot| params[slot * PARAMS_PER_FILTER..(slot + 1) * PARAMS_PER_FILTER].iter().copied()).collect();
+		let mut reordered: Vec<f64> =
+			order.iter().flat_map(|&slot| params[slot * PARAMS_PER_FILTER..(slot + 1) * PARAMS_PER_FILTER].iter().copied()).collect();
 		reordered.push(params[self.offset_index()]);
 		reordered
 	}
@@ -328,8 +525,15 @@ impl Problem {
 		(0..self.frequencies.len()).filter(|&i| self.point_weights[i] > 0.0)
 	}
 
-	pub(crate) fn z(&self, i: usize, eq: f64, offset: f64) -> f64 {
-		(self.response[i] + eq + offset - self.center[i]) / self.half_width[i]
+	/// How far `response + eq + offset` misses the goal at each point, in half widths, after
+	/// taking out the likeliest measurement error.
+	pub(crate) fn misses(&self, eq: &[f64], offset: f64) -> Misses {
+		let z: Vec<f64> =
+			(0..self.frequencies.len()).map(|i| (self.response[i] + eq[i] + offset - self.center[i]) / self.half_width[i]).collect();
+		match &self.error_shapes {
+			Some(shapes) => shapes.remove_from(z),
+			None => Misses { z, shape_amounts: Vec::new() },
+		}
 	}
 }
 
@@ -357,6 +561,48 @@ fn parameter_bounds(slots: &[Slot], cuts_only: bool) -> (Vec<f64>, Vec<f64>) {
 		upper.extend([slot.fc.max().log10(), gain_max, slot.q.max().log10()]);
 	}
 	(lower, upper)
+}
+
+/// The device's bounds narrowed by the fit limits on Q and shelf frequency, all in log10.
+fn fit_bounds(slots: &[Slot], device_lower: &[f64], device_upper: &[f64], limits: &FitLimits) -> (Vec<f64>, Vec<f64>) {
+	let (mut lower, mut upper) = (device_lower.to_vec(), device_upper.to_vec());
+	for (index, slot) in slots.iter().enumerate() {
+		let base = index * PARAMS_PER_FILTER;
+		let bounds = slot_fit_bounds(&device_lower[base..], &device_upper[base..], slot.slot_type, limits);
+		for (k, (low, high)) in bounds.into_iter().enumerate() {
+			(lower[base + k], upper[base + k]) = (low, high);
+		}
+	}
+	(lower, upper)
+}
+
+/// One slot's bounds for a type: the device's (starting at `device_lower[0]`), narrowed by the
+/// fit limits on Q and shelf frequency.
+fn slot_fit_bounds(device_lower: &[f64], device_upper: &[f64], slot_type: SlotType, limits: &FitLimits) -> [(f64, f64); PARAMS_PER_FILTER] {
+	let split = limits.shelf_split_hz.log10();
+	let (q_wanted, fc_wanted) = match slot_type {
+		SlotType::Peak => ((limits.peak_q_min.log10(), limits.peak_q_max.log10()), (f64::NEG_INFINITY, f64::INFINITY)),
+		SlotType::LowShelf => ((limits.shelf_q_min.log10(), limits.shelf_q_max.log10()), (f64::NEG_INFINITY, split)),
+		SlotType::HighShelf => ((limits.shelf_q_min.log10(), limits.shelf_q_max.log10()), (split, f64::INFINITY)),
+	};
+	[
+		narrow((device_lower[0], device_upper[0]), fc_wanted),
+		(device_lower[1], device_upper[1]),
+		narrow((device_lower[2], device_upper[2]), q_wanted),
+	]
+}
+
+/// `device` narrowed to `wanted`. Where they don't overlap (a device whose shelves only go to
+/// Q 2, say), the device value nearest `wanted` wins.
+fn narrow(device: (f64, f64), wanted: (f64, f64)) -> (f64, f64) {
+	let (low, high) = (device.0.max(wanted.0), device.1.min(wanted.1));
+	if low <= high {
+		(low, high)
+	} else if device.1 < wanted.0 {
+		(device.1, device.1)
+	} else {
+		(device.0, device.0)
+	}
 }
 
 /// Weight of each log-spaced grid point on the ERB-number axis, summing to 1.

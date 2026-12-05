@@ -1,7 +1,7 @@
 //! Locks, the quick refit used while dragging, and the stepping solver.
 
 use eq_cli::job::Job;
-use eq_core::solver::{Lock, LockKind, Progress, Refitter, Solver, Stage};
+use eq_core::solver::{Lock, Progress, Refitter, Solver, Stage};
 use eq_core::SolveRequest;
 use std::path::Path;
 
@@ -27,7 +27,7 @@ fn run(mut solver: Solver) -> (Solver, Vec<Progress>) {
 }
 
 fn lock_at(frequency: f64, gain: f64, q: f64) -> Lock {
-	Lock { slot: LOCKED_SLOT, frequency, gain, q, kind: LockKind::Pin }
+	Lock { slot: LOCKED_SLOT, frequency, gain, q, filter_type: None }
 }
 
 #[test]
@@ -39,7 +39,9 @@ fn a_locked_filter_stays_put_through_every_stage() {
 	assert_eq!(done.stage, Stage::Done);
 	let solution = solver.solution().unwrap();
 	let output_index = solution.slot_order.iter().position(|&slot| slot == LOCKED_SLOT).unwrap();
-	let held_at = |filter: eq_core::Filter| (filter.frequency - 1000.0).abs() < 1e-9 && (filter.gain - 3.0).abs() < 1e-9 && (filter.q - 1.0).abs() < 1e-9;
+	let held_at = |filter: eq_core::Filter| {
+		(filter.frequency - 1000.0).abs() < 1e-9 && (filter.gain - 3.0).abs() < 1e-9 && (filter.q - 1.0).abs() < 1e-9
+	};
 	assert!(steps.iter().all(|progress| held_at(progress.filters[LOCKED_SLOT])));
 	assert!(held_at(done.filters[output_index]));
 	assert!(solution.cost.is_finite());
@@ -74,6 +76,16 @@ fn uniform_slots_come_out_by_frequency_with_unused_ones_last() {
 	let mut slots = solution.slot_order.clone();
 	slots.sort();
 	assert_eq!(slots, (0..solution.filters.len()).collect::<Vec<_>>());
+}
+
+#[test]
+fn keep_order_leaves_the_filters_in_slot_order() {
+	let mut request = request("nothing_ear3_iem_bounds", Some("Equalizer APO"));
+	request.profile.keep_order = true;
+	let (solver, reports) = run(Solver::new(&request, &[], None).unwrap());
+	let solution = solver.solution().unwrap();
+	assert_eq!(solution.slot_order, (0..solution.filters.len()).collect::<Vec<_>>());
+	assert_eq!(reports.last().unwrap().filters, solution.filters);
 }
 
 #[test]
@@ -132,45 +144,12 @@ fn stopping_mid_solve_gives_the_best_so_far() {
 #[test]
 fn a_lock_on_a_missing_slot_is_an_error() {
 	let request = request("logitech_bounds", None);
-	let lock = Lock { slot: 99, frequency: 1000.0, gain: 0.0, q: 1.0, kind: LockKind::Pin };
+	let lock = Lock { slot: 99, frequency: 1000.0, gain: 0.0, q: 1.0, filter_type: None };
 	assert!(Solver::new(&request, &[lock], None).is_err());
 	assert!(Refitter::new(&request)
 		.unwrap()
 		.refit(&Progress { stage: Stage::Fit, cost: 0.0, filters: Vec::new(), offset_db: 0.0 }, &[lock])
 		.is_err());
-}
-
-/// The response at 1 kHz after settling with one lock of `kind`: an unused filter set to +4 dB there.
-fn response_at_1k_with_a_boost(kind: LockKind) -> (f64, f64) {
-	const BOOST_HZ: f64 = 1000.0;
-	const BOOST_DB: f64 = 4.0;
-	let request = request("nothing_ear3_iem_bounds", Some("Equalizer APO"));
-	let (solver, _) = run(Solver::new(&request, &[], None).unwrap());
-	let solution = solver.solution().unwrap();
-	let unused = solution.filters.iter().position(|f| f.gain.abs() < 0.05).expect("APO leaves a filter unused here");
-	let solved = Progress { stage: Stage::Done, cost: solution.cost, filters: solution.filters.clone(), offset_db: 0.0 };
-	let refitter = Refitter::new(&request).unwrap();
-	let index_1k = refitter.report(&solved, &[]).unwrap().frequencies.iter().position(|&f| f >= BOOST_HZ).unwrap();
-	// Against the original goal, so a tweak shows up as a change.
-	let off_goal_at_1k = |progress: &Progress| {
-		let curves = refitter.curves(progress, &[]).unwrap();
-		curves.after[index_1k] - curves.center[index_1k]
-	};
-	let before = off_goal_at_1k(&solved);
-	let lock = Lock { slot: unused, frequency: BOOST_HZ, gain: BOOST_DB, q: 1.0, kind };
-	let (settled, _) = run(Solver::settle(&request, &[lock], &solved).unwrap());
-	let settled = settled.solution().unwrap();
-	let progress = Progress { stage: Stage::Done, cost: settled.cost, filters: settled.filters.clone(), offset_db: 0.0 };
-	(before, off_goal_at_1k(&progress))
-}
-
-#[test]
-fn a_tweak_stays_audible_and_a_pin_gets_fitted_around() {
-	let (before, tweaked) = response_at_1k_with_a_boost(LockKind::Tweak);
-	let (_, pinned) = response_at_1k_with_a_boost(LockKind::Pin);
-	println!("at 1 kHz vs the goal: before {before:.2} dB, tweaked {tweaked:.2} dB, pinned {pinned:.2} dB");
-	assert!(tweaked - before > 2.5, "the tweak should mostly survive");
-	assert!(pinned - before < tweaked - before - 1.0, "a pin should get partly undone");
 }
 
 #[test]
