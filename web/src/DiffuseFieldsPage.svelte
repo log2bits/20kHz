@@ -2,7 +2,7 @@
 	import DfChart from './components/DfChart.svelte';
 	import { builtinDiffuseFields, loadCore, type BuiltinDiffuseField } from './lib/core';
 
-	/** The writeup on how the app picks a DF for every curve. The chart and table come from the app's own DF list. */
+	/** The writeup on how the app picks a DF for every curve. The chart and the list come from the app's own DF list. */
 	let fields = $state<BuiltinDiffuseField[]>([]);
 	let error = $state('');
 
@@ -38,23 +38,22 @@
 		<p class="error">The DF list didn't load. {error}</p>
 	{:else if fields.length}
 		<DfChart {fields} />
-		<div class="table-scroll">
-			<table>
-				<thead>
-					<tr><th>DF</th><th>IEMs on</th><th>Headphones and earbuds on</th><th>Source</th></tr>
-				</thead>
-				<tbody>
-					{#each fields as field (field.id)}
-						<tr>
-							<td class="name">{field.name}</td>
-							<td>{#each field.iem_rigs as rig (rig)}<code>{rig}</code> {:else}<span class="muted">none</span>{/each}</td>
-							<td>{#each field.headphone_rigs as rig (rig)}<code>{rig}</code> {:else}<span class="muted">none</span>{/each}</td>
-							<td>{field.note}</td>
-						</tr>
+		<ol class="fields">
+			{#each fields as field, index (field.id)}
+				<li>
+					<h3><span class="swatch" style="background: var(--curve-{index + 1})"></span>{field.name}</h3>
+					{#each [{ label: 'IEMs on', rigs: field.iem_rigs }, { label: 'Headphones and earbuds on', rigs: field.headphone_rigs }] as use (use.label)}
+						{#if use.rigs.length}
+							<p class="rigs">
+								<span class="muted">{use.label}</span>
+								{#each use.rigs as rig (rig)}<code>{rig}</code>{/each}
+							</p>
+						{/if}
 					{/each}
-				</tbody>
-			</table>
-		</div>
+					<p class="source">{field.note}</p>
+				</li>
+			{/each}
+		</ol>
 	{:else}
 		<p class="muted">Loading the DF list.</p>
 	{/if}
@@ -174,33 +173,52 @@
 	li {
 		margin: 6px 0;
 	}
-	.table-scroll {
-		overflow-x: auto;
+	.fields {
+		list-style: none;
+		padding: 0;
+		margin: 16px 0;
+		display: grid;
+		gap: 10px;
 	}
-	table {
-		border-collapse: collapse;
-		font-size: 13.5px;
-		line-height: 1.45;
+	.fields li {
+		margin: 0;
+		padding: 12px 14px;
+		background: var(--panel);
+		border: 1px solid var(--grid);
+		border-radius: var(--radius);
 	}
-	th,
-	td {
-		text-align: left;
-		vertical-align: top;
-		padding: 8px 10px;
-		border-bottom: 1px solid var(--grid);
+	h3 {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		font-size: 15px;
 	}
-	th {
-		color: var(--muted);
-		font-weight: 600;
+	.swatch {
+		flex: none;
+		width: 16px;
+		height: 3px;
+		border-radius: 2px;
 	}
-	.name {
-		font-weight: 600;
-		white-space: nowrap;
+	.rigs {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px;
+		margin: 8px 0 0;
+		font-size: 13px;
 	}
 	code {
 		font-family: var(--font-mono);
 		font-size: 12px;
-		white-space: nowrap;
+		padding: 1px 6px;
+		background: var(--raised);
+		border-radius: 4px;
+	}
+	.source {
+		margin: 8px 0 0;
+		font-size: 14px;
+		line-height: 1.5;
+		color: var(--text-secondary);
 	}
 	.error {
 		color: var(--danger);
