@@ -34,7 +34,8 @@ pub struct Resampled {
 
 /// Puts `(hz, db)` points on the grid. Where the source has more than one point per grid step
 /// they're averaged over the step, so a dense raw measurement doesn't alias. Elsewhere it
-/// interpolates linearly in log frequency.
+/// follows a monotone cubic in log frequency, which bends through sparse points, like a
+/// hand-traced target's, without a corner at each one or overshooting them.
 pub fn resample(points: &[(f64, f64)]) -> Option<Resampled> {
 	let mut sorted: Vec<(f64, f64)> = points.iter().copied().filter(|(hz, db)| *hz > 0.0 && hz.is_finite() && db.is_finite()).collect();
 	sorted.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -44,6 +45,7 @@ pub fn resample(points: &[(f64, f64)]) -> Option<Resampled> {
 	}
 	let positions: Vec<f64> = sorted.iter().map(|(hz, _)| position_of(*hz)).collect();
 	let levels: Vec<f64> = sorted.iter().map(|(_, db)| *db).collect();
+	let slopes = monotone_slopes(&positions, &levels);
 	let mut values = Vec::with_capacity(GRID_POINTS);
 	let mut lower = 0;
 	for index in 0..GRID_POINTS {
@@ -61,14 +63,45 @@ pub fn resample(points: &[(f64, f64)]) -> Option<Resampled> {
 			levels[levels.len() - 1]
 		} else {
 			let span = positions[lower + 1] - positions[lower];
-			let fraction = (center - positions[lower]) / span;
-			levels[lower] + fraction * (levels[lower + 1] - levels[lower])
+			let share = (center - positions[lower]) / span;
+			let (squared, cubed) = (share * share, share * share * share);
+			(2.0 * cubed - 3.0 * squared + 1.0) * levels[lower]
+				+ (cubed - 2.0 * squared + share) * span * slopes[lower]
+				+ (-2.0 * cubed + 3.0 * squared) * levels[lower + 1]
+				+ (cubed - squared) * span * slopes[lower + 1]
 		};
 		values.push(value as f32);
 	}
 	let first = positions[0].ceil().clamp(0.0, (GRID_POINTS - 1) as f64) as usize;
 	let last = positions[positions.len() - 1].floor().clamp(0.0, (GRID_POINTS - 1) as f64) as usize;
 	Some(Resampled { values, first, last: last.max(first) })
+}
+
+/// The slope at each point that keeps a cubic through them from overshooting (Fritsch and
+/// Carlson). Flat where the points turn around.
+fn monotone_slopes(positions: &[f64], levels: &[f64]) -> Vec<f64> {
+	let count = levels.len();
+	let secants: Vec<f64> =
+		(0..count - 1).map(|index| (levels[index + 1] - levels[index]) / (positions[index + 1] - positions[index])).collect();
+	(0..count)
+		.map(|index| {
+			if index == 0 {
+				return secants[0];
+			}
+			if index == count - 1 {
+				return secants[count - 2];
+			}
+			let (before, after) = (secants[index - 1], secants[index]);
+			if before * after <= 0.0 {
+				return 0.0;
+			}
+			let width_before = positions[index] - positions[index - 1];
+			let width_after = positions[index + 1] - positions[index];
+			let weight_before = 2.0 * width_after + width_before;
+			let weight_after = width_after + 2.0 * width_before;
+			(weight_before + weight_after) / (weight_before / before + weight_after / after)
+		})
+		.collect()
 }
 
 #[cfg(test)]
@@ -88,6 +121,17 @@ mod tests {
 		let curve = resample(&points).unwrap();
 		assert!((curve.values[GRID_POINTS / 2] - 15.0).abs() < 0.1);
 		assert_eq!((curve.first, curve.last), (0, GRID_POINTS - 1));
+	}
+
+	#[test]
+	fn sparse_points_bend_smoothly_without_overshoot() {
+		let points = [(20.0, 0.0), (200.0, 0.0), (2000.0, 10.0), (20000.0, 10.0)];
+		let curve = resample(&points).unwrap();
+		assert!(curve.values.iter().all(|value| (-1e-4..=10.0001).contains(value)));
+		let around = |hz: f64| curve.values[position_of(hz).round() as usize];
+		// A straight line would kink at 200 Hz. The cubic eases in, so just after it is still low.
+		assert!(around(260.0) < 0.5);
+		assert!((around(632.0) - 5.0).abs() < 0.3);
 	}
 
 	#[test]

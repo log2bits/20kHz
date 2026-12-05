@@ -6,6 +6,7 @@ import { colorsByStart } from './curveColors';
 import { DISPLAY_GRID, fillGaps, levelOf, resample, shift, smooth, subtract } from './curveMath';
 import { evaluate, ExpressionError, parse, references } from './expression';
 import type { LoadedCurve } from './loading';
+import { adjustmentCurve, hasAdjustments, NO_ADJUSTMENTS, type Adjustments } from './targetAdjust';
 import type { Inputs } from './request';
 import type { Setup } from './setup.svelte';
 import type { Studio } from './studio.svelte';
@@ -13,6 +14,8 @@ import type { Curve, CurveMeta } from './types';
 
 export const NO_COMPENSATION = 'none';
 export const CUSTOM_COMPENSATION = 'custom';
+/** The DF the curve's own site publishes, or one estimated from its measurements. */
+export const SOURCE_COMPENSATION = 'source';
 /** 1/N octave. 0 is no smoothing. */
 export const SMOOTHING_CHOICES = [0, 3, 6, 12, 24, 48];
 /** Light enough to keep every real feature, enough to take the measurement noise off. */
@@ -30,12 +33,16 @@ interface ItemCommon {
 	tag: number;
 	name: string;
 	display: Display;
-	/** NO_COMPENSATION, a built-in DF's id or CUSTOM_COMPENSATION. */
+	/** NO_COMPENSATION, a built-in DF's id, SOURCE_COMPENSATION or CUSTOM_COMPENSATION. */
 	df: string;
 	customDf: LoadedCurve | null;
+	/** The DF that came with it from the database, if any. */
+	sourceDf: LoadedCurve | null;
 	smoothing: number;
 	/** Shifted so it averages 0 dB from 200 Hz to 2 kHz, to line up with the others. */
 	leveled: boolean;
+	/** Bass, tilt, treble and ear gain on top, like squig.link's target adjustments. */
+	adjust: Adjustments;
 	/** The search entry or database measurement it came from, if any. */
 	catalogId: string | null;
 	/** Something to know before trusting it, like a DF that's only a guess. */
@@ -59,7 +66,7 @@ export interface ExpressionItem extends ItemCommon {
 export type LibraryItem = CurveItem | BoundsItem | ExpressionItem;
 /** Anything that can be a measurement or a target curve. */
 export type LineItem = CurveItem | ExpressionItem;
-export type ItemSettings = Partial<Pick<ItemCommon, 'name' | 'display' | 'smoothing' | 'leveled'>> & { expression?: string };
+export type ItemSettings = Partial<Pick<ItemCommon, 'name' | 'display' | 'smoothing' | 'leveled' | 'adjust'>> & { expression?: string };
 
 type KindFields = Omit<CurveItem, keyof ItemCommon> | Omit<BoundsItem, keyof ItemCommon> | Omit<ExpressionItem, keyof ItemCommon>;
 /** What a new item needs. The rest gets defaults. */
@@ -135,12 +142,18 @@ export class Library {
 	dfCurve(item: LibraryItem): Curve | null {
 		if (item.kind === 'expression') return null;
 		if (item.df === CUSTOM_COMPENSATION) return item.customDf?.curve ?? null;
+		if (item.df === SOURCE_COMPENSATION) return item.sourceDf?.curve ?? null;
 		return this.setup.compensations.find((compensation) => compensation.id === item.df)?.curve ?? null;
 	}
 
 	/** A line as one curve for the solver. An expression is its drawn values, compensated. */
 	curveOf(item: LineItem): Curve {
-		if (item.kind === 'curve') return item.source.curve;
+		if (item.kind === 'curve') {
+			const curve = item.source.curve;
+			if (!hasAdjustments(item.adjust)) return curve;
+			const added = adjustmentCurve(item.adjust, curve.frequencies);
+			return { ...curve, values: curve.values.map((value, index) => value + added[index]) };
+		}
 		const meta: CurveMeta = { name: item.name, rig: 'other', domain: 'compensated', kind: 'over_ear', channel: 'average', coupling: '', source: item.expression, measurer: '', date: '' };
 		return { frequencies: [...DISPLAY_GRID], values: fillGaps(this.drawn.get(item.id)?.values ?? NO_VALUES), meta, history: [] };
 	}
@@ -168,9 +181,11 @@ export class Library {
 	private drawSource(item: CurveItem | BoundsItem): DrawnItem {
 		const df = this.dfCurve(item);
 		const dfValues = df ? resample(df.frequencies, df.values) : null;
+		const added = hasAdjustments(item.adjust) ? adjustmentCurve(item.adjust, DISPLAY_GRID) : null;
 		const prepare = (curve: Curve) => {
 			let values = resample(curve.frequencies, curve.values);
 			if (dfValues) values = subtract(values, dfValues);
+			if (added) values = values.map((value, index) => value + added[index]);
 			return item.smoothing > 0 ? smooth(values, item.smoothing) : values;
 		};
 		if (item.kind === 'curve') {
@@ -201,6 +216,10 @@ export class Library {
 				operands.set(tag, drawnOperand.values);
 			}
 			let values = evaluate(expression, operands, DISPLAY_GRID.length);
+			if (hasAdjustments(item.adjust)) {
+				const added = adjustmentCurve(item.adjust, DISPLAY_GRID);
+				values = values.map((value, index) => value + added[index]);
+			}
 			if (item.smoothing > 0) values = smooth(fillGaps(values), item.smoothing);
 			return { values: item.leveled ? shift(values, -levelOf(values)) : values };
 		} catch (error) {
@@ -216,8 +235,10 @@ export class Library {
 			display: 'solid',
 			df: NO_COMPENSATION,
 			customDf: null,
+			sourceDf: null,
 			smoothing: fields.kind === 'expression' ? 0 : DEFAULT_SMOOTHING,
 			leveled: true,
+			adjust: { ...NO_ADJUSTMENTS },
 			catalogId: null,
 			warning: null,
 			...fields,

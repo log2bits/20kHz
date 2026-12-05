@@ -8,6 +8,7 @@ import type { Curve } from './types';
 const DATABASE_URL = `${import.meta.env.BASE_URL}db/`;
 const CATALOG_FILE = 'catalog.json.zst';
 const SHAPES_FILE = 'shapes.bin.zst';
+const TARGETS_FILE = 'targets.bin';
 const CURVES_FILE = 'curves.bin';
 
 export type ProductCategory = 'iem' | 'earbuds' | 'headphones';
@@ -50,12 +51,37 @@ export interface ProductDetail extends ProductSummary {
 
 export interface DatabaseTarget {
 	target: number;
+	/** Its rig's Diffuse Field in the targets file. Left out when it's already compensated. */
+	df?: number;
+	/** How many sites publish it. */
+	sites?: number;
 	name: string;
 	kind: 'curve' | 'bounds';
 	category: ProductCategory;
 	credit: string;
 	url?: string;
 	dev_only?: boolean;
+}
+
+/** One measurement's channels, and its site's DF with where that came from. */
+export interface MeasurementCurves {
+	channels: Curve[];
+	df: Curve | null;
+	compensation: Compensation;
+}
+
+export interface TargetCurves {
+	/** One for a target, upper then lower for bounds. */
+	curves: Curve[];
+	/** The DF of the rig it was drawn on. Null when it's already compensated. */
+	df: Curve | null;
+}
+
+/** Why a site's DF may be off, or null when it's the site's own. */
+export function compensationWarning(compensation: Compensation, site: string): string | null {
+	if (compensation === 'estimated') return `${site} doesn't publish a DF target, so its DF is estimated from its measurements.`;
+	if (compensation === 'none') return `${site} doesn't publish a DF target and has too few measurements to estimate one, so it uses a typical DF.`;
+	return null;
 }
 
 export interface Totals {
@@ -96,12 +122,12 @@ export class MeasurementDb {
 	/** Call once the wasm core is loaded. A missing database leaves search to the other entries. */
 	async load(): Promise<void> {
 		try {
-			const [catalog, shapes] = await Promise.all([fetchBytes(CATALOG_FILE), fetchBytes(SHAPES_FILE)]);
-			if (!catalog || !shapes) {
+			const [catalog, shapes, targetFile] = await Promise.all([fetchBytes(CATALOG_FILE), fetchBytes(SHAPES_FILE), fetchBytes(TARGETS_FILE)]);
+			if (!catalog || !shapes || !targetFile) {
 				this.status = 'missing';
 				return;
 			}
-			this.database = new MeasurementDatabase(catalog, shapes);
+			this.database = new MeasurementDatabase(catalog, shapes, targetFile);
 			this.totals = JSON.parse(this.database.totals());
 			const targets: DatabaseTarget[] = JSON.parse(this.database.targets());
 			this.targets = targets.filter((target) => import.meta.env.DEV || !target.dev_only);
@@ -141,17 +167,18 @@ export class MeasurementDb {
 		return JSON.parse(json);
 	}
 
-	/** One measurement's left and right curves, fetching the curve file the first time. */
-	async curves(measurement: number): Promise<Curve[]> {
+	/** One measurement's left and right curves and its DF, fetching the curve file the first time. */
+	async curves(measurement: number): Promise<MeasurementCurves> {
 		const database = await this.withCurves();
-		const channels: { left: Curve | null; right: Curve | null } = JSON.parse(database.curves(measurement));
-		return [channels.left, channels.right].filter((curve): curve is Curve => curve !== null);
+		const read: { left: Curve | null; right: Curve | null; df: Curve | null; compensation: Compensation } = JSON.parse(database.curves(measurement));
+		const channels = [read.left, read.right].filter((curve): curve is Curve => curve !== null);
+		return { channels, df: read.df, compensation: read.compensation };
 	}
 
-	/** A target's curve, or bounds' upper then lower. */
-	async targetCurves(target: number): Promise<Curve[]> {
-		const database = await this.withCurves();
-		return JSON.parse(database.target_curves(target));
+	/** A target's curve, or bounds' upper then lower, with the DF they come off by. */
+	targetCurves(target: number): TargetCurves {
+		if (!this.database) throw new Error("The measurement database isn't loaded");
+		return JSON.parse(this.database.target_curves(target));
 	}
 
 	private async withCurves(): Promise<MeasurementDatabase> {

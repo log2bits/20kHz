@@ -6,6 +6,7 @@
 	import { SMOOTHING_CHOICES, type Library, type LibraryItem } from '../lib/library.svelte';
 	import type { LoadedCurve } from '../lib/loading';
 	import type { Sources } from '../lib/sources.svelte';
+	import { adjustmentsFromLink, type Adjustments } from '../lib/targetAdjust';
 	import type { NamedCurve } from '../lib/types';
 
 	let { library, sources, item, compensations }: { library: Library; sources: Sources; item: LibraryItem; compensations: NamedCurve[] } = $props();
@@ -21,6 +22,31 @@
 				: [],
 	);
 	const drawn = $derived(library.drawn.get(item.id));
+
+	const ADJUST_FIELDS: { field: keyof Adjustments; label: string; step: number; title: string }[] = [
+		{ field: 'bass', label: 'Bass, dB', step: 1, title: 'A low shelf at 105 Hz' },
+		{ field: 'tilt', label: 'Tilt, dB/oct', step: 0.1, title: 'Tilts the whole curve, in dB per octave' },
+		{ field: 'treble', label: 'Treble, dB', step: 0.5, title: 'A high shelf at 2.5 kHz' },
+		{ field: 'ear', label: 'Ear gain, dB', step: 0.5, title: 'A peak at 2.75 kHz' },
+	];
+	let linkError = $state('');
+
+	function setAdjust(field: keyof Adjustments, text: string) {
+		const value = Number(text);
+		if (Number.isFinite(value)) library.change(item.id, { adjust: { ...item.adjust, [field]: value } });
+	}
+
+	function readLink(text: string) {
+		linkError = '';
+		if (!text.trim()) return;
+		try {
+			const adjustments = adjustmentsFromLink(text.trim());
+			if (adjustments) library.change(item.id, { adjust: adjustments });
+			else linkError = 'That link has no bass, tilt, treble or ear numbers.';
+		} catch {
+			linkError = "That isn't a link.";
+		}
+	}
 
 	function exportText() {
 		if (drawn) saveText(curveText(item.name, drawn), item.name);
@@ -54,6 +80,7 @@
 			{compensations}
 			value={item.df}
 			customDf={item.customDf}
+			sourceDf={item.sourceDf}
 			onchoose={(id) => library.chooseDf(item.id, id)}
 			onupload={(files) => sources.uploadDf(item.id, files)}
 		/>
@@ -74,6 +101,25 @@
 		</label>
 	</div>
 	<p class="hint">Smoothing only changes the drawing. The EQ always fits the full detail. Lining up shifts the curve so it averages 0 dB from 200 Hz to 2 kHz, like the others.</p>
+
+	{#if item.kind !== 'bounds'}
+		<fieldset class="adjust">
+			<legend>Adjust, like squig.link's target tools</legend>
+			<div class="adjust-row">
+				{#each ADJUST_FIELDS as { field, label, step, title } (field)}
+					<label class="field" {title}>
+						<span>{label}</span>
+						<input type="number" inputmode="decimal" {step} value={item.adjust[field]} onchange={(event) => setAdjust(field, event.currentTarget.value)} />
+					</label>
+				{/each}
+			</div>
+			<label class="field">
+				<span>Or paste a squig.link share link</span>
+				<input placeholder="https://...&bass=8&tilt=-0.4&treble=0&ear=0" onchange={(event) => readLink(event.currentTarget.value)} />
+			</label>
+			{#if linkError}<p class="error">{linkError}</p>{/if}
+		</fieldset>
+	{/if}
 
 	{#if item.warning}<p class="warning">{item.warning}</p>{/if}
 
@@ -149,6 +195,32 @@
 	code {
 		font-family: var(--font-mono);
 		color: var(--text-secondary);
+	}
+	.adjust {
+		border: 1px solid var(--grid);
+		border-radius: var(--radius);
+		padding: 6px 10px 10px;
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		margin: 0;
+	}
+	.adjust legend {
+		font-size: 12px;
+		color: var(--text-secondary);
+		padding: 0 4px;
+	}
+	.adjust-row {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: 8px;
+	}
+	.adjust-row span {
+		font-size: 11.5px;
+	}
+	.adjust-row input {
+		width: 100%;
+		box-sizing: border-box;
 	}
 	.export {
 		align-self: flex-start;

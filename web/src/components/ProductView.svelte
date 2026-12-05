@@ -1,6 +1,6 @@
 <script lang="ts">
 	import WarningIcon from './WarningIcon.svelte';
-	import { CATEGORY_LABELS, productName, type MeasurementInfo } from '../lib/database.svelte';
+	import { CATEGORY_LABELS, compensationWarning, productName } from '../lib/database.svelte';
 	import type { Library } from '../lib/library.svelte';
 	import { databaseEntryId, type Sources } from '../lib/sources.svelte';
 
@@ -10,9 +10,6 @@
 	const detail = $derived(sources.database.product(product));
 	const averaging = $derived(sources.loading.includes(`average-${product}`));
 
-	function warningFor(info: MeasurementInfo): string | null {
-		return info.rig === 'Unknown' ? "The rig isn't stated, so the DF this takes off is a guess." : null;
-	}
 
 	function plural(count: number, word: string): string {
 		return `${count} ${word}${count === 1 ? '' : 's'}`;
@@ -44,7 +41,7 @@
 			{#each detail.measurement_list as info (info.measurement)}
 				{@const added = library.isAdded(databaseEntryId(info.measurement))}
 				{@const loading = sources.loading.includes(databaseEntryId(info.measurement))}
-				{@const warning = warningFor(info)}
+				{@const warning = compensationWarning(info.compensation, info.site)}
 				<li>
 					<div class="who">
 						<span class="measurer">{info.measurer}</span>

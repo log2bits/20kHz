@@ -3,9 +3,9 @@
 
 import { databaseTargetEntries, type CatalogEntry } from './catalog';
 import { averageCurves } from './core';
-import { MeasurementDb, productName, type MeasurementInfo, type ProductCategory, type ProductSummary } from './database.svelte';
+import { compensationWarning, MeasurementDb, productName, type MeasurementInfo, type ProductCategory, type ProductSummary } from './database.svelte';
 import { tagList } from './expression';
-import { NO_COMPENSATION, type Library, type LibraryItem, type NewItem } from './library.svelte';
+import { NO_COMPENSATION, SOURCE_COMPENSATION, type Library, type LibraryItem, type NewItem } from './library.svelte';
 import { curveFromFiles, fetchCurve, fetchExampleCurve, type Example, type LoadedCurve } from './loading';
 import type { Setup } from './setup.svelte';
 import type { Curve, Rig } from './types';
@@ -102,9 +102,12 @@ export class Sources {
 			};
 			const fromEntry = { name: entry.name, catalogId: entry.id, df: entry.df ?? NO_COMPENSATION };
 			if (entry.databaseTarget !== undefined) {
-				const loaded = (await this.database.targetCurves(entry.databaseTarget)).map((curve) => credited({ curve, note: entry.source ?? '', warnings: [] }));
-				if (entry.kind === 'bounds') this.library.add({ ...fromEntry, kind: 'bounds', upper: loaded[0], lower: loaded[1] });
-				else this.library.add({ ...fromEntry, kind: 'curve', source: loaded[0] });
+				const { curves, df } = this.database.targetCurves(entry.databaseTarget);
+				const loaded = curves.map((curve) => credited({ curve, note: entry.source ?? '', warnings: [] }));
+				const sourceDf = df && { curve: df, note: `The DF of the rig ${entry.source ?? 'its site'} drew it on.`, warnings: [] };
+				const fromDatabase = { ...fromEntry, sourceDf };
+				if (entry.kind === 'bounds') this.library.add({ ...fromDatabase, kind: 'bounds', upper: loaded[0], lower: loaded[1] });
+				else this.library.add({ ...fromDatabase, kind: 'curve', source: loaded[0] });
 			} else if (entry.kind === 'bounds') {
 				const [upper, lower] = await Promise.all([fetchCurve([entry.upper!]), fetchCurve([entry.lower!])]);
 				this.library.add({ ...fromEntry, kind: 'bounds', upper: credited(upper), lower: credited(lower) });
@@ -122,16 +125,18 @@ export class Sources {
 	/** One measurement from the database, left and right averaged, credited to who made it. */
 	private async measurementItem(product: ProductSummary, info: MeasurementInfo): Promise<NewItem> {
 		const name = `${productName(product)}${info.sample ? `, ${info.sample}` : ''} (${info.measurer})`;
-		const channels = await this.database.curves(info.measurement);
+		const { channels, df, compensation } = await this.database.curves(info.measurement);
 		const curve = channels.length > 1 ? averageCurves(channels) : channels[0];
 		curve.meta = { ...channels[0].meta, name, channel: channels.length > 1 ? 'average' : channels[0].meta.channel };
 		const note = `${info.label}, from ${info.site}${channels.length > 1 ? ', left and right averaged' : ''}`;
+		const sourceNote = compensation === 'target' ? `${info.site}'s own DF target.` : (compensationWarning(compensation, info.site) ?? '');
 		return {
 			kind: 'curve',
 			name,
 			catalogId: databaseEntryId(info.measurement),
-			df: databaseDf(curve.meta.rig, product.category),
-			warning: info.rig === 'Unknown' ? `The rig isn't stated, so its DF is a guess.` : null,
+			df: df ? SOURCE_COMPENSATION : databaseDf(curve.meta.rig, product.category),
+			sourceDf: df && { curve: df, note: sourceNote, warnings: [] },
+			warning: df ? compensationWarning(compensation, info.site) : "The site's DF isn't known, so this guesses one from the rig.",
 			source: { curve, note, warnings: [] },
 		};
 	}

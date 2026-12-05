@@ -52,6 +52,10 @@ pub struct Grouped {
 	family_names: Vec<String>,
 	family_measurements: Vec<usize>,
 	family_shapes: Vec<Option<Vec<f32>>>,
+	/// Per catalog site: its folder on the source, what it measures, and its Diffuse Field.
+	pub site_folders: Vec<String>,
+	pub site_categories: Vec<Category>,
+	pub site_dfs: Vec<Option<Vec<f32>>>,
 }
 
 /// One kept measurement, before it gets its place in the catalog.
@@ -206,6 +210,11 @@ pub fn group(
 	for (site, kind) in catalog_sites.iter_mut().zip(&compensated.site_compensation) {
 		site.compensation = *kind;
 	}
+	let site_categories: Vec<Category> = catalog_sites
+		.iter()
+		.zip(&site_folders)
+		.map(|(site, folder)| site_category(&site.source, sites.iter().find(|info| info.source == site.source && &info.folder == folder)))
+		.collect();
 	let shapes = mean_shapes(products.len(), &measurements.product, &compensated.shapes);
 	let family_shapes = mean_shapes(family_keys.len(), &products_to_families(&products, &measurements.product), &compensated.shapes);
 	let mut family_measurements = vec![0; family_keys.len()];
@@ -232,6 +241,20 @@ pub fn group(
 		family_names,
 		family_measurements,
 		family_shapes,
+		site_folders,
+		site_categories,
+		site_dfs: compensated.site_dfs,
+	}
+}
+
+/// What a site measures, for its targets. Sites name it, except headphonedatabase.com.
+fn site_category(source: &str, info: Option<&SiteInfo>) -> Category {
+	match info.and_then(|site| site.category.as_deref()) {
+		Some("Headphones") => Category::Headphones,
+		Some("Earbuds") => Category::Earbuds,
+		Some(_) => Category::Iem,
+		None if source == "headphonedatabase" => Category::Headphones,
+		None => Category::Iem,
 	}
 }
 
@@ -323,7 +346,7 @@ fn site_entry(record: &Record, sites: &[SiteInfo]) -> Site {
 			None => origin_of(&record.url),
 		}
 	};
-	Site { source: record.source.clone(), name: record.measurer.clone(), url, compensation: Compensation::None }
+	Site { source: record.source.clone(), name: record.measurer.clone(), url, compensation: Compensation::None, df: None }
 }
 
 fn origin_of(url: &str) -> String {

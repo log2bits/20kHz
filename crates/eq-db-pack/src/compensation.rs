@@ -50,6 +50,8 @@ pub struct Compensated {
 	/// Each measurement's shape, or None when nothing sensible came out.
 	pub shapes: Vec<Option<Vec<f32>>>,
 	pub site_compensation: Vec<Compensation>,
+	/// Each site's Diffuse Field on the grid: its own target or the estimate.
+	pub site_dfs: Vec<Option<Vec<f32>>>,
 }
 
 /// More than this between a shape's highest and lowest point is a broken curve, not a
@@ -112,7 +114,7 @@ pub fn compensate(measured: &[Measured], site_targets: &[Option<Vec<f32>>]) -> C
 			(span.is_finite() && span <= MAX_SHAPE_SPAN_DB).then_some(shape)
 		})
 		.collect();
-	Compensated { shapes, site_compensation }
+	Compensated { shapes, site_compensation, site_dfs: targets }
 }
 
 #[cfg(test)]

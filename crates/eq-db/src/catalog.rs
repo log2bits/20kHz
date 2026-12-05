@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::DbError;
 
-pub const CATALOG_FORMAT: u32 = 2;
+pub const CATALOG_FORMAT: u32 = 3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -27,9 +27,12 @@ pub struct Site {
 	pub source: String,
 	pub name: String,
 	pub url: String,
-	/// How its curves were compensated for similarity: the site's own Diffuse Field target,
-	/// or one estimated from its measurements when it ships none.
+	/// Where its Diffuse Field came from: the site's own target, or one estimated from its
+	/// measurements when it ships none.
 	pub compensation: Compensation,
+	/// That Diffuse Field, as a curve in the targets file.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub df: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -68,8 +71,9 @@ pub struct Measurements {
 	pub url: Vec<String>,
 }
 
-/// A target to EQ toward: one curve, or an upper and lower bound to land between.
-/// Stored as drawn, with any Diffuse Field already taken out.
+/// A target to EQ toward: one curve, or an upper and lower bound to land between. Stored as
+/// its site drew it, on that site's rig, with `df` to take off. Without a `df` it's already
+/// compensated.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Target {
 	pub name: String,
@@ -79,12 +83,25 @@ pub struct Target {
 	pub credit: String,
 	#[serde(default, skip_serializing_if = "String::is_empty")]
 	pub url: String,
-	/// Its curves in the blob, after every measurement's: one for a curve, upper then lower
-	/// for bounds.
+	/// Its curves in the targets file: one for a curve, upper then lower for bounds.
 	pub first_curve: u32,
+	/// The Diffuse Field of the rig it was drawn on, as a curve in the targets file.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub df: Option<u32>,
+	/// How many sites publish it, a rough guide to how well known it is.
+	#[serde(default = "one", skip_serializing_if = "is_one")]
+	pub sites: u32,
 	/// Only for the dev server, like curves we don't have permission to ship yet.
 	#[serde(default, skip_serializing_if = "std::ops::Not::not")]
 	pub dev_only: bool,
+}
+
+fn one() -> u32 {
+	1
+}
+
+fn is_one(count: &u32) -> bool {
+	*count == 1
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -136,10 +153,9 @@ impl Catalog {
 		self.measurements.product.len()
 	}
 
-	/// How many curves the blob holds: every measurement's channels, then every target's.
+	/// How many curves the measurement blob holds: every measurement's channels.
 	pub fn curve_count(&self) -> usize {
-		let measured: usize = self.measurements.channels.iter().map(|channels| channels.count_ones() as usize).sum();
-		measured + self.targets.iter().map(|target| target.kind.curve_count()).sum::<usize>()
+		self.measurements.channels.iter().map(|channels| channels.count_ones() as usize).sum()
 	}
 
 	/// Each measurement's first curve in the blob. Curves go measurement by measurement,
@@ -198,11 +214,13 @@ mod tests {
 				category: Category::Iem,
 				credit: String::new(),
 				url: String::new(),
-				first_curve: 4,
+				first_curve: 0,
+				df: None,
+				sites: 1,
 				dev_only: true,
 			}],
 		};
-		assert_eq!(catalog.curve_count(), 6);
+		assert_eq!(catalog.curve_count(), 4);
 		assert_eq!(catalog.first_curves(), vec![0, 2, 3]);
 		assert_eq!(catalog.product_name(0), "Moondrop Aria (foam)");
 		assert_eq!(catalog.measurements_by_product(), vec![vec![0, 1, 2]]);

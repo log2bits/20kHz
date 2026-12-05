@@ -6,6 +6,7 @@ mod compensation;
 mod grouping;
 mod input;
 mod naming;
+mod site_targets;
 mod targets;
 
 use std::fs;
@@ -20,6 +21,7 @@ use eq_db::similar;
 use rayon::prelude::*;
 
 use input::Scrape;
+use targets::TargetCurves;
 
 const DEFAULT_STEP_DB: f32 = 0.2;
 const DEFAULT_CURVES_PER_BLOCK: usize = 256;
@@ -27,6 +29,11 @@ const ZSTD_LEVEL: i32 = 19;
 pub const CURVES_FILE: &str = "curves.bin";
 pub const CATALOG_FILE: &str = "catalog.json.zst";
 pub const SHAPES_FILE: &str = "shapes.bin.zst";
+pub const TARGETS_FILE: &str = "targets.bin";
+/// Targets are smooth and few, so finer steps cost little and keep slow slopes from turning
+/// into stairs.
+const TARGET_STEP_DB: f32 = 0.02;
+const TARGETS_PER_BLOCK: usize = 64;
 
 struct Options {
 	scrape: PathBuf,
@@ -98,10 +105,20 @@ fn run() -> Result<(), String> {
 		_ => grouping::Aliases::default(),
 	};
 	let mut grouped = grouping::group(&records, &curves, &sites, &targets, &scrape, &aliases);
-	let extra = targets::load(&options.targets, Path::new("."), options.include_dev_only, grouped.curves.len())?;
-	eprintln!("{} targets, {} dev-only left out", extra.targets.len(), extra.left_out);
-	grouped.curves.extend(extra.curves);
-	grouped.catalog.targets = extra.targets;
+	let mut target_curves = TargetCurves::default();
+	for (site, df) in grouped.catalog.sites.iter_mut().zip(&grouped.site_dfs) {
+		site.df = df.clone().map(|curve| target_curves.push(curve));
+	}
+	let listed = targets::load(&options.targets, Path::new("."), options.include_dev_only, &mut target_curves)?;
+	let from_sites = site_targets::collect(&targets, &grouped, &scrape, &mut target_curves);
+	eprintln!(
+		"{} listed targets ({} dev-only left out), {} site targets after merging {} copies",
+		listed.targets.len(),
+		listed.left_out,
+		from_sites.targets.len(),
+		from_sites.copies_merged
+	);
+	grouped.catalog.targets = listed.targets.into_iter().chain(from_sites.targets).collect();
 	eprintln!(
 		"{} measurements in {} products ({} models), {} peqDB copies of other sources dropped",
 		grouped.catalog.measurement_count(),
@@ -116,20 +133,26 @@ fn run() -> Result<(), String> {
 	let catalog_json = serde_json::to_vec(&grouped.catalog).map_err(|error| error.to_string())?;
 	let catalog_file = compress(&catalog_json);
 	let shapes_file = compress(&similar::write(&grouped.shapes));
+	let target_layout = BlobLayout { points: GRID_POINTS, step: TARGET_STEP_DB, curves_per_block: TARGETS_PER_BLOCK };
+	let quantized_targets: Vec<Vec<i16>> = target_curves.curves.iter().map(|curve| codec::quantize(curve, TARGET_STEP_DB)).collect();
+	let targets_file = blob::write(&quantized_targets, &target_layout, compress).map_err(|error| error.0)?;
 
 	fs::create_dir_all(&options.dest).map_err(|error| format!("{}: {error}", options.dest.display()))?;
-	for (name, bytes) in [(CURVES_FILE, &curve_file), (CATALOG_FILE, &catalog_file), (SHAPES_FILE, &shapes_file)] {
+	let files = [(CURVES_FILE, &curve_file), (CATALOG_FILE, &catalog_file), (SHAPES_FILE, &shapes_file), (TARGETS_FILE, &targets_file)];
+	for (name, bytes) in files {
 		fs::write(options.dest.join(name), bytes).map_err(|error| format!("{name}: {error}"))?;
 	}
 	let megabytes = |bytes: usize| bytes as f64 / 1e6;
 	eprintln!(
-		"wrote {} curves: {:.2} MB ({:.0} B each), catalog {:.2} MB ({:.2} MB as JSON), shapes {:.2} MB, in {:.1}s",
+		"wrote {} curves: {:.2} MB ({:.0} B each), catalog {:.2} MB ({:.2} MB as JSON), shapes {:.2} MB, {} target curves {:.2} MB, in {:.1}s",
 		quantized.len(),
 		megabytes(curve_file.len()),
 		curve_file.len() as f64 / quantized.len() as f64,
 		megabytes(catalog_file.len()),
 		megabytes(catalog_json.len()),
 		megabytes(shapes_file.len()),
+		target_curves.curves.len(),
+		megabytes(targets_file.len()),
 		started.elapsed().as_secs_f64()
 	);
 	if let Some(path) = &options.review {

@@ -47,6 +47,8 @@ export interface CatalogEntry {
   builtinId?: string;
   /** A target or bounds in the measurement database. */
   databaseTarget?: number;
+  /** Breaks ties in the results, like how many sites publish a target. */
+  popularity?: number;
 }
 
 interface CatalogIndex {
@@ -93,7 +95,10 @@ export function databaseTargetEntries(targets: DatabaseTarget[]): CatalogEntry[]
     keywords: [target.credit, target.dev_only ? "dev only" : ""],
     deviceKind: target.category === "headphones" ? "over_ear" : "iem",
     source: target.dev_only ? `${target.credit}, dev server only` : target.credit,
+    // The DF comes with it from the database.
+    df: target.df !== undefined ? "source" : undefined,
     databaseTarget: target.target,
+    popularity: target.sites ?? 1,
   }));
 }
 
@@ -165,6 +170,7 @@ export function search(
     .sort(
       (a, b) =>
         b.score - a.score ||
+        (b.entry.popularity ?? 0) - (a.entry.popularity ?? 0) ||
         KIND_ORDER.indexOf(a.entry.kind) - KIND_ORDER.indexOf(b.entry.kind) ||
         a.entry.name.localeCompare(b.entry.name),
     )
