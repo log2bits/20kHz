@@ -1,0 +1,138 @@
+//! Builds the packed measurement database from the scraper's output.
+//!
+//! cargo run --release -p eq-db-pack -- --scrape scraper/out --dest web/public/db
+
+mod compensation;
+mod grouping;
+mod input;
+mod naming;
+
+use std::fs;
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::time::Instant;
+
+use eq_db::blob::{self, BlobLayout};
+use eq_db::codec;
+use eq_db::grid::GRID_POINTS;
+use eq_db::similar;
+use rayon::prelude::*;
+
+use input::Scrape;
+
+const DEFAULT_STEP_DB: f32 = 0.2;
+const DEFAULT_CURVES_PER_BLOCK: usize = 256;
+const ZSTD_LEVEL: i32 = 19;
+pub const CURVES_FILE: &str = "curves.bin";
+pub const CATALOG_FILE: &str = "catalog.json.zst";
+pub const SHAPES_FILE: &str = "shapes.bin.zst";
+
+struct Options {
+	scrape: PathBuf,
+	dest: PathBuf,
+	step: f32,
+	curves_per_block: usize,
+	aliases: Option<PathBuf>,
+	review: Option<PathBuf>,
+}
+
+fn options() -> Result<Options, String> {
+	let mut options = Options {
+		scrape: PathBuf::from("scraper/out"),
+		dest: PathBuf::from("web/public/db"),
+		step: DEFAULT_STEP_DB,
+		curves_per_block: DEFAULT_CURVES_PER_BLOCK,
+		aliases: Some(PathBuf::from("crates/eq-db-pack/aliases.json")),
+		review: None,
+	};
+	let mut arguments = std::env::args().skip(1);
+	while let Some(flag) = arguments.next() {
+		let mut value = || arguments.next().ok_or_else(|| format!("{flag} needs a value"));
+		match flag.as_str() {
+			"--scrape" => options.scrape = value()?.into(),
+			"--dest" => options.dest = value()?.into(),
+			"--step" => options.step = value()?.parse().map_err(|_| "--step takes dB, like 0.2")?,
+			"--block" => options.curves_per_block = value()?.parse().map_err(|_| "--block takes a curve count")?,
+			"--aliases" => options.aliases = Some(value()?.into()),
+			"--review" => options.review = Some(value()?.into()),
+			other => return Err(format!("unknown flag {other}")),
+		}
+	}
+	Ok(options)
+}
+
+fn compress(bytes: &[u8]) -> Vec<u8> {
+	zstd::bulk::compress(bytes, ZSTD_LEVEL).expect("zstd compresses in memory")
+}
+
+fn run() -> Result<(), String> {
+	let options = options()?;
+	let started = Instant::now();
+	let scrape = Scrape::new(&options.scrape);
+	let records = scrape.records()?;
+	let sites = scrape.sites()?;
+	let targets = scrape.targets()?;
+	eprintln!("read {} records, {} sites, {} targets", records.len(), sites.len(), targets.len());
+
+	let curves: Vec<[Option<Vec<f32>>; 2]> = records
+		.par_iter()
+		.map(|record| {
+			let channel =
+				|name: &str| record.channels.contains_key(name).then(|| scrape.curve(record, name)).flatten().map(|curve| curve.values);
+			[channel("L"), channel("R")]
+		})
+		.collect();
+	let unreadable = curves.iter().filter(|pair| pair.iter().all(Option::is_none)).count();
+	eprintln!("resampled curves in {:.1}s, {unreadable} measurements had no readable curve", started.elapsed().as_secs_f64());
+
+	let aliases = match &options.aliases {
+		Some(path) if path.exists() => grouping::Aliases::load(path)?,
+		_ => grouping::Aliases::default(),
+	};
+	let grouped = grouping::group(&records, &curves, &sites, &targets, &scrape, &aliases);
+	eprintln!(
+		"{} measurements in {} products ({} models), {} peqDB copies of other sources dropped",
+		grouped.catalog.measurement_count(),
+		grouped.catalog.products.len(),
+		grouped.family_count,
+		grouped.dropped_copies
+	);
+
+	let quantized: Vec<Vec<i16>> = grouped.curves.iter().map(|curve| codec::quantize(curve, options.step)).collect();
+	let layout = BlobLayout { points: GRID_POINTS, step: options.step, curves_per_block: options.curves_per_block };
+	let curve_file = blob::write(&quantized, &layout, compress).map_err(|error| error.0)?;
+	let catalog_json = serde_json::to_vec(&grouped.catalog).map_err(|error| error.to_string())?;
+	let catalog_file = compress(&catalog_json);
+	let shapes_file = compress(&similar::write(&grouped.shapes));
+
+	fs::create_dir_all(&options.dest).map_err(|error| format!("{}: {error}", options.dest.display()))?;
+	for (name, bytes) in [(CURVES_FILE, &curve_file), (CATALOG_FILE, &catalog_file), (SHAPES_FILE, &shapes_file)] {
+		fs::write(options.dest.join(name), bytes).map_err(|error| format!("{name}: {error}"))?;
+	}
+	let megabytes = |bytes: usize| bytes as f64 / 1e6;
+	eprintln!(
+		"wrote {} curves: {:.2} MB ({:.0} B each), catalog {:.2} MB ({:.2} MB as JSON), shapes {:.2} MB, in {:.1}s",
+		quantized.len(),
+		megabytes(curve_file.len()),
+		curve_file.len() as f64 / quantized.len() as f64,
+		megabytes(catalog_file.len()),
+		megabytes(catalog_json.len()),
+		megabytes(shapes_file.len()),
+		started.elapsed().as_secs_f64()
+	);
+	if let Some(path) = &options.review {
+		fs::write(path, grouping::review(&grouped)).map_err(|error| format!("{}: {error}", path.display()))?;
+		eprintln!("wrote naming review to {}", path.display());
+	}
+	Ok(())
+}
+
+fn main() -> ExitCode {
+	match run() {
+		Ok(()) => ExitCode::SUCCESS,
+		Err(message) => {
+			eprintln!("eq-db-pack: {message}");
+			ExitCode::FAILURE
+		}
+	}
+}

@@ -10,6 +10,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 eq-core = { path = "../eq-core" }
+eq-db = { path = "../eq-db" }
 serde.workspace = true
 serde_json.workspace = true
 # Pinned exactly: the generated JS glue has to match the wasm-bindgen CLI version.

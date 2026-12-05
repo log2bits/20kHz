@@ -1,0 +1,11 @@
+[package]
+name = "eq-db"
+description = "The packed headphone measurement database: curve blob, catalog, search and similarity"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+ruzstd = "=0.9.1"

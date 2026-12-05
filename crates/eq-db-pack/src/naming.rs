@@ -1,0 +1,405 @@
+//! Turns a source's free-form name into brand, model, variant and sample, with keys that
+//! line up across sources. "MOONDROP BLESSING2:DUSK S2" and "Moondrop Blessing 2 Dusk" both
+//! become brand `moondrop`, model `blessing2dusk`, and the first is sample 2.
+
+use std::collections::{HashMap, HashSet};
+
+/// Lowercase ASCII letters and digits only, with accents folded, so "Volür" and "Volur"
+/// match. Two names with the same key are the same name.
+pub fn compact(text: &str) -> String {
+	text.chars()
+		.map(fold_accent)
+		.filter(|character| character.is_ascii_alphanumeric())
+		.map(|character| character.to_ascii_lowercase())
+		.collect()
+}
+
+fn fold_accent(character: char) -> char {
+	match character {
+		'\u{e0}'..='\u{e5}' | '\u{c0}'..='\u{c5}' => 'a',
+		'\u{e8}'..='\u{eb}' | '\u{c8}'..='\u{cb}' => 'e',
+		'\u{ec}'..='\u{ef}' | '\u{cc}'..='\u{cf}' => 'i',
+		'\u{f2}'..='\u{f6}' | '\u{f8}' | '\u{d2}'..='\u{d6}' | '\u{d8}' => 'o',
+		'\u{f9}'..='\u{fc}' | '\u{d9}'..='\u{dc}' => 'u',
+		'\u{f1}' | '\u{d1}' => 'n',
+		'\u{e7}' | '\u{c7}' => 'c',
+		other => other,
+	}
+}
+
+/// "Truthear x Crinacle", also written with a multiplication sign.
+fn is_collaboration_mark(word: &str) -> bool {
+	word.eq_ignore_ascii_case("x") || word == "\u{d7}"
+}
+
+/// Bracketed words some sites put in front of every name, like "[IEMs]".
+const CATEGORY_TAGS: &[&str] = &["iem", "iems", "headphone", "headphones", "earbud", "earbuds", "tws"];
+
+/// Variant words that mean the default, so they don't make a product of their own.
+const STOCK_VARIANTS: &[&str] = &["stock", "default", "standard", "original", "retail", "stockpads", "stocktips", "stockpad"];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParsedName {
+	pub brand: String,
+	pub model: String,
+	pub variant: String,
+	pub sample: String,
+	/// A last word like "S2" that may be a sample number or part of the model. Kept in the
+	/// model unless the model without it also turns up, which `resolve_sample_suffixes` checks.
+	pub sample_suffix: Option<String>,
+}
+
+impl ParsedName {
+	pub fn brand_key(&self) -> String {
+		compact(&self.brand)
+	}
+
+	pub fn model_key(&self) -> String {
+		compact(&self.model)
+	}
+
+	pub fn variant_key(&self) -> String {
+		compact(&self.variant)
+	}
+}
+
+/// Brand names known from every source, as keys, so "KIWI EARS QUARTET" finds "Kiwi Ears".
+pub struct Brands {
+	keys: HashSet<String>,
+}
+
+const LONGEST_BRAND_WORDS: usize = 3;
+
+impl Brands {
+	/// A collaboration like "Truthear x Crinacle" isn't a brand of its own. Leaving it out
+	/// keeps "Truthear" the brand and puts the collaborator in the model, where
+	/// `resolve_collaborations` takes it off.
+	pub fn new<'a>(names: impl IntoIterator<Item = &'a str>) -> Brands {
+		let is_collaboration = |name: &str| name.split_whitespace().any(is_collaboration_mark);
+		Brands { keys: names.into_iter().filter(|name| !is_collaboration(name)).map(compact).filter(|key| !key.is_empty()).collect() }
+	}
+
+	/// How many leading words of `words` make the longest known brand. Falls back to one.
+	fn brand_words(&self, words: &[&str]) -> usize {
+		(1..=LONGEST_BRAND_WORDS.min(words.len().saturating_sub(1)))
+			.rev()
+			.find(|&count| self.keys.contains(&compact(&words[..count].concat())))
+			.unwrap_or(1)
+	}
+}
+
+/// `name` is the full name with the brand in front. `extra` is a separate variant field, as
+/// peqDB keeps one, which often repeats the model.
+pub fn parse(name: &str, extra: &str, brands: &Brands) -> ParsedName {
+	let (head, mut parts) = split_parentheses(name);
+	parts.retain(|part| !CATEGORY_TAGS.contains(&compact(part).as_str()));
+	let words: Vec<&str> = head.split_whitespace().collect();
+	let brand_count = brands.brand_words(&words);
+	let brand = words[..brand_count.min(words.len())].join(" ");
+	let mut model_words: Vec<String> = words[brand_count.min(words.len())..].iter().map(|word| word.to_string()).collect();
+
+	if let Some(at) = model_words.iter().position(|word| word.eq_ignore_ascii_case("w/")) {
+		parts.push(model_words.split_off(at).join(" "));
+	}
+	let (sample_in_model, rest) = take_sample(&model_words.join(" "), SampleWords::Spelled);
+	if sample_in_model.is_some() {
+		model_words = rest.split_whitespace().map(str::to_string).collect();
+	}
+	let mut sample_suffix = None;
+	if model_words.len() > 1 && model_words.last().is_some_and(|word| is_sample_word(word)) {
+		sample_suffix = model_words.pop();
+	}
+	let model = clean_model(&model_words.join(" "));
+
+	let name_key = compact(&format!("{brand}{model}"));
+	let (extra_head, extra_parts) = split_parentheses(extra);
+	let leftover: Vec<&str> = extra_head.split_whitespace().filter(|word| !repeats_name(word, &name_key)).collect();
+	if !leftover.is_empty() {
+		parts.push(leftover.join(" "));
+	}
+	parts.extend(extra_parts);
+
+	let mut sample = sample_in_model.unwrap_or_default();
+	let mut variants = Vec::new();
+	for part in parts {
+		let (found, rest) = take_sample(&part, SampleWords::SpelledOrShort);
+		if let Some(found) = found {
+			sample = found;
+		}
+		let rest = rest.trim_matches(|character: char| character.is_whitespace() || "-:,;".contains(character)).to_string();
+		if !rest.is_empty() && !STOCK_VARIANTS.contains(&compact(&rest).as_str()) && !variants.contains(&rest) {
+			variants.push(rest);
+		}
+	}
+	ParsedName { brand, model, variant: variants.join(", "), sample, sample_suffix }
+}
+
+/// Moves a last word like "S2" out of the model when the same site also has the model
+/// without it, or with another S number, as a measurer with two units does. Otherwise it
+/// stays, since "Dunu Titan S2" and "Moondrop S8" are models. `sites` names each name's site.
+pub fn resolve_sample_suffixes(names: &mut [ParsedName], sites: &[&str]) {
+	let mut plain: HashSet<(&str, String, String)> = HashSet::new();
+	let mut numbered: HashMap<(&str, String, String), usize> = HashMap::new();
+	for (name, site) in names.iter().zip(sites) {
+		let key = (*site, name.brand_key(), name.model_key());
+		if name.sample_suffix.is_none() {
+			plain.insert(key);
+		} else {
+			*numbered.entry(key).or_default() += 1;
+		}
+	}
+	for (name, site) in names.iter_mut().zip(sites) {
+		let Some(suffix) = name.sample_suffix.take() else { continue };
+		let key = (*site, name.brand_key(), name.model_key());
+		let is_sample = plain.contains(&key) || numbered.get(&key).is_some_and(|&count| count > 1);
+		if is_sample && name.sample.is_empty() {
+			name.sample = format!("sample {}", suffix[1..].trim_start_matches('0'));
+		} else {
+			name.model = format!("{} {suffix}", name.model);
+		}
+	}
+}
+
+/// The most words a collaborator's name takes, as in "x Hangout Audio".
+const LONGEST_COLLABORATOR_WORDS: usize = 3;
+
+/// Takes a collaborator off the front of a model, as in "x Crinacle Zero Red" or
+/// "x Z Reviews Defiant", when the brand also has the model without it. Drops a variant that
+/// only names the collaboration.
+pub fn resolve_collaborations(names: &mut [ParsedName]) {
+	let mut collaborators: HashSet<String> = HashSet::new();
+	for name in names.iter() {
+		let words: Vec<&str> = name.model.split_whitespace().collect();
+		if words.len() > 2 && is_collaboration_mark(words[0]) {
+			for length in 1..=LONGEST_COLLABORATOR_WORDS.min(words.len() - 2) {
+				collaborators.insert(compact(&words[1..1 + length].concat()));
+			}
+		}
+	}
+	let models: HashSet<(String, String)> = names.iter().map(|name| (name.brand_key(), name.model_key())).collect();
+	for name in names.iter_mut() {
+		let words: Vec<&str> = name.model.split_whitespace().collect();
+		let marked = usize::from(words.first().is_some_and(|word| is_collaboration_mark(word)));
+		// Shortest collaborator first. With a mark, dropping just the mark comes last, for
+		// "x HBB" when the model is "HBB".
+		let lengths = (1..=LONGEST_COLLABORATOR_WORDS).chain((marked == 1).then_some(0));
+		let candidates = lengths
+			.filter(|&length| marked + length < words.len())
+			.filter(|&length| length == 0 || marked == 1 || collaborators.contains(&compact(&words[..length].concat())));
+		let stripped = candidates
+			.map(|length| clean_model(&words[marked + length..].join(" ")))
+			.find(|model| models.contains(&(name.brand_key(), compact(model))));
+		if let Some(model) = stripped {
+			name.model = model;
+		}
+		let variant_words: Vec<&str> = name.variant.split_whitespace().collect();
+		let names_collaboration = match variant_words.as_slice() {
+			[x, who] => is_collaboration_mark(x) && collaborators.contains(&compact(who)),
+			[who] => collaborators.contains(&compact(who)),
+			_ => false,
+		};
+		if names_collaboration {
+			name.variant.clear();
+		}
+	}
+}
+
+/// "S1" through "S99".
+fn is_sample_word(word: &str) -> bool {
+	let lower = word.to_ascii_lowercase();
+	lower.len() >= 2 && lower.len() <= 3 && lower.starts_with('s') && lower[1..].chars().all(|character| character.is_ascii_digit())
+}
+
+/// A word of the variant field that only repeats the brand or model.
+fn repeats_name(word: &str, name_key: &str) -> bool {
+	let key = compact(word);
+	key.is_empty() || name_key.contains(&key)
+}
+
+/// "Blessing2:Dusk" reads the same as "Blessing 2 Dusk". Collapses punctuation runs.
+fn clean_model(model: &str) -> String {
+	model.split_whitespace().collect::<Vec<_>>().join(" ").trim_matches(|character: char| "-:,;/".contains(character)).trim().to_string()
+}
+
+/// The text outside brackets, and each bracketed piece.
+fn split_parentheses(text: &str) -> (String, Vec<String>) {
+	let mut head = String::new();
+	let mut parts = Vec::new();
+	let mut depth = 0;
+	let mut current = String::new();
+	for character in text.chars() {
+		match character {
+			'(' | '[' => {
+				if depth > 0 {
+					current.push(character);
+				}
+				depth += 1;
+			}
+			')' | ']' if depth > 0 => {
+				depth -= 1;
+				if depth == 0 {
+					parts.push(std::mem::take(&mut current).trim().to_string());
+				} else {
+					current.push(character);
+				}
+			}
+			_ if depth > 0 => current.push(character),
+			_ => head.push(character),
+		}
+	}
+	if !current.trim().is_empty() {
+		parts.push(current.trim().to_string());
+	}
+	(head.trim().to_string(), parts.into_iter().filter(|part| !part.is_empty()).collect())
+}
+
+#[derive(PartialEq)]
+enum SampleWords {
+	/// Only "sample 2" or "unit 2". In a model, "S8" is as likely a name.
+	Spelled,
+	/// Also a lone "S2", as in a bracketed "(S2)".
+	SpelledOrShort,
+}
+
+/// Finds "sample 2", "unit 3" or a lone "S2". Returns it as "sample N" and what's left.
+fn take_sample(part: &str, accepted: SampleWords) -> (Option<String>, String) {
+	let words: Vec<&str> = part.split_whitespace().collect();
+	for (index, word) in words.iter().enumerate() {
+		let lower = word.to_ascii_lowercase();
+		let number = if (lower == "sample" || lower == "unit") && index + 1 < words.len() {
+			let digits: String =
+				words[index + 1].trim_start_matches('#').chars().take_while(|character| character.is_ascii_digit()).collect();
+			(!digits.is_empty()).then_some((digits, 2))
+		} else if accepted == SampleWords::SpelledOrShort && words.len() == 1 && is_sample_word(word) {
+			Some((lower[1..].to_string(), 1))
+		} else {
+			None
+		};
+		if let Some((digits, used)) = number {
+			let rest: Vec<&str> = words[..index].iter().chain(words[index + used..].iter()).copied().collect();
+			return (Some(format!("sample {}", digits.trim_start_matches('0'))), rest.join(" "));
+		}
+	}
+	(None, part.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	fn brands() -> Brands {
+		Brands::new(["Moondrop", "MOONDROP", "Kiwi Ears", "KIWI", "TRUTHEAR", "Sennheiser", "Truthear", "Truthear x Crinacle"])
+	}
+
+	fn parsed(name: &str, extra: &str) -> ParsedName {
+		let mut names = vec![parse(name, extra, &brands())];
+		resolve_sample_suffixes(&mut names, &["site"]);
+		names.remove(0)
+	}
+
+	#[test]
+	fn a_collaborator_comes_off_when_the_plain_model_exists() {
+		let mut names: Vec<ParsedName> = [
+			"Truthear x Crinacle Zero Red",
+			"Truthear Crinacle Zero:Red",
+			"Truthear Zero Red",
+			"Moondrop Blessing 2 Dusk (x crinacle)",
+			"Moondrop x Crinacle Lan",
+			"TRUTHEAR \u{d7} Crinacle ZERO: RED",
+		]
+		.iter()
+		.map(|name| parse(name, "", &brands()))
+		.collect();
+		resolve_collaborations(&mut names);
+		assert_eq!(names[0].model, "Zero Red");
+		assert_eq!(names[1].model, "Zero:Red");
+		assert_eq!(names[3].variant, "");
+		assert_eq!(names[4].model, "x Crinacle Lan");
+		assert_eq!(names[5].model_key(), "zerored");
+	}
+
+	#[test]
+	fn longer_collaborators_and_a_bare_mark() {
+		let mut names: Vec<ParsedName> =
+			["Juzear x Z Reviews Defiant", "Juzear Defiant", "Juzear Z Reviews Defiant", "QKZ x HBB", "QKZ HBB"]
+				.iter()
+				.map(|name| parse(name, "", &brands()))
+				.collect();
+		resolve_collaborations(&mut names);
+		assert_eq!(names[0].model, "Defiant");
+		assert_eq!(names[2].model, "Defiant");
+		assert_eq!(names[3].model, "HBB");
+		assert_eq!(compact("Vol\u{fc}r"), "volur");
+	}
+
+	#[test]
+	fn category_tags_are_dropped() {
+		let name = parsed("[IEMs] Moondrop Aria (foam)", "");
+		assert_eq!((name.brand.as_str(), name.model.as_str(), name.variant.as_str()), ("Moondrop", "Aria", "foam"));
+	}
+
+	#[test]
+	fn a_sample_written_into_the_model_comes_out() {
+		let name = parsed("Moondrop Dioko Sample 2", "");
+		assert_eq!((name.model.as_str(), name.sample.as_str()), ("Dioko", "sample 2"));
+	}
+
+	#[test]
+	fn spacing_and_punctuation_share_a_key() {
+		let first = parsed("MOONDROP BLESSING2:DUSK", "");
+		let second = parsed("Moondrop Blessing 2 Dusk", "");
+		assert_eq!((first.brand_key(), first.model_key()), (second.brand_key(), second.model_key()));
+		assert_eq!(first.model_key(), "blessing2dusk");
+	}
+
+	#[test]
+	fn the_longest_known_brand_wins() {
+		let name = parsed("KIWI EARS QUARTET", "");
+		assert_eq!(name.brand, "KIWI EARS");
+		assert_eq!(name.model, "QUARTET");
+	}
+
+	#[test]
+	fn brackets_become_the_variant_and_samples_come_out() {
+		let name = parsed("TRUTHEAR X CRINACLE ZERO (sample 2 - deep fit)", "");
+		assert_eq!(name.model, "X CRINACLE ZERO");
+		assert_eq!(name.sample, "sample 2");
+		assert_eq!(name.variant, "deep fit");
+	}
+
+	#[test]
+	fn a_variant_field_drops_words_that_repeat_the_model() {
+		let name = parsed("MOONDROP BLESSING2 DUSK", "Moondrop Blessing 2 Dusk (ABP-B tips)");
+		assert_eq!(name.variant, "ABP-B tips");
+		let name = parsed("TRUTHEAR X CRINACLE ZERO BLUE 2", "Truthear Zero Blue 2 10 Ohm");
+		assert_eq!(name.variant, "10 Ohm");
+	}
+
+	#[test]
+	fn a_last_s_number_is_a_sample_only_when_the_same_site_has_the_plain_model() {
+		let mut names: Vec<ParsedName> = [
+			"Moondrop Blessing 2 S2",
+			"Moondrop Blessing 2",
+			"Moondrop S8",
+			"Dunu Titan S2",
+			"Dunu Titan",
+			"Moondrop Dusk S1",
+			"Moondrop Dusk S2",
+		]
+		.iter()
+		.map(|name| parse(name, "", &brands()))
+		.collect();
+		resolve_sample_suffixes(&mut names, &["a", "a", "a", "b", "c", "d", "d"]);
+		assert_eq!((names[6].model.as_str(), names[6].sample.as_str()), ("Dusk", "sample 2"));
+		assert_eq!((names[0].model.as_str(), names[0].sample.as_str()), ("Blessing 2", "sample 2"));
+		assert_eq!((names[2].model.as_str(), names[2].sample.as_str()), ("S8", ""));
+		assert_eq!((names[3].model.as_str(), names[3].sample.as_str()), ("Titan S2", ""));
+	}
+
+	#[test]
+	fn with_clauses_and_stock_labels() {
+		let name = parsed("MOONDROP BLESSING 2 w/ Spring tips", "");
+		assert_eq!((name.model.as_str(), name.variant.as_str()), ("BLESSING 2", "w/ Spring tips"));
+		assert_eq!(parsed("Sennheiser HD 650 (Stock)", "").variant, "");
+	}
+}
