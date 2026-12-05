@@ -20,10 +20,13 @@
 	 *  filter handles, and the picked filter's knobs float beside its handle. */
 	let { studio, setup, library, eqMode }: { studio: Studio; setup: Setup; library: Library; eqMode: boolean } = $props();
 
-	const PHONE_HEIGHT = 230;
-	/** The main graph shows at least +-this much, so a flat EQ doesn't look like a big one. */
-	const MIN_RANGE_DB = 6;
-	const RANGE_PADDING_DB = 1.5;
+	/** The graph always shows at least -20 to +20 dB, and only grows past it in whole 5 dB steps
+	 *  when something on it goes further. */
+	const BASE_DOMAIN_DB: [number, number] = [-20, 20];
+	const DOMAIN_STEP_DB = 5;
+	/** The plot area's width over its height, 20 Hz to 20 kHz against the dB range. It never
+	 *  changes, so curves keep the same slopes at any window size. */
+	const PLOT_ASPECT_RATIO = 1740 / 927;
 	const RANGE_EASE_MS = 300;
 	const AFTER_ID = 'after';
 	const EQ_ID = 'eq';
@@ -139,14 +142,13 @@
 			.map((filter, slot): Handle => ({ slot, label: String(slot + 1), frequency: filter.frequency, gain: filter.gain, locked: studio.isLocked(slot) }))
 			.filter((handle) => byHand || !isIdle(shownFilters[handle.slot]) || handle.slot === studio.selectedSlot),
 	);
-	/** The range that fits every curve, filter and handle on the main graph, with room to spare. */
+	/** The base range, grown in whole steps to fit any curve, filter or handle past it. */
 	const fittedMainDomain = $derived.by((): [number, number] => {
-		let low = -MIN_RANGE_DB;
-		let high = MIN_RANGE_DB;
+		let [low, high] = BASE_DOMAIN_DB;
 		const include = (value: number) => {
 			if (!Number.isFinite(value)) return;
-			low = Math.min(low, value - RANGE_PADDING_DB);
-			high = Math.max(high, value + RANGE_PADDING_DB);
+			low = Math.min(low, Math.floor(value / DOMAIN_STEP_DB) * DOMAIN_STEP_DB);
+			high = Math.max(high, Math.ceil(value / DOMAIN_STEP_DB) * DOMAIN_STEP_DB);
 		};
 		const shownValues = [
 			...mainSeries.filter((series) => !series.hidden).map((series) => series.values),
@@ -160,7 +162,7 @@
 	/** Held while a handle is dragged, so the scale doesn't move under the pointer. */
 	let heldMainDomain = $state<[number, number] | null>(null);
 	/** Eases to each new range rather than jumping, since solves and settles change it in steps. */
-	const mainDomain = new Tween<[number, number]>([-MIN_RANGE_DB, MIN_RANGE_DB], { duration: RANGE_EASE_MS, easing: cubicOut });
+	const mainDomain = new Tween<[number, number]>(BASE_DOMAIN_DB, { duration: RANGE_EASE_MS, easing: cubicOut });
 	$effect(() => {
 		mainDomain.target = heldMainDomain ?? fittedMainDomain;
 	});
@@ -210,7 +212,8 @@
 			selectedSlot={studio.selectedSlot}
 			yDomain={mainDomain.current}
 			showBandNames
-			height={viewport.isPhone ? PHONE_HEIGHT : undefined}
+			aspectRatio={PLOT_ASPECT_RATIO}
+			fitHeight={!viewport.isPhone}
 			handlePopover={eqMode ? filterPopover : undefined}
 			bind:svgElement={mainSvg}
 			onHandleDrag={dragHandle}

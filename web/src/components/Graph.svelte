@@ -56,8 +56,12 @@
 		yDomain: [number, number];
 		/** Names the frequency regions in a strip over the plot, like Bass and Presence. */
 		showBandNames?: boolean;
-		/** The plot's height in pixels. Left out, the graph fills its container's height. */
-		height?: number;
+		/** The plot area's width over its height. The graph draws the biggest plot of this shape
+		 *  that fits its container, centered. */
+		aspectRatio: number;
+		/** Fit the container's height too. Off, the width alone sets the size, for a page that
+		 *  scrolls, like on a phone. */
+		fitHeight?: boolean;
 		/** Floats beside the selected handle, like the picked filter's knobs. */
 		handlePopover?: Snippet<[number]>;
 		onHandleDrag?: (slot: number, phase: DragPhase, frequency: number, gain: number) => void;
@@ -83,7 +87,8 @@
 		selectedSlot = null,
 		yDomain,
 		showBandNames = false,
-		height,
+		aspectRatio,
+		fitHeight = true,
 		handlePopover,
 		onHandleDrag,
 		onHandleWheel,
@@ -120,7 +125,10 @@
 	/** Below this many pixels a region's name is left out rather than overlap its neighbors. */
 	const MIN_PX_PER_CHARACTER = 7.5;
 	const HANDLE_RADIUS = 8;
-	const MIN_FILL_HEIGHT = 200;
+	/** Level lines are this many dB apart, the first that leaves at least MIN_LEVEL_LINE_PX between them. */
+	const LEVEL_STEPS_DB = [5, 10, 20, 40];
+	const MIN_LEVEL_LINE_PX = 24;
+	const MIN_PLOT_WIDTH = 10;
 	/** Filters smaller than this (dB) aren't drawn. */
 	const MIN_FILTER_DB = 0.1;
 	/** A filter's shape is drawn where it's at least this share of its peak. */
@@ -141,10 +149,9 @@
 	/** How much wider a line under the pointer or picked is drawn. */
 	const PICKED_EXTRA_WIDTH = 1.4;
 
-	let width = $state(600);
-	/** The plot area's height when the graph fills its container. */
-	let measuredHeight = $state(0);
-	const svgHeight = $derived(height ?? Math.max(measuredHeight, MIN_FILL_HEIGHT));
+	/** The room the graph has. The plot takes the biggest box of its shape that fits. */
+	let availableWidth = $state(600);
+	let availableHeight = $state(0);
 	let hoverIndex = $state<number | null>(null);
 	/** The line under the pointer, when lines are pickable. */
 	let nearId = $state<string | null>(null);
@@ -164,14 +171,26 @@
 	/** Pointer minus handle position at the grab, so a handle grabbed off-center doesn't jump. */
 	let grabOffset: [number, number] = [0, 0];
 
-	const plotWidth = $derived(Math.max(width - MARGIN.left - MARGIN.right, 10));
-	const edgeFadeShare = $derived(Math.min(0.5, EDGE_FADE_PX / plotWidth));
 	/** The region strip sits over the plot, so the plot starts lower. */
 	const plotTop = $derived(MARGIN.top + (showBandNames ? BAND_NAMES_ROW + BAND_NAMES_GAP : 0));
-	const plotHeight = $derived(svgHeight - plotTop - MARGIN.bottom);
+	const plotWidth = $derived.by(() => {
+		const byWidth = availableWidth - MARGIN.left - MARGIN.right;
+		const byHeight = fitHeight ? (availableHeight - plotTop - MARGIN.bottom) * aspectRatio : Infinity;
+		return Math.max(MIN_PLOT_WIDTH, Math.floor(Math.min(byWidth, byHeight)));
+	});
+	const plotHeight = $derived(Math.round(plotWidth / aspectRatio));
+	const width = $derived(plotWidth + MARGIN.left + MARGIN.right);
+	const svgHeight = $derived(plotTop + plotHeight + MARGIN.bottom);
+	const edgeFadeShare = $derived(Math.min(0.5, EDGE_FADE_PX / plotWidth));
 	const x = $derived(frequencyScale(plotWidth));
 	const y = $derived(levelScale(yDomain, plotHeight));
-	const yTicks = $derived(y.ticks(Math.max(3, Math.round(plotHeight / 45))));
+	const yTicks = $derived.by(() => {
+		const pixelsPerDb = plotHeight / (yDomain[1] - yDomain[0]);
+		const step = LEVEL_STEPS_DB.find((candidate) => candidate * pixelsPerDb >= MIN_LEVEL_LINE_PX) ?? LEVEL_STEPS_DB[LEVEL_STEPS_DB.length - 1];
+		const ticks: number[] = [];
+		for (let tick = Math.ceil(yDomain[0] / step) * step; tick <= yDomain[1]; tick += step) ticks.push(tick);
+		return ticks;
+	});
 	/** Frequency numbers sit right of their grid line along the bottom, the last one left of the
 	 *  edge. 20 Hz is the edge itself, and any that would overlap the one before are left out. */
 	const frequencyLabels = $derived.by(() => {
@@ -355,8 +374,8 @@
 	}
 </script>
 
-<figure class="graph" class:fill={height === undefined} bind:clientWidth={width}>
-	<div class="plot" bind:clientHeight={measuredHeight}>
+<figure class="graph" class:fill={fitHeight} bind:clientWidth={availableWidth} bind:clientHeight={availableHeight}>
+	<div class="plot" style:width="{width}px" style:height="{svgHeight}px">
 	<svg
 		bind:this={svgElement}
 		{width}
@@ -507,26 +526,20 @@
 </figure>
 
 <style>
+	/* The plot keeps its shape, centered in whatever room is left. */
 	.graph {
 		margin: 0;
 		min-width: 0;
+		display: grid;
+		place-items: center;
+	}
+	.graph.fill {
+		height: 100%;
+		min-height: 0;
+		overflow: hidden;
 	}
 	.plot {
 		position: relative;
-	}
-	/* Fills its container. */
-	.graph.fill {
-		height: 100%;
-		display: flex;
-		flex-direction: column;
-	}
-	.graph.fill .plot {
-		flex: 1 1 0;
-		min-height: 0;
-	}
-	.graph.fill svg {
-		position: absolute;
-		inset: 0;
 	}
 	svg {
 		display: block;
