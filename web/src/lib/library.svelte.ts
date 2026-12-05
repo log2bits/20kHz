@@ -4,11 +4,13 @@
 
 import { resample, smooth, subtract } from './curveMath';
 import type { CatalogEntry } from './catalog';
+import { averageCurves } from './core';
+import { MeasurementDb, productName, type MeasurementInfo, type ProductCategory, type ProductSummary } from './database.svelte';
 import { curveFromFiles, fetchCurve, fetchExampleCurve, type Example, type LoadedCurve } from './loading';
 import type { Inputs } from './request';
 import type { Setup } from './setup.svelte';
 import type { Studio } from './studio.svelte';
-import type { Curve } from './types';
+import type { Curve, Rig } from './types';
 
 export const NO_COMPENSATION = 'none';
 export const CUSTOM_COMPENSATION = 'custom';
@@ -65,6 +67,19 @@ const CURVE_COLORS = Array.from({ length: 8 }, (_, index) => `var(--curve-${inde
 const BOUNDS_COLORS = ['var(--center)', ...CURVE_COLORS];
 const MADE_BY_EQ = 'Made from the EQ in this app';
 
+/** The search id of a database measurement, so the list knows it's on the graph. */
+export function databaseEntryId(measurement: number): string {
+	return `db-${measurement}`;
+}
+
+/** The built-in DF that fits a database curve's rig. Unknown rigs go by what was measured. */
+function databaseDf(rig: Rig, category: ProductCategory): string {
+	if (rig === 'bk5128') return '5128';
+	if (rig === 'iec711') return 'iem';
+	if (rig === 'gras43ag') return 'kemar';
+	return category === 'headphones' ? 'kemar' : 'iem';
+}
+
 function errorText(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }
@@ -81,6 +96,8 @@ export class Library {
 	catalog = $state.raw<CatalogEntry[]>([]);
 	/** Search entries being fetched. */
 	loading = $state<string[]>([]);
+	/** The headphone measurement database. */
+	readonly database = new MeasurementDb();
 	private nextId = 1;
 
 	constructor(
@@ -194,6 +211,37 @@ export class Library {
 			this.error = `${entry.name}: ${errorText(error)}`;
 		} finally {
 			this.loading = this.loading.filter((id) => id !== entry.id);
+		}
+	}
+
+	isMeasurementAdded(measurement: number): boolean {
+		const id = databaseEntryId(measurement);
+		return this.items.some((item) => item.catalogId === id);
+	}
+
+	/** Adds one measurement from the database, left and right averaged, credited to who made it. */
+	async addMeasurement(product: ProductSummary, info: MeasurementInfo): Promise<void> {
+		const id = databaseEntryId(info.measurement);
+		if (this.loading.includes(id) || this.isMeasurementAdded(info.measurement)) return;
+		this.error = '';
+		this.loading = [...this.loading, id];
+		const name = `${productName(product)}${info.sample ? `, ${info.sample}` : ''} (${info.measurer})`;
+		try {
+			const channels = await this.database.curves(info.measurement);
+			const curve = channels.length > 1 ? averageCurves(channels) : channels[0];
+			curve.meta = { ...channels[0].meta, name, channel: channels.length > 1 ? 'average' : channels[0].meta.channel };
+			const note = `${info.label}, from ${info.site}${channels.length > 1 ? ', left and right averaged' : ''}`;
+			this.addItem({
+				...this.common(name, CURVE_COLORS),
+				catalogId: id,
+				df: databaseDf(curve.meta.rig, product.category),
+				kind: 'curve',
+				source: { curve, note, warnings: [] },
+			});
+		} catch (error) {
+			this.error = `${name}: ${errorText(error)}`;
+		} finally {
+			this.loading = this.loading.filter((loading) => loading !== id);
 		}
 	}
 

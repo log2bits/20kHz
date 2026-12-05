@@ -35,6 +35,8 @@ fn is_collaboration_mark(word: &str) -> bool {
 /// Bracketed words some sites put in front of every name, like "[IEMs]".
 const CATEGORY_TAGS: &[&str] = &["iem", "iems", "headphone", "headphones", "earbud", "earbuds", "tws"];
 
+const MIN_NAME_CHARACTERS: usize = 3;
+
 /// Variant words that mean the default, so they don't make a product of their own.
 const STOCK_VARIANTS: &[&str] = &["stock", "default", "standard", "original", "retail", "stockpads", "stocktips", "stockpad"];
 
@@ -60,6 +62,11 @@ impl ParsedName {
 
 	pub fn variant_key(&self) -> String {
 		compact(&self.variant)
+	}
+
+	/// Too little of a name to tell what it is, like the "M" a site cut short.
+	pub fn is_too_short(&self) -> bool {
+		self.brand_key().len() + self.model_key().len() < MIN_NAME_CHARACTERS || self.model_key().is_empty()
 	}
 }
 
@@ -91,6 +98,8 @@ impl Brands {
 /// `name` is the full name with the brand in front. `extra` is a separate variant field, as
 /// peqDB keeps one, which often repeats the model.
 pub fn parse(name: &str, extra: &str, brands: &Brands) -> ParsedName {
+	// Some sites mark fakes and mods with a leading "*".
+	let name = name.trim_start_matches(|character: char| !character.is_alphanumeric() && character != '(' && character != '[');
 	let (head, mut parts) = split_parentheses(name);
 	parts.retain(|part| !CATEGORY_TAGS.contains(&compact(part).as_str()));
 	let words: Vec<&str> = head.split_whitespace().collect();
@@ -330,6 +339,14 @@ mod tests {
 		assert_eq!(names[2].model, "Defiant");
 		assert_eq!(names[3].model, "HBB");
 		assert_eq!(compact("Vol\u{fc}r"), "volur");
+	}
+
+	#[test]
+	fn marks_come_off_and_stubs_are_too_short() {
+		assert_eq!(parsed("* 64 Audio A18t (Replica)", "").variant, "Replica");
+		assert!(parsed("M", "").is_too_short());
+		assert!(parsed("KZ", "").is_too_short());
+		assert!(!parsed("Moondrop Aria", "").is_too_short());
 	}
 
 	#[test]

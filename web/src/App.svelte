@@ -33,6 +33,7 @@
 			setup.compensations = builtinCompensations();
 			setup.chooseProfile(CUSTOM_PROFILE);
 			coreReady = true;
+			void library.database.load();
 			return loadCatalog().then((entries) => (library.catalog = entries));
 		})
 		.catch((error) => (loadFailed = String(error)));

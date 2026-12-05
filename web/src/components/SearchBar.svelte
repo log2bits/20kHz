@@ -1,11 +1,14 @@
 <script lang="ts">
+	import ProductView from './ProductView.svelte';
 	import { entryDetail, KIND_LABELS, search, type CatalogEntry, type EntryKind } from '../lib/catalog';
+	import { CATEGORY_LABELS, productName, type ProductSummary } from '../lib/database.svelte';
 	import type { Library } from '../lib/library.svelte';
 
 	let { library }: { library: Library } = $props();
 
 	const CURVE_FILES = '.txt,.csv,.json,.tsv,.dat,text/*';
 	const MAX_RESULTS = 40;
+	const MAX_PRODUCTS = 30;
 	const KIND_FILTERS: [EntryKind | null, string][] = [
 		[null, 'All'],
 		['measurement', 'Measurements'],
@@ -18,29 +21,48 @@
 
 	let query = $state('');
 	let kind = $state<EntryKind | null>(null);
+	/** A database product opened from the results. */
+	let openProduct = $state<number | null>(null);
 	let open = $state(false);
 	let active = $state(0);
 	let root = $state<HTMLDivElement | null>(null);
 	let input = $state<HTMLInputElement | null>(null);
 
-	const results = $derived(search(library.catalog, query, kind).slice(0, MAX_RESULTS));
-	const hasMeasurements = $derived(library.catalog.some((entry) => entry.kind === 'measurement'));
+	/** Database products first, then the other entries. */
+	type Result = { type: 'product'; id: string; product: ProductSummary } | { type: 'entry'; id: string; entry: CatalogEntry };
+
+	const database = $derived(library.database);
+	const products = $derived(kind === null || kind === 'measurement' ? database.search(query, MAX_PRODUCTS) : []);
+	const results = $derived<Result[]>([
+		...products.map((product): Result => ({ type: 'product', id: `product-${product.product}`, product })),
+		...search(library.catalog, query, kind)
+			.slice(0, MAX_RESULTS)
+			.map((entry): Result => ({ type: 'entry', id: entry.id, entry })),
+	]);
+	const hasMeasurements = $derived(database.status === 'ready' || library.catalog.some((entry) => entry.kind === 'measurement'));
 
 	$effect(() => {
 		// A new query or filter starts from the top result.
 		void query;
 		void kind;
 		active = 0;
+		openProduct = null;
 	});
 
-	function add(entry: CatalogEntry | undefined) {
-		if (!entry || library.isAdded(entry)) return;
-		library.addEntry(entry);
+	function choose(result: Result | undefined) {
+		if (!result) return;
+		if (result.type === 'product') {
+			openProduct = result.product.product;
+			return;
+		}
+		if (library.isAdded(result.entry)) return;
+		library.addEntry(result.entry);
 	}
 
 	function key(event: KeyboardEvent) {
 		if (event.key === 'Escape') return;
 		if (!open) open = true;
+		if (openProduct !== null) return;
 		const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
 		if (step) {
 			event.preventDefault();
@@ -48,7 +70,7 @@
 			document.getElementById(`${listId}-${active}`)?.scrollIntoView({ block: 'nearest' });
 		} else if (event.key === 'Enter') {
 			event.preventDefault();
-			add(results[active]);
+			choose(results[active]);
 		}
 	}
 
@@ -61,6 +83,11 @@
 	function globalKey(event: KeyboardEvent) {
 		const target = event.target as HTMLElement;
 		if (event.key === 'Escape' && root?.contains(target)) {
+			if (openProduct !== null) {
+				openProduct = null;
+				input?.focus();
+				return;
+			}
 			open = false;
 			input?.blur();
 			return;
@@ -105,6 +132,12 @@
 	</div>
 	{#if open}
 		<div class="results">
+			{#if openProduct !== null}
+				<ProductView {library} product={openProduct} onpick={(product) => (openProduct = product)} onback={() => {
+						openProduct = null;
+						input?.focus();
+					}} />
+			{:else}
 			<div class="kinds" role="group" aria-label="Show only">
 				{#each KIND_FILTERS as [option, label] (label)}
 					<button class:active={kind === option} aria-pressed={kind === option} onclick={() => {
@@ -114,7 +147,28 @@
 				{/each}
 			</div>
 			<ul id={listId} role="listbox" aria-label="Results">
-				{#each results as entry, index (entry.id)}
+				{#each results as result, index (result.id)}
+					{#if result.type === 'product'}
+						{@const product = result.product}
+						<!-- svelte-ignore a11y_click_events_have_key_events -->
+						<li
+							id="{listId}-{index}"
+							role="option"
+							aria-selected={index === active}
+							class:active={index === active}
+							onmousedown={(event) => event.preventDefault()}
+							onclick={() => choose(result)}
+							onpointerenter={() => (active = index)}
+						>
+							<div class="line">
+								<span class="kind">{CATEGORY_LABELS[product.category]}</span>
+								<span class="name">{productName(product)}</span>
+								<span class="count">{product.measurements}</span>
+							</div>
+							<div class="detail">{product.measurements === 1 ? '1 measurement' : `${product.measurements} measurements`}, pick one to add</div>
+						</li>
+					{:else}
+					{@const entry = result.entry}
 					{@const added = library.isAdded(entry)}
 					<!-- The keys are handled by the search field, which points at the active option. -->
 					<!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -126,7 +180,7 @@
 						class:active={index === active}
 						class:added
 						onmousedown={(event) => event.preventDefault()}
-						onclick={() => add(entry)}
+						onclick={() => choose(result)}
 						onpointerenter={() => (active = index)}
 					>
 						<div class="line">
@@ -140,10 +194,20 @@
 						</div>
 						<div class="detail">{entryDetail(entry)}</div>
 					</li>
+					{/if}
 				{/each}
 			</ul>
 			{#if results.length === 0}
 				<p class="note">Nothing matches "{query}".</p>
+			{/if}
+			{#if database.totals && !query.trim()}
+				<p class="note">
+					Type to search {database.totals.products.toLocaleString()} headphones and IEMs, with {database.totals.measurements.toLocaleString()} measurements from
+					{database.totals.measurers} measurers. Every curve links back to where it was published.
+				</p>
+			{/if}
+			{#if database.status === 'error'}
+				<p class="note">The headphone database didn't load: {database.error}</p>
 			{/if}
 			{#if !hasMeasurements}
 				<p class="note">
@@ -155,6 +219,7 @@
 				<span class="muted">One file, or two for left and right. Most formats work.</span>
 				<input type="file" accept={CURVE_FILES} multiple onchange={upload} />
 			</label>
+			{/if}
 		</div>
 	{/if}
 </div>
@@ -274,6 +339,12 @@
 	}
 	li.added .name {
 		color: var(--text-secondary);
+	}
+	.count {
+		flex: none;
+		font-size: 11px;
+		color: var(--muted);
+		font-family: var(--font-mono);
 	}
 	.state {
 		flex: none;

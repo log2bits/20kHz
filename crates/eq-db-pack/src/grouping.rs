@@ -91,6 +91,9 @@ pub fn group(
 		.into_iter()
 		.enumerate()
 		.filter_map(|(index, name)| {
+			if name.is_too_short() {
+				return None;
+			}
 			let average = average_of(&curves[index])?;
 			let record = &records[index];
 			let family_key = aliases.resolve(format!("{}/{}", name.brand_key(), name.model_key()));

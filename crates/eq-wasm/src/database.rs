@@ -229,11 +229,20 @@ impl MeasurementDatabase {
 				channel,
 				coupling: entry.variant.clone(),
 				source: measurements.url[measurement].clone(),
-				measurer: format!("{} ({})", self.catalog.measurers[measurements.measurer[measurement] as usize], site.name),
+				measurer: credit(&self.catalog.measurers[measurements.measurer[measurement] as usize], &site.name),
 				..Default::default()
 			},
 			history: Vec::new(),
 		}
+	}
+}
+
+/// "Measurer (site)", or just the measurer when the site has their name.
+fn credit(measurer: &str, site: &str) -> String {
+	if measurer == site {
+		measurer.to_string()
+	} else {
+		format!("{measurer} ({site})")
 	}
 }
 
