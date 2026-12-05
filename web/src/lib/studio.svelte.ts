@@ -73,11 +73,11 @@ export function initialInputs(): Inputs {
 }
 
 function waitingMessage(inputs: Inputs, missing: string[]): string {
-	if (!inputs.measurement) return 'Pick a curve to EQ in the Filters column.';
-	if (missing.includes('some filters')) return 'Add a filter with + in the Filters column, or pick a device or app at the top.';
+	if (!inputs.measurement) return 'Pick a curve to EQ in the EQ panel.';
+	if (missing.includes('some filters')) return 'Pick a device or app in the EQ panel, or add a filter by hand.';
 	const goal = missing.filter((item) => item !== 'a device profile');
 	if (goal.length === 0) return `Still needs ${missing.join(', ')}.`;
-	return 'Pick a target in the Filters column. Filters can be set by hand meanwhile.';
+	return 'Pick a target in the EQ panel. Filters can be set by hand meanwhile.';
 }
 
 export class Studio {

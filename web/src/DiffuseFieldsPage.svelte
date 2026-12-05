@@ -185,7 +185,7 @@
 		padding: 12px 14px;
 		background: var(--panel);
 		border: 1px solid var(--grid);
-		border-radius: var(--radius);
+		border-radius: var(--r-card);
 	}
 	h3 {
 		display: flex;
@@ -211,7 +211,7 @@
 		font-family: var(--font-mono);
 		font-size: 12px;
 		padding: 1px 6px;
-		background: var(--raised);
+		background: var(--field);
 		border-radius: 4px;
 	}
 	.source {

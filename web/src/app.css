@@ -35,7 +35,6 @@
 	--curve-8: #f2cdcd; /* flamingo */
 	/* The filter knobs. */
 	--knob: #b4befe; /* lavender */
-	--on-accent: #11111b; /* crust */
 	/* Picked things, the main action and links. */
 	--accent: #cba6f7; /* mauve */
 
@@ -146,7 +145,6 @@
 	--curve-7: #df8e1d;
 	--curve-8: #dd7878;
 	--knob: #7287fd;
-	--on-accent: #eff1f5;
 	--accent: #8839ef;
 	--shadow-docked: 0 6px 20px rgb(0 0 0 / 0.12);
 	--shadow-floating: 0 12px 30px rgb(0 0 0 / 0.18);

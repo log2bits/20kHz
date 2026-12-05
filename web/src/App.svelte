@@ -36,7 +36,7 @@
 	const statusLine = $derived.by(() => {
 		if (loadFailed) return loadFailed;
 		if (!coreReady) return 'Loading the solver...';
-		if (!eqMode) return library.items.length === 0 ? 'Search or drop files to add curves.' : 'Click a line to pick its curve. Press EQ to fit filters.';
+		if (!eqMode) return library.items.length === 0 ? 'Search or drop files to add curves.' : 'Click a line to pick its curve. The EQ panel fits filters.';
 		const timing = studio.timing;
 		switch (studio.status) {
 			case 'waiting':
@@ -80,14 +80,11 @@
 	<TopBar {library} {sources} />
 
 	<main class:eq-collapsed={eqCollapsed}>
-		<div class="curves-column">
-			{#if coreReady}
-				<CurvesPanel {library} {sources} compensations={setup.compensations} />
-			{:else}
-				<p class="muted">{loadFailed ? 'The solver failed to load.' : 'Loading the solver...'}</p>
-			{/if}
-			{#if setup.loadError}<p class="load-error">{setup.loadError}</p>{/if}
-		</div>
+		{#if coreReady}
+			<CurvesPanel {library} {sources} compensations={setup.compensations} />
+		{:else}
+			<p class="loading">{loadFailed ? 'The solver failed to load.' : 'Loading the solver...'}</p>
+		{/if}
 
 		<GraphPanel {studio} {setup} {library} {eqMode} />
 
@@ -118,12 +115,12 @@
 		flex-direction: column;
 	}
 	main {
-		--side-width: 270px;
+		--curves-width: 270px;
+		--eq-width: 320px;
 		flex: 1 1 0;
 		min-height: 0;
 		display: grid;
-		--eq-width: 320px;
-		grid-template-columns: var(--side-width) minmax(0, 1fr) var(--eq-width);
+		grid-template-columns: var(--curves-width) minmax(0, 1fr) var(--eq-width);
 		grid-template-rows: minmax(0, 1fr);
 		gap: var(--space-layout);
 		padding: var(--space-layout);
@@ -131,25 +128,19 @@
 	main.eq-collapsed {
 		--eq-width: var(--row);
 	}
-	.curves-column {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-		min-height: 0;
-	}
-	.load-error {
-		color: var(--danger);
-		margin: 0;
+	.loading {
+		padding: var(--pad);
+		color: var(--faint);
 	}
 	footer {
-		height: 26px;
 		flex: none;
 		display: flex;
 		align-items: center;
-		gap: 12px;
-		padding: 0 10px;
-		border-top: 1px solid var(--grid);
-		background: var(--panel);
+		gap: var(--space-inline);
+		height: var(--row);
+		padding: 0 var(--space-layout);
+		border-top: 1px solid var(--line);
+		background: var(--background-a);
 		font-size: var(--text-small);
 		color: var(--faint);
 	}
@@ -208,9 +199,6 @@
 			grid-template-columns: minmax(0, 1fr);
 			grid-template-rows: none;
 			align-content: start;
-		}
-		.curves-column {
-			order: 2;
 		}
 		.totals {
 			display: none;
