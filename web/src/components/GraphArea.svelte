@@ -213,6 +213,8 @@
 		onHandleDrag={dragHandle}
 		onHandleWheel={(slot, factor) => studio.wheelQ(slot, factor)}
 		onSelect={(slot) => (studio.selectedSlot = slot)}
+		pickedId={library.selectedId}
+		onPick={(id) => (library.selectedId = library.find(id) ? id : null)}
 	/>
 {/snippet}
 

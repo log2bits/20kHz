@@ -108,6 +108,8 @@ export class Library {
 	flatId = $state<string | null>(null);
 	/** The item whose settings are open, if any. */
 	openId = $state<string | null>(null);
+	/** The item picked on the graph, marked in the list. */
+	selectedId = $state<string | null>(null);
 	/** The item whose similar products are open, if any. */
 	similarId = $state<string | null>(null);
 	error = $state('');
@@ -267,6 +269,7 @@ export class Library {
 		this.openId = null;
 		this.similarId = null;
 		this.flatId = null;
+		this.selectedId = null;
 		const added = items.map((fields) => this.add(fields));
 		this.eq = { measurementId: null, targetId: null, withinError: this.eq.withinError, ...eq };
 		this.sync();
@@ -307,6 +310,7 @@ export class Library {
 		if (this.eq.targetId === id) this.eq.targetId = null;
 		if (this.flatId === id) this.flatId = null;
 		if (this.similarId === id) this.similarId = null;
+		if (this.selectedId === id) this.selectedId = null;
 		this.sync();
 	}
 

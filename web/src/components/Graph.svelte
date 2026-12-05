@@ -69,6 +69,11 @@
 		svgElement?: SVGSVGElement | null;
 		/** Hands showing and hiding a series to the caller, through `Series.hidden`. */
 		onLegendToggle?: (id: string) => void;
+		/** The series drawn bolder, like the curve picked in the list. */
+		pickedId?: string | null;
+		/** Makes lines pickable: the one under the pointer stands out, and a click hands over
+		 *  its id, or null for a click off every line. */
+		onPick?: (id: string | null) => void;
 	}
 
 	let {
@@ -90,6 +95,8 @@
 		onSelect,
 		svgElement = $bindable(null),
 		onLegendToggle,
+		pickedId = null,
+		onPick,
 	}: Props = $props();
 
 	const uid = $props.id();
@@ -115,6 +122,10 @@
 	const MIN_HOVER_BOX_WIDTH = 100;
 	const HOVER_BOX_PADDING = 8;
 	const WHEEL_Q_STEP = 1.08;
+	/** A line this close to the pointer, in pixels, is the one under it. */
+	const PICK_DISTANCE_PX = 8;
+	/** How much wider a line under the pointer or picked is drawn. */
+	const PICKED_EXTRA_WIDTH = 1.4;
 
 	let width = $state(600);
 	/** The plot area's height when the graph fills its container. */
@@ -123,6 +134,8 @@
 	let hidden = $state<Set<string>>(new Set());
 	const isHidden = (s: Series) => (onLegendToggle ? (s.hidden ?? false) : hidden.has(s.id));
 	let hoverIndex = $state<number | null>(null);
+	/** The line under the pointer, when lines are pickable. */
+	let nearId = $state<string | null>(null);
 	let dragging = $state<number | null>(null);
 	let hoverText = $state<SVGGElement | null>(null);
 	/** The hover box fits its longest line, measured once it's drawn. */
@@ -245,8 +258,30 @@
 
 	function hover(event: PointerEvent) {
 		if (frequencies.length === 0) return;
-		const [px] = pointerPosition(event, event.currentTarget as Element);
+		const [px, py] = pointerPosition(event, event.currentTarget as Element);
 		hoverIndex = px < 0 || px > plotWidth ? null : nearestIndex(frequencies, x.invert(px));
+		nearId = onPick && hoverIndex !== null && dragging === null ? nearestSeries(hoverIndex, py) : null;
+	}
+
+	/** The visible line closest to `py` at this point, if one is close enough. */
+	function nearestSeries(index: number, py: number): string | null {
+		let nearest: string | null = null;
+		let nearestDistance = PICK_DISTANCE_PX;
+		for (const s of visibleSeries) {
+			const value = s.values[index];
+			if (s.values.length !== frequencies.length || !Number.isFinite(value)) continue;
+			const distance = Math.abs(y(value) - py);
+			if (distance < nearestDistance) {
+				nearest = s.id;
+				nearestDistance = distance;
+			}
+		}
+		return nearest;
+	}
+
+	function pointerDown() {
+		onSelect?.(null);
+		onPick?.(nearId);
 	}
 
 	function startDrag(event: PointerEvent, handle: Handle) {
@@ -308,9 +343,13 @@
 		height={svgHeight}
 		role="img"
 		aria-label={title}
+		class:over-line={nearId !== null}
 		onpointermove={hover}
-		onpointerleave={() => (hoverIndex = null)}
-		onpointerdown={() => onSelect?.(null)}
+		onpointerleave={() => {
+			hoverIndex = null;
+			nearId = null;
+		}}
+		onpointerdown={pointerDown}
 		font-family="'Fira Sans', system-ui, sans-serif"
 	>
 		<rect {width} height={svgHeight} style:fill="var(--background)" />
@@ -361,12 +400,13 @@
 			{/each}
 			{#each visibleSeries as s (s.id)}
 				{#if s.values.length === frequencies.length}
+					{@const standsOut = s.id === nearId || s.id === pickedId}
 					<path
 						d={path(s.values)}
 						fill="none"
 						style:stroke={s.color}
-						stroke-opacity={s.opacity ?? 1}
-						stroke-width={s.width ?? 1.8}
+						stroke-opacity={standsOut ? 1 : (s.opacity ?? 1)}
+						stroke-width={(s.width ?? 1.8) + (standsOut ? PICKED_EXTRA_WIDTH : 0)}
 						stroke-dasharray={s.dashed ? '6 4' : undefined}
 						stroke-linejoin="round"
 					/>
@@ -483,6 +523,9 @@
 		display: block;
 		touch-action: pan-y;
 		user-select: none;
+	}
+	svg.over-line {
+		cursor: pointer;
 	}
 	.handle {
 		cursor: grab;

@@ -24,6 +24,13 @@
 		if (drawn && !drawn.error) saveText(curveText(item.name, drawn), item.name);
 	}
 
+	/** Brings a curve's row into view when it's picked on the graph. */
+	function scrollWhenSelected(id: string) {
+		return (row: HTMLElement) => {
+			if (library.selectedId === id) row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+		};
+	}
+
 	/** Starts an expression averaging the curves already in the list. */
 	function addExpression() {
 		const tags = library.items.filter((item) => item.kind === 'curve').map((item) => item.tag);
@@ -77,7 +84,7 @@
 		<ul class="items">
 			{#each library.items as item (item.id)}
 				{@const isFlat = library.flatId === item.id}
-				<li>
+				<li class:selected={library.selectedId === item.id} {@attach scrollWhenSelected(item.id)}>
 					<div class="row">
 						<button
 							class="swatch-button"
@@ -93,7 +100,6 @@
 							></span>
 						</button>
 						<span class="tag" title="Its name in expressions">c{item.tag}</span>
-						{#if item.dfStatus && item.dfStatus.df === item.df}<DfStatusIcon status={item.dfStatus} />{/if}
 						{#if item.kind === 'expression' && library.drawn.get(item.id)?.error}
 							<WarningIcon text={library.drawn.get(item.id)?.error ?? ''} />
 						{/if}
@@ -103,6 +109,9 @@
 						<button class="small remove" onclick={() => library.remove(item.id)} aria-label="Remove {item.name}" title="Remove">x</button>
 					</div>
 					<div class="actions">
+						<span class="df-status">
+							{#if item.dfStatus && item.dfStatus.df === item.df}<DfStatusIcon status={item.dfStatus} />{/if}
+						</span>
 						<button
 							class="icon"
 							class:on={isFlat}
@@ -208,6 +217,10 @@
 		border-radius: var(--radius);
 		padding: 4px 8px 6px 4px;
 	}
+	li.selected {
+		border-color: var(--after);
+		background: var(--selected);
+	}
 	.row {
 		display: flex;
 		align-items: center;
@@ -225,6 +238,12 @@
 		border: none;
 		padding: 6px 4px;
 		display: flex;
+	}
+	/* Lines up under the curve's tag: the swatch button's width plus the row's gap. */
+	.df-status {
+		display: flex;
+		margin-right: auto;
+		padding-left: 34px;
 	}
 	.swatch {
 		width: 20px;
