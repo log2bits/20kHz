@@ -1,9 +1,10 @@
 :root {
 	/* Catppuccin Mocha, from its darkest shades for more contrast. The names after each value
-	   are Catppuccin's. */
-	--background: #11111b; /* crust */
-	--panel: #181825; /* mantle */
-	--card: #1e1e2e; /* base */
+	   are Catppuccin's. The page sits one step below crust, so every surface is a step darker
+	   than Catppuccin's own layering. */
+	--background: #0b0b12; /* crust, darkened */
+	--panel: #11111b; /* crust */
+	--card: #181825; /* mantle */
 	/* A card lightened a step, for panel headers and footers. */
 	--card-lifted: color-mix(in srgb, var(--text) 5%, var(--card));
 	--text: #cdd6f4; /* text */
@@ -36,7 +37,7 @@
 	/* The filter knobs. */
 	--knob: #b4befe; /* lavender */
 	/* Picked things, the main action and links. */
-	--accent: #cba6f7; /* mauve */
+	--accent: #89b4fa; /* blue */
 
 	/* Every size and space comes from these, so one change reaches every panel. */
 	/* Space inside a panel's edge. Boxes like rows and fieldsets start here, and text and
@@ -116,9 +117,9 @@
 
 /* Catppuccin Latte. */
 :root[data-theme='light'] {
-	--background: #dce0e8;
-	--panel: #e6e9ef;
-	--card: #eff1f5;
+	--background: #ccd0da;
+	--panel: #dce0e8;
+	--card: #e6e9ef;
 	--card-lifted: color-mix(in srgb, white 60%, var(--card));
 	--text: #4c4f69;
 	--text-secondary: #5c5f77;
@@ -145,7 +146,7 @@
 	--curve-7: #df8e1d;
 	--curve-8: #dd7878;
 	--knob: #7287fd;
-	--accent: #8839ef;
+	--accent: #1e66f5;
 	--shadow-docked: 0 6px 20px rgb(0 0 0 / 0.12);
 	--shadow-floating: 0 12px 30px rgb(0 0 0 / 0.18);
 	color-scheme: light;
