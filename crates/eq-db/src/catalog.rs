@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::df_guess::DfGuesser;
 use crate::DbError;
 
-pub const CATALOG_FORMAT: u32 = 12;
+pub const CATALOG_FORMAT: u32 = 13;
 /// How many measurement error shapes a spread carries.
 pub const ERROR_SHAPES: usize = 10;
 
@@ -101,8 +101,7 @@ pub struct Measurements {
 }
 
 /// A target to EQ toward: one curve, or an upper and lower bound to land between. Stored as
-/// its site drew it, on that site's rig, with `df` to take off. Without a `df` it's already
-/// compensated.
+/// it was drawn, on some rig, with that rig's `df` to take off.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Target {
 	pub name: String,
@@ -117,12 +116,41 @@ pub struct Target {
 	/// The Diffuse Field of the rig it was drawn on, as an index into `diffuse_fields`.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub df: Option<u32>,
+	/// How it came by `df`, or why it has none.
+	#[serde(default)]
+	pub df_source: TargetDf,
+	/// For a guessed `df`, how sure the guesser was in percent.
+	#[serde(default, skip_serializing_if = "is_zero")]
+	pub guess_sureness: u8,
 	/// How many sites publish it, a rough guide to how well known it is.
 	#[serde(default = "one", skip_serializing_if = "is_one")]
 	pub sites: u32,
 	/// Only for the dev server, like curves we don't have permission to ship yet.
 	#[serde(default, skip_serializing_if = "std::ops::Not::not")]
 	pub dev_only: bool,
+}
+
+/// How a target came by its `df`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TargetDf {
+	/// Its curve is a DF plus a smooth tilt and shelf, so that DF is certain.
+	Exact,
+	/// The sites that carry this file state their rig's DF, and nearly all agree.
+	Sites,
+	/// The guesser picked it from the curve. Without a `df`, the guesser says it's already
+	/// compensated.
+	Guessed,
+	/// Already compensated, so there's no DF to take off. Hand-made targets, and curves smooth
+	/// enough to be a tilt and shelf alone.
+	#[default]
+	Compensated,
+	/// Drawn on some rig, but no one knows which.
+	Unknown,
+}
+
+fn is_zero(value: &u8) -> bool {
+	*value == 0
 }
 
 fn one() -> u32 {
@@ -257,6 +285,8 @@ mod tests {
 				url: String::new(),
 				first_curve: 0,
 				df: None,
+				df_source: TargetDf::Compensated,
+				guess_sureness: 0,
 				sites: 1,
 				dev_only: true,
 			}],

@@ -65,6 +65,13 @@ const SHARPNESS_STEP: f32 = 0.05;
 /// A curve gets the guesser's DF only when it's at least this sure. Below that it's left
 /// without one, so the app can say it doesn't know rather than pass off a coin flip.
 pub const MIN_GUESS_SURENESS: f32 = 0.7;
+/// A guess is never shown as 100% sure, since even its surest guesses miss sometimes.
+const MAX_SHOWN_SURENESS: u8 = 99;
+
+/// A guess's probability as the percent the app shows.
+pub fn shown_sureness(probability: f32) -> u8 {
+	((probability * 100.0).round() as u8).min(MAX_SHOWN_SURENESS)
+}
 /// Edges of the sureness bins the calibration report uses.
 const CALIBRATION_EDGES: [f32; 6] = [0.0, 0.5, 0.7, 0.9, 0.97, 1.0001];
 
@@ -452,16 +459,14 @@ pub fn guess_measurements(guesser: &DfGuesser, measured: &[Measured], measuremen
 		.collect()
 }
 
-pub struct SiteGuesses {
-	/// Per site, the DF its unsettled curves look most like.
-	pub df: Vec<Option<u32>>,
-	/// The sites whose unsettled curves mostly look compensated or not like measurements.
-	pub flagged: Vec<(usize, GuessOutput)>,
-}
-
-/// Per site, the DF its measurements without one look most like, with the guesser's DF
-/// probabilities summed over them.
-pub fn guess_sites(guesser: &DfGuesser, measured: &[Measured], measurement_df: &[Option<u32>], site_count: usize) -> SiteGuesses {
+/// The sites whose measurements without a DF mostly look compensated or not like
+/// measurements, with the guesser's probabilities summed over those measurements.
+pub fn flag_sites(
+	guesser: &DfGuesser,
+	measured: &[Measured],
+	measurement_df: &[Option<u32>],
+	site_count: usize,
+) -> Vec<(usize, GuessOutput)> {
 	let guesses: Vec<(usize, Vec<f32>)> = measured
 		.par_iter()
 		.zip(measurement_df)
@@ -477,19 +482,12 @@ pub fn guess_sites(guesser: &DfGuesser, measured: &[Measured], measurement_df: &
 		sum.resize(probabilities.len(), 0.0);
 		sum.iter_mut().zip(probabilities).for_each(|(total, probability)| *total += probability);
 	}
-	let mut result = SiteGuesses { df: vec![None; site_count], flagged: Vec::new() };
-	for (site, sum) in sums.iter().enumerate().filter(|(_, sum)| !sum.is_empty()) {
-		let likeliest = guesser.outputs[highest(sum)];
-		if !matches!(likeliest, GuessOutput::Df(_)) {
-			result.flagged.push((site, likeliest));
-		}
-		let best_df = guesser.outputs.iter().zip(sum).filter_map(|(output, total)| match output {
-			GuessOutput::Df(df) => Some((*df, *total)),
-			_ => None,
-		});
-		result.df[site] = best_df.max_by(|a, b| a.1.total_cmp(&b.1)).map(|(df, _)| df);
-	}
-	result
+	sums.iter()
+		.enumerate()
+		.filter(|(_, sum)| !sum.is_empty())
+		.map(|(site, sum)| (site, guesser.outputs[highest(sum)]))
+		.filter(|(_, likeliest)| !matches!(likeliest, GuessOutput::Df(_)))
+		.collect()
 }
 
 fn fit(examples: &[&Example], classes: usize, seed: u64) -> Network {
@@ -728,8 +726,8 @@ mod tests {
 		let guesser = DfGuesser { outputs: vec![GuessOutput::Df(10), GuessOutput::Df(20)], groups: vec![group] };
 		let unlabeled: Vec<Vec<f32>> = (0..10).map(|_| rig_curve(8000.0, &mut random)).collect();
 		let measured: Vec<Measured> = unlabeled.iter().map(|curve| Measured { site: 1, category: Category::Iem, curve }).collect();
-		let guesses = guess_sites(&guesser, &measured, &vec![None; measured.len()], 2);
-		assert_eq!(guesses.df, [None, Some(20)], "the second site's curves are the second rig's");
+		let guesses = guess_measurements(&guesser, &measured, &vec![None; measured.len()]);
+		assert!(guesses.iter().all(|guess| guess.is_some_and(|(df, _)| df == 20)), "these curves are the second rig's");
 	}
 
 	#[test]

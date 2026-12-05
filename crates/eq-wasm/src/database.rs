@@ -5,7 +5,7 @@
 use eq_core::curve::{Channel, CurveMeta, DeviceKind, Domain, Rig};
 use eq_core::Curve;
 use eq_db::blob::CurveBlob;
-use eq_db::catalog::{self, Catalog, Category, Compensation, DiffuseField, Target};
+use eq_db::catalog::{self, Catalog, Category, Compensation, DiffuseField, Target, TargetDf};
 use eq_db::df_guess::DfGuess;
 use eq_db::grid;
 use eq_db::search::SearchIndex;
@@ -226,7 +226,7 @@ impl MeasurementDatabase {
 		let meta = CurveMeta {
 			name: entry.name.clone(),
 			kind: if entry.category == Category::Headphones { DeviceKind::OverEar } else { DeviceKind::Iem },
-			domain: if entry.df.is_some() { Domain::Raw } else { Domain::Compensated },
+			domain: if entry.df.is_some() || entry.df_source == TargetDf::Unknown { Domain::Raw } else { Domain::Compensated },
 			source: entry.credit.clone(),
 			..Default::default()
 		};

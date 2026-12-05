@@ -27,7 +27,7 @@ use eq_db::grid::GRID_POINTS;
 use eq_db::similar;
 use rayon::prelude::*;
 
-use eq_db::catalog::{Compensation, Target, TargetKind};
+use eq_db::catalog::{Compensation, Target, TargetDf, TargetKind};
 use eq_db::df_guess::GuessOutput;
 use input::Scrape;
 use targets::TargetCurves;
@@ -125,6 +125,15 @@ fn run() -> Result<(), String> {
 		from_sites.targets.len(),
 		from_sites.copies_merged
 	);
+	let count = |source: TargetDf| from_sites.targets.iter().filter(|target| target.df_source == source).count();
+	eprintln!(
+		"  Site target DFs: {} exact, {} from the sites that carry them, {} guessed, {} compensated, {} unknown",
+		count(TargetDf::Exact),
+		count(TargetDf::Sites),
+		count(TargetDf::Guessed),
+		count(TargetDf::Compensated),
+		count(TargetDf::Unknown)
+	);
 	let spreads: Vec<Target> = grouped
 		.spreads
 		.iter()
@@ -153,6 +162,8 @@ fn run() -> Result<(), String> {
 				url: String::new(),
 				first_curve,
 				df: None,
+				df_source: TargetDf::Compensated,
+				guess_sureness: 0,
 				sites: 1,
 				dev_only: false,
 			}
@@ -172,11 +183,10 @@ fn run() -> Result<(), String> {
 	if let Some(training) = grouped.training.take() {
 		let df_count = training.guesser.outputs.iter().filter(|output| matches!(output, GuessOutput::Df(_))).count();
 		eprintln!(
-			"DF guesser: {df_count} DFs from {} examples, real and made up. On held-out sites it guesses {:.0}% of raw curves right, against {:.0}% for always the commonest. It picked the DF for {} sites that don't state their rig. {} measurements on sites with more than one rig took their own rig's DF",
+			"DF guesser: {df_count} DFs from {} examples, real and made up. On held-out sites it guesses {:.0}% of raw curves right, against {:.0}% for always the commonest. {} measurements on sites with more than one rig took their own rig's DF",
 			training.examples,
 			training.held_out_accuracy * 100.0,
 			training.commonest_accuracy * 100.0,
-			grouped.guessed_sites,
 			grouped.from_own_rig
 		);
 		eprintln!(

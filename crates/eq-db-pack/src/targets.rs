@@ -5,7 +5,7 @@ use std::fs;
 use std::path::Path;
 
 use eq_core::parse::{parse_curve, ParseOptions};
-use eq_db::catalog::{Category, Target, TargetKind};
+use eq_db::catalog::{Category, Target, TargetDf, TargetKind};
 use eq_db::grid;
 use serde::Deserialize;
 
@@ -79,6 +79,8 @@ pub fn load(list: &Path, root: &Path, include_dev_only: bool, file: &mut TargetC
 			url: source.url,
 			first_curve: first as u32,
 			df: None,
+			df_source: TargetDf::Compensated,
+			guess_sureness: 0,
 			sites: 1,
 			dev_only: source.dev_only,
 		});

@@ -46,6 +46,8 @@ export interface CatalogEntry {
   compensationId?: string;
   /** A target or bounds in the measurement database. */
   databaseTarget?: number;
+  /** Drawn on a rig whose DF no one knows, so it's raw without a DF. */
+  unknownDf?: boolean;
   /** Breaks ties in the results, like how many sites publish a target. */
   popularity?: number;
 }
@@ -108,6 +110,7 @@ export function databaseTargetEntries(targets: DatabaseTarget[], dfId: (index: n
     source: target.dev_only ? `${target.credit}, dev server only` : target.credit,
     df: dfId(target.df) ?? undefined,
     databaseTarget: target.target,
+    unknownDf: target.df_source === "unknown",
     popularity: target.sites ?? 1,
   }));
 }
@@ -128,7 +131,7 @@ export function entryDetail(entry: CatalogEntry): string {
     entry.rig ? RIG_NAMES[entry.rig] : "",
   ];
   if (entry.kind === "measurement" || entry.kind === "target")
-    parts.push(entry.df ? "raw" : "compensated");
+    parts.push(entry.df || entry.unknownDf ? "raw" : "compensated");
   if (entry.measurer) parts.push(`by ${entry.measurer}`);
   if (entry.source) parts.push(entry.source);
   return parts.filter(Boolean).join(", ");

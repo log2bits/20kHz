@@ -5,6 +5,7 @@ import { compensationEntries, databaseTargetEntries, type CatalogEntry } from '.
 import { averageCurves } from './core';
 import {
 	dfStatus,
+	targetDfStatus,
 	databaseDfId,
 	type DfGuess,
 	MeasurementDb,
@@ -142,7 +143,9 @@ export class Sources {
 			if (entry.databaseTarget !== undefined) {
 				const { curves, df } = this.database.targetCurves(entry.databaseTarget);
 				const loaded = curves.map((curve) => credited({ curve, note: entry.source ?? '', warnings: [] }));
-				const fromDatabase = { ...fromEntry, df: df ?? NO_COMPENSATION };
+				const target = this.database.targets.find((target) => target.target === entry.databaseTarget);
+				const dfOrNone = df ?? NO_COMPENSATION;
+				const fromDatabase = { ...fromEntry, df: dfOrNone, dfStatus: target ? { ...targetDfStatus(target), df: dfOrNone } : null };
 				if (entry.kind === 'bounds') this.library.add({ ...fromDatabase, kind: 'bounds', upper: loaded[0], lower: loaded[1] });
 				else this.library.add({ ...fromDatabase, kind: 'curve', source: loaded[0] });
 			} else if (entry.kind === 'bounds') {

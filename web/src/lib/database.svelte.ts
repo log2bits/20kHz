@@ -57,8 +57,12 @@ export interface ProductDetail extends ProductSummary {
 
 export interface DatabaseTarget {
 	target: number;
-	/** Its rig's Diffuse Field, by index into the database's DF list. Left out when it's already compensated. */
+	/** Its rig's Diffuse Field, by index into the database's DF list. Left out when it's already compensated or no one knows. */
 	df?: number;
+	/** How it came by `df`. Left out for one that's already compensated. */
+	df_source?: 'exact' | 'sites' | 'guessed' | 'compensated' | 'unknown';
+	/** How sure the guesser was of a guessed DF, in percent. */
+	guess_sureness?: number;
 	/** How many sites publish it. */
 	sites?: number;
 	name: string;
@@ -127,6 +131,28 @@ export function dfStatus(info: MeasurementInfo): DfStatus {
 				kind: 'unknown',
 				label: 'No DF',
 				text: `No DF. None is verified for this curve and the guesser isn't sure enough to pick one, so it's raw. Pick its rig's DF in its settings.`,
+			};
+	}
+}
+
+export function targetDfStatus(target: DatabaseTarget): DfStatus {
+	const sureness = target.guess_sureness ?? 0;
+	switch (target.df_source ?? 'compensated') {
+		case 'exact':
+			return { kind: 'verified', label: 'Verified', text: "Verified DF. The target is this DF plus a smooth tilt, so it's drawn on that DF's rig." };
+		case 'sites':
+			return { kind: 'verified', label: 'Verified', text: 'Verified DF. The sites that carry this target say what rig they measure on, and they agree.' };
+		case 'guessed':
+			return target.df === undefined
+				? { kind: 'guessed', label: `AI ${sureness}%`, text: `AI guess, ${sureness}% sure. The guesser says this target is already compensated. Check it in its settings.` }
+				: { kind: 'guessed', label: `AI ${sureness}%`, text: `AI guess, ${sureness}% sure. No DF is verified for this target, so the guesser picked one from its shape. Check it in its settings.` };
+		case 'compensated':
+			return { kind: 'verified', label: 'Verified', text: 'Already compensated, so it has no DF to take off.' };
+		case 'unknown':
+			return {
+				kind: 'unknown',
+				label: 'No DF',
+				text: "No DF. It's drawn on some rig, but no one says which and the guesser isn't sure enough to pick one. Pick its rig's DF in its settings.",
 			};
 	}
 }

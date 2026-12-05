@@ -54,8 +54,6 @@ pub struct Grouped {
 	/// The DF guesser, learned from sites that state their rig. None when too few DFs had
 	/// measurements to learn from.
 	pub training: Option<Training>,
-	/// Sites whose DF the guesser picked.
-	pub guessed_sites: usize,
 	/// Measurements on sites with more than one rig that took their own rig's DF.
 	pub from_own_rig: usize,
 	/// Sites that don't state a rig whose curves mostly look compensated or not like
@@ -76,10 +74,8 @@ pub struct Grouped {
 	/// Per catalog site: its folder on the source, what it measures, and its Diffuse Field.
 	pub site_folders: Vec<String>,
 	pub site_categories: Vec<Category>,
-	/// Per site, how it came by its DF.
-	pub site_compensation: Vec<Compensation>,
-	/// Per site, the DF its targets are drawn on: the one it publishes, or else its own.
-	pub site_target_dfs: Vec<Option<u32>>,
+	/// Per site, its DF when it states its one rig, so its targets may be drawn on it.
+	pub site_verified_df: Vec<Option<u32>>,
 	/// Each of the catalog's Diffuse Fields as a curve, in its order.
 	pub diffuse_field_curves: Vec<Vec<f32>>,
 	/// How much measurements of one product disagree, per category.
@@ -259,32 +255,27 @@ pub fn group(
 		measurements.rig.iter().map(|&rig| Some(rigs[rig as usize].id.as_str()).filter(|&id| id != UNKNOWN_RIG_ID)).collect();
 	let mut settled = measurement_fields::settle(&measured, &measurement_rigs, &site_facts, &fields);
 	let training = df_training::train(&measured, &settled.df, &fields.curves);
-	let mut guessed_sites = 0;
+	let site_verified_df: Vec<Option<u32>> = fields
+		.site_df
+		.iter()
+		.zip(&fields.site_compensation)
+		.map(|(&df, &how)| df.filter(|_| matches!(how, Compensation::Target | Compensation::Rig)))
+		.collect();
 	let mut flagged_sites = Vec::new();
 	let mut guess_sureness = vec![0u8; measured.len()];
 	if let Some(training) = &training {
-		let site_guesses = df_training::guess_sites(&training.guesser, &measured, &settled.df, catalog_sites.len());
-		for (site, guess) in site_guesses.df.iter().enumerate() {
-			if let (None, Some(guess)) = (fields.site_df[site], guess) {
-				fields.site_df[site] = Some(*guess);
-				fields.site_compensation[site] = Compensation::Guessed;
-			}
-		}
-		guessed_sites = site_guesses.df.iter().flatten().count();
-		flagged_sites = site_guesses.flagged;
+		flagged_sites = df_training::flag_sites(&training.guesser, &measured, &settled.df, catalog_sites.len());
 		let curve_guesses = df_training::guess_measurements(&training.guesser, &measured, &settled.df);
 		for (index, guess) in curve_guesses.into_iter().enumerate() {
 			if let Some((df, sureness)) = guess {
 				settled.df[index] = Some(df);
 				settled.compensation[index] = Compensation::Guessed;
-				guess_sureness[index] = ((sureness * PERCENT).round() as u8).min(MAX_SHOWN_SURENESS);
+				guess_sureness[index] = df_training::shown_sureness(sureness);
 			}
 		}
 	}
 	let measurement_dfs: Vec<Option<&[f32]>> =
 		settled.df.iter().map(|field| field.map(|field| fields.curves[field as usize].as_slice())).collect();
-	let site_target_dfs: Vec<Option<u32>> =
-		fields.site_published.iter().zip(&fields.site_df).map(|(published, own)| published.or(*own)).collect();
 	let compensated = compensation::compensate(&measured, &measurement_dfs);
 	let spreads = spread::spreads(&measured, &measurements.product, &measurement_dfs);
 	let from_own_rig = settled.from_own_rig;
@@ -321,14 +312,12 @@ pub fn group(
 		family_shapes,
 		site_folders,
 		site_categories,
-		site_target_dfs,
 		diffuse_field_curves: fields.curves,
 		spreads,
 		training,
-		guessed_sites,
 		from_own_rig,
 		flagged_sites,
-		site_compensation: fields.site_compensation,
+		site_verified_df,
 		agreement,
 	}
 }
@@ -499,10 +488,6 @@ fn best_spellings<'a>(spellings: impl Iterator<Item = (String, String, &'a Recor
 		})
 		.collect()
 }
-
-const PERCENT: f32 = 100.0;
-/// A guess is never shown as 100% sure, since even its surest guesses miss sometimes.
-const MAX_SHOWN_SURENESS: u8 = 99;
 
 /// The rig id the scraper gives a measurement whose rig the site doesn't say.
 const UNKNOWN_RIG_ID: &str = "unknown";

@@ -674,6 +674,8 @@ mod tests {
 			url: String::new(),
 			first_curve: 0,
 			df: Some(1),
+			df_source: eq_db::catalog::TargetDf::Exact,
+			guess_sureness: 0,
 			sites: 1,
 			dev_only: false,
 		};
