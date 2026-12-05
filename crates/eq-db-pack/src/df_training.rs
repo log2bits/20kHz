@@ -2,11 +2,18 @@
 //! publishing it or by measuring on one known rig. Big sites would drown out small ones, so
 //! each site counts the same in total. That's also how it's checked: trained without a fifth
 //! of the sites, it guesses theirs, which is what a curve from somewhere new looks like.
+//!
+//! Tried and dropped, scored that way: taking each DF off and picking the one that leaves the
+//! most typical headphone, or the closest match to another measurement (14% to 58% right, as
+//! rigs differ by much more than their DFs), nearest neighbors (78%), a linear model (79%),
+//! bigger or deeper networks, dropout, and training on curves with random bass, tilt and
+//! smoothing added. One network for every kind of headphone got 79%. Separate IEM and
+//! headphone groups of 5 got 81%, against 73.5% for always the commonest.
 
 use std::collections::{BTreeSet, HashMap};
 
-use eq_db::catalog::{Catalog, Compensation, AVERAGE, LEFT, RIGHT};
-use eq_db::df_guess::{input_count, inputs, softmax, DfGuesser};
+use eq_db::catalog::{Catalog, Category, Compensation, AVERAGE, LEFT, RIGHT};
+use eq_db::df_guess::{average_probabilities, input_count, inputs, softmax, DfGuesser, Network, NetworkGroup};
 use rayon::prelude::*;
 
 const HIDDEN: usize = 32;
@@ -21,9 +28,17 @@ const ADAM_EPSILON: f32 = 1e-8;
 /// One site in this many is held out for the check.
 const HELD_OUT_EVERY: usize = 5;
 const SEED: u64 = 0x005e_eddf;
+/// Networks per group, each from its own random start.
+const NETWORKS: u64 = 5;
+/// Significant digits kept in each stored weight.
+const STORED_DIGITS: i32 = 4;
+/// Kinds of headphone that share networks. Earbuds are too few for their own and sit in an
+/// ear like an IEM.
+const CATEGORY_GROUPS: [&[Category]; 2] = [&[Category::Iem, Category::Earbuds], &[Category::Headphones]];
 
 struct Example {
 	inputs: Vec<f32>,
+	category: Category,
 	class: usize,
 	site: usize,
 	weight: f32,
@@ -41,32 +56,53 @@ pub struct Training {
 /// None when fewer than two DFs have labeled measurements.
 pub fn train(catalog: &Catalog, curves: &[Vec<f32>]) -> Option<Training> {
 	let examples = examples(catalog, curves);
-	let fields: Vec<u32> = examples.iter().map(|example| example.1).collect::<BTreeSet<u32>>().into_iter().collect();
+	let fields: Vec<u32> = examples.iter().map(|example| example.2).collect::<BTreeSet<u32>>().into_iter().collect();
 	if fields.len() < 2 {
 		return None;
 	}
 	let class_of: HashMap<u32, usize> = fields.iter().enumerate().map(|(class, &df)| (df, class)).collect();
 	let mut site_counts: HashMap<usize, usize> = HashMap::new();
-	examples.iter().for_each(|example| *site_counts.entry(example.2).or_default() += 1);
+	examples.iter().for_each(|example| *site_counts.entry(example.3).or_default() += 1);
 	let examples: Vec<Example> = examples
 		.into_iter()
-		.map(|(inputs, df, site)| Example { inputs, class: class_of[&df], site, weight: 1.0 / site_counts[&site] as f32 })
+		.map(|(inputs, category, df, site)| Example {
+			inputs,
+			category,
+			class: class_of[&df],
+			site,
+			weight: 1.0 / site_counts[&site] as f32,
+		})
 		.collect();
 
 	let held_out = |example: &Example| example.site.is_multiple_of(HELD_OUT_EVERY);
 	let training: Vec<&Example> = examples.iter().filter(|example| !held_out(example)).collect();
 	let checking: Vec<&Example> = examples.iter().filter(|example| held_out(example)).collect();
-	let trial = fit(&training, fields.clone());
-	let held_out_accuracy = site_accuracy(&checking, |example| predicted_class(&trial, &example.inputs));
+	let trial = DfGuesser { fields: fields.clone(), groups: fit_groups(&training, fields.len()) };
+	let held_out_accuracy = site_accuracy(&checking, |example| predicted_class(&trial, example));
 	let commonest = commonest_class(&training);
 	let commonest_accuracy = site_accuracy(&checking, |_| commonest);
 
 	let all: Vec<&Example> = examples.iter().collect();
-	Some(Training { guesser: fit(&all, fields), examples: examples.len(), held_out_accuracy, commonest_accuracy })
+	let groups = fit_groups(&all, fields.len());
+	Some(Training { guesser: DfGuesser { fields, groups }, examples: examples.len(), held_out_accuracy, commonest_accuracy })
 }
 
-/// Inputs, DF and site for every labeled measurement, with its channels averaged.
-fn examples(catalog: &Catalog, curves: &[Vec<f32>]) -> Vec<(Vec<f32>, u32, usize)> {
+fn fit_groups(examples: &[&Example], classes: usize) -> Vec<NetworkGroup> {
+	CATEGORY_GROUPS
+		.iter()
+		.filter_map(|categories| {
+			let members: Vec<&Example> = examples.iter().copied().filter(|example| categories.contains(&example.category)).collect();
+			if members.is_empty() {
+				return None;
+			}
+			let networks = (0..NETWORKS).map(|seed| fit(&members, classes, SEED + seed)).collect();
+			Some(NetworkGroup { categories: categories.to_vec(), networks })
+		})
+		.collect()
+}
+
+/// Inputs, kind, DF and site for every labeled measurement, with its channels averaged.
+fn examples(catalog: &Catalog, curves: &[Vec<f32>]) -> Vec<(Vec<f32>, Category, u32, usize)> {
 	let first_curves = catalog.first_curves();
 	let measurements = &catalog.measurements;
 	(0..catalog.measurement_count())
@@ -83,14 +119,13 @@ fn examples(catalog: &Catalog, curves: &[Vec<f32>]) -> Vec<(Vec<f32>, u32, usize
 				return None;
 			}
 			let category = catalog.products[measurements.product[measurement] as usize].category;
-			Some((inputs(&averaged, category), df, site))
+			Some((inputs(&averaged, category), category, df, site))
 		})
 		.collect()
 }
 
-fn fit(examples: &[&Example], fields: Vec<u32>) -> DfGuesser {
+fn fit(examples: &[&Example], classes: usize, seed: u64) -> Network {
 	let input_size = input_count();
-	let classes = fields.len();
 	let (input_mean, input_scale) = standardization(examples, input_size);
 	let standardized: Vec<Vec<f32>> = examples
 		.iter()
@@ -98,9 +133,8 @@ fn fit(examples: &[&Example], fields: Vec<u32>) -> DfGuesser {
 			example.inputs.iter().zip(&input_mean).zip(&input_scale).map(|((value, mean), scale)| (value - mean) / scale).collect()
 		})
 		.collect();
-	let mut random = Random(SEED);
-	let mut guesser = DfGuesser {
-		fields,
+	let mut random = Random(seed);
+	let mut guesser = Network {
 		input_mean,
 		input_scale,
 		hidden_weights: (0..HIDDEN * input_size).map(|_| random.normal() / (input_size as f32).sqrt()).collect(),
@@ -117,7 +151,19 @@ fn fit(examples: &[&Example], fields: Vec<u32>) -> DfGuesser {
 			adam.step(&mut guesser, gradient);
 		}
 	}
+	for values in parameters_mut(&mut guesser) {
+		values.iter_mut().for_each(|value| *value = to_significant_digits(*value));
+	}
 	guesser
+}
+
+/// Shorter in the catalog's JSON, and far finer than the network can tell.
+fn to_significant_digits(value: f32) -> f32 {
+	if value == 0.0 {
+		return 0.0;
+	}
+	let scale = 10f32.powi(STORED_DIGITS - 1 - value.abs().log10().floor() as i32);
+	(value * scale).round() / scale
 }
 
 fn standardization(examples: &[&Example], size: usize) -> (Vec<f32>, Vec<f32>) {
@@ -134,7 +180,7 @@ fn standardization(examples: &[&Example], size: usize) -> (Vec<f32>, Vec<f32>) {
 
 /// The gradient of the weighted cross entropy over a batch, plus weight decay, in the order
 /// `parameters` lists them.
-fn batch_gradient(guesser: &DfGuesser, batch: &[usize], examples: &[&Example], standardized: &[Vec<f32>]) -> Vec<Vec<f32>> {
+fn batch_gradient(guesser: &Network, batch: &[usize], examples: &[&Example], standardized: &[Vec<f32>]) -> Vec<Vec<f32>> {
 	let zero = || parameters(guesser).iter().map(|values| vec![0.0; values.len()]).collect::<Vec<Vec<f32>>>();
 	let total_weight: f32 = batch.iter().map(|&index| examples[index].weight).sum();
 	let mut gradient = batch
@@ -153,7 +199,7 @@ fn batch_gradient(guesser: &DfGuesser, batch: &[usize], examples: &[&Example], s
 	gradient
 }
 
-fn add_example_gradient(guesser: &DfGuesser, input: &[f32], class: usize, weight: f32, sums: &mut [Vec<f32>]) {
+fn add_example_gradient(guesser: &Network, input: &[f32], class: usize, weight: f32, sums: &mut [Vec<f32>]) {
 	let hidden: Vec<f32> = guesser
 		.hidden_weights
 		.chunks(input.len())
@@ -186,11 +232,11 @@ fn add_example_gradient(guesser: &DfGuesser, input: &[f32], class: usize, weight
 	}
 }
 
-fn parameters(guesser: &DfGuesser) -> [&Vec<f32>; 4] {
+fn parameters(guesser: &Network) -> [&Vec<f32>; 4] {
 	[&guesser.hidden_weights, &guesser.hidden_bias, &guesser.output_weights, &guesser.output_bias]
 }
 
-fn parameters_mut(guesser: &mut DfGuesser) -> [&mut Vec<f32>; 4] {
+fn parameters_mut(guesser: &mut Network) -> [&mut Vec<f32>; 4] {
 	[&mut guesser.hidden_weights, &mut guesser.hidden_bias, &mut guesser.output_weights, &mut guesser.output_bias]
 }
 
@@ -201,12 +247,12 @@ struct Adam {
 }
 
 impl Adam {
-	fn new(guesser: &DfGuesser) -> Adam {
+	fn new(guesser: &Network) -> Adam {
 		let zeros: Vec<Vec<f32>> = parameters(guesser).iter().map(|values| vec![0.0; values.len()]).collect();
 		Adam { momentum: zeros.clone(), scale: zeros, steps: 0 }
 	}
 
-	fn step(&mut self, guesser: &mut DfGuesser, gradient: Vec<Vec<f32>>) {
+	fn step(&mut self, guesser: &mut Network, gradient: Vec<Vec<f32>>) {
 		self.steps += 1;
 		let momentum_correction = 1.0 - ADAM_MOMENTUM.powi(self.steps);
 		let scale_correction = 1.0 - ADAM_SCALE_MEMORY.powi(self.steps);
@@ -222,8 +268,9 @@ impl Adam {
 	}
 }
 
-fn predicted_class(guesser: &DfGuesser, inputs: &[f32]) -> usize {
-	let probabilities = guesser.probabilities(&guesser.standardize(inputs));
+fn predicted_class(guesser: &DfGuesser, example: &Example) -> usize {
+	let Some(group) = guesser.groups.iter().find(|group| group.categories.contains(&example.category)) else { return 0 };
+	let probabilities = average_probabilities(&group.networks, &example.inputs);
 	(0..probabilities.len()).max_by(|&a, &b| probabilities[a].total_cmp(&probabilities[b])).unwrap_or(0)
 }
 
@@ -277,7 +324,6 @@ impl Random {
 #[cfg(test)]
 mod tests {
 	use super::*;
-	use eq_db::catalog::Category;
 	use eq_db::grid::{frequency_at, GRID_POINTS};
 
 	/// Two rigs whose couplers resonate an octave apart, with headphones that vary a lot more
@@ -297,14 +343,17 @@ mod tests {
 		};
 		let example = |class: usize, random: &mut Random| Example {
 			inputs: inputs(&curve(if class == 0 { 4000.0 } else { 8000.0 }, random), Category::Iem),
+			category: Category::Iem,
 			class,
 			site: class,
 			weight: 1.0,
 		};
 		let training: Vec<Example> = (0..400).map(|index| example(index % 2, &mut random)).collect();
-		let guesser = fit(&training.iter().collect::<Vec<_>>(), vec![10, 20]);
+		let network = fit(&training.iter().collect::<Vec<_>>(), 2, SEED);
+		let guesser =
+			DfGuesser { fields: vec![10, 20], groups: vec![NetworkGroup { categories: vec![Category::Iem], networks: vec![network] }] };
 		let checks: Vec<Example> = (0..100).map(|index| example(index % 2, &mut random)).collect();
-		let right = checks.iter().filter(|check| predicted_class(&guesser, &check.inputs) == check.class).count();
+		let right = checks.iter().filter(|check| predicted_class(&guesser, check) == check.class).count();
 		assert!(right >= 95, "{right} of 100");
 	}
 }

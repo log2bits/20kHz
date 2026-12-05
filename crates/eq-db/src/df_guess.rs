@@ -3,6 +3,9 @@
 //! network trained on every measurement whose site names its DF can tell rigs apart. DFs for
 //! the same ear simulator look alike on a curve, so it tells those apart less well, and then
 //! it leans to the one most sites use.
+//!
+//! IEMs and headphones get their own networks, since a rig marks them differently. Each is a
+//! few networks trained from different random starts, averaged, which is steadier than one.
 
 use serde::{Deserialize, Serialize};
 
@@ -15,11 +18,23 @@ const SMOOTHING_REACH: usize = 2;
 const FEATURE_STEP: usize = 2;
 const CATEGORIES: [Category; 3] = [Category::Iem, Category::Headphones, Category::Earbuds];
 
-/// A one hidden layer network. Weights are row major, one row per output.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DfGuesser {
-	/// What each output means, as an index into the catalog's `diffuse_fields`.
+	/// What each network output means, as an index into the catalog's `diffuse_fields`.
 	pub fields: Vec<u32>,
+	pub groups: Vec<NetworkGroup>,
+}
+
+/// The networks for some kinds of headphone, whose guesses are averaged.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NetworkGroup {
+	pub categories: Vec<Category>,
+	pub networks: Vec<Network>,
+}
+
+/// A one hidden layer network. Weights are row major, one row per output.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Network {
 	/// Each input is standardized by these before the network sees it.
 	pub input_mean: Vec<f32>,
 	pub input_scale: Vec<f32>,
@@ -59,11 +74,7 @@ pub fn input_count() -> usize {
 	picked + (picked - 1) + CATEGORIES.len()
 }
 
-impl DfGuesser {
-	pub fn hidden_count(&self) -> usize {
-		self.hidden_bias.len()
-	}
-
+impl Network {
 	/// The probability of each output, from inputs that are already standardized.
 	pub fn probabilities(&self, standardized: &[f32]) -> Vec<f32> {
 		let hidden: Vec<f32> = self
@@ -81,9 +92,26 @@ impl DfGuesser {
 		inputs.iter().zip(&self.input_mean).zip(&self.input_scale).map(|((value, mean), scale)| (value - mean) / scale).collect()
 	}
 
-	/// Every DF it knows, likeliest first, for a raw curve on the grid.
+	pub fn probabilities_for(&self, inputs: &[f32]) -> Vec<f32> {
+		self.probabilities(&self.standardize(inputs))
+	}
+}
+
+/// The averaged probability of each output across `networks`.
+pub fn average_probabilities(networks: &[Network], inputs: &[f32]) -> Vec<f32> {
+	let mut sums = vec![0.0; networks.first().map_or(0, |network| network.output_bias.len())];
+	for network in networks {
+		sums.iter_mut().zip(network.probabilities_for(inputs)).for_each(|(sum, probability)| *sum += probability);
+	}
+	sums.iter().map(|sum| sum / networks.len() as f32).collect()
+}
+
+impl DfGuesser {
+	/// Every DF it knows, likeliest first, for a raw curve on the grid. Empty for a kind of
+	/// headphone it has no networks for.
 	pub fn guess(&self, curve: &[f32], category: Category) -> Vec<DfGuess> {
-		let probabilities = self.probabilities(&self.standardize(&inputs(curve, category)));
+		let Some(group) = self.groups.iter().find(|group| group.categories.contains(&category)) else { return Vec::new() };
+		let probabilities = average_probabilities(&group.networks, &inputs(curve, category));
 		let mut guesses: Vec<DfGuess> =
 			self.fields.iter().zip(probabilities).map(|(&df, probability)| DfGuess { df, probability }).collect();
 		guesses.sort_by(|a, b| b.probability.total_cmp(&a.probability));
