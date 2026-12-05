@@ -44,8 +44,9 @@
 		shadedFooter: 'Dividers D: shade the footer too',
 		roundRadius: 'Radius D: 8, 14, 22',
 		circleIcons: 'Icon buttons as circles',
+		fullHeightCheckbox: 'Checkbox at full control height',
 	};
-	const NONE: Alternates = { shadedFooter: false, roundRadius: false, circleIcons: false };
+	const NONE: Alternates = { shadedFooter: false, roundRadius: false, circleIcons: false, fullHeightCheckbox: false };
 	let alternates = $state<Alternates>({ ...NONE });
 
 	const groupOf = (id: string) => GROUPS.find((group) => group.id === id)!;

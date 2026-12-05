@@ -3,6 +3,7 @@
 		shadedFooter: boolean;
 		roundRadius: boolean;
 		circleIcons: boolean;
+		fullHeightCheckbox: boolean;
 	};
 </script>
 
@@ -20,7 +21,7 @@
 	<span class="title"><span class="caps">{text}</span>{#if help}<button class="help" aria-label="About {text}">{@render question()}</button>{/if}</span>
 {/snippet}
 
-<div class="composite" class:shaded-footer={alternates.shadedFooter} class:round={alternates.roundRadius} class:circle-icons={alternates.circleIcons}>
+<div class="composite" class:shaded-footer={alternates.shadedFooter} class:round={alternates.roundRadius} class:circle-icons={alternates.circleIcons} class:full-checkbox={alternates.fullHeightCheckbox}>
 	<section class="surface">
 		<header class="head">
 			{@render title('Curves')}
@@ -385,21 +386,24 @@
 		min-height: var(--row);
 	}
 
-	/* Segmented: a field-colored track, with the picked option tinted like a selection. */
+	/* Segmented: one field-colored control. Each option is full height, and the picked one's
+	   accent outline sits on the control's own border. */
 	.segmented {
 		display: inline-flex;
 		align-self: flex-start;
-		padding: 2px;
-		gap: 2px;
+		height: var(--row);
+		/* The app's old global .segmented style pads it. The rework removes that. */
+		padding: 0;
+		gap: 0;
 		border: 1px solid var(--border);
 		border-radius: var(--r);
 		background: var(--field);
 	}
 	.segmented button {
-		height: calc(var(--row) - 6px);
-		padding: 0 8px;
-		border: none;
-		border-radius: max(2px, calc(var(--r) - 3px));
+		height: var(--row);
+		margin: -1px 0;
+		padding: 0 10px;
+		border-color: transparent;
 		background: transparent;
 		color: var(--muted);
 		font-size: var(--caps-size);
@@ -407,11 +411,18 @@
 		text-transform: uppercase;
 		white-space: nowrap;
 	}
+	.segmented button:first-child {
+		margin-left: -1px;
+	}
+	.segmented button:last-child {
+		margin-right: -1px;
+	}
 	.segmented button:hover {
+		background: transparent;
 		color: var(--text);
 	}
 	.segmented button[aria-pressed='true'] {
-		background: var(--selected);
+		border-color: var(--accent);
 		color: var(--accent);
 	}
 
@@ -430,6 +441,17 @@
 		margin: 0;
 		border-radius: var(--r-small);
 		cursor: pointer;
+	}
+	.full-checkbox .check input {
+		width: var(--row);
+		height: var(--row);
+		border-radius: var(--r);
+	}
+	.full-checkbox .check input:checked::after {
+		left: 8.5px;
+		top: 4.5px;
+		width: 5px;
+		height: 10px;
 	}
 	.check input:checked {
 		background: var(--accent);
