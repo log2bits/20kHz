@@ -45,11 +45,10 @@
 		roundRadius: 'Radius D: 8, 14, 22',
 		circleIcons: 'Icon buttons as circles',
 		fullHeightCheckbox: 'Checkbox at full control height',
-		labelInside: 'Labels inside the box (field D)',
 		normalCaseButtons: 'Buttons and segments in normal case',
 	};
-	const NONE: Alternates = { shadedFooter: false, roundRadius: false, circleIcons: false, fullHeightCheckbox: false, labelInside: false, normalCaseButtons: false };
-	let alternates = $state<Alternates>({ ...NONE, labelInside: true });
+	const NONE: Alternates = { shadedFooter: false, roundRadius: false, circleIcons: false, fullHeightCheckbox: false, normalCaseButtons: false };
+	let alternates = $state<Alternates>({ ...NONE });
 
 	const groupOf = (id: string) => GROUPS.find((group) => group.id === id)!;
 	const lower = (letter: string) => letter.toLowerCase();
@@ -120,7 +119,7 @@
 	<section>
 		<div class="group-head">
 			<h2>Your picks together</h2>
-			<p>Left is your picks with spacing A, shaded headers, field-colored controls and the new segmented control. Right is the same, with the alternates you switch on.</p>
+			<p>Left is your picks with spacing A, shaded headers, field-colored controls and rows, labels inside boxes and the outlined segmented control. Right is the same, with the alternates you switch on.</p>
 		</div>
 		<div class="together">
 			<div class="together-column">

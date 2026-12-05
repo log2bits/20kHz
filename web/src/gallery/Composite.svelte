@@ -4,7 +4,6 @@
 		roundRadius: boolean;
 		circleIcons: boolean;
 		fullHeightCheckbox: boolean;
-		labelInside: boolean;
 		normalCaseButtons: boolean;
 	};
 </script>
@@ -19,20 +18,12 @@
 {#snippet plus()}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>{/snippet}
 {#snippet dots()}<svg viewBox="0 0 16 16" aria-hidden="true" class="filled"><circle cx="3.5" cy="8" r="1.3" /><circle cx="8" cy="8" r="1.3" /><circle cx="12.5" cy="8" r="1.3" /></svg>{/snippet}
 {#snippet cross()}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>{/snippet}
-<!-- A label above its box, or inside it before the value. -->
+<!-- The label sits inside the box, before the value. -->
 {#snippet numberField(label: string, value: string, unit = '')}
-	{#if alternates.labelInside}
-		<label class="inline-field"><span class="inline-label">{label}</span><input {value} />{#if unit}<span class="unit">{unit}</span>{/if}</label>
-	{:else}
-		<label class="field"><span class="label">{label}</span><span class="box"><input {value} />{#if unit}<span class="unit">{unit}</span>{/if}</span></label>
-	{/if}
+	<label class="inline-field"><span class="inline-label">{label}</span><input {value} />{#if unit}<span class="unit">{unit}</span>{/if}</label>
 {/snippet}
 {#snippet selectField(label: string, choices: string[])}
-	{#if alternates.labelInside}
-		<label class="inline-field"><span class="inline-label">{label}</span><select>{#each choices as choice (choice)}<option>{choice}</option>{/each}</select></label>
-	{:else}
-		<label class="field"><span class="label">{label}</span><select>{#each choices as choice (choice)}<option>{choice}</option>{/each}</select></label>
-	{/if}
+	<label class="inline-field"><span class="inline-label">{label}</span><select>{#each choices as choice (choice)}<option>{choice}</option>{/each}</select></label>
 {/snippet}
 {#snippet title(text: string, help = true)}
 	<span class="title"><span class="caps">{text}</span>{#if help}<button class="help" aria-label="About {text}">{@render question()}</button>{/if}</span>
@@ -283,13 +274,14 @@
 		align-items: center;
 		gap: var(--space-inline);
 		height: var(--row);
-		/* Less the border, so the swatch lines up with the titles. */
+		/* Less the border, so the text inside lines up with the titles. */
 		padding: 0 calc(var(--pad) - 1px);
-		border: 1px solid transparent;
+		border: 1px solid var(--border);
 		border-radius: var(--r);
+		background: var(--field);
 	}
 	.rows .fake-hover {
-		background: var(--hover);
+		background: var(--field-hover);
 	}
 	.rows .selected {
 		border-color: var(--accent);
@@ -341,26 +333,25 @@
 		border: 1px solid var(--border);
 		border-radius: max(var(--r), calc(var(--r-card) - var(--pad)));
 	}
-	/* The legend's text lines up with what's inside the fieldset. */
+	/* Like a panel's title, the legend's text lines up with the text inside the boxes below it. */
 	legend {
 		padding: 0 var(--legend-gap);
-		margin-left: calc(var(--legend-gap) * -1);
 	}
 
-	/* Text and controls outside a box sit one padding further in than boxes. */
 	.inset {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-stack);
-		padding: 0 var(--pad);
 	}
 
 	/* Section title */
+	/* Text outside a box sits one padding in, level with the text inside boxes. */
 	.section {
 		display: flex;
 		align-items: center;
 		gap: var(--space-inline);
 		margin: 0;
+		padding: 0 var(--pad);
 		font-weight: 400;
 	}
 	.section::after {
@@ -369,38 +360,11 @@
 		border-top: 1px solid var(--grid);
 	}
 
-	/* Fields: a small caps label above its control */
+	/* Two fields side by side. */
 	.pair {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
 		gap: var(--space-inline);
-	}
-	.field {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-label);
-		min-width: 0;
-	}
-	.label {
-		font-size: 10px;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		color: var(--faint);
-	}
-	.box {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-	}
-	.box input {
-		flex: 1;
-		min-width: 0;
-		height: var(--row);
-		padding: 0 8px;
-	}
-	select {
-		align-self: flex-start;
-		min-height: var(--row);
 	}
 
 	/* Label D: the label sits inside the box, before the value. */
@@ -410,7 +374,7 @@
 		gap: var(--space-inline);
 		min-width: 0;
 		height: var(--row);
-		padding: 0 8px;
+		padding: 0 calc(var(--pad) - 1px);
 		border: 1px solid var(--border);
 		border-radius: var(--r);
 		background: var(--field);
