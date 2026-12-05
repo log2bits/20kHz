@@ -14,7 +14,7 @@
 	let lineUp = $state(true);
 </script>
 
-{#snippet question()}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 5.7a2 2 0 1 1 2.9 1.8c-.6.3-.9.8-.9 1.5" /><circle cx="8" cy="11.4" r="0.4" /></svg>{/snippet}
+{#snippet question()}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 6.05a2 2 0 1 1 2.9 1.8c-.6.3-.9.8-.9 1.5" /><circle cx="8" cy="11.75" r="0.4" /></svg>{/snippet}
 {#snippet plus()}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>{/snippet}
 {#snippet dots()}<svg viewBox="0 0 16 16" aria-hidden="true" class="filled"><circle cx="3.5" cy="8" r="1.3" /><circle cx="8" cy="8" r="1.3" /><circle cx="12.5" cy="8" r="1.3" /></svg>{/snippet}
 {#snippet cross()}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>{/snippet}
@@ -122,6 +122,8 @@
 		--r: 8px;
 		--r-card: 14px;
 		--caps-size: 10.5px;
+		/* Every line: panel edges, dividers, fieldsets, section rules and control borders. */
+		--line: var(--border);
 		/* Everything you can click or type in. */
 		--field: var(--panel);
 		--field-hover: color-mix(in srgb, var(--text) 7%, var(--panel));
@@ -156,7 +158,7 @@
 	button,
 	input,
 	select {
-		border: 1px solid var(--border);
+		border: 1px solid var(--line);
 		border-radius: var(--r);
 		background: var(--field);
 		color: var(--text);
@@ -206,7 +208,7 @@
 		display: flex;
 		flex-direction: column;
 		background: var(--card);
-		border: 1px solid var(--grid);
+		border: 1px solid var(--line);
 		border-radius: var(--r-card);
 		box-shadow: 0 6px 20px rgb(0 0 0 / 0.35);
 		overflow: hidden;
@@ -214,7 +216,6 @@
 	.surface.floating {
 		flex-basis: 250px;
 		max-width: 280px;
-		border-color: var(--border);
 		box-shadow: 0 12px 30px rgb(0 0 0 / 0.4);
 	}
 	.head,
@@ -226,11 +227,11 @@
 	}
 	.head {
 		padding-left: calc(var(--pad) * 2);
-		border-bottom: 1px solid var(--grid);
+		border-bottom: 1px solid var(--line);
 		background: var(--header-shade);
 	}
 	.foot {
-		border-top: 1px solid var(--grid);
+		border-top: 1px solid var(--line);
 	}
 	.shaded-footer .foot {
 		background: var(--header-shade);
@@ -265,23 +266,26 @@
 		corner-shape: round;
 	}
 
-	/* Rows */
+	/* Rows share columns, so the tag column is as wide as the widest tag and every gap is the
+	   same: swatch, tag, name, then any pill. */
 	.rows {
 		list-style: none;
 		margin: 0;
 		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-stack);
+		display: grid;
+		grid-template-columns: auto max-content minmax(0, 1fr) auto;
+		row-gap: var(--space-stack);
 	}
 	.rows li {
-		display: flex;
+		grid-column: 1 / -1;
+		display: grid;
+		grid-template-columns: subgrid;
 		align-items: center;
-		gap: var(--space-inline);
+		column-gap: var(--space-inline);
 		height: var(--row);
 		/* Less the border, so the text inside lines up with the titles. */
 		padding: 0 calc(var(--pad) - 1px);
-		border: 1px solid var(--border);
+		border: 1px solid var(--line);
 		border-radius: var(--r);
 		background: var(--field);
 	}
@@ -289,15 +293,14 @@
 		background: var(--field-hover);
 	}
 	.swatch {
-		flex: none;
 		width: 12px;
 		border-top: 2.5px solid var(--swatch);
 	}
-	.tag {
-		width: 1.6em;
+	.badge {
+		grid-column: 4;
+		justify-self: end;
 	}
 	.name {
-		flex: 1;
 		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -339,7 +342,7 @@
 		/* The top line runs through the legend's middle, so the space under the line matches the
 		   padding on the other sides. */
 		padding: calc(var(--fieldset-pad) - var(--legend-height) / 2) var(--fieldset-pad) var(--fieldset-pad);
-		border: 1px solid var(--border);
+		border: 1px solid var(--line);
 		border-radius: max(var(--r), calc(var(--r-card) - var(--pad)));
 	}
 	/* Like a panel's title, the legend's text lines up with the text inside the boxes below it. */
@@ -368,7 +371,7 @@
 	.section::after {
 		content: '';
 		flex: 1;
-		border-top: 1px solid var(--grid);
+		border-top: 1px solid var(--line);
 	}
 
 	/* Two fields side by side. */
@@ -387,7 +390,7 @@
 		min-width: 0;
 		height: var(--row);
 		padding: 0 calc(var(--pad) - 1px);
-		border: 1px solid var(--border);
+		border: 1px solid var(--line);
 		border-radius: var(--r);
 		background: var(--field);
 	}
@@ -439,7 +442,7 @@
 		/* The app's old global .segmented style pads it. The rework removes that. */
 		padding: 0;
 		gap: 0;
-		border: 1px solid var(--border);
+		border: 1px solid var(--line);
 		border-radius: var(--r);
 		background: var(--field);
 	}
