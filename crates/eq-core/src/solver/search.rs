@@ -207,7 +207,7 @@ fn residual_z(problem: &Problem, params: &[f64], kept: &[usize]) -> Vec<f64> {
 		.collect();
 	let eq = summed_eq(&curves, problem.frequencies.len());
 	let offset = params[problem.offset_index()];
-	(0..problem.frequencies.len()).map(|i| problem.z(i, eq[i], offset)).collect()
+	problem.misses(&eq, offset).z
 }
 
 fn reseed(problem: &Problem, best: &[f64], free: &[usize], kept: &[usize], candidates: &[usize], z: &[f64], rng: &mut Rng) -> Vec<f64> {

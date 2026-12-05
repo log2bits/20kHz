@@ -2,15 +2,15 @@
 //!
 //! Error is measured in band units, `z = (response + eq + offset - center) / half_width`, so a
 //! wide band (treble) is corrected gently and a narrow one (mids) firmly. The level offset is
-//! alignment, not EQ, and is fitted freely. See `cost.rs` for every term of the cost.
+//! alignment, not EQ, and is fitted freely. So are the amounts of each measurement error
+//! shape, when there are some, at a price (`error_shapes.rs`). See `cost.rs` for every term of the cost.
 //!
 //! A solve runs in stages, and `solve_watched` reports each step so a UI can animate it:
 //!
 //! 1. Pursuit: matching pursuit picks filters one at a time from a dictionary of shapes,
 //!    refitting every gain after each pick (`pursuit.rs`).
 //! 2. Fit: bounded Levenberg-Marquardt with an exact Jacobian moves every frequency, gain
-//!    and Q at once (`lm.rs`). Steps 1 and 2 run twice, scoring picks two ways, and the
-//!    better fit goes on.
+//!    and Q at once (`lm.rs`).
 //! 3. Refine: basin hopping frees weak or crowded filters, reseeds them where the fit is
 //!    worst, and keeps any improvement, until rounds stop paying off (`search.rs`).
 //! 4. Polish: steps 1 to 3 run on a 160-point grid. The polish refits on the full grid,
@@ -23,6 +23,7 @@
 //! quick LM used while a filter is dragged. Locked filters stay where the user put them.
 
 mod cost;
+mod error_shapes;
 mod import;
 mod lm;
 mod preview;
@@ -59,7 +60,7 @@ pub enum Goal {
 	Target { target: Curve, tolerance: Tolerance },
 	/// Make headphone A sound like headphone B. B gets the same smoothing as A.
 	Match { target: Curve, tolerance: Tolerance },
-	/// Pull toward the middle of preference bounds, gently (|z|^4).
+	/// Pull toward the middle of preference bounds, by least squares like a target.
 	BoundsCenter { upper: Curve, lower: Curve },
 	/// Stay inside preference bounds while changing the response as little as possible.
 	KeepShape { upper: Curve, lower: Curve },
@@ -109,7 +110,7 @@ pub struct Regularization {
 	pub q: f64,
 	/// Pushes filters apart when they sit closer than max(1/3 octave, half the narrower bandwidth).
 	pub repulsion: f64,
-	/// Weight of the band cost |z|^p (target and bounds-center goals).
+	/// Weight of the band cost z^2 (target, match and bounds-center goals).
 	pub band: f64,
 	/// Keep-shape only: cost per dB of EQ, roughly L1, so the smallest fix wins.
 	pub keep_shape_eq: f64,
@@ -159,9 +160,23 @@ pub struct SolveOptions {
 	pub band_weight: f64,
 	/// What the fit lets free filters do, inside what the device allows.
 	pub fit_limits: FitLimits,
+	/// How measurements of one headphone disagree. With it, the fit doesn't chase misses
+	/// that look like measurement error. Keep-shape ignores it.
+	pub measurement_error: Option<MeasurementError>,
 	/// When set, and the profile has `type_choices`, the solver picks each filter's type itself,
 	/// using at most this many of each. Otherwise every slot keeps its profile type.
 	pub free_types: Option<TypeLimits>,
+}
+
+/// How measurements of one headphone disagree, in dB, from the database's spread. The miss
+/// at each point counts as some amount of each error shape, priced by how unlikely it is,
+/// plus independent noise the size of `leftover`.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct MeasurementError {
+	/// The spread the shapes don't explain, per frequency.
+	pub leftover: Curve,
+	/// Error shapes, each one standard deviation of its kind of error.
+	pub shapes: Vec<Curve>,
 }
 
 /// The most filters of each type a solve may use. `None` is no limit beyond the slot count.
@@ -237,6 +252,7 @@ impl Default for SolveOptions {
 			band_weight: 1.0,
 			fit_limits: FitLimits::default(),
 			free_types: None,
+			measurement_error: None,
 		}
 	}
 }
@@ -382,6 +398,14 @@ pub(crate) mod tests {
 	}"#;
 
 	pub(crate) fn small_problem(keep_shape: bool) -> Problem {
+		let mut problem = Problem::new(&small_request(keep_shape)).unwrap();
+		// The test profile has a preamp, so keeping the volume wouldn't add the zero-mean term.
+		// The slope checks want it covered.
+		problem.zero_mean = keep_shape;
+		problem
+	}
+
+	pub(crate) fn small_request(keep_shape: bool) -> SolveRequest {
 		let frequencies = crate::grid::log_grid(120, 20.0, 20000.0);
 		let bump = |f: f64, center: f64, octaves: f64, db: f64| db * (-((f / center).log2() / octaves).powi(2)).exp();
 		let values =
@@ -400,19 +424,14 @@ pub(crate) mod tests {
 		} else {
 			Goal::BoundsCenter { upper, lower }
 		};
-		let mut problem = Problem::new(&SolveRequest {
+		SolveRequest {
 			measurement: curve(values),
 			compensation: None,
 			goal_compensation: None,
 			goal,
 			profile,
 			options: SolveOptions::default(),
-		})
-		.unwrap();
-		// The test profile has a preamp, so keeping the volume wouldn't add the zero-mean term.
-		// The slope checks want it covered.
-		problem.zero_mean = keep_shape;
-		problem
+		}
 	}
 
 	/// Parameters with every filter active and inside its limits.

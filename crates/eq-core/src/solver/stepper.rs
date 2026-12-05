@@ -4,7 +4,7 @@
 use super::cost::cost_of;
 use super::lm::{minimize, Minimizer};
 use super::problem::{Problem, PARAMS_PER_FILTER};
-use super::pursuit::{Dictionary, Pursuit, Scoring};
+use super::pursuit::{Dictionary, Pursuit};
 use super::search::{polish, BasinHop};
 use super::{quantize, report, Lock, Progress, Report, Solution, SolveError, SolveRequest, Stage};
 use crate::profile::SlotType;
@@ -50,8 +50,6 @@ pub struct Solver {
 	/// The pursuit's problem: `coarse` without zero-mean, when zero-mean is on.
 	relaxed: Option<Problem>,
 	dictionary: Dictionary,
-	scorings: Vec<Scoring>,
-	next_scoring: usize,
 	/// Best fit so far, on the coarse grid.
 	best: Option<Candidate>,
 	phase: Phase,
@@ -77,15 +75,14 @@ impl Solver {
 		};
 		let pursuit_problem = relaxed.as_ref().unwrap_or(&coarse);
 		let dictionary = Dictionary::new(pursuit_problem);
-		let scorings = Scoring::all_for(&coarse);
-		let pursuit = Pursuit::new(pursuit_problem, &dictionary, scorings[0]);
+		let pursuit = Pursuit::new(pursuit_problem, &dictionary);
 		let best = warm_start.map(|progress| {
 			let mut typed = coarse.clone();
 			typed.type_from_filters(&progress.filters);
 			let (cost, params) = minimize(&typed, &params_of(&typed, progress), FIT_ITERATIONS, None);
 			Candidate { cost, params, typing: typed.typing() }
 		});
-		Ok(Solver { coarse, fine, relaxed, dictionary, scorings, next_scoring: 1, best, phase: Phase::Pursuit(pursuit) })
+		Ok(Solver { coarse, fine, relaxed, dictionary, best, phase: Phase::Pursuit(pursuit) })
 	}
 
 	/// Only the polish and the snap, starting from `start` with `locks` held. After a drag this
@@ -207,13 +204,8 @@ impl Solver {
 		}
 	}
 
-	/// The next pursuit if another scoring is left, otherwise basin hopping from the best fit.
+	/// Basin hopping from the best fit.
 	fn after_fit(&mut self) -> Phase {
-		if let Some(&scoring) = self.scorings.get(self.next_scoring) {
-			self.next_scoring += 1;
-			let problem = self.relaxed.as_ref().unwrap_or(&self.coarse);
-			return Phase::Pursuit(Pursuit::new(problem, &self.dictionary, scoring));
-		}
 		let best = self.best.clone().expect("a fit just finished");
 		self.set_typing(&best.typing);
 		Phase::Refine(BasinHop::new(best.params, best.cost, HOP_ROUNDS, HOP_TRIES))

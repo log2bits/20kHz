@@ -13,7 +13,7 @@
 
 use super::cost::{eq_linearization, Slope};
 use super::lm::minimize;
-use super::problem::{BandCost, Problem, PARAMS_PER_FILTER};
+use super::problem::{Problem, PARAMS_PER_FILTER};
 use crate::filter::FilterType;
 use crate::profile::{SlotType, ValueRange};
 use std::collections::HashMap;
@@ -80,28 +80,6 @@ impl Dictionary {
 	}
 }
 
-/// How a pick is scored. Neither wins everywhere, so the solver runs both when they differ.
-/// Whether a pick is kept is always decided by the real cost.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Scoring {
-	/// Gauss-Newton on the real cost.
-	RealCost,
-	/// Least squares toward the band's center. A |z|^4 band linearized as is has almost no
-	/// slope inside the band, so after the first few picks every shape looks worthless.
-	TowardCenter,
-}
-
-impl Scoring {
-	/// The scorings worth running for this problem. They only differ for a band cost that
-	/// isn't already least squares.
-	pub(crate) fn all_for(problem: &Problem) -> Vec<Scoring> {
-		match problem.band_cost {
-			BandCost::Power { exponent } if exponent != 2.0 => vec![Scoring::RealCost, Scoring::TowardCenter],
-			_ => vec![Scoring::RealCost],
-		}
-	}
-}
-
 /// The cost linearized in the EQ: summed per point, the residual times its slope (A) and the
 /// squared slope (B), plus the zero-mean row's residual and scale. A shape s at gain g then
 /// changes the residuals by g times (s . slopes), so its best gain is -(s . A) / (s^2 . B).
@@ -114,7 +92,7 @@ struct Linearized {
 }
 
 impl Linearized {
-	fn new(problem: &Problem, params: &[f64], scoring: Scoring) -> Linearized {
+	fn new(problem: &Problem, params: &[f64]) -> Linearized {
 		let points = problem.frequencies.len();
 		let (eq, offset) = (problem.eq_curve(params), params[problem.offset_index()]);
 		let (values, slopes) = eq_linearization(problem, &eq, offset);
@@ -124,17 +102,7 @@ impl Linearized {
 			erb_mean_row: None,
 			squared_error: 0.0,
 		};
-		let center_pull = (scoring == Scoring::TowardCenter).then(|| problem.regularization.band.sqrt());
-		for (row, (value, slope)) in values.iter().zip(&slopes).enumerate() {
-			// The band rows come first, one per point.
-			let (value, slope) = match (center_pull, slope) {
-				(Some(scale), Slope::Point { point, .. }) if row < points => {
-					let weight = scale * problem.point_weights[*point];
-					let z = problem.z(*point, eq[*point], offset);
-					(weight * z, Slope::Point { point: *point, per_eq: weight / problem.half_width[*point], per_offset: 0.0 })
-				}
-				_ => (*value, *slope),
-			};
+		for (&value, &slope) in values.iter().zip(&slopes) {
 			linearized.squared_error += value * value;
 			match slope {
 				Slope::Point { point, per_eq, .. } => {
@@ -142,6 +110,7 @@ impl Linearized {
 					linearized.squared_slope[point] += per_eq * per_eq;
 				}
 				Slope::ErbMean { scale } => linearized.erb_mean_row = Some((value, scale)),
+				Slope::None => {}
 			}
 		}
 		linearized
@@ -219,7 +188,6 @@ fn dot(a: &[f64], b: &[f64]) -> f64 {
 pub(crate) struct Pursuit {
 	/// Its own copy, since picks set slot types.
 	problem: Problem,
-	scoring: Scoring,
 	cost: f64,
 	params: Vec<f64>,
 	active: Vec<bool>,
@@ -232,7 +200,7 @@ pub(crate) struct Pursuit {
 }
 
 impl Pursuit {
-	pub(crate) fn new(problem: &Problem, dictionary: &Dictionary, scoring: Scoring) -> Pursuit {
+	pub(crate) fn new(problem: &Problem, dictionary: &Dictionary) -> Pursuit {
 		let mut problem = problem.clone();
 		if problem.picks_types() {
 			problem.park_unlocked();
@@ -240,11 +208,10 @@ impl Pursuit {
 		let mut active = vec![false; problem.param_count()];
 		active[problem.offset_index()] = true;
 		let (cost, params) = minimize(&problem, &idle_params(&problem), OFFSET_ITERATIONS, Some(&active));
-		let linearized = Linearized::new(&problem, &params, scoring);
+		let linearized = Linearized::new(&problem, &params);
 		Pursuit {
 			free: problem.locked.iter().map(|&locked| !locked).collect(),
 			problem,
-			scoring,
 			cost,
 			starting_error: linearized.squared_error,
 			linearized,
@@ -337,7 +304,7 @@ impl Pursuit {
 		}
 		(self.cost, self.params, self.active) = (trial_cost, trial, trial_active);
 		self.free[slot] = false;
-		self.linearized = Linearized::new(&self.problem, &self.params, self.scoring);
+		self.linearized = Linearized::new(&self.problem, &self.params);
 		true
 	}
 }

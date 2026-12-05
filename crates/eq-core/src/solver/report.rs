@@ -156,26 +156,29 @@ fn error_sd_and_slope(problem: &Problem, values: &[f64]) -> (f64, f64) {
 }
 
 fn rms_z(problem: &Problem, eq: &[f64], offset: f64) -> f64 {
+	let z = problem.misses(eq, offset).z;
 	let fitted: Vec<usize> = problem.fitted_points().collect();
-	(fitted.iter().map(|&i| problem.z(i, eq[i], offset).powi(2)).sum::<f64>() / fitted.len() as f64).sqrt()
+	(fitted.iter().map(|&i| z[i].powi(2)).sum::<f64>() / fitted.len() as f64).sqrt()
 }
 
 /// Band cost alone, without the regularizers, for aligning a curve to the goal.
 fn data_cost(problem: &Problem, eq: &[f64], offset: f64) -> f64 {
 	let margin = problem.regularization.keep_shape_margin;
-	problem
+	let misses = problem.misses(eq, offset);
+	let band: f64 = problem
 		.fitted_points()
 		.map(|i| {
-			let z = problem.z(i, eq[i], offset);
+			let z = misses.z[i];
 			let weight = problem.point_weights[i].powi(2);
 			weight
 				* match problem.band_cost {
-					BandCost::Power { exponent } => z.abs().powf(exponent),
+					BandCost::Squared => z * z,
 					// The tiny z^2 term picks a center when the whole curve fits inside.
 					BandCost::KeepShape => (z.abs() - margin).max(0.0).powi(2) + 1e-6 * z * z,
 				}
 		})
-		.sum()
+		.sum();
+	band + problem.error_shapes.as_ref().map_or(0.0, |shapes| shapes.amounts_cost(&misses.shape_amounts))
 }
 
 /// Level offset that best aligns `response + eq` with the goal: a coarse scan, then golden section.

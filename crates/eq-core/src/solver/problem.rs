@@ -2,6 +2,7 @@
 //!
 //! Parameters are `[log10 fc, gain dB, log10 q]` per slot, then the level offset in dB.
 
+use super::error_shapes::{ErrorShapes, Misses};
 use super::quantize::snap_slot;
 use super::{FitLimits, Goal, Lock, Regularization, SolveError, SolveRequest, TrebleQCap, TypeLimits, Volume};
 use crate::curve::{Curve, Domain};
@@ -17,16 +18,12 @@ pub const IDLE_GAIN_DB: f64 = 0.05;
 pub const PARAMS_PER_FILTER: usize = 3;
 /// How far the level offset may move from its starting guess, in dB.
 const OFFSET_SEARCH_DB: f64 = 30.0;
-/// Band exponent for target matching (plain least squares).
-const TARGET_EXPONENT: f64 = 2.0;
-/// Band exponent for bounds: nearly flat near the center, steep past the bounds.
-const BOUNDS_EXPONENT: f64 = 4.0;
 const DEFAULT_BOOST_PENALTY: f64 = 0.1;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum BandCost {
-	/// weight * |z|^exponent
-	Power { exponent: f64 },
+	/// weight * z^2, for targets and bounds alike.
+	Squared,
 	/// max(|z| - margin, 0)^2 plus a small cost on the EQ itself.
 	KeepShape,
 }
@@ -41,6 +38,8 @@ pub struct Problem {
 	pub(crate) response_unsmoothed: Vec<f64>,
 	pub(crate) center: Vec<f64>,
 	pub(crate) half_width: Vec<f64>,
+	/// The measurement error shapes the fit may take out of the miss, at a price.
+	pub(crate) error_shapes: Option<ErrorShapes>,
 	/// sqrt(weight / total weight) per point, zero outside the fit range.
 	pub(crate) point_weights: Vec<f64>,
 	/// 1 / sqrt(points), for terms that cover the whole range.
@@ -121,13 +120,13 @@ impl Problem {
 		let response = compensate(measurement, smooth_onto(measurement, options.smoothing, &frequencies));
 		let response_unsmoothed = compensate(measurement, smooth_onto(measurement, Smoothing::None, &frequencies));
 
-		let (center, half_width, band_cost, is_bounds) = match &request.goal {
+		let (center, half_width, band_cost, is_bounds): (Vec<f64>, Vec<f64>, BandCost, bool) = match &request.goal {
 			Goal::Target { target, tolerance } | Goal::Match { target, tolerance } => {
 				check_curve(target, "target")?;
 				let smoothing = if matches!(request.goal, Goal::Match { .. }) { options.smoothing } else { Smoothing::None };
 				let center = compensate_goal(target, smooth_onto(target, smoothing, &frequencies));
 				let half = frequencies.iter().map(|&f| tolerance.at(f)).collect();
-				(center, half, BandCost::Power { exponent: TARGET_EXPONENT }, false)
+				(center, half, BandCost::Squared, false)
 			}
 			Goal::BoundsCenter { upper, lower } | Goal::KeepShape { upper, lower } => {
 				check_curve(upper, "upper bound")?;
@@ -139,11 +138,7 @@ impl Problem {
 				}
 				let center = upper_values.iter().zip(&lower_values).map(|(u, l)| (u + l) / 2.0).collect();
 				let half = upper_values.iter().zip(&lower_values).map(|(u, l)| (u - l) / 2.0).collect();
-				let cost = if matches!(request.goal, Goal::KeepShape { .. }) {
-					BandCost::KeepShape
-				} else {
-					BandCost::Power { exponent: BOUNDS_EXPONENT }
-				};
+				let cost = if matches!(request.goal, Goal::KeepShape { .. }) { BandCost::KeepShape } else { BandCost::Squared };
 				(center, half, cost, true)
 			}
 		};
@@ -161,7 +156,21 @@ impl Problem {
 		if total_weight <= 0.0 {
 			return Err(SolveError("nothing to fit: the fit range or weighting leaves no points".into()));
 		}
-		let point_weights = raw_weights.iter().map(|w| (w / total_weight).sqrt()).collect();
+		let point_weights: Vec<f64> = raw_weights.iter().map(|w| (w / total_weight).sqrt()).collect();
+		let measurement_error = options.measurement_error.as_ref().filter(|_| band_cost == BandCost::Squared);
+		let (half_width, error_shapes) = match measurement_error {
+			None => (half_width, None),
+			Some(error) => {
+				check_curve(&error.leftover, "measurement error")?;
+				for shape in &error.shapes {
+					check_curve(shape, "measurement error shape")?;
+				}
+				let leftover = interp_log(&frequencies, &error.leftover.frequencies, &error.leftover.values);
+				let widened: Vec<f64> = half_width.iter().zip(&leftover).map(|(half, extra)| half.hypot(*extra)).collect();
+				let shapes = ErrorShapes::new(&error.shapes, &frequencies, &widened, &point_weights);
+				(widened, Some(shapes))
+			}
+		};
 
 		let slots = profile.slots();
 		let filter_types: Vec<FilterType> = slots.iter().map(|s| s.slot_type.into()).collect();
@@ -190,6 +199,7 @@ impl Problem {
 			response_unsmoothed,
 			center,
 			half_width,
+			error_shapes,
 			point_weights,
 			band_cost,
 			regularization: options.regularization.unwrap_or_else(|| Regularization::for_goal(&request.goal)),
@@ -515,8 +525,15 @@ impl Problem {
 		(0..self.frequencies.len()).filter(|&i| self.point_weights[i] > 0.0)
 	}
 
-	pub(crate) fn z(&self, i: usize, eq: f64, offset: f64) -> f64 {
-		(self.response[i] + eq + offset - self.center[i]) / self.half_width[i]
+	/// How far `response + eq + offset` misses the goal at each point, in half widths, after
+	/// taking out the likeliest measurement error.
+	pub(crate) fn misses(&self, eq: &[f64], offset: f64) -> Misses {
+		let z: Vec<f64> =
+			(0..self.frequencies.len()).map(|i| (self.response[i] + eq[i] + offset - self.center[i]) / self.half_width[i]).collect();
+		match &self.error_shapes {
+			Some(shapes) => shapes.remove_from(z),
+			None => Misses { z, shape_amounts: Vec::new() },
+		}
 	}
 }
 
