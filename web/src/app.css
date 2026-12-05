@@ -252,20 +252,10 @@ select {
 	overflow: hidden;
 	cursor: pointer;
 }
-/* A thin chevron rather than the browser's solid triangle. */
+/* SelectField draws its own chevron inside its button. A browser doesn't always draw this one
+   beside an author's button, so it's off everywhere and they all look the same. */
 select::picker-icon {
-	content: '';
-	flex: none;
-	width: 6px;
-	height: 6px;
-	margin: 0 2px 3px auto;
-	border-right: 1.5px solid var(--muted);
-	border-bottom: 1.5px solid var(--muted);
-	transform: rotate(45deg);
-}
-select:open::picker-icon {
-	margin-bottom: -3px;
-	transform: rotate(225deg);
+	display: none;
 }
 ::picker(select) {
 	appearance: base-select;

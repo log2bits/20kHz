@@ -153,7 +153,7 @@
 			choices={smoothingChoices}
 			onchange={(text) => library.change(item.id, { smoothing: text === PSYCHOACOUSTIC ? PSYCHOACOUSTIC : Number(text) })}
 		/>
-		<Toggle pressed={item.leveled} title="Shift it so it averages 0 dB from 200 Hz to 2 kHz" onchange={(leveled) => library.change(item.id, { leveled })}>Line up at 0 dB</Toggle>
+		<Toggle pressed={item.leveled} title="Shift it so it averages 0 dB from 200 Hz to 2 kHz" onchange={(leveled) => library.change(item.id, { leveled })}>Line up at 0 <span class="keep-case">dB</span></Toggle>
 	</Section>
 
 	{#if item.kind !== 'bounds'}

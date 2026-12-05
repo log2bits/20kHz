@@ -34,7 +34,7 @@
 
 <InlineField {label} {title}>
 	<select value={String(value)} aria-label={ariaLabel} onchange={(event) => onchange(event.currentTarget.value)}>
-		<button><selectedcontent></selectedcontent></button>
+		<button><selectedcontent></selectedcontent><span class="chevron" aria-hidden="true"></span></button>
 		{#each choices as entry, index (index)}
 			{#if 'group' in entry}
 				<optgroup label={entry.group}>{#each entry.choices as choice (choice.value)}{@render option(choice)}{/each}</optgroup>
@@ -60,6 +60,20 @@
 		font-size: inherit;
 		letter-spacing: normal;
 		text-transform: none;
+	}
+	/* A thin chevron rather than the browser's solid triangle. It flips while the list is open. */
+	.chevron {
+		flex: none;
+		width: 6px;
+		height: 6px;
+		margin: 0 2px 3px auto;
+		border-right: 1.5px solid var(--muted);
+		border-bottom: 1.5px solid var(--muted);
+		transform: rotate(45deg);
+	}
+	select:global(:open) .chevron {
+		margin-bottom: -3px;
+		transform: rotate(225deg);
 	}
 	selectedcontent {
 		display: block;

@@ -58,13 +58,14 @@
 		flex: none;
 		color: var(--faint);
 	}
-	/* The value inside takes the rest of the box, with no box of its own. */
+	/* The value inside takes the rest of the box, with no box of its own. It's as tall as the
+	   box without stretching, since a stretched item drops out of baseline alignment and the
+	   label would ride up to the top. */
 	.inline-field :global(input),
 	.inline-field :global(select) {
 		flex: 1;
-		align-self: stretch;
 		min-width: 0;
-		height: auto;
+		height: 100%;
 		padding: 0;
 		border: none;
 		border-radius: 0;

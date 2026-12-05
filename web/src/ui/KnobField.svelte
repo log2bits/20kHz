@@ -1,5 +1,6 @@
 <script lang="ts">
-	// A value with a knob beside it, inside a field box. Turn the knob or type in the box.
+	// A value with a knob at the end of its box. Turn the knob or type in the box. The knob sits
+	// last so knobs in stacked fields line up, whatever the labels are.
 	import type { ComponentProps } from 'svelte';
 	import Knob from '../components/Knob.svelte';
 	import InlineField from './InlineField.svelte';
@@ -25,9 +26,11 @@
 </script>
 
 <InlineField label={showLabel ? label : undefined}>
-	<span class="knob"><Knob {...knob} size={KNOB_SIZE} label="Turn {label}" /></span>
 	<input class="number" value={text} inputmode="decimal" aria-label={label} disabled={knob.disabled} onchange={(event) => onedit(event.currentTarget.value)} />
-	{#snippet after()}{#if unit}<span class="unit">{unit}</span>{/if}{/snippet}
+	{#snippet after()}
+		{#if unit}<span class="unit">{unit}</span>{/if}
+		<span class="knob"><Knob {...knob} size={KNOB_SIZE} label="Turn {label}" /></span>
+	{/snippet}
 </InlineField>
 
 <style>

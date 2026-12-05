@@ -26,7 +26,7 @@
 	.range-table {
 		display: grid;
 		grid-template-columns: auto 76px repeat(3, minmax(0, 1fr));
-		align-items: center;
+		align-items: baseline;
 		gap: var(--space-stack) var(--space-inline);
 	}
 	.heading {

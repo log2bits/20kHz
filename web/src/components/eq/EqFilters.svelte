@@ -90,7 +90,7 @@
 	}
 	/* A pinned filter's number takes the pin color, like its dot on the graph. */
 	.number {
-		width: 16px;
+		width: 18px;
 		color: var(--faint);
 		font-variant-numeric: tabular-nums;
 	}
