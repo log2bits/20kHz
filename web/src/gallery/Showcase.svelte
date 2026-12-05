@@ -17,6 +17,8 @@
 	let hideCurve = $state(false);
 	let filterType = $state('Low shelf');
 	let display = $state('After EQ');
+	// The curve whose settings panel is open. Its own floating panel is c4's.
+	let settingsFor = $state<string | null>('c4');
 
 	// Some browsers give a scrollbar its own room and some draw it over the content, taking none.
 	// The list pads by whatever its scrollbar leaves of the panel's padding, so the rows end in
@@ -58,6 +60,7 @@
 {#snippet plus()}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>{/snippet}
 {#snippet dots()}<svg viewBox="0 0 16 16" aria-hidden="true" class="filled"><circle cx="3.5" cy="8" r="1.3" /><circle cx="8" cy="8" r="1.3" /><circle cx="12.5" cy="8" r="1.3" /></svg>{/snippet}
 {#snippet cross()}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>{/snippet}
+{#snippet sliders()}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5h5.75M11.75 5h1.75M2.5 11h1.75M7.75 11h5.75" /><circle cx="10" cy="5" r="1.75" /><circle cx="6" cy="11" r="1.75" /></svg>{/snippet}
 {#snippet pin()}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 2.5h5M6.5 2.5v4l-2 2.5h7l-2-2.5v-4M8 9v4.5" /></svg>{/snippet}
 
 <!-- The label sits inside the box, before the value. -->
@@ -100,6 +103,7 @@
 							{#if curve.badges.length}
 								<span class="badges">{#each curve.badges as badge (badge)}<span class="badge {BADGE_TONES[badge]}">{badge}</span>{/each}</span>
 							{/if}
+							<button class="row-settings" aria-label="Settings for {curve.name}" aria-pressed={settingsFor === curve.tag} onclick={() => (settingsFor = settingsFor === curve.tag ? null : curve.tag)}>{@render sliders()}</button>
 						</li>
 					{/each}
 				</ul>
@@ -460,14 +464,15 @@
 	}
 
 	/* Rows share columns, so the tag column is as wide as the widest tag and every gap is the
-	   same: swatch, tag, name, then any pills. Past a few rows, the list scrolls. */
+	   same: swatch, tag, name, any pills, then the settings button. Past a few rows, the list
+	   scrolls. */
 	.rows {
 		list-style: none;
 		/* The list reaches into the panel's right padding, for the scrollbar. */
 		margin: 0 calc(var(--pad) * -1) 0 0;
 		padding: 0 max(0px, calc(var(--pad) - var(--scrollbar-room, 0px))) 0 0;
 		display: grid;
-		grid-template-columns: auto max-content minmax(0, 1fr) auto;
+		grid-template-columns: auto max-content minmax(0, 1fr) auto auto;
 		row-gap: var(--space-stack);
 		max-height: calc(var(--visible-rows) * var(--row) + (var(--visible-rows) - 1) * var(--space-stack));
 		overflow-y: auto;
@@ -561,8 +566,31 @@
 
 	/* Badges are outlined pills. In a row, the space above, below and to the right of them is the
 	   same, so they sit evenly in the row's corner. */
-	.rows li:has(.badges) {
+	/* The settings button is as tall as a pill, so it sits evenly in the row's corner too. */
+	.rows li {
 		padding-right: var(--pill-inset);
+	}
+	.row-settings {
+		grid-column: 5;
+		display: grid;
+		place-items: center;
+		width: var(--pill-height);
+		height: var(--pill-height);
+		padding: 0;
+		border-color: transparent;
+		border-radius: 50%;
+		corner-shape: round;
+		background: transparent;
+		color: var(--faint);
+	}
+	.row-settings:hover:not(:disabled) {
+		border-color: var(--line);
+		color: var(--text);
+	}
+	.row-settings svg {
+		width: 12px;
+		height: 12px;
+		stroke-width: 1.4;
 	}
 	.badges {
 		grid-column: 4;
@@ -784,13 +812,15 @@
 	/* Anything picked or on: a soft accent outline with a tinted fill. */
 	.rows .selected,
 	.toggle[aria-pressed='true'],
-	.icons button[aria-pressed='true'] {
+	.icons button[aria-pressed='true'],
+	.row-settings[aria-pressed='true'] {
 		border-color: var(--selected-border);
 		background: var(--selected);
 	}
 	.segmented button[aria-pressed='true'],
 	.toggle[aria-pressed='true'],
-	.icons button[aria-pressed='true'] {
+	.icons button[aria-pressed='true'],
+	.row-settings[aria-pressed='true'] {
 		color: var(--accent);
 	}
 
