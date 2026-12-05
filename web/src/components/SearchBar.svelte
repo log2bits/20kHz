@@ -354,12 +354,20 @@
 		border-color: var(--after);
 		color: var(--text);
 	}
+	/* The kind column is as wide as the longest kind in the list, and every row lines up to it. */
 	ul {
 		list-style: none;
 		margin: 0;
 		padding: 0;
+		display: grid;
+		grid-template-columns: max-content minmax(0, 1fr) auto;
+		column-gap: 8px;
 	}
 	li {
+		grid-column: 1 / -1;
+		display: grid;
+		grid-template-columns: subgrid;
+		align-items: baseline;
 		padding: 6px 8px;
 		border-radius: 4px;
 		cursor: pointer;
@@ -368,6 +376,7 @@
 		background: var(--selected);
 	}
 	li.more {
+		display: block;
 		font-size: 12.5px;
 		color: var(--after);
 		margin-bottom: 6px;
@@ -376,19 +385,13 @@
 		cursor: default;
 	}
 	.line {
-		display: flex;
-		align-items: baseline;
-		gap: 8px;
-		min-width: 0;
+		display: contents;
 	}
 	.kind {
-		flex: none;
-		width: 84px;
 		font-size: 11px;
 		color: var(--muted);
 	}
 	.name {
-		flex: 1;
 		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -399,18 +402,17 @@
 		color: var(--text-secondary);
 	}
 	.count {
-		flex: none;
 		font-size: 11px;
 		color: var(--muted);
 		font-family: var(--font-mono);
 	}
 	.state {
-		flex: none;
 		font-size: 11px;
 		color: var(--after);
 	}
 	.detail {
-		margin-left: 92px;
+		grid-column: 2 / -1;
+		min-width: 0;
 		font-size: 11.5px;
 		color: var(--muted);
 		overflow: hidden;
@@ -441,13 +443,5 @@
 	}
 	.upload-row .muted {
 		font-size: 11.5px;
-	}
-	@media (max-width: 800px) {
-		.kind {
-			width: auto;
-		}
-		.detail {
-			margin-left: 0;
-		}
 	}
 </style>
