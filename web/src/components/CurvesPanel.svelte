@@ -92,13 +92,14 @@
 							></span>
 						</button>
 						<span class="tag" title="Its name in expressions">c{item.tag}</span>
-						<button class="name" class:off={item.display === 'hidden'} popovertarget={settingsPanelId(item.id)}>
-							{item.name}
-						</button>
 						{#if item.warning}<WarningIcon text={item.warning} />{/if}
 						{#if item.kind === 'expression' && library.drawn.get(item.id)?.error}
 							<WarningIcon text={library.drawn.get(item.id)?.error ?? ''} />
 						{/if}
+						<button class="name" class:off={item.display === 'hidden'} popovertarget={settingsPanelId(item.id)}>
+							{item.name}
+						</button>
+						<button class="small remove" onclick={() => library.remove(item.id)} aria-label="Remove {item.name}" title="Remove">x</button>
 					</div>
 					<div class="actions">
 						<button
@@ -140,7 +141,6 @@
 						>
 							<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d={COG_PATH} /></svg>
 						</button>
-						<button class="small remove" onclick={() => library.remove(item.id)} aria-label="Remove {item.name}" title="Remove">x</button>
 					</div>
 					<FloatingPanel
 						id={settingsPanelId(item.id)}
@@ -217,8 +217,8 @@
 	.actions {
 		display: flex;
 		align-items: center;
+		justify-content: flex-end;
 		gap: 4px;
-		padding-left: 34px;
 	}
 	.swatch-button {
 		background: none;
@@ -302,7 +302,7 @@
 	}
 	.remove {
 		color: var(--muted);
-		margin-left: auto;
+		align-self: flex-start;
 	}
 		.add {
 		display: flex;
