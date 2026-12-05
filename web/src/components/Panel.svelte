@@ -2,13 +2,20 @@
 	import type { Snippet } from 'svelte';
 
 	/** A card in the side column. The swatch matches the panel's curve on the graph. */
-	let { title, swatch, dashed = false, children }: { title: string; swatch?: string; dashed?: boolean; children: Snippet } = $props();
+	let {
+		title,
+		swatch,
+		dashed = false,
+		help,
+		children,
+	}: { title: string; swatch?: string; dashed?: boolean; help?: Snippet; children: Snippet } = $props();
 </script>
 
 <section class="panel" aria-label={title}>
 	<h2>
 		{#if swatch}<span class="swatch" class:dashed style:--swatch={swatch}></span>{/if}
 		{title}
+		{#if help}{@render help()}{/if}
 	</h2>
 	<div class="body">{@render children()}</div>
 </section>

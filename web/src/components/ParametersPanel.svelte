@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Help from './Help.svelte';
 	import Planned from './Planned.svelte';
 	import RangeInput from './RangeInput.svelte';
 	import { rangeMax, rangeMin, sameSlot } from '../lib/profileEdit';
@@ -68,9 +69,15 @@
 
 	{#if profile}
 		<section>
-			<h3>Filters</h3>
+			<h3>
+				Filters
+				<Help title="Filters">
+					<p>Most filters is the most the solver may use. It uses as few as it needs.</p>
+					<p>The type limits are the most of each type. Empty is no limit. The solver picks each filter's type itself and leaves out filters it doesn't need.</p>
+				</Help>
+			</h3>
 			<div class="row">
-				<label class="field" title="The solver uses as few as it needs, up to this many">
+				<label class="field">
 					<span>Most filters</span>
 					<input
 						class="number"
@@ -88,7 +95,6 @@
 					</label>
 				{/each}
 			</div>
-			<p class="note">The most of each type the solver may use. Empty is no limit. It picks each filter's type itself and leaves out filters it doesn't need.</p>
 		</section>
 
 		<section>
@@ -115,22 +121,32 @@
 
 		{#if slots.length > 0}
 			<section>
-				<h3>Every filter's range</h3>
+				<h3>
+					Every filter's range
+					<Help title="Filter ranges">
+						<p>The lowest and highest value and the step each filter can take, set on every filter at once. A filter's Limits button in the table sets just that one.</p>
+						<p>When the filters have their own ranges, these show the span of them all.</p>
+					</Help>
+				</h3>
 				<div class="ranges">
 					<div class="columns" aria-hidden="true"><span></span><span></span><span>min</span><span>max</span><span>step</span></div>
 					{#each RANGE_FIELDS as { field, label } (field)}
 						<RangeInput {label} range={rangeOf(field)} onchange={(range) => setup.setEveryRange(field, range)} />
 					{/each}
 				</div>
-				{#if !allSame}
-					<p class="note">The filters have their own ranges, so these show the span of them all. Changing one sets it on every filter. A filter's Limits button in the table sets just that one.</p>
-				{/if}
+				{#if !allSame}<p class="note">Filters differ, so these show the span of them all.</p>{/if}
 			</section>
 		{/if}
 	{/if}
 
 	<section>
-		<h3>Fit</h3>
+		<h3>
+			Fit
+			<Help title="Fit limits">
+				<p>These keep the filters the solver places sensible, inside the ranges above. Narrow peaks chase measurement noise, shelves overshoot past Q 1, and the split keeps a low shelf low and a high shelf high.</p>
+				<p>Pinned filters only follow the ranges above.</p>
+			</Help>
+		</h3>
 		<div class="row">
 			<label class="field">
 				<span>Fit from</span>
@@ -181,10 +197,6 @@
 				<input class="number" inputmode="decimal" aria-label="Highest shelf Q" value={fitLimits.shelf_q_max} onchange={(event) => setFitLimit('shelf_q_max', event.currentTarget.value)} />
 			</label>
 		</div>
-		<p class="note">
-			These keep filters the solver places sensible, inside the ranges above. Narrow peaks chase measurement noise, shelves overshoot past Q 1, and the split keeps a low shelf low and a high
-			shelf high. Pinned filters only follow the ranges above.
-		</p>
 		<Planned title="Target builder" detail="Start from any target and adjust the bass shelf, tilt and ear gain." when="Milestone 3" />
 		<Planned title="Weighting curve" detail="Make some frequencies count more in the fit." when="Planned" />
 	</section>
@@ -210,6 +222,9 @@
 		gap: 8px;
 	}
 	h3 {
+		display: flex;
+		align-items: center;
+		gap: 6px;
 		margin: 0;
 		font-size: 12px;
 		font-weight: 600;

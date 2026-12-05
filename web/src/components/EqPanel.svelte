@@ -1,5 +1,6 @@
 <script lang="ts">
 	import FloatingPanel from './FloatingPanel.svelte';
+	import Help from './Help.svelte';
 	import FilterTable from './FilterTable.svelte';
 	import ParametersPanel from './ParametersPanel.svelte';
 	import StatsPanel from './StatsPanel.svelte';
@@ -56,16 +57,19 @@
 				</select>
 			</label>
 			{#if target}
-				<label
-					class="field"
-					title="Measurements of the same headphone disagree by unit, seal and rig, mostly in the treble and in a few typical shapes. Within measurement error, the EQ doesn't chase misses that look like that."
-				>
-					<span>{isLine(target) ? 'Fit the target' : 'Fit the bounds'}</span>
-					<select class="fit" value={library.eq.withinError ? 'within' : 'exact'} onchange={(event) => library.setEq({ withinError: event.currentTarget.value === 'within' })}>
+				<div class="field">
+					<div class="label-row">
+						<label for="eq-fit">{isLine(target) ? 'Fit the target' : 'Fit the bounds'}</label>
+						<Help title="Fitting within measurement error">
+							<p>Measurements of the same headphone disagree by unit, seal and rig, mostly in the treble and in a few typical shapes.</p>
+							<p>Within measurement error, the EQ doesn't chase misses that look like that. Exactly fits every bump.</p>
+						</Help>
+					</div>
+					<select id="eq-fit" class="fit" value={library.eq.withinError ? 'within' : 'exact'} onchange={(event) => library.setEq({ withinError: event.currentTarget.value === 'within' })}>
 						<option value="exact">Exactly</option>
 						<option value="within">Within measurement error</option>
 					</select>
-				</label>
+				</div>
 			{/if}
 			<label class="field">
 				<span>Preset</span>
@@ -135,6 +139,11 @@
 	h2 {
 		font-size: 14px;
 		padding-bottom: 6px;
+	}
+	.label-row {
+		display: flex;
+		align-items: center;
+		gap: 6px;
 	}
 	.field {
 		display: flex;

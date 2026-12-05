@@ -45,6 +45,13 @@ interface ItemCommon {
 	catalogId: string | null;
 	/** For a database measurement, how far to trust the DF it came with, `df`. */
 	dfStatus: (DfStatus & { df: string }) | null;
+	/** Where it was published, for a curve from the database. */
+	link: SourceLink | null;
+}
+export interface SourceLink {
+	/** Who published it, like the site's name. */
+	label: string;
+	url: string;
 }
 export interface CurveItem extends ItemCommon {
 	kind: 'curve';
@@ -254,6 +261,7 @@ export class Library {
 			adjust: { ...NO_ADJUSTMENTS },
 			catalogId: null,
 			dfStatus: null,
+			link: null,
 			...fields,
 			id: `curve-${tag}`,
 			tag,

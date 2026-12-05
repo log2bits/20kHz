@@ -1,9 +1,8 @@
 <script lang="ts">
 	import DfPicker from './DfPicker.svelte';
+	import Help from './Help.svelte';
 	import Planned from './Planned.svelte';
-	import { curveText } from '../lib/curveExport';
 	import { PSYCHOACOUSTIC, type Smoothing } from '../lib/curveMath';
-	import { saveText } from '../lib/imageExport';
 	import { SMOOTHING_CHOICES, type Library, type LibraryItem } from '../lib/library.svelte';
 	import type { LoadedCurve } from '../lib/loading';
 	import type { Sources } from '../lib/sources.svelte';
@@ -30,12 +29,14 @@
 		return df ? { ...guess, name: df.name } : null;
 	});
 
-	const ADJUST_FIELDS: { field: keyof Adjustments; label: string; step: number; title: string }[] = [
-		{ field: 'bass', label: 'Bass, dB', step: 1, title: 'A low shelf at 105 Hz' },
-		{ field: 'tilt', label: 'Tilt, dB/oct', step: 0.1, title: 'Tilts the whole curve, in dB per octave' },
-		{ field: 'treble', label: 'Treble, dB', step: 0.5, title: 'A high shelf at 2.5 kHz' },
-		{ field: 'ear', label: 'Ear gain, dB', step: 0.5, title: 'A peak at 2.75 kHz' },
+	const ADJUST_FIELDS: { field: keyof Adjustments; label: string; step: number }[] = [
+		{ field: 'bass', label: 'Bass, dB', step: 1 },
+		{ field: 'tilt', label: 'Tilt, dB/oct', step: 0.1 },
+		{ field: 'treble', label: 'Treble, dB', step: 0.5 },
+		{ field: 'ear', label: 'Ear gain, dB', step: 0.5 },
 	];
+	const smoothingId = $props.id();
+	const expressionId = `${smoothingId}-expression`;
 	let linkError = $state('');
 
 	function setAdjust(field: keyof Adjustments, text: string) {
@@ -63,10 +64,6 @@
 	function chooseSmoothing(text: string) {
 		library.change(item.id, { smoothing: text === PSYCHOACOUSTIC ? PSYCHOACOUSTIC : Number(text) });
 	}
-
-	function exportText() {
-		if (drawn) saveText(curveText(item.name, drawn), item.name);
-	}
 </script>
 
 <div class="settings">
@@ -75,27 +72,47 @@
 		<input value={item.name} onchange={(event) => library.change(item.id, { name: event.currentTarget.value.trim() || item.name })} />
 	</label>
 
+	{#if item.link || parsed.length}
+		<div class="source">
+			{#if item.link}
+				<a href={item.link.url} target="_blank" rel="noopener noreferrer">
+					{item.link.label}
+					<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3H3v10h10v-3M9 3h4v4M13 3 7 9" /></svg>
+				</a>
+			{/if}
+			{#each parsed as [label, loaded] (label)}
+				<span class="parsed">{label}{loaded.note}</span>
+				{#each loaded.warnings as warning, i (i)}<span class="warning">{warning}</span>{/each}
+			{/each}
+		</div>
+	{/if}
+
 	{#if item.kind === 'expression'}
-		<label class="field">
-			<span>Expression</span>
+		<div class="field">
+			<div class="label-row">
+				<label for={expressionId}>Expression</label>
+				<Help title="Expressions">
+					<p>Curves go by their tag, like c3. <code>avg(c1..c4)</code> averages a range, and <code>c3 + c1 - c2</code> adds the difference of c1 and c2 to c3.</p>
+					<p><code>min</code>, <code>max</code> and <code>sum</code> work like avg, and numbers add or scale.</p>
+					<p>It uses each curve as drawn, with its DF off, smoothed and lined up.</p>
+				</Help>
+			</div>
 			<input
+				id={expressionId}
 				class="expression"
 				value={item.expression}
 				spellcheck="false"
 				autocomplete="off"
 				onchange={(event) => library.change(item.id, { expression: event.currentTarget.value })}
 			/>
-		</label>
+		</div>
 		{#if drawn?.error}<p class="error">{drawn.error}</p>{/if}
-		<p class="hint">
-			Curves go by their tag, like c3. <code>avg(c1..c4)</code> averages a range, and <code>c3 + c1 - c2</code> adds the difference of c1 and c2 to c3.
-			min, max and sum work like avg, and numbers add or scale. It uses each curve as drawn, with its DF off, smoothed and lined up.
-		</p>
 	{:else}
 		<DfPicker
 			{compensations}
 			value={item.df}
 			customDf={item.customDf}
+			status={item.dfStatus && item.dfStatus.df === item.df ? item.dfStatus : null}
 			guess={dfGuess}
 			onchoose={(id) => library.chooseDf(item.id, id)}
 			onupload={(files) => sources.uploadDf(item.id, files)}
@@ -103,53 +120,49 @@
 	{/if}
 
 	<div class="row">
-		<label class="field">
-			<span>Smoothing</span>
-			<select value={item.smoothing} onchange={(event) => chooseSmoothing(event.currentTarget.value)}>
+		<div class="field">
+			<div class="label-row">
+				<label for={smoothingId}>Smoothing</label>
+				<Help title="Smoothing and lining up">
+					<p>Smoothing only changes the drawing. The EQ always fits the full detail.</p>
+					<p>Psychoacoustic works like REW's. It's 1/3 octave below 100 Hz, narrowing to 1/6 octave above 1 kHz, and peaks count for more than dips.</p>
+					<p>Lining up shifts the curve so it averages 0 dB from 200 Hz to 2 kHz, like the others.</p>
+				</Help>
+			</div>
+			<select id={smoothingId} value={item.smoothing} onchange={(event) => chooseSmoothing(event.currentTarget.value)}>
 				{#each SMOOTHING_CHOICES as smoothing (smoothing)}
 					<option value={smoothing}>{smoothingLabel(smoothing)}</option>
 				{/each}
 			</select>
-		</label>
+		</div>
 		<label class="check">
 			<input type="checkbox" checked={item.leveled} onchange={(event) => library.change(item.id, { leveled: event.currentTarget.checked })} />
 			Line up at 0 dB
 		</label>
 	</div>
-	<p class="hint">
-		Smoothing only changes the drawing. The EQ always fits the full detail. Psychoacoustic works like REW's. It's 1/3 octave below 100 Hz, narrowing to 1/6 octave
-		above 1 kHz, and peaks count for more than dips. Lining up shifts the curve so it averages 0 dB from 200 Hz to 2 kHz, like the others.
-	</p>
 
 	{#if item.kind !== 'bounds'}
 		<fieldset class="adjust">
-			<legend>Adjust, like squig.link's target tools</legend>
+			<legend>
+				Adjust
+				<Help title="Adjustments">
+					<p>These go on top of the curve, the same way squig.link's target tools work.</p>
+					<p>Bass is a low shelf at 105 Hz. Tilt tilts the whole curve, in dB per octave. Treble is a high shelf at 2.5 kHz. Ear gain is a peak at 2.75 kHz.</p>
+					<p>Paste a squig.link share link to copy its numbers.</p>
+				</Help>
+			</legend>
 			<div class="adjust-row">
-				{#each ADJUST_FIELDS as { field, label, step, title } (field)}
-					<label class="field" {title}>
+				{#each ADJUST_FIELDS as { field, label, step } (field)}
+					<label class="field">
 						<span>{label}</span>
 						<input type="number" inputmode="decimal" {step} value={item.adjust[field]} onchange={(event) => setAdjust(field, event.currentTarget.value)} />
 					</label>
 				{/each}
 			</div>
-			<label class="field">
-				<span>Or paste a squig.link share link</span>
-				<input placeholder="https://...&bass=8&tilt=-0.4&treble=0&ear=0" onchange={(event) => readLink(event.currentTarget.value)} />
-			</label>
+			<input aria-label="squig.link share link" placeholder="Paste a squig.link share link" onchange={(event) => readLink(event.currentTarget.value)} />
 			{#if linkError}<p class="error">{linkError}</p>{/if}
 		</fieldset>
 	{/if}
-
-	{#if item.dfStatus && item.dfStatus.df === item.df}<p class="df-status {item.dfStatus.kind}">{item.dfStatus.text}</p>{/if}
-
-	<button class="export" onclick={exportText} disabled={!drawn || !!drawn.error} title="The curve as drawn, as a frequency and dB table">Save as text</button>
-
-	<div class="parsed">
-		{#each parsed as [label, loaded] (label)}
-			<div>{label}<strong>{loaded.curve.meta.name}</strong>: {loaded.note}</div>
-			{#each loaded.warnings as warning, i (i)}<div class="warning">{warning}</div>{/each}
-		{/each}
-	</div>
 
 	<details class="more">
 		<summary>Planned tools</summary>
@@ -166,12 +179,17 @@
 	.settings {
 		display: flex;
 		flex-direction: column;
-		gap: 10px;
+		gap: 12px;
 	}
 	.field {
 		display: flex;
 		flex-direction: column;
 		gap: 4px;
+	}
+	.label-row {
+		display: flex;
+		align-items: center;
+		gap: 6px;
 	}
 	.row {
 		display: flex;
@@ -188,30 +206,32 @@
 	input:not([type='checkbox']) {
 		max-width: 100%;
 	}
-	.hint,
-	.parsed {
-		margin: 0;
+	.source {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
 		font-size: 12px;
 		color: var(--muted);
 		overflow-wrap: anywhere;
 	}
-	.parsed {
-		color: var(--text-secondary);
+	.source a {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		width: fit-content;
+		font-size: 13px;
+		color: var(--after);
+	}
+	.source svg {
+		width: 12px;
+		height: 12px;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.5;
+		stroke-linecap: round;
+		stroke-linejoin: round;
 	}
 	.warning {
-		margin: 0;
-		font-size: 12px;
-		color: var(--series-2);
-	}
-	.df-status {
-		margin: 0;
-		font-size: 12px;
-		color: var(--muted);
-	}
-	.df-status.verified {
-		color: var(--series-1);
-	}
-	.df-status.unknown {
 		color: var(--series-2);
 	}
 	.error {
@@ -221,10 +241,6 @@
 	}
 	.expression {
 		font-family: var(--font-mono);
-	}
-	code {
-		font-family: var(--font-mono);
-		color: var(--text-secondary);
 	}
 	.adjust {
 		border: 1px solid var(--grid);
@@ -236,6 +252,9 @@
 		margin: 0;
 	}
 	.adjust legend {
+		display: flex;
+		align-items: center;
+		gap: 6px;
 		font-size: 12px;
 		color: var(--text-secondary);
 		padding: 0 4px;
@@ -252,10 +271,8 @@
 		width: 100%;
 		box-sizing: border-box;
 	}
-	.export {
-		align-self: flex-start;
+	.adjust > input {
 		font-size: 12px;
-		padding: 3px 10px;
 	}
 	.more summary {
 		cursor: pointer;

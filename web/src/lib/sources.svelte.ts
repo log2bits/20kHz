@@ -139,7 +139,8 @@ export class Sources {
 				if (entry.deviceKind) meta.kind = entry.deviceKind;
 				return loaded;
 			};
-			const fromEntry = { name: entry.name, catalogId: entry.id, df: entry.df ?? NO_COMPENSATION };
+			const link = entry.url ? { label: entry.source ?? entry.name, url: entry.url } : null;
+			const fromEntry = { name: entry.name, catalogId: entry.id, df: entry.df ?? NO_COMPENSATION, link };
 			if (entry.databaseTarget !== undefined) {
 				const { curves, df } = this.database.targetCurves(entry.databaseTarget);
 				const loaded = curves.map((curve) => credited({ curve, note: entry.source ?? '', warnings: [] }));
@@ -165,24 +166,18 @@ export class Sources {
 	/** One measurement from the database, left and right averaged, credited to who made it. */
 	private async measurementItem(product: ProductSummary, info: MeasurementInfo): Promise<NewItem> {
 		const name = `${productName(product)}${info.sample ? `, ${info.sample}` : ''} (${info.measurer})`;
-		const { channels, df, compensation } = await this.database.curves(info.measurement);
+		const { channels, df } = await this.database.curves(info.measurement);
 		const curve = channels.length > 1 ? averageCurves(channels) : channels[0];
 		curve.meta = { ...channels[0].meta, name, channel: channels.length > 1 ? 'average' : channels[0].meta.channel };
 		const averaged = channels.length > 1 || info.average;
-		const dfName = this.database.diffuseFields.find((field) => databaseDfId(field) === df)?.name;
-		const rigNote =
-			compensation === 'rig' && dfName
-				? `. ${info.site} measures on the ${info.rig}, so this uses the ${dfName}`
-				: compensation === 'guessed' && dfName
-					? `. No DF is verified for it, so this uses the ${dfName}, which the guesser picked from this curve at ${info.guess_sureness}% sure`
-					: '';
-		const note = `${info.label}, from ${info.site}${averaged ? ', left and right averaged' : ''}${rigNote}`;
+		const note = `${info.label}${averaged ? ', left and right averaged' : ''}`;
 		return {
 			kind: 'curve',
 			name,
 			catalogId: databaseEntryId(info.measurement),
 			df: df ?? NO_COMPENSATION,
 			dfStatus: { ...dfStatus(info), df: df ?? NO_COMPENSATION },
+			link: { label: info.site, url: info.url },
 			source: { curve, note, warnings: [] },
 		};
 	}

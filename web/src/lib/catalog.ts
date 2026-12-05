@@ -44,6 +44,8 @@ export interface CatalogEntry {
   lower?: string;
   /** The DF's id in the DF list, for compensation entries. */
   compensationId?: string;
+  /** Where it was published. */
+  url?: string;
   /** A target or bounds in the measurement database. */
   databaseTarget?: number;
   /** Drawn on a rig whose DF no one knows, so it's raw without a DF. */
@@ -110,6 +112,7 @@ export function databaseTargetEntries(targets: DatabaseTarget[], dfId: (index: n
     source: target.dev_only ? `${target.credit}, dev server only` : target.credit,
     df: dfId(target.df) ?? undefined,
     databaseTarget: target.target,
+    url: target.url,
     unknownDf: target.df_source === "unknown",
     popularity: target.sites ?? 1,
   }));

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Help from './Help.svelte';
 	import ProductView from './ProductView.svelte';
 	import { DISPLAY_GRID } from '../lib/curveMath';
 	import { CATEGORY_LABELS, productName, type ProductCategory } from '../lib/database.svelte';
@@ -35,6 +36,10 @@
 			{#each CATEGORIES as option (option)}
 				<button class:active={category === option} aria-pressed={category === option} onclick={() => (category = option)}>{CATEGORY_LABELS[option]}</button>
 			{/each}
+			<Help title="Finding similar headphones">
+				<p>Products are ranked by RMS difference from this curve, 20 Hz to 10 kHz, with each curve's DF off, so what rig measured them matters less.</p>
+				<p>Add average adds every measurement faint, plus a curve that averages them.</p>
+			</Help>
 		</div>
 		{#if sources.database.status !== 'ready'}
 			<p class="note">The headphone database isn't loaded.</p>
@@ -61,7 +66,6 @@
 					</li>
 				{/each}
 			</ul>
-			<p class="note">Compared from 20 Hz to 10 kHz with each curve's DF off, so what rig measured them matters less.</p>
 		{/if}
 	</div>
 {/if}
@@ -74,6 +78,7 @@
 	}
 	.categories {
 		display: flex;
+		align-items: center;
 		gap: 4px;
 	}
 	.categories button {

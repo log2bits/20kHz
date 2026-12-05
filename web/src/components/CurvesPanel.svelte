@@ -1,6 +1,7 @@
 <script lang="ts">
 	import CurveSettings from './CurveSettings.svelte';
 	import FloatingPanel from './FloatingPanel.svelte';
+	import Help from './Help.svelte';
 	import Panel from './Panel.svelte';
 	import SimilarPanel from './SimilarPanel.svelte';
 	import DfStatusIcon from './DfStatusIcon.svelte';
@@ -76,6 +77,14 @@
 </script>
 
 <Panel title="Curves">
+	{#snippet help()}
+		<Help title="Curves">
+			<p>Everything on the graph. Click a curve's color to make it faint or hide it. Its tag, like c1, is its name in expressions.</p>
+			<p>The mark under the tag says how far to trust its DF. A check is verified for its rig. "AI 92%" is a guess from its shape. A warning means no DF is known, so it's raw.</p>
+			<p>The cog opens its settings. Clicking a line on the graph picks its curve here.</p>
+			<p>An expression is a curve made with math on the others, like <code>avg(c1..c4)</code>. Bounds are an upper and a lower curve, drawn as one shaded band. The EQ can aim for the middle or keep the headphone's shape inside them.</p>
+		</Help>
+	{/snippet}
 	{#if library.items.length === 0}
 		<p class="hint">
 			Search above for headphones, targets, bounds and DF curves, or add your own files here. Pick two files for left and right and they get averaged. Add as many as you like to compare them.
@@ -188,7 +197,6 @@
 	</div>
 	{#if addingBounds}
 		<div class="bounds-form">
-			<p class="hint">Bounds are an upper and a lower curve, drawn as one shaded band. The EQ can aim for the middle or keep the headphone's shape inside them.</p>
 			<label class="field">
 				<span>Upper bound</span>
 				<input type="file" accept={CURVE_FILES} onchange={(event) => (upperFiles = filesOf(event))} />
