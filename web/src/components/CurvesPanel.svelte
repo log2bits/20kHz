@@ -96,7 +96,7 @@
 						{#if item.kind === 'expression' && library.drawn.get(item.id)?.error}
 							<WarningIcon text={library.drawn.get(item.id)?.error ?? ''} />
 						{/if}
-						<button class="name" class:off={item.display === 'hidden'} popovertarget={settingsPanelId(item.id)}>
+						<button class="name" class:off={item.display === 'hidden'} popovertarget={settingsPanelId(item.id)} title={item.name}>
 							{item.name}
 						</button>
 						<button class="small remove" onclick={() => library.remove(item.id)} aria-label="Remove {item.name}" title="Remove">x</button>
@@ -205,7 +205,7 @@
 	li {
 		border: 1px solid var(--border);
 		border-radius: var(--radius);
-		background: var(--background);
+		background: var(--raised);
 		padding: 4px 8px 6px 4px;
 	}
 	.row {
@@ -263,7 +263,9 @@
 		border: none;
 		padding: 4px 0;
 		color: var(--text);
-		overflow-wrap: anywhere;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	.name.off {
 		color: var(--muted);
@@ -302,7 +304,6 @@
 	}
 	.remove {
 		color: var(--muted);
-		align-self: flex-start;
 	}
 		.add {
 		display: flex;
