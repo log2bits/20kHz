@@ -381,4 +381,3 @@ fn credit(measurer: &str, site: &str) -> String {
 		format!("{measurer} ({site})")
 	}
 }
-

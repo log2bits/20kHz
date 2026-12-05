@@ -14,13 +14,20 @@
 		compensations: NamedCurve[];
 		value: string;
 		customDf: LoadedCurve | null;
-		/** The DF the curve's shape points to, from the database's guesser. */
-		guess?: { id: string; name: string; probability: number } | null;
+		/** What the curve's shape points to, from the database's guesser: raw with a DF, already
+		 *  compensated, or not a measurement. */
+		guess?:
+			| { looks: 'raw'; id: string; name: string; probability: number }
+			| { looks: 'compensated' | 'not_measurement'; probability: number }
+			| null;
 		onchoose: (id: string) => void;
 		onupload: (files: File[]) => void;
 	} = $props();
 
 	const note = $derived(compensations.find((compensation) => compensation.id === value)?.note);
+	const sureness = $derived(guess ? `${Math.round(guess.probability * 100)}% sure` : '');
+	const GUESS_TITLE =
+		"A small network trained on thousands of measurements whose sites name their rig guessed this from the curve's shape. The percentage is how often its guesses that sure were right on sites it never saw. It tells a 5128 from a 711 coupler well, and a KB006x pinna from a KB50xx one less well.";
 
 	function upload(event: Event & { currentTarget: HTMLInputElement }) {
 		const files = [...(event.currentTarget.files ?? [])];
@@ -40,10 +47,19 @@
 	</select>
 </label>
 {#if note}<p class="note">{note}</p>{/if}
-{#if guess && guess.id !== value}
-	<p class="note guess" title="A small network trained on thousands of measurements whose sites name their rig guessed this from the curve's shape. It tells a 5128 from a 711 coupler well, but rigs with the same ear simulator look alike to it. It only makes sense for a raw curve with the ear's bump around 3 kHz still in.">
-		Its shape looks measured on <strong>{guess.name}</strong> ({Math.round(guess.probability * 100)}% sure).
+{#if guess?.looks === 'raw' && guess.id !== value}
+	<p class="note guess" title={GUESS_TITLE}>
+		Its shape looks measured on <strong>{guess.name}</strong> ({sureness}).
 		<button type="button" onclick={() => onchoose(guess.id)}>Use it</button>
+	</p>
+{:else if guess?.looks === 'compensated' && value !== NO_COMPENSATION}
+	<p class="note guess" title={GUESS_TITLE}>
+		Its shape looks <strong>already compensated</strong> ({sureness}), so taking a DF off would take it off twice.
+		<button type="button" onclick={() => onchoose(NO_COMPENSATION)}>Use none</button>
+	</p>
+{:else if guess?.looks === 'not_measurement'}
+	<p class="note guess" title={GUESS_TITLE}>
+		It <strong>doesn't look like a measurement</strong> ({sureness}). It may be a target, an EQ curve or another kind of graph.
 	</p>
 {/if}
 {#if value === CUSTOM_COMPENSATION}

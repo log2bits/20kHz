@@ -6,6 +6,10 @@
 //!
 //! IEMs and headphones get their own networks, since a rig marks them differently. Each is a
 //! few networks trained from different random starts, averaged, which is steadier than one.
+//!
+//! Besides a DF, it can say a curve looks already compensated, or not like a measurement at
+//! all, like a target, an EQ curve or noise. Its probabilities are calibrated, so a guess at
+//! 80% is right about 80% of the time on curves from sites it never saw.
 
 use serde::{Deserialize, Serialize};
 
@@ -20,9 +24,21 @@ const CATEGORIES: [Category; 3] = [Category::Iem, Category::Headphones, Category
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DfGuesser {
-	/// What each network output means, as an index into the catalog's `diffuse_fields`.
-	pub fields: Vec<u32>,
+	/// What each network output means.
+	pub outputs: Vec<GuessOutput>,
 	pub groups: Vec<NetworkGroup>,
+}
+
+/// What a curve looks like.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GuessOutput {
+	/// A raw measurement with this DF in it, as an index into the catalog's `diffuse_fields`.
+	Df(u32),
+	/// A measurement with its DF already taken off.
+	Compensated,
+	/// Not a measurement, like a target, an EQ curve or noise.
+	NotMeasurement,
 }
 
 /// The networks for some kinds of headphone, whose guesses are averaged.
@@ -30,6 +46,9 @@ pub struct DfGuesser {
 pub struct NetworkGroup {
 	pub categories: Vec<Category>,
 	pub networks: Vec<Network>,
+	/// The averaged probabilities are raised to this power and renormalized, which makes
+	/// them match how often guesses at each level were right on sites held out.
+	pub sharpness: f32,
 }
 
 /// A one hidden layer network. Weights are row major, one row per output.
@@ -44,10 +63,10 @@ pub struct Network {
 	pub output_bias: Vec<f32>,
 }
 
-/// One guess: a DF, as an index into `diffuse_fields`, and how likely it is.
+/// One guess and how likely it is.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct DfGuess {
-	pub df: u32,
+	pub output: GuessOutput,
 	pub probability: f32,
 }
 
@@ -106,14 +125,28 @@ pub fn average_probabilities(networks: &[Network], inputs: &[f32]) -> Vec<f32> {
 	sums.iter().map(|sum| sum / networks.len() as f32).collect()
 }
 
+impl NetworkGroup {
+	/// Calibrated probabilities of each output for these inputs.
+	pub fn probabilities(&self, inputs: &[f32]) -> Vec<f32> {
+		sharpened(&average_probabilities(&self.networks, inputs), self.sharpness)
+	}
+}
+
+/// Probabilities raised to `sharpness` and renormalized. Above 1 makes them surer.
+pub fn sharpened(probabilities: &[f32], sharpness: f32) -> Vec<f32> {
+	let raised: Vec<f32> = probabilities.iter().map(|probability| probability.max(f32::MIN_POSITIVE).powf(sharpness)).collect();
+	let total: f32 = raised.iter().sum();
+	raised.iter().map(|value| value / total).collect()
+}
+
 impl DfGuesser {
-	/// Every DF it knows, likeliest first, for a raw curve on the grid. Empty for a kind of
-	/// headphone it has no networks for.
+	/// Every output, likeliest first, for a curve on the grid. Empty for a kind of headphone
+	/// it has no networks for.
 	pub fn guess(&self, curve: &[f32], category: Category) -> Vec<DfGuess> {
 		let Some(group) = self.groups.iter().find(|group| group.categories.contains(&category)) else { return Vec::new() };
-		let probabilities = average_probabilities(&group.networks, &inputs(curve, category));
+		let probabilities = group.probabilities(&inputs(curve, category));
 		let mut guesses: Vec<DfGuess> =
-			self.fields.iter().zip(probabilities).map(|(&df, probability)| DfGuess { df, probability }).collect();
+			self.outputs.iter().zip(probabilities).map(|(&output, probability)| DfGuess { output, probability }).collect();
 		guesses.sort_by(|a, b| b.probability.total_cmp(&a.probability));
 		guesses
 	}
@@ -133,6 +166,14 @@ fn dot(a: &[f32], b: &[f32]) -> f32 {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn sharpening_keeps_the_order_and_sums_to_one() {
+		let sharper = sharpened(&[0.6, 0.3, 0.1], 2.0);
+		assert!((sharper.iter().sum::<f32>() - 1.0).abs() < 1e-6);
+		assert!(sharper[0] > 0.6 && sharper[1] < 0.3, "{sharper:?}");
+		assert_eq!(sharpened(&[0.6, 0.4], 1.0), vec![0.6, 0.4]);
+	}
 
 	#[test]
 	fn inputs_have_the_promised_count_and_ignore_level() {

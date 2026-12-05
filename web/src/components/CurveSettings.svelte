@@ -25,8 +25,9 @@
 	const drawn = $derived(library.drawn.get(item.id));
 	const dfGuess = $derived.by(() => {
 		const guess = sources.guessDf(item);
-		const df = guess && compensations.find((compensation) => compensation.id === guess.id);
-		return guess && df ? { id: guess.id, name: df.name, probability: guess.probability } : null;
+		if (!guess || guess.looks !== 'raw') return guess;
+		const df = compensations.find((compensation) => compensation.id === guess.id);
+		return df ? { ...guess, name: df.name } : null;
 	});
 
 	const ADJUST_FIELDS: { field: keyof Adjustments; label: string; step: number; title: string }[] = [
@@ -153,7 +154,7 @@
 	<details class="more">
 		<summary>Planned tools</summary>
 		<div class="planned-list">
-			<Planned title="Rig guesser" detail="Guesses the rig, raw or compensated, and IEM or over-ear from the curve." when="Milestone 6" />
+			<Planned title="IEM or over-ear guesser" detail="Tells an IEM from an over-ear by the curve's shape." when="Milestone 6" />
 			<Planned title="Fix what the parser found" detail="Pick the frequency and level columns and the units by hand." when="Planned" />
 			<Planned title="Rig, source and measurer" detail="Credit shown on every graph, with IEM or over-ear and pads or tips." when="Planned" />
 			<Planned title="Trace a graph image" detail="Click two points per axis, then along the curve." when="Milestone 6" />

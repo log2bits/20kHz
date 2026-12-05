@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use eq_core::compensation::BUILTIN_COMPENSATIONS;
 use eq_core::curve::{DeviceKind, Rig};
 use eq_db::catalog::{Catalog, Category, Compensation, DiffuseField, Site};
+use eq_db::df_guess::GuessOutput;
 use eq_db::grid::{self, GRID_POINTS};
 
 use crate::input::{Scrape, TargetRecord};
@@ -327,7 +328,11 @@ pub fn drop_unused(catalog: &mut Catalog, curves: &mut Vec<Vec<f32>>) {
 	catalog.sites.iter_mut().for_each(|site| remap(&mut site.df));
 	catalog.targets.iter_mut().for_each(|target| remap(&mut target.df));
 	if let Some(guesser) = &mut catalog.df_guesser {
-		guesser.fields.iter_mut().for_each(|df| *df = new_index[*df as usize].expect("the guesser only knows DFs that sites take off"));
+		for output in &mut guesser.outputs {
+			if let GuessOutput::Df(df) = output {
+				*df = new_index[*df as usize].expect("the guesser only knows DFs that sites take off");
+			}
+		}
 	}
 }
 

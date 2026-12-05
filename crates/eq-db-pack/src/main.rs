@@ -27,6 +27,7 @@ use eq_db::similar;
 use rayon::prelude::*;
 
 use eq_db::catalog::{Target, TargetKind};
+use eq_db::df_guess::GuessOutput;
 use input::Scrape;
 use targets::TargetCurves;
 
@@ -168,14 +169,30 @@ fn run() -> Result<(), String> {
 		}
 	}
 	if let Some(training) = grouped.training.take() {
+		let df_count = training.guesser.outputs.iter().filter(|output| matches!(output, GuessOutput::Df(_))).count();
 		eprintln!(
-			"DF guesser: {} DFs from {} measurements on sites that state their rig. On held-out sites it guesses {:.0}% right, against {:.0}% for always the commonest. It picked the DF for {} sites that don't state their rig",
-			training.guesser.fields.len(),
+			"DF guesser: {df_count} DFs from {} examples, real and made up. On held-out sites it guesses {:.0}% of raw curves right, against {:.0}% for always the commonest. It picked the DF for {} sites that don't state their rig",
 			training.examples,
 			training.held_out_accuracy * 100.0,
 			training.commonest_accuracy * 100.0,
 			grouped.guessed_sites
 		);
+		eprintln!(
+			"  It calls {:.0}% of made-up compensated curves compensated and {:.0}% of made-up curves not a measurement, and {:.1}% of real raw curves one of those",
+			training.compensated_found * 100.0,
+			training.not_measurements_found * 100.0,
+			training.false_alarms * 100.0
+		);
+		for bin in &training.calibration {
+			eprintln!(
+				"  {:.0}% to {:.0}% sure: {} raw curves, it says {:.0}% on average and is right {:.0}%, each site counting the same",
+				bin.from * 100.0,
+				bin.to * 100.0,
+				bin.curves,
+				bin.said * 100.0,
+				bin.right * 100.0
+			);
+		}
 		for &(df, right, sites) in &training.sites_right {
 			eprintln!("  {}: {right} of {sites} sites guessed right", grouped.catalog.diffuse_fields[df as usize].name);
 		}
@@ -188,6 +205,12 @@ fn run() -> Result<(), String> {
 				grouped.site_folders[site],
 				name(entry.df),
 				name(Some(guess))
+			);
+		}
+		for &(site, looks) in &grouped.flagged_sites {
+			eprintln!(
+				"  {} {} doesn't state its rig and its curves mostly look {looks:?}",
+				grouped.catalog.sites[site].name, grouped.site_folders[site]
 			);
 		}
 		grouped.catalog.df_guesser = Some(training.guesser);

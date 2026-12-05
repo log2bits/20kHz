@@ -16,6 +16,7 @@ use crate::input::{Record, Scrape, SiteInfo, TargetRecord};
 use crate::naming::{self, Brands, ParsedName};
 use crate::rig_fields::{self, Agreement};
 use crate::spread::{self, Spread};
+use eq_db::df_guess::GuessOutput;
 
 const PEQDB: &str = "peqdb";
 const PEQDB_URL: &str = "https://peqdb.com/studio/";
@@ -54,6 +55,9 @@ pub struct Grouped {
 	pub training: Option<Training>,
 	/// Sites whose DF the guesser picked.
 	pub guessed_sites: usize,
+	/// Sites that don't state a rig whose curves mostly look compensated or not like
+	/// measurements, with which.
+	pub flagged_sites: Vec<(usize, GuessOutput)>,
 	/// Which DF each headphone rig ended up with, picked by how well rigs agree.
 	pub agreement: Option<Agreement>,
 	/// Every curve in blob order, left before right.
@@ -246,10 +250,10 @@ pub fn group(
 	let published = diffuse_fields::published(&site_facts, targets, scrape);
 	let mut fields = diffuse_fields::all(published, &site_facts);
 	let agreement = rig_fields::agree(&measured, &measurements.product, &site_facts, &mut fields);
-	let training = df_training::train(&measured, &fields.site_df);
-	let guessed_sites = training
-		.as_ref()
-		.map_or(0, |training| df_training::guess_sites(&training.guesser, &measured, &mut fields.site_df, &mut fields.site_compensation));
+	let training = df_training::train(&measured, &fields.site_df, &fields.curves);
+	let (guessed_sites, flagged_sites) = training.as_ref().map_or((0, Vec::new()), |training| {
+		df_training::guess_sites(&training.guesser, &measured, &mut fields.site_df, &mut fields.site_compensation)
+	});
 	let site_dfs = fields.site_curves();
 	let site_target_dfs: Vec<Option<u32>> =
 		fields.site_published.iter().zip(&fields.site_df).map(|(published, own)| published.or(*own)).collect();
@@ -294,6 +298,7 @@ pub fn group(
 		spreads,
 		training,
 		guessed_sites,
+		flagged_sites,
 		agreement,
 	}
 }

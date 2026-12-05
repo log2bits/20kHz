@@ -139,11 +139,14 @@ export interface MeasurementSpread {
 	error: MeasurementError;
 }
 
-/** A DF from the DF list and how likely a curve was measured with it, from 0 to 1. */
-export interface DfGuess {
-	id: string;
-	probability: number;
-}
+/** What a curve looks like and how likely that is, from 0 to 1: raw with a DF from the DF list,
+ *  already compensated, or not a measurement at all, like a target or an EQ curve. */
+export type DfGuess =
+	| { looks: 'raw'; id: string; probability: number }
+	| { looks: 'compensated' | 'not_measurement'; probability: number };
+
+/** One output of the database's guesser, as the wasm side writes it. */
+type GuessOutput = { df: number } | 'compensated' | 'not_measurement';
 
 export class MeasurementDb {
 	status = $state<Status>('loading');
@@ -231,21 +234,23 @@ export class MeasurementDb {
 		return { curves: read.curves, df: this.dfId(read.df) };
 	}
 
-	/** Which DF a raw curve was likely measured with, likeliest first, as ids in the DF list. */
+	/** What a curve looks like, likeliest first: raw with one of the DFs, compensated, or not a
+	 *  measurement. The probabilities are calibrated on sites the guesser never saw. */
 	guessDf(frequencies: number[], values: number[], category: ProductCategory): DfGuess[] {
 		if (!this.database) return [];
 		const real = values.map((value, index) => [frequencies[index], value]).filter(([, value]) => Number.isFinite(value));
 		if (real.length < 2) return [];
-		const guesses: { df: number; probability: number }[] = JSON.parse(
+		const guesses: { output: GuessOutput; probability: number }[] = JSON.parse(
 			this.database.guess_df(
 				Float64Array.from(real, ([frequency]) => frequency),
 				Float64Array.from(real, ([, value]) => value),
 				category,
 			),
 		);
-		return guesses.flatMap(({ df, probability }) => {
-			const id = this.dfId(df);
-			return id ? [{ id, probability }] : [];
+		return guesses.flatMap(({ output, probability }): DfGuess[] => {
+			if (typeof output === 'string') return [{ looks: output, probability }];
+			const id = this.dfId(output.df);
+			return id ? [{ looks: 'raw', id, probability }] : [];
 		});
 	}
 
