@@ -212,8 +212,16 @@ pub fn group(
 	measurements.product.iter().for_each(|&product| family_measurements[products[product as usize].family as usize] += 1);
 	let family_names: Vec<String> = family_keys.iter().map(|key| model_names[key].clone()).collect();
 
-	let catalog =
-		Catalog { format: catalog::CATALOG_FORMAT, rigs, sites: catalog_sites, measurers, brands: brand_list, products, measurements };
+	let catalog = Catalog {
+		format: catalog::CATALOG_FORMAT,
+		rigs,
+		sites: catalog_sites,
+		measurers,
+		brands: brand_list,
+		products,
+		measurements,
+		targets: Vec::new(),
+	};
 	Grouped {
 		catalog,
 		curves: blob_curves,

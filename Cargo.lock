@@ -99,6 +99,7 @@ dependencies = [
 name = "eq-db-pack"
 version = "0.1.0"
 dependencies = [
+ "eq-core",
  "eq-db",
  "rayon",
  "serde",

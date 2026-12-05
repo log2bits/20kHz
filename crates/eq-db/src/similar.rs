@@ -159,6 +159,7 @@ mod tests {
 				.map(|(family, category)| Product { brand: 0, model: "M".into(), variant: String::new(), family, category })
 				.collect(),
 			measurements: Measurements::default(),
+			targets: vec![],
 		}
 	}
 

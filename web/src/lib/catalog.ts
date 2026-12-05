@@ -1,8 +1,9 @@
-// What the search finds: built-in DF curves, the static database under /catalog/, and in dev
-// the fixtures' curves. Every entry says where it came from, so the graph can credit it.
+// What the search finds besides database products: built-in DF curves, the database's targets
+// and bounds, and the static index under /catalog/. Every entry says where it came from, so
+// the graph can credit it.
 
 import { builtinCompensations } from "./core";
-import { DEV_FIXTURES_URL } from "./loading";
+import type { DatabaseTarget } from "./database.svelte";
 import type { DeviceKind, Rig } from "./types";
 
 export type EntryKind = "measurement" | "target" | "bounds" | "compensation";
@@ -44,6 +45,8 @@ export interface CatalogEntry {
   lower?: string;
   /** A built-in DF curve's id, for compensation entries. */
   builtinId?: string;
+  /** A target or bounds in the measurement database. */
+  databaseTarget?: number;
 }
 
 interface CatalogIndex {
@@ -51,80 +54,6 @@ interface CatalogIndex {
 }
 
 const CATALOG_URL = `${import.meta.env.BASE_URL}catalog/`;
-const fixture = (name: string) => DEV_FIXTURES_URL + encodeURIComponent(name);
-const FIXTURE_SOURCE = "Test fixture, dev server only";
-
-// The fixtures' data, served by the dev server only. The bounds are traced from a
-// Headphones.com article and can't ship until they say yes. A function, so a build drops it.
-function devEntries(): CatalogEntry[] {
-  return [
-    {
-      id: "dev-logitech",
-      kind: "measurement",
-      name: "Logitech headset",
-      keywords: ["g hub"],
-      rig: "bk5128",
-      deviceKind: "over_ear",
-      df: "5128",
-      source: FIXTURE_SOURCE,
-      files: [fixture("Logitech.txt")],
-    },
-    {
-      id: "dev-ft1",
-      kind: "measurement",
-      name: "FT1",
-      rig: "bk5128",
-      deviceKind: "over_ear",
-      df: "5128",
-      source: FIXTURE_SOURCE,
-      files: [fixture("FT1.txt")],
-    },
-    {
-      id: "dev-prototype-over-ear",
-      kind: "measurement",
-      name: "Prototype over-ear measurement, L and R average",
-      rig: "bk5128",
-      deviceKind: "over_ear",
-      df: "5128",
-      source: FIXTURE_SOURCE,
-      files: [fixture("measurement_5128_LR_average.txt")],
-    },
-    {
-      id: "dev-nothing-ear-3",
-      kind: "measurement",
-      name: "Nothing Ear (3)",
-      keywords: ["ear3", "iem"],
-      deviceKind: "iem",
-      df: "iem",
-      source: FIXTURE_SOURCE,
-      files: [
-        fixture("Nothing Ear (3) L.txt"),
-        fixture("Nothing Ear (3) R.txt"),
-      ],
-    },
-    {
-      id: "dev-over-ear-bounds",
-      kind: "bounds",
-      name: "Over-ear preference bounds",
-      keywords: ["headphones.com", "headphone"],
-      deviceKind: "over_ear",
-      source: "Traced from a Headphones.com article, dev server only",
-      upper: fixture("bound_upper.txt"),
-      lower: fixture("bound_lower.txt"),
-    },
-    {
-      id: "dev-iem-bounds",
-      kind: "bounds",
-      name: "IEM preference bounds",
-      keywords: ["headphones.com"],
-      deviceKind: "iem",
-      source: "Traced from a Headphones.com article, dev server only",
-      upper: fixture("iem_bound_upper.txt"),
-      lower: fixture("iem_bound_lower.txt"),
-    },
-  ];
-}
-
 function compensationEntries(): CatalogEntry[] {
   return builtinCompensations().map((compensation) => ({
     id: `df-${compensation.id}`,
@@ -155,14 +84,23 @@ async function fetchIndex(): Promise<CatalogEntry[]> {
   }
 }
 
+/** The database's targets and bounds as search entries. */
+export function databaseTargetEntries(targets: DatabaseTarget[]): CatalogEntry[] {
+  return targets.map((target) => ({
+    id: `db-target-${target.target}`,
+    kind: target.kind === "bounds" ? "bounds" : "target",
+    name: target.name,
+    keywords: [target.credit, target.dev_only ? "dev only" : ""],
+    deviceKind: target.category === "headphones" ? "over_ear" : "iem",
+    source: target.dev_only ? `${target.credit}, dev server only` : target.credit,
+    databaseTarget: target.target,
+  }));
+}
+
 /** Every entry the search can find. Call once the wasm core is loaded. */
 export async function loadCatalog(): Promise<CatalogEntry[]> {
   const stored = await fetchIndex();
-  return [
-    ...stored,
-    ...(import.meta.env.DEV ? devEntries() : []),
-    ...compensationEntries(),
-  ];
+  return [...stored, ...compensationEntries()];
 }
 
 /** One line under the name: the rig, raw or compensated, and the source. */

@@ -35,11 +35,11 @@
 	const products = $derived(kind === null || kind === 'measurement' ? database.search(query, MAX_PRODUCTS) : []);
 	const results = $derived<Result[]>([
 		...products.map((product): Result => ({ type: 'product', id: `product-${product.product}`, product })),
-		...search(library.catalog, query, kind)
+		...search(library.searchEntries, query, kind)
 			.slice(0, MAX_RESULTS)
 			.map((entry): Result => ({ type: 'entry', id: entry.id, entry })),
 	]);
-	const hasMeasurements = $derived(database.status === 'ready' || library.catalog.some((entry) => entry.kind === 'measurement'));
+	const hasMeasurements = $derived(database.status === 'ready' || library.searchEntries.some((entry) => entry.kind === 'measurement'));
 
 	$effect(() => {
 		// A new query or filter starts from the top result.

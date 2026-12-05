@@ -105,6 +105,7 @@ mod tests {
 				product(1, "Blessing 2", ""),
 			],
 			measurements: Measurements { product: vec![0, 0, 1, 2, 3], ..Default::default() },
+			targets: vec![],
 		}
 	}
 

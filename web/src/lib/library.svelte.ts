@@ -3,7 +3,7 @@
 // another as its target.
 
 import { resample, smooth, subtract } from './curveMath';
-import type { CatalogEntry } from './catalog';
+import { databaseTargetEntries, type CatalogEntry } from './catalog';
 import { averageCurves } from './core';
 import { MeasurementDb, productName, type MeasurementInfo, type ProductCategory, type ProductSummary } from './database.svelte';
 import { curveFromFiles, fetchCurve, fetchExampleCurve, type Example, type LoadedCurve } from './loading';
@@ -98,6 +98,8 @@ export class Library {
 	loading = $state<string[]>([]);
 	/** The headphone measurement database. */
 	readonly database = new MeasurementDb();
+	/** The database's targets and bounds, then everything else the search finds. */
+	readonly searchEntries = $derived([...databaseTargetEntries(this.database.targets), ...this.catalog]);
 	private nextId = 1;
 
 	constructor(
@@ -195,7 +197,14 @@ export class Library {
 				return loaded;
 			};
 			const fromEntry = { catalogId: entry.id, df: entry.df ?? NO_COMPENSATION };
-			if (entry.kind === 'bounds') {
+			if (entry.databaseTarget !== undefined) {
+				const loaded = (await this.database.targetCurves(entry.databaseTarget)).map((curve) => credited({ curve, note: entry.source ?? '', warnings: [] }));
+				if (entry.kind === 'bounds') {
+					this.addItem({ ...this.common(entry.name, BOUNDS_COLORS), ...fromEntry, kind: 'bounds', upper: loaded[0], lower: loaded[1] });
+				} else {
+					this.addItem({ ...this.common(entry.name, CURVE_COLORS), ...fromEntry, kind: 'curve', source: loaded[0] });
+				}
+			} else if (entry.kind === 'bounds') {
 				const [upper, lower] = await Promise.all([fetchCurve([entry.upper!]), fetchCurve([entry.lower!])]);
 				this.addItem({ ...this.common(entry.name, BOUNDS_COLORS), ...fromEntry, kind: 'bounds', upper: credited(upper), lower: credited(lower) });
 			} else if (entry.kind === 'compensation') {

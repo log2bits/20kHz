@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::DbError;
 
-pub const CATALOG_FORMAT: u32 = 1;
+pub const CATALOG_FORMAT: u32 = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -68,6 +68,41 @@ pub struct Measurements {
 	pub url: Vec<String>,
 }
 
+/// A target to EQ toward: one curve, or an upper and lower bound to land between.
+/// Stored as drawn, with any Diffuse Field already taken out.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Target {
+	pub name: String,
+	pub kind: TargetKind,
+	pub category: Category,
+	/// Who made it, for credit.
+	pub credit: String,
+	#[serde(default, skip_serializing_if = "String::is_empty")]
+	pub url: String,
+	/// Its curves in the blob, after every measurement's: one for a curve, upper then lower
+	/// for bounds.
+	pub first_curve: u32,
+	/// Only for the dev server, like curves we don't have permission to ship yet.
+	#[serde(default, skip_serializing_if = "std::ops::Not::not")]
+	pub dev_only: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TargetKind {
+	Curve,
+	Bounds,
+}
+
+impl TargetKind {
+	pub fn curve_count(self) -> usize {
+		match self {
+			TargetKind::Curve => 1,
+			TargetKind::Bounds => 2,
+		}
+	}
+}
+
 pub const LEFT: u8 = 1;
 pub const RIGHT: u8 = 2;
 
@@ -80,6 +115,8 @@ pub struct Catalog {
 	pub brands: Vec<String>,
 	pub products: Vec<Product>,
 	pub measurements: Measurements,
+	#[serde(default)]
+	pub targets: Vec<Target>,
 }
 
 impl Catalog {
@@ -97,6 +134,12 @@ impl Catalog {
 
 	pub fn measurement_count(&self) -> usize {
 		self.measurements.product.len()
+	}
+
+	/// How many curves the blob holds: every measurement's channels, then every target's.
+	pub fn curve_count(&self) -> usize {
+		let measured: usize = self.measurements.channels.iter().map(|channels| channels.count_ones() as usize).sum();
+		measured + self.targets.iter().map(|target| target.kind.curve_count()).sum::<usize>()
 	}
 
 	/// Each measurement's first curve in the blob. Curves go measurement by measurement,
@@ -149,7 +192,17 @@ mod tests {
 			brands: vec!["Moondrop".into()],
 			products: vec![Product { brand: 0, model: "Aria".into(), variant: "foam".into(), family: 0, category: Category::Iem }],
 			measurements: Measurements { product: vec![0, 0, 0], channels: vec![LEFT | RIGHT, LEFT, RIGHT], ..Default::default() },
+			targets: vec![Target {
+				name: "Bounds".into(),
+				kind: TargetKind::Bounds,
+				category: Category::Iem,
+				credit: String::new(),
+				url: String::new(),
+				first_curve: 4,
+				dev_only: true,
+			}],
 		};
+		assert_eq!(catalog.curve_count(), 6);
 		assert_eq!(catalog.first_curves(), vec![0, 2, 3]);
 		assert_eq!(catalog.product_name(0), "Moondrop Aria (foam)");
 		assert_eq!(catalog.measurements_by_product(), vec![vec![0, 1, 2]]);

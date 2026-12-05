@@ -2,10 +2,10 @@
 //! search and similarity work right away. The curve file can come later, when someone picks a
 //! measurement.
 
-use eq_core::curve::{Channel, CurveMeta, DeviceKind, Rig};
+use eq_core::curve::{Channel, CurveMeta, DeviceKind, Domain, Rig};
 use eq_core::Curve;
 use eq_db::blob::CurveBlob;
-use eq_db::catalog::{self, Catalog, Category, Compensation};
+use eq_db::catalog::{self, Catalog, Category, Compensation, Target};
 use eq_db::grid;
 use eq_db::search::SearchIndex;
 use eq_db::similar::Shapes;
@@ -71,6 +71,13 @@ struct Channels {
 }
 
 #[derive(Serialize)]
+struct TargetSummary<'a> {
+	target: usize,
+	#[serde(flatten)]
+	entry: &'a Target,
+}
+
+#[derive(Serialize)]
 struct Totals {
 	products: usize,
 	measurements: usize,
@@ -97,8 +104,7 @@ impl MeasurementDatabase {
 	/// The curve file. Until it's attached, `curves` throws.
 	pub fn attach_curves(&mut self, curve_file: Vec<u8>) -> JsResult<()> {
 		let blob = CurveBlob::parse(curve_file).map_err(fail)?;
-		let expected = self.catalog.measurements.channels.iter().map(|channels| channels.count_ones() as usize).sum::<usize>();
-		if blob.len() != expected {
+		if blob.len() != self.catalog.curve_count() {
 			return Err(JsError::new("the curve file and catalog are from different builds"));
 		}
 		self.curves = Some(blob);
@@ -162,6 +168,38 @@ impl MeasurementDatabase {
 			.map(|found| Similar { product: self.summary(found.product), distance_db: found.distance_db })
 			.collect();
 		Ok(to_json(&found))
+	}
+
+	/// `[TargetSummary]`: every target and set of bounds, with its credit.
+	pub fn targets(&self) -> String {
+		let all: Vec<TargetSummary> =
+			self.catalog.targets.iter().enumerate().map(|(target, entry)| TargetSummary { target, entry }).collect();
+		to_json(&all)
+	}
+
+	/// `[Curve]`: one for a target curve, upper then lower for bounds.
+	pub fn target_curves(&mut self, target: usize) -> JsResult<String> {
+		let entry = self.catalog.targets.get(target).ok_or_else(|| JsError::new(&format!("no target {target}")))?.clone();
+		let blob = self.curves.as_mut().ok_or_else(|| JsError::new("the curve file isn't loaded yet"))?;
+		let first = entry.first_curve as usize;
+		let curves = (first..first + entry.kind.curve_count())
+			.map(|index| {
+				let values = blob.curve(index).map_err(fail)?;
+				Ok(Curve {
+					frequencies: grid::frequencies(),
+					values: values.into_iter().map(f64::from).collect(),
+					meta: CurveMeta {
+						name: entry.name.clone(),
+						kind: if entry.category == Category::Headphones { DeviceKind::OverEar } else { DeviceKind::Iem },
+						domain: Domain::Compensated,
+						source: entry.credit.clone(),
+						..Default::default()
+					},
+					history: Vec::new(),
+				})
+			})
+			.collect::<JsResult<Vec<Curve>>>()?;
+		Ok(to_json(&curves))
 	}
 
 	/// `{left, right}`, each a `Curve` or null.

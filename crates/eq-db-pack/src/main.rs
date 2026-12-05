@@ -6,9 +6,10 @@ mod compensation;
 mod grouping;
 mod input;
 mod naming;
+mod targets;
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
 
@@ -34,6 +35,8 @@ struct Options {
 	curves_per_block: usize,
 	aliases: Option<PathBuf>,
 	review: Option<PathBuf>,
+	targets: PathBuf,
+	include_dev_only: bool,
 }
 
 fn options() -> Result<Options, String> {
@@ -44,6 +47,8 @@ fn options() -> Result<Options, String> {
 		curves_per_block: DEFAULT_CURVES_PER_BLOCK,
 		aliases: Some(PathBuf::from("crates/eq-db-pack/aliases.json")),
 		review: None,
+		targets: PathBuf::from("crates/eq-db-pack/targets.json"),
+		include_dev_only: false,
 	};
 	let mut arguments = std::env::args().skip(1);
 	while let Some(flag) = arguments.next() {
@@ -55,6 +60,9 @@ fn options() -> Result<Options, String> {
 			"--block" => options.curves_per_block = value()?.parse().map_err(|_| "--block takes a curve count")?,
 			"--aliases" => options.aliases = Some(value()?.into()),
 			"--review" => options.review = Some(value()?.into()),
+			"--targets" => options.targets = value()?.into(),
+			// For the dev server: targets like the Headphones.com bounds, which can't ship yet.
+			"--include-dev-only" => options.include_dev_only = true,
 			other => return Err(format!("unknown flag {other}")),
 		}
 	}
@@ -72,7 +80,7 @@ fn run() -> Result<(), String> {
 	let records = scrape.records()?;
 	let sites = scrape.sites()?;
 	let targets = scrape.targets()?;
-	eprintln!("read {} records, {} sites, {} targets", records.len(), sites.len(), targets.len());
+	eprintln!("read {} records, {} sites, {} site targets", records.len(), sites.len(), targets.len());
 
 	let curves: Vec<[Option<Vec<f32>>; 2]> = records
 		.par_iter()
@@ -89,7 +97,11 @@ fn run() -> Result<(), String> {
 		Some(path) if path.exists() => grouping::Aliases::load(path)?,
 		_ => grouping::Aliases::default(),
 	};
-	let grouped = grouping::group(&records, &curves, &sites, &targets, &scrape, &aliases);
+	let mut grouped = grouping::group(&records, &curves, &sites, &targets, &scrape, &aliases);
+	let extra = targets::load(&options.targets, Path::new("."), options.include_dev_only, grouped.curves.len())?;
+	eprintln!("{} targets, {} dev-only left out", extra.targets.len(), extra.left_out);
+	grouped.curves.extend(extra.curves);
+	grouped.catalog.targets = extra.targets;
 	eprintln!(
 		"{} measurements in {} products ({} models), {} peqDB copies of other sources dropped",
 		grouped.catalog.measurement_count(),

@@ -50,6 +50,16 @@ A product's shape is its measurements' average from 20 Hz to 10 kHz in 48 bins, 
 
 Opening the catalog and shapes takes 45 ms, a search 3 ms, similar products 1 ms, and one measurement's curves 2.3 ms. The database adds 219 KB to the wasm before wasm-opt, mostly ruzstd and the catalog's serde code.
 
+## Targets and bounds
+
+The catalog also holds targets and bounds, listed by hand in `crates/eq-db-pack/targets.json`. Each names its files, upper then lower for bounds, in any format the app reads. Their curves go in `curves.bin` after the measurements', on the same grid, with any Diffuse Field already out.
+
+The two preference bounds are traced from a Headphones.com article, which can't ship until Headphones.com says yes. They're marked `dev_only`. The packer leaves them out unless it gets `--include-dev-only`, and a production build hides them even if they're in the files. So build the dev copy with the flag and anything you deploy without it:
+
+```bash
+cargo run --release -p eq-db-pack -- --scrape scraper/out --dest web/public/db --include-dev-only
+```
+
 ## In the app
 
 The search bar at the top finds products as you type, ahead of the DF curves and other entries. Picking one opens it in the dropdown: every measurement with who made it, the rig, the sample and a link to where it was published, each with an Add button. Below that are up to 8 products that sound similar, and picking one opens it.
@@ -57,5 +67,7 @@ The search bar at the top finds products as you type, ahead of the DF curves and
 Add averages left and right and picks a DF from the rig: 5128 for a 5128, IEM for a 711, KEMAR for a GRAS 43AG, and for an unknown rig IEM or KEMAR by what was measured. It can be changed in the curve's settings like any other.
 
 The catalog and shapes load with the app. The curve file only loads on the first Add, which took 82 ms from the dev server and 52 ms after that.
+
+Search used to list the fixtures by hand too. The database has every one of them but the prototype measurement (FiiO FT1 with 23 measurements, Nothing Ear (3), several Logitech headsets), so those entries are gone. The dev Examples menu still loads the fixture files directly.
 
 `web/public/db` is gitignored, since it's built from `scraper/out`, which isn't in git either. A deploy needs the three files copied there.

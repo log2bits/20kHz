@@ -48,6 +48,16 @@ export interface ProductDetail extends ProductSummary {
 	measurement_list: MeasurementInfo[];
 }
 
+export interface DatabaseTarget {
+	target: number;
+	name: string;
+	kind: 'curve' | 'bounds';
+	category: ProductCategory;
+	credit: string;
+	url?: string;
+	dev_only?: boolean;
+}
+
 export interface Totals {
 	products: number;
 	measurements: number;
@@ -77,6 +87,8 @@ async function fetchBytes(name: string): Promise<Uint8Array | null> {
 export class MeasurementDb {
 	status = $state<Status>('loading');
 	totals = $state<Totals | null>(null);
+	/** Targets and bounds. Dev-only ones, which can't ship yet, only show on the dev server. */
+	targets = $state.raw<DatabaseTarget[]>([]);
 	error = $state('');
 	private database: MeasurementDatabase | null = null;
 	private curvesLoading: Promise<void> | null = null;
@@ -91,6 +103,8 @@ export class MeasurementDb {
 			}
 			this.database = new MeasurementDatabase(catalog, shapes);
 			this.totals = JSON.parse(this.database.totals());
+			const targets: DatabaseTarget[] = JSON.parse(this.database.targets());
+			this.targets = targets.filter((target) => import.meta.env.DEV || !target.dev_only);
 			this.status = 'ready';
 		} catch (error) {
 			this.error = String(error);
@@ -113,6 +127,18 @@ export class MeasurementDb {
 
 	/** One measurement's left and right curves, fetching the curve file the first time. */
 	async curves(measurement: number): Promise<Curve[]> {
+		const database = await this.withCurves();
+		const channels: { left: Curve | null; right: Curve | null } = JSON.parse(database.curves(measurement));
+		return [channels.left, channels.right].filter((curve): curve is Curve => curve !== null);
+	}
+
+	/** A target's curve, or bounds' upper then lower. */
+	async targetCurves(target: number): Promise<Curve[]> {
+		const database = await this.withCurves();
+		return JSON.parse(database.target_curves(target));
+	}
+
+	private async withCurves(): Promise<MeasurementDatabase> {
 		const database = this.database;
 		if (!database) throw new Error("The measurement database isn't loaded");
 		this.curvesLoading ??= fetchBytes(CURVES_FILE).then((bytes) => {
@@ -125,7 +151,6 @@ export class MeasurementDb {
 			this.curvesLoading = null;
 			throw error;
 		}
-		const channels: { left: Curve | null; right: Curve | null } = JSON.parse(database.curves(measurement));
-		return [channels.left, channels.right].filter((curve): curve is Curve => curve !== null);
+		return database;
 	}
 }
