@@ -62,6 +62,9 @@ const NOT_MEASUREMENTS_PER_SITE: usize = 50;
 /// Sharpness is searched over this range in these steps.
 const SHARPNESS_RANGE: (f32, f32) = (0.3, 3.0);
 const SHARPNESS_STEP: f32 = 0.05;
+/// A curve gets the guesser's DF only when it's at least this sure. Below that it's left
+/// without one, so the app can say it doesn't know rather than pass off a coin flip.
+pub const MIN_GUESS_SURENESS: f32 = 0.7;
 /// Edges of the sureness bins the calibration report uses.
 const CALIBRATION_EDGES: [f32; 6] = [0.0, 0.5, 0.7, 0.9, 0.97, 1.0001];
 
@@ -99,6 +102,10 @@ pub struct Training {
 	/// Held out, the share of real raw curves it called compensated or not a measurement.
 	pub false_alarms: f64,
 	pub calibration: Vec<CalibrationBin>,
+	/// Held out, the share of real raw curves sure enough to get a DF, and the share of those
+	/// it got right, each site counting the same.
+	pub sure_enough: f64,
+	pub sure_enough_right: f64,
 	/// Per DF, how many of its sites got it back with their measurements' guesses averaged,
 	/// as the guesser fills in a site, and how many sites there were.
 	pub sites_right: Vec<(u32, usize, usize)>,
@@ -162,6 +169,7 @@ pub fn train(measured: &[Measured], measurement_df: &[Option<u32>], df_curves: &
 		real_guesses.iter().filter(|guess| highest(&guess.probabilities) >= fields.len()).count() as f64 / real_guesses.len().max(1) as f64;
 	let commonest = commonest_class(&examples.iter().filter(|example| example.class < fields.len()).collect::<Vec<_>>());
 	let SiteResults { right: sites_right, missed: sites_missed } = site_results(&real_guesses, &fields);
+	let (sure_enough, sure_enough_right) = sure_enough(&real_guesses, fields.len());
 
 	let all: Vec<&Example> = examples.iter().collect();
 	let mut groups = fit_groups(&all, outputs.len());
@@ -177,6 +185,8 @@ pub fn train(measured: &[Measured], measurement_df: &[Option<u32>], df_curves: &
 		not_measurements_found: found(fields.len() + 1),
 		false_alarms,
 		calibration: calibration(&real_guesses),
+		sure_enough,
+		sure_enough_right,
 		sites_right,
 		sites_missed,
 	})
@@ -377,6 +387,22 @@ fn calibration(guesses: &[&HeldOut]) -> Vec<CalibrationBin> {
 		.collect()
 }
 
+/// The share of guesses whose likeliest output is a DF at `MIN_GUESS_SURENESS` or more, and
+/// the share of those that are right, weighted so every site counts the same.
+fn sure_enough(guesses: &[&HeldOut], df_count: usize) -> (f64, f64) {
+	let (mut total, mut sure, mut right) = (0.0, 0.0, 0.0);
+	for guess in guesses {
+		let best = highest(&guess.probabilities);
+		let weight = f64::from(guess.weight);
+		total += weight;
+		if best < df_count && guess.probabilities[best] >= MIN_GUESS_SURENESS {
+			sure += weight;
+			right += weight * f64::from(u8::from(best == guess.class));
+		}
+	}
+	(sure / total.max(f64::MIN_POSITIVE), right / sure.max(f64::MIN_POSITIVE))
+}
+
 /// Per DF, how many of its sites were guessed right and how many there were, and each site
 /// missed with the DF it got.
 struct SiteResults {
@@ -403,6 +429,27 @@ fn site_results(guesses: &[&HeldOut], fields: &[u32]) -> SiteResults {
 	}
 	missed.sort_unstable();
 	SiteResults { right, missed }
+}
+
+/// Per measurement without a DF, the DF its own curve looks like and how sure the guesser is,
+/// when its likeliest output is a DF at `MIN_GUESS_SURENESS` or more.
+pub fn guess_measurements(guesser: &DfGuesser, measured: &[Measured], measurement_df: &[Option<u32>]) -> Vec<Option<(u32, f32)>> {
+	measured
+		.par_iter()
+		.zip(measurement_df)
+		.map(|(entry, df)| {
+			if df.is_some() || entry.curve.len() != GRID_POINTS || entry.curve.iter().any(|value| !value.is_finite()) {
+				return None;
+			}
+			let group = guesser.groups.iter().find(|group| group.categories.contains(&entry.category))?;
+			let probabilities = group.probabilities(&inputs(entry.curve, entry.category));
+			let best = highest(&probabilities);
+			match guesser.outputs[best] {
+				GuessOutput::Df(df) if probabilities[best] >= MIN_GUESS_SURENESS => Some((df, probabilities[best])),
+				_ => None,
+			}
+		})
+		.collect()
 }
 
 pub struct SiteGuesses {

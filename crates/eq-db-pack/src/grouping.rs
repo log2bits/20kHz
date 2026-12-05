@@ -261,22 +261,25 @@ pub fn group(
 	let training = df_training::train(&measured, &settled.df, &fields.curves);
 	let mut guessed_sites = 0;
 	let mut flagged_sites = Vec::new();
+	let mut guess_sureness = vec![0u8; measured.len()];
 	if let Some(training) = &training {
-		let guesses = df_training::guess_sites(&training.guesser, &measured, &settled.df, catalog_sites.len());
-		for (index, entry) in measured.iter().enumerate() {
-			if let (None, Some(guess)) = (settled.df[index], guesses.df[entry.site]) {
-				settled.df[index] = Some(guess);
-				settled.compensation[index] = Compensation::Guessed;
-			}
-		}
-		for (site, guess) in guesses.df.iter().enumerate() {
+		let site_guesses = df_training::guess_sites(&training.guesser, &measured, &settled.df, catalog_sites.len());
+		for (site, guess) in site_guesses.df.iter().enumerate() {
 			if let (None, Some(guess)) = (fields.site_df[site], guess) {
 				fields.site_df[site] = Some(*guess);
 				fields.site_compensation[site] = Compensation::Guessed;
 			}
 		}
-		guessed_sites = guesses.df.iter().flatten().count();
-		flagged_sites = guesses.flagged;
+		guessed_sites = site_guesses.df.iter().flatten().count();
+		flagged_sites = site_guesses.flagged;
+		let curve_guesses = df_training::guess_measurements(&training.guesser, &measured, &settled.df);
+		for (index, guess) in curve_guesses.into_iter().enumerate() {
+			if let Some((df, sureness)) = guess {
+				settled.df[index] = Some(df);
+				settled.compensation[index] = Compensation::Guessed;
+				guess_sureness[index] = ((sureness * PERCENT).round() as u8).min(MAX_SHOWN_SURENESS);
+			}
+		}
 	}
 	let measurement_dfs: Vec<Option<&[f32]>> =
 		settled.df.iter().map(|field| field.map(|field| fields.curves[field as usize].as_slice())).collect();
@@ -287,6 +290,7 @@ pub fn group(
 	let from_own_rig = settled.from_own_rig;
 	measurements.df = settled.df;
 	measurements.compensation = settled.compensation;
+	measurements.guess_sureness = guess_sureness;
 	let shapes = mean_shapes(products.len(), &measurements.product, &compensated);
 	let family_shapes = mean_shapes(family_keys.len(), &products_to_families(&products, &measurements.product), &compensated);
 	let mut family_measurements = vec![0; family_keys.len()];
@@ -495,6 +499,10 @@ fn best_spellings<'a>(spellings: impl Iterator<Item = (String, String, &'a Recor
 		})
 		.collect()
 }
+
+const PERCENT: f32 = 100.0;
+/// A guess is never shown as 100% sure, since even its surest guesses miss sometimes.
+const MAX_SHOWN_SURENESS: u8 = 99;
 
 /// The rig id the scraper gives a measurement whose rig the site doesn't say.
 const UNKNOWN_RIG_ID: &str = "unknown";

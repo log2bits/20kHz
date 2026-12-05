@@ -140,7 +140,7 @@
 		</fieldset>
 	{/if}
 
-	{#if item.warning}<p class="warning">{item.warning}</p>{/if}
+	{#if item.dfStatus && item.dfStatus.df === item.df}<p class="df-status {item.dfStatus.kind}">{item.dfStatus.text}</p>{/if}
 
 	<button class="export" onclick={exportText} disabled={!drawn || !!drawn.error} title="The curve as drawn, as a frequency and dB table">Save as text</button>
 
@@ -201,6 +201,17 @@
 	.warning {
 		margin: 0;
 		font-size: 12px;
+		color: var(--series-2);
+	}
+	.df-status {
+		margin: 0;
+		font-size: 12px;
+		color: var(--muted);
+	}
+	.df-status.verified {
+		color: var(--series-1);
+	}
+	.df-status.unknown {
 		color: var(--series-2);
 	}
 	.error {

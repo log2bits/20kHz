@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::df_guess::DfGuesser;
 use crate::DbError;
 
-pub const CATALOG_FORMAT: u32 = 11;
+pub const CATALOG_FORMAT: u32 = 12;
 /// How many measurement error shapes a spread carries.
 pub const ERROR_SHAPES: usize = 10;
 
@@ -58,10 +58,11 @@ pub enum Compensation {
 	/// The site states the measurement's rig but publishes no DF for it, so it gets the DF
 	/// other sites on that rig take off.
 	Rig,
-	/// The site doesn't state the rig, so the DF is the one the guesser picks from the site's
-	/// curves. A DF it publishes doesn't count, since squig.link sites keep the stock one
-	/// whatever they measure on.
+	/// The site doesn't state the rig, or no DF is known for it, so the DF is the one the
+	/// guesser picks from the curve itself. A DF the site publishes doesn't count, since
+	/// squig.link sites keep the stock one whatever they measure on.
 	Guessed,
+	/// No DF the site states, and the guesser isn't sure enough to pick one.
 	None,
 }
 
@@ -95,6 +96,8 @@ pub struct Measurements {
 	pub df: Vec<Option<u32>>,
 	/// How the measurement came by `df`.
 	pub compensation: Vec<Compensation>,
+	/// For a guessed `df`, how sure the guesser was in percent. 0 for the rest.
+	pub guess_sureness: Vec<u8>,
 }
 
 /// A target to EQ toward: one curve, or an upper and lower bound to land between. Stored as

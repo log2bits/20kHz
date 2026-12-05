@@ -3,6 +3,7 @@
 	import FloatingPanel from './FloatingPanel.svelte';
 	import Panel from './Panel.svelte';
 	import SimilarPanel from './SimilarPanel.svelte';
+	import DfStatusIcon from './DfStatusIcon.svelte';
 	import WarningIcon from './WarningIcon.svelte';
 	import { curveText } from '../lib/curveExport';
 	import { tagList } from '../lib/expression';
@@ -92,7 +93,7 @@
 							></span>
 						</button>
 						<span class="tag" title="Its name in expressions">c{item.tag}</span>
-						{#if item.warning}<WarningIcon text={item.warning} />{/if}
+						{#if item.dfStatus && item.dfStatus.df === item.df}<DfStatusIcon status={item.dfStatus} />{/if}
 						{#if item.kind === 'expression' && library.drawn.get(item.id)?.error}
 							<WarningIcon text={library.drawn.get(item.id)?.error ?? ''} />
 						{/if}

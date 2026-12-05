@@ -36,6 +36,8 @@ export interface MeasurementInfo {
 	site: string;
 	site_url: string;
 	compensation: Compensation;
+	/** How sure the guesser was of a guessed DF, in percent. */
+	guess_sureness: number;
 	measurer: string;
 	/** The rig's name, like "B&K 5128" or "Unknown". */
 	rig: string;
@@ -99,11 +101,34 @@ export function databaseDfId(df: DatabaseDf): string {
 	return df.builtin ?? `db-df-${df.index}`;
 }
 
-/** What to know about a site's DF, or null when the site states it. */
-export function compensationWarning(compensation: Compensation, site: string): string | null {
-	if (compensation === 'none') return `${site} doesn't publish a DF, so this is raw. Pick its rig's DF in its settings.`;
-	if (compensation === 'guessed') return `${site} doesn't say what rig it measures on, so its DF is a guess from its curves. Check it in its settings.`;
-	return null;
+/** How far to trust a measurement's DF: the site states it, the guesser picked it, or no one knows. */
+export interface DfStatus {
+	kind: 'verified' | 'guessed' | 'unknown';
+	/** A short label, like "AI 92%". */
+	label: string;
+	text: string;
+}
+
+export function dfStatus(info: MeasurementInfo): DfStatus {
+	const rig = info.rig === 'Unknown' ? 'its rig' : `the ${info.rig}`;
+	switch (info.compensation) {
+		case 'target':
+			return { kind: 'verified', label: 'Verified', text: `Verified DF. ${info.site} says it measures on ${rig} and publishes that rig's DF.` };
+		case 'rig':
+			return { kind: 'verified', label: 'Verified', text: `Verified DF. ${info.site} says it measures on ${rig}, and this is the DF other sites on that rig take off.` };
+		case 'guessed':
+			return {
+				kind: 'guessed',
+				label: `AI ${info.guess_sureness}%`,
+				text: `AI guess, ${info.guess_sureness}% sure. No DF is verified for this curve, so the guesser picked one from its shape. Check it in its settings.`,
+			};
+		case 'none':
+			return {
+				kind: 'unknown',
+				label: 'No DF',
+				text: `No DF. None is verified for this curve and the guesser isn't sure enough to pick one, so it's raw. Pick its rig's DF in its settings.`,
+			};
+	}
 }
 
 export interface Totals {

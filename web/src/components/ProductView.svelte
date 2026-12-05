@@ -1,6 +1,6 @@
 <script lang="ts">
-	import WarningIcon from './WarningIcon.svelte';
-	import { CATEGORY_LABELS, compensationWarning, productName } from '../lib/database.svelte';
+	import DfStatusIcon from './DfStatusIcon.svelte';
+	import { CATEGORY_LABELS, dfStatus, productName } from '../lib/database.svelte';
 	import type { Library } from '../lib/library.svelte';
 	import { averageable, databaseEntryId, type Sources } from '../lib/sources.svelte';
 
@@ -44,11 +44,10 @@
 			{#each detail.measurement_list as info (info.measurement)}
 				{@const added = library.isAdded(databaseEntryId(info.measurement))}
 				{@const loading = sources.loading.includes(databaseEntryId(info.measurement))}
-				{@const warning = compensationWarning(info.compensation, info.site)}
 				<li>
 					<div class="who">
 						<span class="measurer">{info.measurer}</span>
-						{#if warning}<WarningIcon text={warning} />{/if}
+						<DfStatusIcon status={dfStatus(info)} />
 						{#if info.site !== info.measurer}<span class="muted">on {info.site}</span>{/if}
 						<div class="detail">
 							{[info.rig === 'Unknown' ? 'Rig not stated' : info.rig, info.sample, info.left && info.right ? 'L and R' : info.average ? 'L and R averaged' : 'One channel'].filter(Boolean).join(', ')}

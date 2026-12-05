@@ -10,7 +10,7 @@ import { adjustmentCurve, hasAdjustments, NO_ADJUSTMENTS, type Adjustments } fro
 import type { Inputs } from './request';
 import type { Setup } from './setup.svelte';
 import type { Studio } from './studio.svelte';
-import type { MeasurementSpread } from './database.svelte';
+import type { DfStatus, MeasurementSpread } from './database.svelte';
 import type { Curve, CurveMeta } from './types';
 
 export const NO_COMPENSATION = 'none';
@@ -43,8 +43,8 @@ interface ItemCommon {
 	adjust: Adjustments;
 	/** The search entry or database measurement it came from, if any. */
 	catalogId: string | null;
-	/** Something to know before trusting it, like a DF that's only a guess. */
-	warning: string | null;
+	/** For a database measurement, how far to trust the DF it came with, `df`. */
+	dfStatus: (DfStatus & { df: string }) | null;
 }
 export interface CurveItem extends ItemCommon {
 	kind: 'curve';
@@ -251,7 +251,7 @@ export class Library {
 			leveled: true,
 			adjust: { ...NO_ADJUSTMENTS },
 			catalogId: null,
-			warning: null,
+			dfStatus: null,
 			...fields,
 			id: `curve-${tag}`,
 			tag,

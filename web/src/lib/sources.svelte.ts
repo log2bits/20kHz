@@ -4,7 +4,7 @@
 import { compensationEntries, databaseTargetEntries, type CatalogEntry } from './catalog';
 import { averageCurves } from './core';
 import {
-	compensationWarning,
+	dfStatus,
 	databaseDfId,
 	type DfGuess,
 	MeasurementDb,
@@ -171,7 +171,7 @@ export class Sources {
 			compensation === 'rig' && dfName
 				? `. ${info.site} publishes no DF for its rig, so this uses the ${dfName}, which sites on the ${info.rig} take off`
 				: compensation === 'guessed' && dfName
-					? `. ${info.site} doesn't say what rig it measures on, so this uses the ${dfName}, guessed from its curves`
+					? `. No DF is verified for it, so this uses the ${dfName}, which the guesser picked from this curve at ${info.guess_sureness}% sure`
 					: '';
 		const note = `${info.label}, from ${info.site}${averaged ? ', left and right averaged' : ''}${rigNote}`;
 		return {
@@ -179,7 +179,7 @@ export class Sources {
 			name,
 			catalogId: databaseEntryId(info.measurement),
 			df: df ?? NO_COMPENSATION,
-			warning: compensationWarning(compensation, info.site),
+			dfStatus: { ...dfStatus(info), df: df ?? NO_COMPENSATION },
 			source: { curve, note, warnings: [] },
 		};
 	}

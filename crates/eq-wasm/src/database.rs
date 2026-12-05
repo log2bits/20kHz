@@ -51,6 +51,8 @@ struct MeasurementInfo<'a> {
 	site: &'a str,
 	site_url: &'a str,
 	compensation: Compensation,
+	/// How sure the guesser was of a guessed DF, in percent.
+	guess_sureness: u8,
 	measurer: &'a str,
 	rig: &'a str,
 	sample: &'a str,
@@ -182,6 +184,7 @@ impl MeasurementDatabase {
 					site: &site.name,
 					site_url: &site.url,
 					compensation: measurements.compensation[index],
+					guess_sureness: measurements.guess_sureness[index],
 					measurer: &self.catalog.measurers[measurements.measurer[index] as usize],
 					rig: &self.catalog.rigs[measurements.rig[index] as usize].label,
 					sample: &measurements.sample[index],

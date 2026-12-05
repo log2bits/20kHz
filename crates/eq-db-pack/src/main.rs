@@ -27,7 +27,7 @@ use eq_db::grid::GRID_POINTS;
 use eq_db::similar;
 use rayon::prelude::*;
 
-use eq_db::catalog::{Target, TargetKind};
+use eq_db::catalog::{Compensation, Target, TargetKind};
 use eq_db::df_guess::GuessOutput;
 use input::Scrape;
 use targets::TargetCurves;
@@ -195,6 +195,14 @@ fn run() -> Result<(), String> {
 				bin.right * 100.0
 			);
 		}
+		eprintln!(
+			"  At {:.0}% sure or more it gives a DF to {:.0}% of raw curves and gets {:.0}% of those right, each site counting the same. {} curves got a guessed DF and {} have none",
+			df_training::MIN_GUESS_SURENESS * 100.0,
+			training.sure_enough * 100.0,
+			training.sure_enough_right * 100.0,
+			grouped.catalog.measurements.compensation.iter().filter(|&&how| how == Compensation::Guessed).count(),
+			grouped.catalog.measurements.df.iter().filter(|df| df.is_none()).count()
+		);
 		for &(df, right, sites) in &training.sites_right {
 			eprintln!("  {}: {right} of {sites} sites guessed right", grouped.catalog.diffuse_fields[df as usize].name);
 		}
