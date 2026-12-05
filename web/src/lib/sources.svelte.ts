@@ -184,21 +184,22 @@ export class Sources {
 		await this.fetching(id, productName(product), async () => this.library.add(await this.measurementItem(product, info)));
 	}
 
-	/** Every measurement of a product, faint, plus an expression averaging them. */
+	/** A product's measurements that have a DF, faint, plus an expression averaging them. */
 	async addAverage(product: ProductSummary, measurements: MeasurementInfo[]): Promise<void> {
 		const name = productName(product);
 		await this.fetching(`average-${product.product}`, name, async () => {
-			const items = await Promise.all(measurements.map((info) => this.measurementItem(product, info)));
+			const items = await Promise.all(averageable(measurements).map((info) => this.measurementItem(product, info)));
 			const added: LibraryItem[] = items.map((item) => this.library.add({ ...item, display: 'faint' }));
 			this.library.add({ kind: 'expression', name: `${name}, average of ${added.length}`, expression: `avg(${tagList(added.map((item) => item.tag))})` });
 		});
 	}
 
-	/** A product's only measurement, or every one of them faint with their average. */
+	/** A product's one usable measurement, or the usable ones faint with their average. */
 	async addProduct(product: ProductSummary): Promise<void> {
 		const detail = this.database.product(product.product);
 		if (!detail) return;
-		if (detail.measurement_list.length === 1) await this.addMeasurement(detail, detail.measurement_list[0]);
+		const usable = averageable(detail.measurement_list);
+		if (usable.length === 1) await this.addMeasurement(detail, usable[0]);
 		else await this.addAverage(detail, detail.measurement_list);
 	}
 
@@ -218,4 +219,11 @@ export class Sources {
 			this.library.error = errorText(error);
 		}
 	}
+}
+
+/** The measurements to average: those with a DF, since raw curves from different rigs don't
+ *  line up. All of them when none has one. */
+export function averageable(measurements: MeasurementInfo[]): MeasurementInfo[] {
+	const compensated = measurements.filter((info) => info.compensation !== 'none');
+	return compensated.length > 0 ? compensated : measurements;
 }

@@ -2,13 +2,14 @@
 	import WarningIcon from './WarningIcon.svelte';
 	import { CATEGORY_LABELS, compensationWarning, productName } from '../lib/database.svelte';
 	import type { Library } from '../lib/library.svelte';
-	import { databaseEntryId, type Sources } from '../lib/sources.svelte';
+	import { averageable, databaseEntryId, type Sources } from '../lib/sources.svelte';
 
 	/** One product from the database and every measurement of it. */
 	let { library, sources, product, onback }: { library: Library; sources: Sources; product: number; onback: () => void } = $props();
 
 	const detail = $derived(sources.database.product(product));
 	const averaging = $derived(sources.loading.includes(`average-${product}`));
+	const toAverage = $derived(detail ? averageable(detail.measurement_list) : []);
 
 
 	function plural(count: number, word: string): string {
@@ -25,14 +26,16 @@
 				<h3>{productName(detail)}</h3>
 				<p class="muted">{CATEGORY_LABELS[detail.category]}, {plural(detail.measurements, 'measurement')}</p>
 			</div>
-			{#if detail.measurements > 1}
+			{#if toAverage.length > 1}
 				<button
 					class="average"
 					aria-disabled={averaging}
 					onclick={() => !averaging && sources.addAverage(detail, detail.measurement_list)}
-					title="Adds every measurement faint, and an expression curve averaging them"
+					title={toAverage.length < detail.measurements
+						? `Adds the ${toAverage.length} measurements with a DF faint, and an expression curve averaging them. The rest have no DF to compensate them with.`
+						: 'Adds every measurement faint, and an expression curve averaging them'}
 				>
-					{averaging ? 'Adding...' : `Average all ${detail.measurements}`}
+					{averaging ? 'Adding...' : toAverage.length < detail.measurements ? `Average ${toAverage.length} with a DF` : `Average all ${detail.measurements}`}
 				</button>
 			{/if}
 		</div>
