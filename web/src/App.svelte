@@ -126,7 +126,7 @@
 {/if}
 
 <style>
-	/* The app fills the window and never scrolls as a page. Long lists scroll inside their card. */
+	/* The app fits the window and never scrolls as a page. Long lists scroll inside their card. */
 	.app {
 		height: 100dvh;
 		display: flex;
@@ -140,6 +140,7 @@
 		display: grid;
 		grid-template-columns: var(--curves-width) minmax(0, 1fr) var(--eq-width);
 		grid-template-rows: minmax(0, 1fr);
+		align-items: start;
 		gap: var(--space-layout);
 		padding: var(--space-layout);
 	}
@@ -149,6 +150,10 @@
 	/* On a wide window the slots are only there for phones, so their panels sit in the grid. */
 	.slot {
 		display: contents;
+	}
+	/* Each panel is only as tall as what's in it, up to the window, then its body scrolls. */
+	.slot > :global(.panel) {
+		max-height: 100%;
 	}
 	.loading {
 		padding: var(--pad);

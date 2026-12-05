@@ -56,12 +56,9 @@
 		yDomain: [number, number];
 		/** Names the frequency regions in a strip over the plot, like Bass and Presence. */
 		showBandNames?: boolean;
-		/** The plot area's width over its height. The graph draws the biggest plot of this shape
-		 *  that fits its container, centered. */
+		/** The plot area's width over its height. The graph is as tall as this shape needs at its
+		 *  width, and only narrows if its container squeezes it shorter. */
 		aspectRatio: number;
-		/** Fit the container's height too. Off, the width alone sets the size, for a page that
-		 *  scrolls, like on a phone. */
-		fitHeight?: boolean;
 		/** Floats beside the selected handle, like the picked filter's knobs. */
 		handlePopover?: Snippet<[number]>;
 		onHandleDrag?: (slot: number, phase: DragPhase, frequency: number, gain: number) => void;
@@ -88,7 +85,6 @@
 		yDomain,
 		showBandNames = false,
 		aspectRatio,
-		fitHeight = true,
 		handlePopover,
 		onHandleDrag,
 		onHandleWheel,
@@ -129,6 +125,8 @@
 	const LEVEL_STEPS_DB = [5, 10, 20, 40];
 	const MIN_LEVEL_LINE_PX = 24;
 	const MIN_PLOT_WIDTH = 10;
+	/** The room asks for a pixel more than the plot needs, so rounding never shrinks the plot. */
+	const ROUNDING_SLACK_PX = 1;
 	/** Filters smaller than this (dB) aren't drawn. */
 	const MIN_FILTER_DB = 0.1;
 	/** A filter's shape is drawn where it's at least this share of its peak. */
@@ -175,12 +173,16 @@
 	const plotTop = $derived(MARGIN.top + (showBandNames ? BAND_NAMES_ROW + BAND_NAMES_GAP : 0));
 	const plotWidth = $derived.by(() => {
 		const byWidth = availableWidth - MARGIN.left - MARGIN.right;
-		const byHeight = fitHeight ? (availableHeight - plotTop - MARGIN.bottom) * aspectRatio : Infinity;
+		const byHeight = (availableHeight - plotTop - MARGIN.bottom) * aspectRatio;
 		return Math.max(MIN_PLOT_WIDTH, Math.floor(Math.min(byWidth, byHeight)));
 	});
 	const plotHeight = $derived(Math.round(plotWidth / aspectRatio));
 	const width = $derived(plotWidth + MARGIN.left + MARGIN.right);
 	const svgHeight = $derived(plotTop + plotHeight + MARGIN.bottom);
+	/** The height the plot's shape asks for at the graph's full width, in CSS so it needs no measuring. */
+	const roomHeight = $derived(
+		`calc((100cqw - ${MARGIN.left + MARGIN.right}px) / ${aspectRatio} + ${plotTop + MARGIN.bottom + ROUNDING_SLACK_PX}px)`,
+	);
 	const edgeFadeShare = $derived(Math.min(0.5, EDGE_FADE_PX / plotWidth));
 	const x = $derived(frequencyScale(plotWidth));
 	const y = $derived(levelScale(yDomain, plotHeight));
@@ -374,7 +376,8 @@
 	}
 </script>
 
-<figure class="graph" class:fill={fitHeight} bind:clientWidth={availableWidth} bind:clientHeight={availableHeight}>
+<figure class="graph">
+	<div class="room" style:height={roomHeight} bind:clientWidth={availableWidth} bind:clientHeight={availableHeight}>
 	<div class="plot" style:width="{width}px" style:height="{svgHeight}px">
 	<svg
 		bind:this={svgElement}
@@ -523,19 +526,27 @@
 		</div>
 	{/if}
 	</div>
+	</div>
 </figure>
 
 <style>
-	/* The plot keeps its shape, centered in whatever room is left. */
+	/* The graph is a container, so its room can take its height from its width. Squeezed
+	   shorter than that, the room shrinks and the plot narrows to keep its shape. */
 	.graph {
-		margin: 0;
+		flex: 0 1 auto;
+		display: flex;
+		flex-direction: column;
 		min-width: 0;
-		display: grid;
-		place-items: center;
-	}
-	.graph.fill {
-		height: 100%;
 		min-height: 0;
+		margin: 0;
+		container-type: inline-size;
+	}
+	.room {
+		flex: 0 1 auto;
+		min-height: 0;
+		display: grid;
+		justify-items: center;
+		align-items: start;
 		overflow: hidden;
 	}
 	.plot {

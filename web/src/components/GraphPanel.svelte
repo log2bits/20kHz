@@ -13,7 +13,6 @@
 	import type { Display, Library, LibraryItem } from '../lib/library.svelte';
 	import type { Setup } from '../lib/setup.svelte';
 		import { isIdle, type Studio } from '../lib/studio.svelte';
-	import { viewport } from '../lib/viewport.svelte';
 	import type { CurveMeta } from '../lib/types';
 
 	/** The graph panel. Comparing, it draws the curves. In EQ mode it adds the EQ's lines and
@@ -201,7 +200,7 @@
 		<IconButton bind:element={saveButton} icon="download" label="Save the graph as an image" pressed={showSave} onclick={() => (showSave = !showSave)} />
 	{/snippet}
 	{#if subtitle}<p class="credit" title={subtitle}>{subtitle}</p>{/if}
-	<div class="plot-slot" class:phone={viewport.isPhone}>
+	<div class="plot-slot">
 		<Graph
 			{title}
 			frequencies={DISPLAY_GRID}
@@ -213,7 +212,6 @@
 			yDomain={mainDomain.current}
 			showBandNames
 			aspectRatio={PLOT_ASPECT_RATIO}
-			fitHeight={!viewport.isPhone}
 			handlePopover={eqMode ? filterPopover : undefined}
 			bind:svgElement={mainSvg}
 			onHandleDrag={dragHandle}
@@ -255,12 +253,12 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
+	/* Only as tall as the graph wants, but it gives way when the window is short. */
 	.plot-slot {
-		flex: 1 1 0;
+		flex: 0 1 auto;
 		min-height: 0;
-	}
-	.plot-slot.phone {
-		flex: none;
+		display: flex;
+		flex-direction: column;
 	}
 	.hint {
 		padding: 0 var(--pad);
