@@ -205,7 +205,6 @@
 	li {
 		border: 1px solid var(--border);
 		border-radius: var(--radius);
-		background: var(--raised);
 		padding: 4px 8px 6px 4px;
 	}
 	.row {
@@ -308,8 +307,8 @@
 		background: var(--panel);
 	}
 	.add {
-		display: grid;
-		grid-template-columns: repeat(3, 1fr);
+		display: flex;
+		flex-wrap: wrap;
 		gap: 6px;
 	}
 	.add-button {
@@ -321,6 +320,8 @@
 		color: var(--text);
 		font-size: 13px;
 		text-align: center;
+		white-space: nowrap;
+		flex: 1 1 auto;
 		cursor: pointer;
 	}
 	label.add-button:first-child {
