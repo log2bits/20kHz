@@ -1,6 +1,6 @@
 // Which variant is picked in each group, remembered in this browser.
 
-const STORAGE_KEY = 'eq-studio-gallery-picks';
+const STORAGE_KEY = 'eq-studio-gallery-picks-v2';
 
 function stored(): Record<string, string> {
 	try {

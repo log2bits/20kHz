@@ -1,35 +1,35 @@
 <script lang="ts">
-	// Variants of every UI piece, side by side, to pick the look the rework uses everywhere.
+	// Variants of every UI piece, side by side, to pick the look the rework uses everywhere. They
+	// all follow the picked titled group: small caps titles with a help button beside them.
 	import Choice from './Choice.svelte';
 	import { picks } from './picks.svelte';
 	import { theme } from '../lib/theme.svelte';
 
 	const GROUPS = [
-		{ id: 'fieldset', title: 'Titled group (fieldset)', note: 'A border around related settings, with its title sitting on the top line.' },
+		{ id: 'fieldset', title: 'Titled group (fieldset)', note: 'Picked. Everything below is styled to go with it.' },
 		{ id: 'panel', title: 'Floating panel chrome', note: 'Every popup: filter limits, curve settings, help, export.' },
-		{ id: 'section', title: 'Section titles inside a panel', note: 'For splitting a long panel without boxes.' },
+		{ id: 'section', title: 'Section titles without a box', note: 'For splitting a panel where a full fieldset is too much.' },
+		{ id: 'help', title: 'Help buttons', note: 'The button beside a title. The fieldset above uses A.' },
 		{ id: 'button', title: 'Buttons', note: 'Normal, primary, danger and disabled.' },
-		{ id: 'icon', title: 'Icon buttons', note: 'Add, more, pin and close.' },
+		{ id: 'icon', title: 'Icon buttons', note: 'Add, more, pin and close, in a panel header.' },
 		{ id: 'segmented', title: 'Segmented choices', note: 'Two or three options, one on.' },
 		{ id: 'input', title: 'Text and number boxes', note: 'With and without a unit.' },
 		{ id: 'select', title: 'Dropdowns', note: 'Should they match the boxes above?' },
 		{ id: 'toggle', title: 'On and off', note: 'Checkboxes and switches.' },
 		{ id: 'row', title: 'List rows', note: 'The first row is hovered and the second is selected.' },
-		{ id: 'badge', title: 'Badges', note: 'Small labels like EQ, target and milestone tags.' },
-		{ id: 'field', title: 'Label layout', note: 'Where a setting\'s name goes.' },
-		{ id: 'help', title: 'Help buttons', note: 'What opens an explanation.' },
+		{ id: 'badge', title: 'Badges', note: 'Small labels like EQ, target and milestone tags, in small caps to match.' },
+		{ id: 'field', title: 'Label layout', note: "Where a setting's name goes." },
 		{ id: 'surface', title: 'Card surface', note: 'How a card stands off the page.' },
-		{ id: 'radius', title: 'Corner radius scale', note: 'Small, control and card radii together.' },
+		{ id: 'radius', title: 'Corner radius scale', note: "Small, control and card radii. The fieldset's radius is the card's minus its padding." },
 		{ id: 'density', title: 'Spacing', note: 'Padding and row height.' },
-		{ id: 'divider', title: 'Dividers', note: 'Between a panel\'s header, body and footer.' },
+		{ id: 'divider', title: 'Dividers', note: "Between a panel's header, body and footer." },
 	];
+	const PICKED_FIELDSET = 'A';
 
-	const summary = $derived(
-		GROUPS.filter((group) => picks.chosen[group.id])
-			.map((group) => `${group.title}: ${picks.chosen[group.id]}`)
-			.join('\n'),
-	);
-	const pickedCount = $derived(GROUPS.filter((group) => picks.chosen[group.id]).length);
+	if (picks.chosen.fieldset !== PICKED_FIELDSET) picks.choose('fieldset', PICKED_FIELDSET);
+
+	const pickedGroups = $derived(GROUPS.filter((group) => picks.chosen[group.id]));
+	const summary = $derived(pickedGroups.map((group) => `${group.title}: ${picks.chosen[group.id]}`).join('\n'));
 	let copied = $state(false);
 	const COPIED_MS = 1200;
 
@@ -40,6 +40,7 @@
 	}
 
 	const groupOf = (id: string) => GROUPS.find((group) => group.id === id)!;
+	const lower = (letter: string) => letter.toLowerCase();
 </script>
 
 {#snippet heading(id: string)}
@@ -57,28 +58,39 @@
 {#snippet question()}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 5.7a2 2 0 1 1 2.9 1.8c-.6.3-.9.8-.9 1.5" /><circle cx="8" cy="11.4" r="0.4" /></svg>{/snippet}
 {#snippet grip()}<svg viewBox="0 0 16 16" aria-hidden="true" class="filled"><circle cx="6" cy="4" r="1.1" /><circle cx="10" cy="4" r="1.1" /><circle cx="6" cy="8" r="1.1" /><circle cx="10" cy="8" r="1.1" /><circle cx="6" cy="12" r="1.1" /><circle cx="10" cy="12" r="1.1" /></svg>{/snippet}
 
+<!-- The picked title: small caps, with a help button beside it. -->
+{#snippet title(text: string, help = true)}
+	<span class="title"><span class="caps">{text}</span>{#if help}<button class="help-dot" aria-label="About {text}">{@render question()}</button>{/if}</span>
+{/snippet}
+
 {#snippet adjustFields()}
 	<div class="pair"><span>Bass</span><input value="+2.0" /><span class="unit">dB</span></div>
 	<div class="pair"><span>Treble</span><input value="-1.5" /><span class="unit">dB</span></div>
 {/snippet}
 
 {#snippet curveRows(style: string)}
-	<ul class="rows {style}">
-		<li class="fake-hover"><span class="swatch" style:--swatch="var(--curve-1)"></span><span class="tag">c1</span><span class="row-name">Sennheiser HD 650</span></li>
-		<li class="selected"><span class="swatch" style:--swatch="var(--curve-2)"></span><span class="tag">c2</span><span class="row-name">Harman 2018</span></li>
-		<li><span class="swatch" style:--swatch="var(--curve-3)"></span><span class="tag">c3</span><span class="row-name">Moondrop Blessing 3</span></li>
-	</ul>
+	<div class="list-panel">
+		<div class="list-head">{@render title('Curves')}<span class="count">3</span></div>
+		<ul class="rows {style}">
+			<li class="fake-hover"><span class="swatch" style:--swatch="var(--curve-1)"></span><span class="tag">c1</span><span class="row-name">Sennheiser HD 650</span></li>
+			<li class="selected"><span class="swatch" style:--swatch="var(--curve-2)"></span><span class="tag">c2</span><span class="row-name">Harman 2018</span></li>
+			<li><span class="swatch" style:--swatch="var(--curve-3)"></span><span class="tag">c3</span><span class="row-name">Moondrop Blessing 3</span></li>
+		</ul>
+	</div>
 {/snippet}
 
 {#snippet miniPanel(extraClass: string)}
 	<div class="mini {extraClass}">
-		<div class="mini-head"><strong>Curves</strong><span class="faint">3</span><button class="mini-icon">{@render plus()}</button></div>
+		<div class="mini-head">{@render title('Curves')}<span class="count">3</span><button class="mini-icon" aria-label="Add">{@render plus()}</button></div>
 		<div class="mini-body">
 			<ul class="mini-rows">
 				<li><span class="swatch" style:--swatch="var(--curve-1)"></span>HD 650</li>
 				<li class="selected"><span class="swatch" style:--swatch="var(--curve-2)"></span>Harman 2018</li>
 			</ul>
-			<div class="mini-controls"><input value="1000" /><button>Save</button></div>
+			<fieldset class="fs">
+				<legend>{@render title('Adjust')}</legend>
+				<div class="mini-controls"><input value="+2.0" /><button>Save</button></div>
+			</fieldset>
 		</div>
 		<div class="mini-foot faint">error 2.10 -> 0.41 dB</div>
 	</div>
@@ -93,53 +105,32 @@
 		<button onclick={() => theme.toggle()}>{theme.current === 'dark' ? 'Light' : 'Dark'} theme</button>
 	</header>
 
-	<!-- Titled groups -->
 	<section>
 		{@render heading('fieldset')}
 		<div class="grid">
-			<Choice group="fieldset" id="A" name="Line through, plain title">
-				<fieldset class="fs fs-a"><legend>Adjust</legend>{@render adjustFields()}</fieldset>
-			</Choice>
-			<Choice group="fieldset" id="B" name="Pill title on the line">
-				<fieldset class="fs fs-b"><legend>Adjust</legend>{@render adjustFields()}</fieldset>
-			</Choice>
-			<Choice group="fieldset" id="C" name="Small caps title, rounder">
-				<fieldset class="fs fs-c"><legend>Adjust</legend>{@render adjustFields()}</fieldset>
-			</Choice>
-			<Choice group="fieldset" id="D" name="Filled box, bold title">
-				<fieldset class="fs fs-d"><legend>Adjust</legend>{@render adjustFields()}</fieldset>
-			</Choice>
-			<Choice group="fieldset" id="E" name="Title and help left, action right">
-				<fieldset class="fs fs-e">
-					<legend><span>Adjust</span><span class="help-dot">{@render question()}</span></legend>
-					<button class="on-line">Reset</button>
-					{@render adjustFields()}
-				</fieldset>
-			</Choice>
-			<Choice group="fieldset" id="F" name="Title above the box">
-				<div class="fs-f">
-					<h4>Adjust</h4>
-					<div class="fs fs-f-box">{@render adjustFields()}</div>
-				</div>
+			<Choice group="fieldset" id={PICKED_FIELDSET} name="Small caps with help">
+				<fieldset class="fs"><legend>{@render title('Adjust')}</legend>{@render adjustFields()}</fieldset>
 			</Choice>
 		</div>
 	</section>
 
-	<!-- Floating panels -->
 	<section>
 		{@render heading('panel')}
 		<div class="grid">
-			{#each [['A', 'Divider under the header'], ['B', 'No divider, bigger title'], ['C', 'Shaded header bar'], ['D', 'Drag grip, no divider']] as [letter, name] (letter)}
-				<Choice group="panel" id={letter} name={name} onPage>
-					<div class="pop pop-{letter.toLowerCase()}">
+			{#each [['A', 'Divider under the header'], ['B', 'No divider'], ['C', 'Shaded header bar'], ['D', 'Drag grip, no divider'], ['E', 'Bold title, not small caps']] as [letter, name] (letter)}
+				<Choice group="panel" id={letter} {name} onPage>
+					<div class="pop pop-{lower(letter)}">
 						<div class="pop-head">
 							{#if letter === 'D'}<span class="pop-grip">{@render grip()}</span>{/if}
-							<strong>Filter 3 limits</strong>
+							{#if letter === 'E'}<strong class="pop-title">Filter 3</strong>{:else}{@render title('Filter 3', false)}{/if}
 							<button class="pop-close" aria-label="Close">{@render cross()}</button>
 						</div>
 						<div class="pop-body">
-							<div class="pair"><span>Hz</span><input value="20" /><input value="20000" /></div>
-							<div class="pair"><span>Q</span><input value="0.5" /><input value="6" /></div>
+							<fieldset class="fs">
+								<legend>{@render title('Limits')}</legend>
+								<div class="pair range"><span>Hz</span><input value="20" /><input value="20000" /></div>
+								<div class="pair range"><span>Q</span><input value="0.5" /><input value="6" /></div>
+							</fieldset>
 						</div>
 					</div>
 				</Choice>
@@ -147,17 +138,16 @@
 		</div>
 	</section>
 
-	<!-- Section titles -->
 	<section>
 		{@render heading('section')}
 		<div class="grid">
-			{#each [['A', 'Small caps, faint'], ['B', 'Bold, body size'], ['C', 'Muted with a rule after'], ['D', 'Accent, small']] as [letter, name] (letter)}
-				<Choice group="section" id={letter} name={name}>
-					<div class="sec sec-{letter.toLowerCase()}">
-						<h4><span>Fit</span></h4>
+			{#each [['A', 'Faint'], ['B', 'Faint with a rule after'], ['C', 'Brighter'], ['D', 'Accent']] as [letter, name] (letter)}
+				<Choice group="section" id={letter} {name}>
+					<div class="sec sec-{lower(letter)}">
+						<h4>{@render title('Fit')}</h4>
 						<div class="pair"><span>From</span><input value="20" /><span class="unit">Hz</span></div>
 						<div class="pair"><span>Up to</span><input value="16000" /><span class="unit">Hz</span></div>
-						<h4><span>Device</span></h4>
+						<h4>{@render title('Device')}</h4>
 						<div class="pair"><span>Rate</span><input value="48000" /><span class="unit">Hz</span></div>
 					</div>
 				</Choice>
@@ -165,133 +155,159 @@
 		</div>
 	</section>
 
-	<!-- Buttons -->
 	<section>
-		{@render heading('button')}
+		{@render heading('help')}
 		<div class="grid">
-			{#each [['A', 'Outline'], ['B', 'Soft fill'], ['C', 'Ghost'], ['D', 'Tinted'], ['E', 'Outline pills']] as [letter, name] (letter)}
-				<Choice group="button" id={letter} name={name}>
-					<div class="buttons btn-{letter.toLowerCase()}">
-						<button>Save</button>
-						<button class="primary-variant">EQ this</button>
-						<button class="danger">Remove</button>
-						<button disabled>Disabled</button>
-					</div>
+			{#each [['A', 'Outlined circle'], ['B', 'Bare question mark'], ['C', 'Tinted circle'], ['D', 'Tinted "i"'], ['E', 'Faint circle, fills on hover']] as [letter, name] (letter)}
+				<Choice group="help" id={letter} {name}>
+					<fieldset class="fs hp-{lower(letter)}">
+						<legend>
+							<span class="title"><span class="caps">Smoothing</span><button class="help-dot" aria-label="About smoothing">{#if letter === 'D'}i{:else}{@render question()}{/if}</button></span>
+						</legend>
+						<div class="pair"><span>Width</span><input value="1/6" /><span class="unit">oct</span></div>
+					</fieldset>
 				</Choice>
 			{/each}
 		</div>
 	</section>
 
-	<!-- Icon buttons -->
+	<section>
+		{@render heading('button')}
+		<div class="grid">
+			{#each [['A', 'Outline'], ['B', 'Soft fill'], ['C', 'Ghost'], ['D', 'Tinted'], ['E', 'Outline pills'], ['F', 'Outline, small caps text']] as [letter, name] (letter)}
+				<Choice group="button" id={letter} {name}>
+					<fieldset class="fs">
+						<legend>{@render title('Curve')}</legend>
+						<div class="buttons btn-{lower(letter)}">
+							<button>Save</button>
+							<button class="primary-variant">EQ this</button>
+							<button class="danger">Remove</button>
+							<button disabled>Disabled</button>
+						</div>
+					</fieldset>
+				</Choice>
+			{/each}
+		</div>
+	</section>
+
 	<section>
 		{@render heading('icon')}
 		<div class="grid">
 			{#each [['A', 'Outlined square'], ['B', 'Ghost square'], ['C', 'Ghost circle'], ['D', 'Soft square']] as [letter, name] (letter)}
-				<Choice group="icon" id={letter} name={name}>
-					<div class="icons icon-{letter.toLowerCase()}">
-						<button aria-label="Add">{@render plus()}</button>
-						<button aria-label="More">{@render dots()}</button>
-						<button aria-label="Pin" class="on">{@render pin()}</button>
-						<button aria-label="Close">{@render cross()}</button>
+				<Choice group="icon" id={letter} {name}>
+					<div class="icon-head">
+						{@render title('Filters')}<span class="count">4/10</span>
+						<div class="icons icon-{lower(letter)}">
+							<button aria-label="Add">{@render plus()}</button>
+							<button aria-label="More">{@render dots()}</button>
+							<button aria-label="Pin" class="on">{@render pin()}</button>
+							<button aria-label="Close">{@render cross()}</button>
+						</div>
 					</div>
 				</Choice>
 			{/each}
 		</div>
 	</section>
 
-	<!-- Segmented -->
 	<section>
 		{@render heading('segmented')}
 		<div class="grid">
-			{#each [['A', 'Inset track'], ['B', 'Joined outline'], ['C', 'Underline tabs'], ['D', 'Separate pills']] as [letter, name] (letter)}
-				<Choice group="segmented" id={letter} name={name}>
-					<div class="seg seg-{letter.toLowerCase()}">
-						<button aria-pressed="true">after EQ</button>
-						<button aria-pressed="false">EQ curve</button>
-						<button aria-pressed="false">target</button>
-					</div>
+			{#each [['A', 'Inset track'], ['B', 'Joined outline'], ['C', 'Underline tabs'], ['D', 'Separate pills'], ['E', 'Inset track, small caps']] as [letter, name] (letter)}
+				<Choice group="segmented" id={letter} {name}>
+					<fieldset class="fs">
+						<legend>{@render title('Show')}</legend>
+						<div class="seg seg-{lower(letter)}">
+							<button aria-pressed="true">after EQ</button>
+							<button aria-pressed="false">EQ curve</button>
+							<button aria-pressed="false">target</button>
+						</div>
+					</fieldset>
 				</Choice>
 			{/each}
 		</div>
 	</section>
 
-	<!-- Inputs -->
 	<section>
 		{@render heading('input')}
 		<div class="grid">
 			{#each [['A', 'Outlined'], ['B', 'Filled, no border'], ['C', 'Underline only'], ['D', 'Filled, unit inside']] as [letter, name] (letter)}
-				<Choice group="input" id={letter} name={name}>
-					<div class="inputs in-{letter.toLowerCase()}">
-						<div class="box"><input value="Sennheiser HD 650" /></div>
-						<div class="box number"><input value="1000" /><span class="unit">Hz</span></div>
-						<div class="box number"><input value="-3.5" /><span class="unit">dB</span></div>
-					</div>
+				<Choice group="input" id={letter} {name}>
+					<fieldset class="fs">
+						<legend>{@render title('Filter 3')}</legend>
+						<div class="inputs in-{lower(letter)}">
+							<div class="box"><input value="Sennheiser HD 650" /></div>
+							<div class="box number"><input value="1000" /><span class="unit">Hz</span></div>
+							<div class="box number"><input value="-3.5" /><span class="unit">dB</span></div>
+						</div>
+					</fieldset>
 				</Choice>
 			{/each}
 		</div>
 	</section>
 
-	<!-- Selects -->
 	<section>
 		{@render heading('select')}
 		<div class="grid">
 			{#each [['A', 'Outlined, like boxes'], ['B', 'Filled, no border'], ['C', 'Ghost until hovered']] as [letter, name] (letter)}
-				<Choice group="select" id={letter} name={name}>
-					<div class="selects sel-{letter.toLowerCase()}">
-						<select>
-							<option>1/6 octave</option>
-							<option>1/3 octave</option>
-							<option>Psychoacoustic</option>
-						</select>
-						<select>
-							<option>Equalizer APO</option>
-							<option>Wavelet</option>
-						</select>
-					</div>
+				<Choice group="select" id={letter} {name}>
+					<fieldset class="fs">
+						<legend>{@render title('Curve')}</legend>
+						<div class="selects sel-{lower(letter)}">
+							<select>
+								<option>1/6 octave</option>
+								<option>1/3 octave</option>
+								<option>Psychoacoustic</option>
+							</select>
+							<select>
+								<option>Equalizer APO</option>
+								<option>Wavelet</option>
+							</select>
+						</div>
+					</fieldset>
 				</Choice>
 			{/each}
 		</div>
 	</section>
 
-	<!-- Toggles -->
 	<section>
 		{@render heading('toggle')}
 		<div class="grid">
 			{#each [['A', 'Browser checkbox'], ['B', 'Switch'], ['C', 'Rounded checkbox'], ['D', 'Toggle button']] as [letter, name] (letter)}
-				<Choice group="toggle" id={letter} name={name}>
-					<div class="toggles tg-{letter.toLowerCase()}">
-						{#if letter === 'D'}
-							<button aria-pressed="true">Line up at 0 dB</button>
-							<button aria-pressed="false">Has a preamp</button>
-						{:else}
-							<label><input type="checkbox" checked /> Line up at 0 dB</label>
-							<label><input type="checkbox" /> Has a preamp</label>
-						{/if}
-					</div>
+				<Choice group="toggle" id={letter} {name}>
+					<fieldset class="fs">
+						<legend>{@render title('Options')}</legend>
+						<div class="toggles tg-{lower(letter)}">
+							{#if letter === 'D'}
+								<button aria-pressed="true">Line up at 0 dB</button>
+								<button aria-pressed="false">Has a preamp</button>
+							{:else}
+								<label><input type="checkbox" checked /> Line up at 0 dB</label>
+								<label><input type="checkbox" /> Has a preamp</label>
+							{/if}
+						</div>
+					</fieldset>
 				</Choice>
 			{/each}
 		</div>
 	</section>
 
-	<!-- Rows -->
 	<section>
 		{@render heading('row')}
 		<div class="grid">
 			{#each [['A', 'Tinted fill'], ['B', 'Accent bar on the left'], ['C', 'Outlined'], ['D', 'Tint and accent text']] as [letter, name] (letter)}
-				<Choice group="row" id={letter} name={name}>
-					{@render curveRows(`row-${letter.toLowerCase()}`)}
+				<Choice group="row" id={letter} {name}>
+					{@render curveRows(`row-${lower(letter)}`)}
 				</Choice>
 			{/each}
 		</div>
 	</section>
 
-	<!-- Badges -->
 	<section>
 		{@render heading('badge')}
 		<div class="grid">
 			{#each [['A', 'Outline'], ['B', 'Tinted fill'], ['C', 'Solid'], ['D', 'Dot and text']] as [letter, name] (letter)}
-				<Choice group="badge" id={letter} name={name}>
-					<div class="badges bd-{letter.toLowerCase()}">
+				<Choice group="badge" id={letter} {name}>
+					<div class="badges bd-{lower(letter)}">
 						<span class="badge accent">EQ</span>
 						<span class="badge">target</span>
 						<span class="badge good">verified</span>
@@ -302,84 +318,63 @@
 		</div>
 	</section>
 
-	<!-- Label layout -->
 	<section>
 		{@render heading('field')}
 		<div class="grid">
-			{#each [['A', 'Label left, in a column'], ['B', 'Label above'], ['C', 'Label right-aligned to the box'], ['D', 'Label inside the box']] as [letter, name] (letter)}
-				<Choice group="field" id={letter} name={name}>
-					<div class="fields fl-{letter.toLowerCase()}">
-						<label class="fl"><span class="fl-label">Smoothing</span><span class="fl-box"><input value="1/6 octave" /></span></label>
-						<label class="fl"><span class="fl-label">Fit up to</span><span class="fl-box"><input value="16000" /><span class="unit">Hz</span></span></label>
-						<label class="fl"><span class="fl-label">Seed</span><span class="fl-box"><input value="7" /></span></label>
-					</div>
+			{#each [['A', 'Label left, in a column'], ['B', 'Label above'], ['C', 'Label right-aligned to the box'], ['D', 'Label inside the box'], ['E', 'Small caps label above']] as [letter, name] (letter)}
+				<Choice group="field" id={letter} {name}>
+					<fieldset class="fs">
+						<legend>{@render title('Fit')}</legend>
+						<div class="fields fl-{lower(letter)}">
+							<label class="fl"><span class="fl-label">Smoothing</span><span class="fl-box"><input value="1/6 octave" /></span></label>
+							<label class="fl"><span class="fl-label">Fit up to</span><span class="fl-box"><input value="16000" /><span class="unit">Hz</span></span></label>
+							<label class="fl"><span class="fl-label">Seed</span><span class="fl-box"><input value="7" /></span></label>
+						</div>
+					</fieldset>
 				</Choice>
 			{/each}
 		</div>
 	</section>
 
-	<!-- Help -->
-	<section>
-		{@render heading('help')}
-		<div class="grid">
-			{#each [['A', 'Outlined circle'], ['B', 'Bare question mark'], ['C', 'Tinted "i"'], ['D', 'Dotted underline on the label']] as [letter, name] (letter)}
-				<Choice group="help" id={letter} name={name}>
-					<div class="helps hp-{letter.toLowerCase()}">
-						{#if letter === 'D'}
-							<span class="dotted">Smoothing</span>
-						{:else}
-							<span>Smoothing</span>
-							<button class="hp" aria-label="About smoothing">{#if letter === 'C'}i{:else}{@render question()}{/if}</button>
-						{/if}
-					</div>
-				</Choice>
-			{/each}
-		</div>
-	</section>
-
-	<!-- Surfaces -->
 	<section>
 		{@render heading('surface')}
 		<div class="grid">
 			{#each [['A', 'Border only'], ['B', 'Shadow only'], ['C', 'Border and shadow'], ['D', 'Lighter shade, no border']] as [letter, name] (letter)}
-				<Choice group="surface" id={letter} name={name} onPage>
-					{@render miniPanel(`surface-${letter.toLowerCase()}`)}
+				<Choice group="surface" id={letter} {name} onPage>
+					{@render miniPanel(`surface-${lower(letter)}`)}
 				</Choice>
 			{/each}
 		</div>
 	</section>
 
-	<!-- Radius -->
 	<section>
 		{@render heading('radius')}
 		<div class="grid">
-			{#each [['A', 'Tight: 5, 8, 14'], ['B', 'Now: 7, 11, 20'], ['C', 'Round: 9, 14, 26'], ['D', 'Concentric: 6, 12, 20']] as [letter, name] (letter)}
-				<Choice group="radius" id={letter} name={name} onPage>
-					{@render miniPanel(`radius-${letter.toLowerCase()}`)}
+			{#each [['A', 'Tight: 5, 8, 14'], ['B', 'Now: 7, 11, 20'], ['C', 'Round: 9, 14, 26'], ['D', 'Round controls: 8, 14, 22']] as [letter, name] (letter)}
+				<Choice group="radius" id={letter} {name} onPage>
+					{@render miniPanel(`radius-${lower(letter)}`)}
 				</Choice>
 			{/each}
 		</div>
 	</section>
 
-	<!-- Density -->
 	<section>
 		{@render heading('density')}
 		<div class="grid">
 			{#each [['A', 'Compact: 6px, 24px rows'], ['B', 'Now: 8px, 28px rows'], ['C', 'Roomy: 12px, 32px rows']] as [letter, name] (letter)}
-				<Choice group="density" id={letter} name={name} onPage>
-					{@render miniPanel(`density-${letter.toLowerCase()}`)}
+				<Choice group="density" id={letter} {name} onPage>
+					{@render miniPanel(`density-${lower(letter)}`)}
 				</Choice>
 			{/each}
 		</div>
 	</section>
 
-	<!-- Dividers -->
 	<section>
 		{@render heading('divider')}
 		<div class="grid">
 			{#each [['A', 'Full-width lines'], ['B', 'Inset lines'], ['C', 'No lines, just space'], ['D', 'Shaded header and footer']] as [letter, name] (letter)}
-				<Choice group="divider" id={letter} name={name} onPage>
-					{@render miniPanel(`divider-${letter.toLowerCase()}`)}
+				<Choice group="divider" id={letter} {name} onPage>
+					{@render miniPanel(`divider-${lower(letter)}`)}
 				</Choice>
 			{/each}
 		</div>
@@ -387,10 +382,9 @@
 </div>
 
 <footer class="picks">
-	<span>{pickedCount} of {GROUPS.length} picked</span>
-	<span class="picked-list">{GROUPS.filter((group) => picks.chosen[group.id]).map((group) => `${group.id} ${picks.chosen[group.id]}`).join(', ')}</span>
-	<button onclick={copySummary} disabled={pickedCount === 0}>{copied ? 'Copied' : 'Copy picks'}</button>
-	<button onclick={() => picks.clear()} disabled={pickedCount === 0}>Clear</button>
+	<span>{pickedGroups.length} of {GROUPS.length} picked</span>
+	<span class="picked-list">{pickedGroups.map((group) => `${group.id} ${picks.chosen[group.id]}`).join(', ')}</span>
+	<button onclick={copySummary}>{copied ? 'Copied' : 'Copy picks'}</button>
 </footer>
 
 <style>
@@ -425,7 +419,7 @@
 	}
 	.grid {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(272px, 1fr));
 		gap: 12px;
 	}
 	.picks {
@@ -467,6 +461,10 @@
 	.faint {
 		color: var(--faint);
 	}
+	.count {
+		color: var(--faint);
+		font-size: var(--text-small);
+	}
 	.unit {
 		color: var(--faint);
 		font-size: var(--text-small);
@@ -477,6 +475,9 @@
 		align-items: center;
 		gap: 8px;
 		color: var(--text-secondary);
+	}
+	.pair.range {
+		grid-template-columns: 2.5em minmax(0, 1fr) minmax(0, 1fr);
 	}
 	.pair input {
 		min-width: 0;
@@ -489,93 +490,77 @@
 		border-top: 2.5px solid var(--swatch);
 	}
 
-	/* Titled groups */
+	/* The picked title and group */
+	.title {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+	}
+	.caps {
+		font-size: 10.5px;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--faint);
+	}
+	.help-dot {
+		display: grid;
+		place-items: center;
+		width: 16px;
+		height: 16px;
+		padding: 0;
+		border: 1px solid var(--border);
+		border-radius: 50%;
+		corner-shape: round;
+		background: transparent;
+		color: var(--muted);
+		font-size: 10px;
+		font-weight: 700;
+	}
+	.help-dot:hover {
+		color: var(--text);
+		border-color: var(--muted);
+	}
+	.help-dot svg {
+		width: 11px;
+		height: 11px;
+	}
 	.fs {
 		margin: 0;
 		min-width: 0;
 		display: flex;
 		flex-direction: column;
 		gap: 8px;
-		padding: 8px 12px 12px;
+		padding: 6px 14px 14px;
 		border: 1px solid var(--border);
-		border-radius: var(--radius);
+		border-radius: var(--fs-radius, var(--radius-card));
 	}
 	.fs legend {
 		padding: 0 6px;
-		margin-left: -4px;
-		color: var(--text-secondary);
 	}
-	.fs-b legend {
-		padding: 1px 9px;
-		margin-left: -2px;
-		border: 1px solid var(--border);
-		border-radius: 999px;
-		corner-shape: round;
-		background: var(--card);
-		font-size: var(--text-detail);
+
+	/* Help buttons */
+	.hp-b .help-dot {
+		border-color: transparent;
 	}
-	.fs-c {
-		border-radius: var(--radius-card);
-		padding: 8px 14px 14px;
+	.hp-c .help-dot,
+	.hp-d .help-dot {
+		border: none;
+		background: var(--selected);
+		color: var(--accent);
 	}
-	.fs-c legend {
-		margin-left: 0;
-		text-transform: uppercase;
-		letter-spacing: 0.08em;
-		font-size: 10.5px;
+	.hp-e .help-dot {
+		border: none;
+		background: var(--hover);
 		color: var(--faint);
 	}
-	.fs-d {
-		border-color: var(--grid);
-		background: color-mix(in srgb, var(--text) 3%, transparent);
-	}
-	.fs-d legend {
-		font-weight: 700;
-		color: var(--text);
-	}
-	.fs-e {
-		position: relative;
-	}
-	.fs-e legend {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-	}
-	.help-dot {
-		display: grid;
-		place-items: center;
-		width: 18px;
-		height: 18px;
-		border: 1px solid var(--border);
-		border-radius: 50%;
-		corner-shape: round;
-		color: var(--muted);
-	}
-	.help-dot svg {
-		width: 12px;
-		height: 12px;
-	}
-	/* Sits on the top border line, like the legend does on the left. */
-	.on-line {
-		position: absolute;
-		top: -11px;
-		right: 10px;
-		height: 22px;
-		padding: 0 8px;
-		background: var(--card);
-		font-size: var(--text-small);
-	}
-	.fs-f h4 {
-		margin: 0 0 6px;
-		font-size: var(--text-detail);
-		color: var(--text-secondary);
-	}
-	.fs-f-box {
-		padding-top: 12px;
+	.hp-e .help-dot:hover {
+		background: var(--accent);
+		color: var(--on-accent);
 	}
 
 	/* Floating panels */
 	.pop {
+		--fs-radius: 14px;
 		border: 1px solid var(--border);
 		border-radius: var(--radius-card);
 		background: var(--panel);
@@ -588,7 +573,8 @@
 		gap: 6px;
 		padding: 6px 6px 6px 14px;
 	}
-	.pop-head strong {
+	.pop-head .title,
+	.pop-title {
 		flex: 1;
 	}
 	.pop-close {
@@ -601,33 +587,26 @@
 		background: transparent;
 		color: var(--muted);
 	}
+	.pop-close:hover {
+		background: var(--hover);
+	}
 	.pop-body {
 		display: flex;
 		flex-direction: column;
 		gap: 8px;
-		padding: 6px 14px 14px;
+		padding: 4px 10px 10px;
 	}
-	.pop-body .pair {
-		grid-template-columns: 2.5em minmax(0, 1fr) minmax(0, 1fr);
-	}
-	.pop-a .pop-head {
+	.pop-a .pop-head,
+	.pop-c .pop-head {
 		border-bottom: 1px solid var(--grid);
 	}
-	.pop-a .pop-body {
-		padding-top: 12px;
-	}
-	.pop-b .pop-head {
-		padding-top: 10px;
-	}
-	.pop-b .pop-head strong {
-		font-size: var(--text-title);
+	.pop-a .pop-body,
+	.pop-c .pop-body,
+	.pop-e .pop-body {
+		padding-top: 8px;
 	}
 	.pop-c .pop-head {
 		background: color-mix(in srgb, var(--text) 5%, transparent);
-		border-bottom: 1px solid var(--grid);
-	}
-	.pop-c .pop-body {
-		padding-top: 12px;
 	}
 	.pop-d .pop-head {
 		padding-left: 6px;
@@ -637,6 +616,9 @@
 		display: grid;
 		color: var(--faint);
 	}
+	.pop-e .pop-head {
+		border-bottom: 1px solid var(--grid);
+	}
 
 	/* Section titles */
 	.sec {
@@ -645,40 +627,27 @@
 		gap: 8px;
 	}
 	.sec h4 {
-		margin: 6px 0 0;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin: 8px 0 0;
+		font-weight: 400;
 	}
 	.sec h4:first-child {
 		margin-top: 0;
 	}
-	.sec-a h4 {
-		font-size: 10.5px;
-		font-weight: 600;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		color: var(--faint);
-	}
-	.sec-b h4 {
-		font-size: var(--text-body);
-		font-weight: 700;
-		color: var(--text);
-	}
-	.sec-c h4 {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		font-size: var(--text-detail);
-		font-weight: 400;
-		color: var(--muted);
-	}
-	.sec-c h4::after {
+	.sec-b h4::after {
 		content: '';
 		flex: 1;
 		border-top: 1px solid var(--grid);
 	}
-	.sec-d h4 {
-		font-size: var(--text-small);
+	.sec-c .caps {
+		color: var(--text-secondary);
 		font-weight: 600;
+	}
+	.sec-d .caps {
 		color: var(--accent);
+		font-weight: 600;
 	}
 
 	/* Buttons */
@@ -691,14 +660,21 @@
 		height: var(--control-height);
 		padding: 0 12px;
 	}
-	.btn-a button {
+	.btn-a button,
+	.btn-e button,
+	.btn-f button {
 		background: transparent;
 	}
-	.btn-a .primary-variant {
+	.btn-a .primary-variant,
+	.btn-e .primary-variant,
+	.btn-f .primary-variant {
 		border-color: var(--accent);
 		color: var(--accent);
 	}
-	.btn-a .danger {
+	.btn-a .danger,
+	.btn-e .danger,
+	.btn-f .danger,
+	.btn-c .danger {
 		color: var(--danger);
 	}
 	.btn-b button {
@@ -725,9 +701,6 @@
 	.btn-c .primary-variant {
 		color: var(--accent);
 	}
-	.btn-c .danger {
-		color: var(--danger);
-	}
 	.btn-d button {
 		border-color: transparent;
 		background: var(--hover);
@@ -741,22 +714,25 @@
 		color: var(--danger);
 	}
 	.btn-e button {
-		background: transparent;
 		border-radius: 999px;
 		corner-shape: round;
 	}
-	.btn-e .primary-variant {
-		border-color: var(--accent);
-		color: var(--accent);
-	}
-	.btn-e .danger {
-		color: var(--danger);
+	.btn-f button {
+		font-size: 10.5px;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
 	}
 
 	/* Icon buttons */
+	.icon-head {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+	}
 	.icons {
 		display: flex;
-		gap: 6px;
+		gap: 4px;
+		margin-left: auto;
 	}
 	.icons button {
 		display: grid;
@@ -793,10 +769,12 @@
 	/* Segmented */
 	.seg {
 		display: inline-flex;
+		align-self: flex-start;
 	}
 	.seg button {
 		height: 26px;
-		padding: 0 10px;
+		padding: 0 9px;
+		white-space: nowrap;
 		border: none;
 		background: transparent;
 		color: var(--muted);
@@ -804,17 +782,25 @@
 	.seg button[aria-pressed='true'] {
 		color: var(--text);
 	}
-	.seg-a {
+	.seg-a,
+	.seg-e {
 		padding: 3px;
 		gap: 2px;
 		border-radius: var(--radius);
 		background: var(--background);
 	}
-	.seg-a button {
+	.seg-a button,
+	.seg-e button {
 		border-radius: var(--radius-small);
 	}
-	.seg-a button[aria-pressed='true'] {
+	.seg-a button[aria-pressed='true'],
+	.seg-e button[aria-pressed='true'] {
 		background: var(--raised);
+	}
+	.seg-e button {
+		font-size: 10.5px;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
 	}
 	.seg-b {
 		border: 1px solid var(--border);
@@ -1009,11 +995,21 @@
 		color: var(--accent);
 	}
 
-	/* Rows */
+	/* Rows. The list sits 6px in, and rows pad 8px, so names line up under the title. */
+	.list-panel {
+		margin: -8px -10px;
+	}
+	.list-head {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		height: var(--control-height);
+		padding: 0 14px;
+	}
 	.rows {
 		list-style: none;
-		margin: 0;
-		padding: 0;
+		margin: 4px 0 0;
+		padding: 0 6px;
 		display: flex;
 		flex-direction: column;
 		gap: 2px;
@@ -1031,17 +1027,15 @@
 		color: var(--faint);
 		font-size: var(--text-small);
 	}
-	.row-a .fake-hover {
+	.rows .fake-hover {
 		background: var(--hover);
 	}
-	.row-a .selected {
+	.row-a .selected,
+	.row-d .selected {
 		background: var(--selected);
 	}
 	.row-b li {
 		border-radius: var(--radius-small);
-	}
-	.row-b .fake-hover {
-		background: var(--hover);
 	}
 	.row-b .selected {
 		background: var(--hover);
@@ -1050,17 +1044,8 @@
 	.row-c li {
 		border: 1px solid transparent;
 	}
-	.row-c .fake-hover {
-		background: var(--hover);
-	}
 	.row-c .selected {
 		border-color: var(--accent);
-	}
-	.row-d .fake-hover {
-		background: var(--hover);
-	}
-	.row-d .selected {
-		background: var(--selected);
 	}
 	.row-d .selected .row-name {
 		color: var(--accent);
@@ -1078,10 +1063,12 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 5px;
-		height: 20px;
-		padding: 0 7px;
+		height: 18px;
+		padding: 0 6px;
 		border-radius: var(--radius-small);
-		font-size: var(--text-small);
+		font-size: 10px;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
 		color: var(--tone);
 	}
 	.badge.accent {
@@ -1143,7 +1130,8 @@
 		align-items: center;
 		gap: 10px;
 	}
-	.fl-b .fl {
+	.fl-b .fl,
+	.fl-e .fl {
 		display: flex;
 		flex-direction: column;
 		gap: 3px;
@@ -1151,6 +1139,12 @@
 	.fl-b .fl-label {
 		font-size: var(--text-small);
 		color: var(--muted);
+	}
+	.fl-e .fl-label {
+		font-size: 10px;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--faint);
 	}
 	.fl-c .fl-label {
 		text-align: right;
@@ -1177,55 +1171,13 @@
 		right: 10px;
 	}
 
-	/* Help */
-	.helps {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		color: var(--text-secondary);
-	}
-	.hp {
-		display: grid;
-		place-items: center;
-		width: 18px;
-		height: 18px;
-		padding: 0;
-		color: var(--muted);
-		background: transparent;
-	}
-	.hp svg {
-		width: 13px;
-		height: 13px;
-	}
-	.hp-a .hp {
-		border-radius: 50%;
-		corner-shape: round;
-	}
-	.hp-b .hp {
-		border-color: transparent;
-	}
-	.hp-c .hp {
-		border: none;
-		border-radius: 50%;
-		corner-shape: round;
-		background: var(--selected);
-		color: var(--accent);
-		font-size: 11px;
-		font-weight: 700;
-	}
-	.dotted {
-		text-decoration: underline dotted var(--muted);
-		text-underline-offset: 3px;
-		cursor: help;
-	}
-
 	/* Mini panels for surface, radius, density and dividers */
 	.mini {
 		--pad: 8px;
 		--row: 28px;
-		--r-small: 7px;
 		--r: 11px;
 		--r-card: 20px;
+		--fs-radius: calc(var(--r-card) - var(--pad));
 		display: flex;
 		flex-direction: column;
 		background: var(--card);
@@ -1238,7 +1190,7 @@
 		display: flex;
 		align-items: center;
 		gap: 6px;
-		padding: var(--pad);
+		padding: var(--pad) var(--pad) var(--pad) calc(var(--pad) * 2);
 	}
 	.mini-head {
 		border-bottom: 1px solid var(--grid);
@@ -1263,6 +1215,9 @@
 		flex-direction: column;
 		gap: var(--pad);
 		padding: var(--pad);
+	}
+	.mini .fs {
+		padding: 2px var(--pad) var(--pad);
 	}
 	.mini-rows {
 		list-style: none;
@@ -1298,7 +1253,6 @@
 		box-shadow: 0 6px 20px rgb(0 0 0 / 0.35);
 	}
 	.surface-c {
-		border-color: var(--grid);
 		box-shadow: 0 6px 20px rgb(0 0 0 / 0.35);
 	}
 	.surface-d {
@@ -1306,20 +1260,16 @@
 		background: var(--raised);
 	}
 	.radius-a {
-		--r-small: 5px;
 		--r: 8px;
 		--r-card: 14px;
 	}
 	.radius-c {
-		--r-small: 9px;
 		--r: 14px;
 		--r-card: 26px;
 	}
-	/* The inner radius is the card's radius minus the padding, so the curves run parallel. */
 	.radius-d {
-		--r-small: 6px;
-		--r: 12px;
-		--r-card: 20px;
+		--r: 14px;
+		--r-card: 22px;
 	}
 	.density-a {
 		--pad: 6px;
@@ -1339,8 +1289,8 @@
 	.divider-b .mini-foot::before {
 		content: '';
 		position: absolute;
-		left: var(--pad);
-		right: var(--pad);
+		left: calc(var(--pad) * 2);
+		right: calc(var(--pad) * 2);
 		border-top: 1px solid var(--grid);
 	}
 	.divider-b .mini-head::after {
@@ -1352,10 +1302,6 @@
 	.divider-c .mini-head,
 	.divider-c .mini-foot {
 		border: none;
-	}
-	.divider-c .mini-body {
-		padding-top: 2px;
-		padding-bottom: 12px;
 	}
 	.divider-d .mini-head,
 	.divider-d .mini-foot {
