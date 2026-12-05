@@ -3,7 +3,7 @@
 	import FilterTable from './FilterTable.svelte';
 	import ParametersPanel from './ParametersPanel.svelte';
 	import StatsPanel from './StatsPanel.svelte';
-	import { isLine, SPREAD_WIDTHS, type BoundsMode, type Library } from '../lib/library.svelte';
+	import { isLine, SPREAD_WIDTHS, type Library } from '../lib/library.svelte';
 	import { slotsOf } from '../lib/profileEdit';
 	import { VOLUME_HINTS, VOLUME_LABELS, type AppVolume } from '../lib/request';
 	import { CUSTOM_PROFILE, type Setup } from '../lib/setup.svelte';
@@ -64,15 +64,6 @@
 						{#each SPREAD_WIDTHS as [width, label] (width)}
 							<option value={width}>{label}</option>
 						{/each}
-					</select>
-				</label>
-			{/if}
-			{#if target?.kind === 'bounds' || (isLine(target) && library.goalBand)}
-				<label class="field">
-					<span>Inside the bounds</span>
-					<select value={library.eq.boundsMode} onchange={(event) => library.setEq({ boundsMode: event.currentTarget.value as BoundsMode })}>
-						<option value="bounds_center">Pull toward the middle</option>
-						<option value="keep_shape">Keep the headphone's shape</option>
 					</select>
 				</label>
 			{/if}

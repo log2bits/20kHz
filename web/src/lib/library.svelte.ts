@@ -19,7 +19,8 @@ export const SMOOTHING_CHOICES: Smoothing[] = [0, 3, 6, 12, 24, 48, PSYCHOACOUST
 /** Light enough to keep every real feature, enough to take the measurement noise off. */
 const DEFAULT_SMOOTHING = 24;
 
-export type BoundsMode = 'bounds_center' | 'keep_shape';
+/** Bounds pull the EQ toward their middle. */
+const BOUNDS_GOAL = 'bounds_center';
 export type Display = 'solid' | 'faint' | 'hidden';
 /** Clicking a curve's swatch steps through these. */
 export const DISPLAY_CYCLE: Display[] = ['solid', 'faint', 'hidden'];
@@ -82,7 +83,6 @@ export interface EqChoice {
 	measurementId: string | null;
 	/** A curve to match, or bounds to land inside. */
 	targetId: string | null;
-	boundsMode: BoundsMode;
 	/** A target curve becomes bounds this many measurement spreads either side. 0 fits it exactly. */
 	spreadWidth: number;
 }
@@ -107,7 +107,7 @@ export function isLine(item: LibraryItem | undefined): item is LineItem {
 
 export class Library {
 	items = $state<LibraryItem[]>([]);
-	eq = $state<EqChoice>({ measurementId: null, targetId: null, boundsMode: 'bounds_center', spreadWidth: DEFAULT_SPREAD_WIDTH });
+	eq = $state<EqChoice>({ measurementId: null, targetId: null, spreadWidth: DEFAULT_SPREAD_WIDTH });
 	/** How far measurements of one headphone sit apart, per category, from the database. */
 	spreads = $state.raw<Partial<Record<SpreadCategory, Curve>>>({});
 	/** The curve drawn as 0 dB, with every other curve shown relative to it. */
@@ -274,7 +274,7 @@ export class Library {
 		this.similarId = null;
 		this.flatId = null;
 		const added = items.map((fields) => this.add(fields));
-		this.eq = { measurementId: null, targetId: null, boundsMode: 'bounds_center', spreadWidth: this.eq.spreadWidth, ...eq };
+		this.eq = { measurementId: null, targetId: null, spreadWidth: this.eq.spreadWidth, ...eq };
 		this.sync();
 		return added;
 	}
@@ -381,13 +381,13 @@ export class Library {
 			goalDf: goal ? snapshot(this.dfCurve(goal)) : null,
 		};
 		if (goal?.kind === 'bounds') {
-			Object.assign(change, { goalMode: this.eq.boundsMode, upper: snapshot(goal.upper.curve), lower: snapshot(goal.lower.curve) });
+			Object.assign(change, { goalMode: BOUNDS_GOAL, upper: snapshot(goal.upper.curve), lower: snapshot(goal.lower.curve) });
 		} else if (goal) {
 			const target = snapshot(this.curveOf(goal))!;
 			const spread = this.spreadAt(target.frequencies, target.meta.kind);
 			if (spread) {
 				const shifted = (sign: number): Curve => ({ ...target, values: target.values.map((value, index) => value + sign * spread[index]) });
-				Object.assign(change, { goalMode: this.eq.boundsMode, upper: shifted(1), lower: shifted(-1) });
+				Object.assign(change, { goalMode: BOUNDS_GOAL, upper: shifted(1), lower: shifted(-1) });
 			} else {
 				// Match smooths the target like the measurement, so two measured headphones compare
 				// fairly. A target curve is already smooth, so it hardly changes.
