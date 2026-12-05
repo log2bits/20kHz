@@ -1,0 +1,157 @@
+//! What each curve is: product, who measured it, on what, and where it came from. Stored as
+//! columns with small lookup tables, then zstd.
+
+use serde::{Deserialize, Serialize};
+
+use crate::DbError;
+
+pub const CATALOG_FORMAT: u32 = 1;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Category {
+	Iem,
+	Earbuds,
+	Headphones,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Rig {
+	pub id: String,
+	pub label: String,
+}
+
+/// One database a measurement came from, like a squig.link site or a folder on peqDB.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Site {
+	pub source: String,
+	pub name: String,
+	pub url: String,
+	/// How its curves were compensated for similarity: the site's own Diffuse Field target,
+	/// or one estimated from its measurements when it ships none.
+	pub compensation: Compensation,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Compensation {
+	Target,
+	Estimated,
+	None,
+}
+
+/// A brand and model, with a variant like tips or pads when there is one. Variants of one
+/// model share a family.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Product {
+	pub brand: u32,
+	pub model: String,
+	#[serde(default, skip_serializing_if = "String::is_empty")]
+	pub variant: String,
+	pub family: u32,
+	pub category: Category,
+}
+
+/// Columns, one entry per measurement. Curves are stored in this order, left then right.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Measurements {
+	pub product: Vec<u32>,
+	pub site: Vec<u16>,
+	pub measurer: Vec<u16>,
+	pub rig: Vec<u8>,
+	/// Bit 1 for a left curve, bit 2 for a right one.
+	pub channels: Vec<u8>,
+	/// Which unit, like "sample 2", when a measurer did more than one.
+	pub sample: Vec<String>,
+	/// The name as the source wrote it, for credit.
+	pub label: Vec<String>,
+	pub url: Vec<String>,
+}
+
+pub const LEFT: u8 = 1;
+pub const RIGHT: u8 = 2;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Catalog {
+	pub format: u32,
+	pub rigs: Vec<Rig>,
+	pub sites: Vec<Site>,
+	pub measurers: Vec<String>,
+	pub brands: Vec<String>,
+	pub products: Vec<Product>,
+	pub measurements: Measurements,
+}
+
+impl Catalog {
+	pub fn from_json(bytes: &[u8]) -> Result<Catalog, DbError> {
+		let catalog: Catalog = serde_json::from_slice(bytes).map_err(|error| DbError::new(format!("bad catalog: {error}")))?;
+		if catalog.format != CATALOG_FORMAT {
+			return Err(DbError::new(format!("catalog format {}, expected {CATALOG_FORMAT}", catalog.format)));
+		}
+		Ok(catalog)
+	}
+
+	pub fn from_zstd(bytes: &[u8]) -> Result<Catalog, DbError> {
+		Catalog::from_json(&crate::unzstd(bytes)?)
+	}
+
+	pub fn measurement_count(&self) -> usize {
+		self.measurements.product.len()
+	}
+
+	/// Each measurement's first curve in the blob. Curves go measurement by measurement,
+	/// left before right.
+	pub fn first_curves(&self) -> Vec<u32> {
+		let mut next = 0u32;
+		self.measurements
+			.channels
+			.iter()
+			.map(|channels| {
+				let first = next;
+				next += channels.count_ones();
+				first
+			})
+			.collect()
+	}
+
+	/// Measurements of each product, in catalog order.
+	pub fn measurements_by_product(&self) -> Vec<Vec<u32>> {
+		let mut by_product = vec![Vec::new(); self.products.len()];
+		for (measurement, &product) in self.measurements.product.iter().enumerate() {
+			by_product[product as usize].push(measurement as u32);
+		}
+		by_product
+	}
+
+	/// "Brand Model (variant)".
+	pub fn product_name(&self, product: usize) -> String {
+		let entry = &self.products[product];
+		let brand = &self.brands[entry.brand as usize];
+		if entry.variant.is_empty() {
+			format!("{brand} {}", entry.model)
+		} else {
+			format!("{brand} {} ({})", entry.model, entry.variant)
+		}
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn curves_follow_the_channels() {
+		let catalog = Catalog {
+			format: CATALOG_FORMAT,
+			rigs: vec![],
+			sites: vec![],
+			measurers: vec![],
+			brands: vec!["Moondrop".into()],
+			products: vec![Product { brand: 0, model: "Aria".into(), variant: "foam".into(), family: 0, category: Category::Iem }],
+			measurements: Measurements { product: vec![0, 0, 0], channels: vec![LEFT | RIGHT, LEFT, RIGHT], ..Default::default() },
+		};
+		assert_eq!(catalog.first_curves(), vec![0, 2, 3]);
+		assert_eq!(catalog.product_name(0), "Moondrop Aria (foam)");
+		assert_eq!(catalog.measurements_by_product(), vec![vec![0, 1, 2]]);
+	}
+}

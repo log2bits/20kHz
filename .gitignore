@@ -1,3 +1,9 @@
 /target
 /web/node_modules
 /web/dist
+
+# Scraper output (large, re-fetchable)
+/scraper/out
+
+# Packed measurement database (built by eq-db-pack, about 6.4 MB)
+/web/public/db

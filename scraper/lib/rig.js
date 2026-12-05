@@ -1,0 +1,82 @@
+// Work out which measurement rig a site used, since diffuse-field compensation
+// later depends on it. Sites don't report it in one place, so we read the
+// config's text fields in priority order and match against known rig names.
+// Anything we can't pin down is "unknown" rather than a guess.
+
+// Canonical rigs. `id` is what the app keys DF curves on; `label` is for display.
+const RIGS = [
+  { id: "bk-5128", label: "B&K 5128", re: /\b5128\b|b&k\s*5128|type\s*5128/i },
+  { id: "gras-43ag", label: "GRAS 43AG", re: /gras\s*43ag|43ag-?7?/i },
+  { id: "gras-45ca", label: "GRAS 45CA", re: /gras\s*45ca|45ca/i },
+  { id: "gras-45cc", label: "GRAS 45CC", re: /gras\s*45cc|45cc/i },
+  { id: "kemar-kb501x", label: "KEMAR KB501X pinna", re: /kb50(0|1)x/i },
+  { id: "kemar-kb006x", label: "KEMAR KB006X pinna", re: /kb006x/i },
+  { id: "kemar", label: "KEMAR", re: /kemar/i },
+  // 711 last: its clone wording overlaps nothing above, and it's the common case.
+  { id: "iec-60318-4", label: "IEC 60318-4 (711)", re: /iec\s*-?\s*60318-?4|iec\s*-?\s*711|clone\s*iec\s*-?\s*711|\b711\b|711\s*coupler/i },
+];
+
+function matchRig(text) {
+  if (!text) return null;
+  for (const rig of RIGS) {
+    if (rig.re.test(text)) return rig;
+  }
+  return null;
+}
+
+// Pull the config fields that plausibly name a rig, in the order we trust them.
+// `rig_description` is the author's own on-graph label, so it wins.
+export function rigSignalsFromConfig(configJs) {
+  // Match the opening quote and read to the matching close, so an apostrophe
+  // inside a double-quoted string (world's) doesn't cut the value short.
+  const field = (name) => {
+    const m = configJs.match(new RegExp(`${name}\\s*=\\s*(["'])((?:\\\\.|(?!\\1).)*)\\1`, "i"));
+    return m ? m[2] : "";
+  };
+  return [
+    { source: "rig_description", text: field("rig_description") },
+    { source: "watermark_text", text: field("watermark_text") },
+    { source: "page_description", text: field("page_description") },
+    { source: "page_title", text: field("page_title") },
+  ].filter((s) => s.text);
+}
+
+// Decide a rig from config signals, the registry's database type, and the
+// delta-ready flag. We only look at named config fields, never the whole
+// config, so target names like "∆ 5128DF" can't be mistaken for the rig.
+//
+// `convertsTo` records a conversion the site offers but didn't measure on: a
+// delta-ready site publishes its native curves plus a delta to another rig,
+// applied in the browser. The raw files we scrape are the native rig.
+export function classifyRig({ configJs = "", dbType = "", deltaReady = false } = {}) {
+  // `rigConfidence` says how much to trust the rig: "stated" when the site
+  // names it, "registry" from the registry's own type, "inferred" when we
+  // deduced it (overridable in the app), "none" when unknown.
+  for (const signal of rigSignalsFromConfig(configJs)) {
+    const rig = matchRig(signal.text);
+    if (rig) return { rig: rig.id, rigLabel: rig.label, rigSource: signal.source, rigConfidence: "stated", rigGuess: null, rigGuessLabel: null, rigRaw: signal.text, convertsTo: null };
+  }
+  // The registry marks natively-5128 databases as "5128" (and they are not
+  // delta-ready). earphonesarchive is one.
+  if (/5128/.test(dbType)) {
+    return { rig: "bk-5128", rigLabel: "B&K 5128", rigSource: "registry-type", rigConfidence: "registry", rigGuess: null, rigGuessLabel: null, rigRaw: dbType, convertsTo: null };
+  }
+  // Delta-ready without an explicit rig: the site offers a 5128 conversion, so
+  // its native data is NOT a 5128. The native coupler is probably a clone
+  // IEC-711 (the usual IEM rig), but neither the site nor the curves confirm
+  // it, so the rig stays "unknown" and the 711 hunch rides along as `rigGuess`
+  // for the rig-guesser model to fact-check later.
+  if (deltaReady) {
+    return {
+      rig: "unknown",
+      rigLabel: "Unknown",
+      rigSource: "delta-ready",
+      rigConfidence: "guess",
+      rigGuess: "iec-60318-4",
+      rigGuessLabel: "IEC 60318-4 (711)",
+      rigRaw: "deltaReady: 5128 conversion offered, native rig not stated",
+      convertsTo: "bk-5128",
+    };
+  }
+  return { rig: "unknown", rigLabel: "Unknown", rigSource: null, rigConfidence: "none", rigGuess: null, rigGuessLabel: null, rigRaw: null, convertsTo: null };
+}

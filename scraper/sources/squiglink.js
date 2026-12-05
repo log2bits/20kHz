@@ -1,0 +1,323 @@
+// The squig.link network: one registry lists every site, each site serves a
+// phone_book.json and plain-text L/R curve files. A few sites (graph.hangout.
+// audio) block direct file access and hand curves through a /d-c.php endpoint
+// that encrypts with a key we supply, so we fall back to that per site.
+
+import fs from "node:fs";
+import path from "node:path";
+import { getText, getJson, request } from "../lib/http.js";
+import { parseCurve, curveToText, parseHeader, averageCurves } from "../lib/parse.js";
+import { decryptAesJson, randomKey } from "../lib/aesjson.js";
+import { writeCurve, writeTarget, Sites, OUT_DIR } from "../lib/store.js";
+import { classifyRig } from "../lib/rig.js";
+import { pMap } from "../lib/concurrency.js";
+
+const REGISTRY_URL = "https://squig.link/squigsites.json";
+const DATA_DIR = "data/"; // DIR in every config.js we checked
+const CHANNELS = ["L", "R"]; // default_channels; a handful of sites differ
+
+// How a site's base URL is built, from squigsites.js getCurrentSite logic.
+function siteBase(site) {
+  switch (site.urlType) {
+    case "root":
+      return "https://squig.link";
+    case "altDomain":
+      return site.altDomain;
+    case "subdomain":
+      return `https://${site.username}.squig.link`;
+    case "labFolder":
+      return `https://squig.link/lab/${site.username}`;
+    default:
+      return null;
+  }
+}
+
+// The path segment after the host, e.g. "iem/711/" for hangout. Used both for
+// direct fetches and as the prefix the encrypted endpoint expects.
+function toolPath(site, folder) {
+  if (site.urlType === "labFolder") return `lab/${site.username}${folder}`.replace(/^\//, "");
+  return folder.replace(/^\//, "");
+}
+
+// Each database folder has its own config, named differently across sites
+// (config.js, config_premium.js, config_hp_premium.js, ...). Read the page's
+// own <script src> to find it rather than guessing.
+async function loadConfig(base, folder) {
+  const index = await getText(`${base}${folder}`, { minGapMs: 300 });
+  const named = index && index.match(/src="([^"]*config[^"]*\.js)"/i);
+  const candidates = named ? [named[1]] : [];
+  candidates.push("config.js", "config_premium.js");
+  for (const name of candidates) {
+    const url = new URL(name, `${base}${folder}`).href;
+    const text = await getText(url, { minGapMs: 300 });
+    if (text) return text;
+  }
+  return "";
+}
+
+// The site's target and reference curves (DF, Harman, etc.), which matter for
+// DF compensation. Pull the file names out of the `targets` array, ignoring
+// commented-out entries.
+function extractTargets(configJs) {
+  const start = configJs.search(/const\s+targets\s*=\s*\[/);
+  if (start < 0) return [];
+  let depth = 0;
+  let end = start;
+  for (let i = configJs.indexOf("[", start); i < configJs.length; i++) {
+    if (configJs[i] === "[") depth++;
+    else if (configJs[i] === "]" && --depth === 0) {
+      end = i;
+      break;
+    }
+  }
+  const block = configJs
+    .slice(start, end)
+    .split("\n")
+    .map((line) => line.replace(/\/\/.*$/, ""))
+    .join("\n");
+  const names = new Set();
+  for (const m of block.matchAll(/["']([^"']+)["']/g)) {
+    if (m[1] !== "type" && m[1] !== "files" && m[1] !== "Δ" && m[1] !== "Reference") {
+      names.add(m[1]);
+    }
+  }
+  return [...names];
+}
+
+async function fetchDirect(base, folder, fileName, gapMs) {
+  const url = `${base}${folder}${DATA_DIR}${encodeURIComponent(fileName)}.txt`;
+  const response = await request(url, { minGapMs: gapMs });
+  if (response.status === 403) return { forbidden: true };
+  if (!response.ok) return { text: null };
+  return { text: await response.text() };
+}
+
+async function fetchEncrypted(base, site, folder, fileName, gapMs) {
+  const origin = new URL(base).origin;
+  const key = randomKey();
+  const filePath = `${toolPath(site, folder)}${DATA_DIR}${fileName}.txt`;
+  const response = await request(`${origin}/d-c.php`, {
+    minGapMs: gapMs,
+    method: "POST",
+    headers: {
+      "content-type": "application/x-www-form-urlencoded",
+      // The endpoint only answers with a Referer from its own tool page.
+      referer: `${base}${folder}`,
+    },
+    body: new URLSearchParams({ f_p: encodeURIComponent(filePath), k: key }),
+  });
+  if (!response.ok) return null;
+  const payload = await response.text();
+  try {
+    return decryptAesJson(payload, key);
+  } catch {
+    return null;
+  }
+}
+
+// One database on one site. Its own host, so the HTTP layer rate-limits it
+// independently of every other task running in parallel.
+async function scrapeDatabase(site, db, { manifest, sites, limitPhones, progress, gapMs }) {
+  const folder = db.folder || "/";
+  const label = `${site.username}${folder}`;
+  let book;
+  try {
+    book = await getJson(`${site.base}${folder}${DATA_DIR}phone_book.json`, { minGapMs: gapMs });
+  } catch (error) {
+    console.warn(`skip ${label}: ${error.message}`);
+    return;
+  }
+  if (!book) {
+    console.warn(`skip ${label}: no phone_book`);
+    return;
+  }
+
+  const configJs = await loadConfig(site.base, folder);
+  const deltaReady = Boolean(db.deltaReady);
+  const { rig, rigLabel, rigSource, rigConfidence, rigGuess, rigGuessLabel, rigRaw, convertsTo } = classifyRig({ configJs, dbType: db.type, deltaReady });
+  sites.set({
+    source: site.username,
+    measurer: site.name,
+    base: site.base,
+    folder,
+    category: db.type,
+    deltaReady,
+    rig,
+    rigLabel,
+    rigSource,
+    rigConfidence,
+    rigGuess,
+    rigGuessLabel,
+    rigRaw,
+    convertsTo,
+    targets: extractTargets(configJs),
+  });
+
+  let phones = book.flatMap((brand) =>
+    (brand.phones || []).map((phone) => ({ brand: brand.name, ...phone }))
+  );
+  if (limitPhones) phones = phones.slice(0, limitPhones);
+
+  let encrypted = false; // resolved on the first file: direct 403 means use /d-c.php
+  for (const phone of phones) {
+    const model = `${phone.brand} ${phone.name}`.trim();
+    if (manifest.has({ source: site.username, folder, model })) {
+      progress.skip();
+      continue;
+    }
+    try {
+      const got = {};
+      let header = null;
+      // `file` may be an array of measurements the site averages into one curve;
+      // fall back to the model name when absent.
+      const bases = Array.isArray(phone.file) ? phone.file : [phone.file || phone.name];
+      for (const channel of CHANNELS) {
+        const samples = [];
+        for (const base of bases) {
+          const raws = [];
+          if (!encrypted) {
+            const direct = await fetchDirect(site.base, folder, `${base} ${channel}`, gapMs);
+            if (direct.forbidden) encrypted = true;
+            else if (direct.text) raws.push(direct.text);
+          }
+          if (encrypted) {
+            const enc = await fetchEncrypted(site.base, site, folder, `${base} ${channel}`, gapMs);
+            if (enc) raws.push(enc);
+          }
+          // Numbered samples: <base> L1, L2, ... until one is missing.
+          for (let n = 1; n <= 8; n++) {
+            const raw = encrypted
+              ? await fetchEncrypted(site.base, site, folder, `${base} ${channel}${n}`, gapMs)
+              : (await fetchDirect(site.base, folder, `${base} ${channel}${n}`, gapMs)).text;
+            if (!raw) break;
+            raws.push(raw);
+          }
+          for (const raw of raws) {
+            const points = parseCurve(raw);
+            if (points) {
+              samples.push(points);
+              header ||= parseHeader(raw);
+            }
+          }
+        }
+        const averaged = averageCurves(samples);
+        if (averaged) {
+          writeCurve(site.username, model, channel, curveToText(averaged), folder);
+          got[channel] = averaged.length;
+        }
+      }
+
+      if (Object.keys(got).length) {
+        manifest.add({
+          source: site.username,
+          measurer: site.name,
+          folder,
+          rig,
+          rigLabel,
+          rigConfidence,
+          rigGuess,
+          rigGuessLabel,
+          convertsTo,
+          model,
+          brand: phone.brand,
+          channels: got,
+          header,
+          reviewScore: phone.reviewScore || null,
+          shopLink: phone.shopLink || null,
+          url: `${site.base}${folder}?share=${encodeURIComponent(Array.isArray(phone.file) ? phone.file[0] : (phone.file || phone.name))}`,
+        });
+        progress.hit(site.username);
+      }
+    } catch (error) {
+      console.warn(`  ${label} ${model}: ${error.message}`);
+    }
+  }
+  console.log(`done ${label}: ${phones.length} models, rig=${rig} (${rigSource || "none"})`);
+}
+
+export async function scrapeSquiglink(manifest, { limitSites, limitPhones, site, concurrency = 6, gapMs = 150, progress } = {}) {
+  const registry = await getJson(REGISTRY_URL, { minGapMs: 300 });
+  if (!registry) throw new Error("could not load squigsites.json");
+
+  let sitesList = registry.map((s) => ({ ...s, base: siteBase(s) })).filter((s) => s.base);
+  if (site) sitesList = sitesList.filter((s) => s.username === site);
+  if (limitSites) sitesList = sitesList.slice(0, limitSites);
+
+  const sites = new Sites();
+  // One task per (site, database); independent hosts run in parallel.
+  const tasks = sitesList.flatMap((s) => s.dbs.map((db) => ({ site: s, db })));
+  console.log(`squiglink: ${tasks.length} databases, concurrency ${concurrency}`);
+  const before = progress.newCount;
+  await pMap(tasks, ({ site, db }) =>
+    scrapeDatabase(site, db, { manifest, sites, limitPhones, progress, gapMs }), concurrency);
+  return progress.newCount - before;
+}
+
+// Fetch each site's target/compensation curves (Diffuse Field, Harman, the
+// reviewer's own target, etc.), stored as `data/<name> Target.txt`. These are
+// what the app DF-compensates measurements against. Written under out/targets/
+// with a small out/targets.jsonl manifest. Same direct/encrypted paths as
+// curves, so hangout-hosted sites (crinacle) come through /d-c.php too.
+export async function scrapeTargets({ concurrency = 8, gapMs = 150, progress } = {}) {
+  const registry = await getJson(REGISTRY_URL, { minGapMs: 300 });
+  if (!registry) throw new Error("could not load squigsites.json");
+  const sitesList = registry.map((s) => ({ ...s, base: siteBase(s) })).filter((s) => s.base);
+  const tasks = sitesList.flatMap((s) => s.dbs.map((db) => ({ site: s, db })));
+  console.log(`targets: ${tasks.length} databases, concurrency ${concurrency}`);
+  const records = [];
+  await pMap(tasks, async ({ site, db }) => {
+    const folder = db.folder || "/";
+    let configJs;
+    try {
+      configJs = await loadConfig(site.base, folder);
+    } catch {
+      return;
+    }
+    const names = extractTargets(configJs);
+    let encrypted = false; // first file resolves direct vs /d-c.php
+    for (const name of names) {
+      const fileName = `${name} Target`;
+      let raw = null;
+      if (!encrypted) {
+        const direct = await fetchDirect(site.base, folder, fileName, gapMs);
+        if (direct.forbidden) encrypted = true;
+        else raw = direct.text;
+      }
+      if (encrypted) raw = await fetchEncrypted(site.base, site, folder, fileName, gapMs);
+      const points = parseCurve(raw);
+      if (!points) continue;
+      writeTarget(site.username, name, curveToText(points), folder);
+      records.push({ source: site.username, folder, name, points: points.length, url: `${site.base}${folder}` });
+      if (progress) progress.hit(`${site.username}:targets`);
+    }
+  }, concurrency);
+  fs.writeFileSync(path.join(OUT_DIR, "targets.jsonl"), records.map((r) => JSON.stringify(r)).join("\n") + "\n");
+  console.log(`targets: wrote ${records.length} target curves across sites`);
+  return records.length;
+}
+
+// Classify every (site, database)'s rig from configs only, no curve fetching.
+// Returns a map keyed by `source|folder`, used to refresh labels on data
+// already scraped. Rebuilds sites.json as a side effect.
+export async function indexSites({ concurrency = 12 } = {}) {
+  const registry = await getJson(REGISTRY_URL, { minGapMs: 150 });
+  if (!registry) throw new Error("could not load squigsites.json");
+  const sitesList = registry.map((s) => ({ ...s, base: siteBase(s) })).filter((s) => s.base);
+  const sites = new Sites();
+  const index = new Map();
+  const tasks = sitesList.flatMap((s) => s.dbs.map((db) => ({ site: s, db })));
+  await pMap(tasks, async ({ site, db }) => {
+    const folder = db.folder || "/";
+    const configJs = await loadConfig(site.base, folder);
+    const deltaReady = Boolean(db.deltaReady);
+    const { rig, rigLabel, rigSource, rigConfidence, rigGuess, rigGuessLabel, rigRaw, convertsTo } = classifyRig({ configJs, dbType: db.type, deltaReady });
+    const record = {
+      source: site.username, measurer: site.name, base: site.base, folder,
+      category: db.type, deltaReady, rig, rigLabel, rigSource, rigConfidence, rigGuess, rigGuessLabel, rigRaw, convertsTo,
+      targets: extractTargets(configJs),
+    };
+    sites.set(record);
+    index.set(`${site.username}|${folder}`, record);
+  }, concurrency);
+  return index;
+}

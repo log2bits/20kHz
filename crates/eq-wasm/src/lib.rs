@@ -14,6 +14,9 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
+mod database;
+pub use database::MeasurementDatabase;
+
 type JsResult<T> = Result<T, JsError>;
 
 fn from_json<T: DeserializeOwned>(json: &str, what: &str) -> JsResult<T> {
