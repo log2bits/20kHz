@@ -128,6 +128,9 @@
 	/** How solid a filter's fill is at its peak. It fades to nothing at 0 dB. */
 	const FILTER_FILL = 0.12;
 	const PICKED_FILTER_FILL = 0.3;
+	/** The outline fades the same way, from this at the peak. */
+	const FILTER_OUTLINE = 0.35;
+	const PICKED_FILTER_OUTLINE = 0.95;
 	const MIN_HOVER_BOX_WIDTH = 100;
 	const HOVER_BOX_PADDING = 8;
 	const WHEEL_Q_STEP = 1.08;
@@ -414,8 +417,12 @@
 					<stop offset="0" style:stop-color="var(--text)" stop-opacity={shape.highlighted ? PICKED_FILTER_FILL : FILTER_FILL} />
 					<stop offset="1" style:stop-color="var(--text)" stop-opacity="0" />
 				</linearGradient>
+				<linearGradient id="{shape.id}-outline" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={shape.peakY} y2={shape.zero}>
+					<stop offset="0" style:stop-color="var(--text)" stop-opacity={shape.highlighted ? PICKED_FILTER_OUTLINE : FILTER_OUTLINE} />
+					<stop offset="1" style:stop-color="var(--text)" stop-opacity="0" />
+				</linearGradient>
 				<path d={shape.area} fill="url(#{shape.id})" />
-				<path d={shape.outline} class="filter-outline" class:highlighted={shape.highlighted} />
+				<path d={shape.outline} class="filter-outline" class:highlighted={shape.highlighted} stroke="url(#{shape.id}-outline)" />
 			{/each}
 			{#each peakLabels as peak, i (i)}
 				{#if handles.length === 0}
@@ -534,13 +541,10 @@
 	   The picked one is drawn stronger. Text color rather than the accent, which a curve can share. */
 	.filter-outline {
 		fill: none;
-		stroke: var(--text);
-		stroke-opacity: 0.22;
 		stroke-width: 1.2;
 		stroke-linejoin: round;
 	}
 	.filter-outline.highlighted {
-		stroke-opacity: 0.85;
 		stroke-width: 2;
 	}
 	.handle {
