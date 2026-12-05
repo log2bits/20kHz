@@ -8,7 +8,6 @@
 		width?: number;
 		/** Under 1 for a curve that sits back, like one that goes into an average. */
 		opacity?: number;
-		/** Only read when the graph has `onLegendToggle`. Otherwise the graph tracks it. */
 		hidden?: boolean;
 	}
 
@@ -46,8 +45,8 @@
 	import { FREQUENCY_REGIONS, FREQUENCY_TICKS, COLORS, formatFrequency, frequencyScale, levelScale, nearestIndex } from '../lib/plot';
 
 	interface Props {
+		/** Read out by screen readers. The card around the graph shows the visible title. */
 		title: string;
-		stats?: string;
 		frequencies: number[];
 		series: Series[];
 		bands?: Band[];
@@ -55,20 +54,16 @@
 		handles?: Handle[];
 		selectedSlot?: number | null;
 		yDomain: [number, number];
-		/** Names the frequency regions under the axis, like Sub bass and Presence. */
+		/** Names the frequency regions in a strip over the plot, like Bass and Presence. */
 		showBandNames?: boolean;
-		/** Who measured it, on what, shown under the graph. */
-		credit?: string;
 		/** The plot's height in pixels. Left out, the graph fills its container's height. */
 		height?: number;
-		/** Buttons at the right end of the title row. */
-		actions?: Snippet;
+		/** Floats beside the selected handle, like the picked filter's knobs. */
+		handlePopover?: Snippet<[number]>;
 		onHandleDrag?: (slot: number, phase: DragPhase, frequency: number, gain: number) => void;
 		onHandleWheel?: (slot: number, qFactor: number) => void;
 		onSelect?: (slot: number | null) => void;
 		svgElement?: SVGSVGElement | null;
-		/** Hands showing and hiding a series to the caller, through `Series.hidden`. */
-		onLegendToggle?: (id: string) => void;
 		/** The series drawn bolder, like the curve picked in the list. */
 		pickedId?: string | null;
 		/** Makes lines pickable: the one under the pointer stands out, and a click hands over
@@ -78,7 +73,6 @@
 
 	let {
 		title,
-		stats = '',
 		frequencies,
 		series,
 		bands = [],
@@ -87,14 +81,12 @@
 		selectedSlot = null,
 		yDomain,
 		showBandNames = false,
-		credit = '',
 		height,
-		actions,
+		handlePopover,
 		onHandleDrag,
 		onHandleWheel,
 		onSelect,
 		svgElement = $bindable(null),
-		onLegendToggle,
 		pickedId = null,
 		onPick,
 	}: Props = $props();
@@ -103,16 +95,22 @@
 	const clipId = `plot-${uid}`;
 	/** Room for a handle at the plot's edge. The axis numbers sit inside the plot. */
 	const MARGIN = { top: 10, right: 10, bottom: 4, left: 10 };
+	const POPOVER_WIDTH = 236;
+	/** Roughly the filter popover's height, to keep it inside the plot. */
+	const POPOVER_HEIGHT = 112;
+	/** Space between a handle and its popover. */
+	const POPOVER_GAP = 18;
 	/** Axis numbers closer than this to the plot's edge are left out rather than cut off. */
 	const AXIS_LABEL_CLEARANCE = 12;
 	/** Rough width of one character of the axis numbers, to keep neighbors from overlapping. */
 	const AXIS_CHARACTER_PX = 6;
 	const AXIS_LABEL_GAP_PX = 6;
-	const BAND_NAMES_ROW = 16;
+	const BAND_NAMES_ROW = 14;
+	const BAND_NAMES_GAP = 4;
 	const BAND_OPACITY = 0.2;
 	/** Below this many pixels a region's name is left out rather than overlap its neighbors. */
 	const MIN_PX_PER_CHARACTER = 6.5;
-	const HANDLE_RADIUS = 9;
+	const HANDLE_RADIUS = 8;
 	const MIN_FILL_HEIGHT = 200;
 	/** A filter's top is where it's at least this share of its peak. Below that it's faded out. */
 	const FILTER_TOP_SHARE = 0.3;
@@ -131,8 +129,6 @@
 	/** The plot area's height when the graph fills its container. */
 	let measuredHeight = $state(0);
 	const svgHeight = $derived(height ?? Math.max(measuredHeight, MIN_FILL_HEIGHT));
-	let hidden = $state<Set<string>>(new Set());
-	const isHidden = (s: Series) => (onLegendToggle ? (s.hidden ?? false) : hidden.has(s.id));
 	let hoverIndex = $state<number | null>(null);
 	/** The line under the pointer, when lines are pickable. */
 	let nearId = $state<string | null>(null);
@@ -149,7 +145,9 @@
 	let grabOffset: [number, number] = [0, 0];
 
 	const plotWidth = $derived(Math.max(width - MARGIN.left - MARGIN.right, 10));
-	const plotHeight = $derived(svgHeight - MARGIN.top - MARGIN.bottom - (showBandNames ? BAND_NAMES_ROW : 0));
+	/** The region strip sits over the plot, so the plot starts lower. */
+	const plotTop = $derived(MARGIN.top + (showBandNames ? BAND_NAMES_ROW + BAND_NAMES_GAP : 0));
+	const plotHeight = $derived(svgHeight - plotTop - MARGIN.bottom);
 	const x = $derived(frequencyScale(plotWidth));
 	const y = $derived(levelScale(yDomain, plotHeight));
 	const yTicks = $derived(y.ticks(Math.max(3, Math.round(plotHeight / 45))));
@@ -188,12 +186,27 @@
 		return `M${top.join('L')}L${bottom.join('L')}Z`;
 	}
 	const visibleBands = $derived(bands.filter((band) => !band.hidden && band.upper.length === frequencies.length));
+	/** Every region gets its stretch of the strip. Its name shows when it fits. */
 	const bandNames = $derived(
-		FREQUENCY_REGIONS.map((region) => ({ ...region, left: x(region.from), right: x(region.to) }))
-			.filter((region) => region.right - region.left >= region.name.length * MIN_PX_PER_CHARACTER)
-			.map((region) => ({ name: region.name, center: (region.left + region.right) / 2, left: region.left })),
+		FREQUENCY_REGIONS.map((region) => {
+			const left = x(region.from);
+			const right = x(region.to);
+			const fits = right - left >= region.name.length * MIN_PX_PER_CHARACTER;
+			return { name: fits ? region.name : '', left, width: right - left, center: (left + right) / 2 };
+		}),
 	);
-	const visibleSeries = $derived(series.filter((s) => !isHidden(s)));
+	const visibleSeries = $derived(series.filter((s) => !s.hidden));
+	const selectedHandle = $derived(handles.find((handle) => handle.slot === selectedSlot));
+	/** Right of the handle, or left of it near the right edge, kept inside the plot. */
+	const popoverPosition = $derived.by(() => {
+		if (!selectedHandle) return null;
+		const hx = MARGIN.left + x(selectedHandle.frequency);
+		const hy = plotTop + y(Math.max(yDomain[0], Math.min(yDomain[1], selectedHandle.gain)));
+		const fitsRight = hx + POPOVER_GAP + POPOVER_WIDTH <= width - MARGIN.right;
+		const left = fitsRight ? hx + POPOVER_GAP : Math.max(MARGIN.left, hx - POPOVER_GAP - POPOVER_WIDTH);
+		const top = Math.max(plotTop, Math.min(plotTop + plotHeight - POPOVER_HEIGHT, hy - POPOVER_HEIGHT / 2));
+		return { left, top };
+	});
 	/** A path through `values` at just the points in `indices`. */
 	function partialPath(values: number[], indices: number[]): string {
 		const partial = line<number>()
@@ -240,20 +253,9 @@
 		}),
 	);
 
-	function toggle(id: string) {
-		if (onLegendToggle) {
-			onLegendToggle(id);
-			return;
-		}
-		const next = new Set(hidden);
-		if (next.has(id)) next.delete(id);
-		else next.add(id);
-		hidden = next;
-	}
-
 	function pointerPosition(event: PointerEvent | WheelEvent, element: Element): [number, number] {
 		const box = element.getBoundingClientRect();
-		return [event.clientX - box.left - MARGIN.left, event.clientY - box.top - MARGIN.top];
+		return [event.clientX - box.left - MARGIN.left, event.clientY - box.top - plotTop];
 	}
 
 	function hover(event: PointerEvent) {
@@ -329,13 +331,6 @@
 </script>
 
 <figure class="graph" class:fill={height === undefined} bind:clientWidth={width}>
-	<figcaption class="caption-row">
-		<div class="title">
-			<h3>{title}</h3>
-			{#if stats}<div class="stats">{stats}</div>{/if}
-		</div>
-		{#if actions}<div class="actions">{@render actions()}</div>{/if}
-	</figcaption>
 	<div class="plot" bind:clientHeight={measuredHeight}>
 	<svg
 		bind:this={svgElement}
@@ -350,13 +345,23 @@
 			nearId = null;
 		}}
 		onpointerdown={pointerDown}
-		font-family="'Fira Sans', system-ui, sans-serif"
+		style:font-family="var(--font-sans)"
 	>
 		<rect {width} height={svgHeight} style:fill="var(--background)" />
 		<defs>
 			<clipPath id={clipId}><rect x="0" y="0" width={plotWidth} height={plotHeight} /></clipPath>
 		</defs>
-		<g transform="translate({MARGIN.left},{MARGIN.top})">
+		{#if showBandNames}
+			<g class="regions" transform="translate({MARGIN.left},{MARGIN.top})" pointer-events="none">
+				{#each bandNames as region, index (region.left)}
+					<rect x={region.left} width={Math.max(region.width - 1, 0)} height={BAND_NAMES_ROW} rx="3" style:fill="var(--grid)" fill-opacity={index % 2 === 0 ? 0.55 : 0.85} />
+					{#if region.name}
+						<text x={region.center} y={BAND_NAMES_ROW / 2} dy="0.35em" text-anchor="middle" style:fill="var(--muted)" font-size="8.5" letter-spacing="0.08em">{region.name.toUpperCase()}</text>
+					{/if}
+				{/each}
+			</g>
+		{/if}
+		<g transform="translate({MARGIN.left},{plotTop})">
 			{#each yTicks as tick (tick)}
 				<line x1="0" x2={plotWidth} y1={y(tick)} y2={y(tick)} style:stroke="var(--grid)" />
 			{/each}
@@ -364,7 +369,7 @@
 				<line x1={x(tick)} x2={x(tick)} y1="0" y2={plotHeight} style:stroke="var(--grid)" />
 			{/each}
 			<rect width={plotWidth} height={plotHeight} fill="none" style:stroke="var(--grid)" />
-			<g class="axis-labels" font-size="10.5" pointer-events="none">
+			<g class="axis-labels" font-size="9.5" pointer-events="none">
 				{#each levelLabels as label (label.tick)}
 					<text x="4" y={label.y - 3} style:fill="var(--muted)">{label.text}</text>
 				{/each}
@@ -372,12 +377,6 @@
 					<text x={label.x} y={plotHeight - 4} text-anchor={label.anchor} style:fill="var(--muted)">{label.text}</text>
 				{/each}
 			</g>
-			{#if showBandNames}
-				{#each bandNames as region (region.name)}
-					<line x1={region.left} x2={region.left} y1={plotHeight + 3} y2={plotHeight + 15} style:stroke="var(--border)" />
-					<text x={region.center} y={plotHeight + 13} text-anchor="middle" style:fill="var(--faint)" font-size="10">{region.name}</text>
-				{/each}
-			{/if}
 			<g clip-path="url(#{clipId})">
 			{#each visibleBands as band (band.id)}
 				<path d={bandPath(band)} style:fill={band.color} fill-opacity={BAND_OPACITY * (band.opacity ?? 1)} />
@@ -437,7 +436,7 @@
 						style:stroke={selectedSlot === handle.slot ? 'var(--text)' : 'var(--text-secondary)'}
 						stroke-width="1.5"
 					/>
-					<text dy="0.35em" text-anchor="middle" style:fill={handle.locked ? 'var(--background)' : 'var(--text)'} font-size="10" font-weight="700">
+					<text dy="0.35em" text-anchor="middle" style:fill={handle.locked ? 'var(--background)' : 'var(--text)'} font-size="9" font-weight="700">
 						{handle.label}
 					</text>
 				</g>
@@ -449,13 +448,13 @@
 				<g transform="translate({flip ? hx - 8 - hoverBoxWidth : hx + 8},4)" pointer-events="none">
 					<rect width={hoverBoxWidth} height={18 + 15 * visibleSeries.length} rx="4" style:fill="var(--panel)" style:stroke="var(--border)" />
 					<g bind:this={hoverText}>
-						<text x={HOVER_BOX_PADDING} y="14" style:fill="var(--text)" font-size="11" font-weight="700">
+						<text x={HOVER_BOX_PADDING} y="14" style:fill="var(--text)" font-size="10.5" font-weight="700">
 							{frequencies[hoverIndex] >= 1000
 								? `${(frequencies[hoverIndex] / 1000).toFixed(2)} kHz`
 								: `${frequencies[hoverIndex].toFixed(0)} Hz`}
 						</text>
 						{#each visibleSeries as s, row (s.id)}
-							<text x={HOVER_BOX_PADDING} y={29 + 15 * row} style:fill={s.color} font-size="11">
+							<text x={HOVER_BOX_PADDING} y={29 + 15 * row} style:fill={s.color} font-size="10.5">
 								{s.label}: {readout(s.values[hoverIndex] ?? NaN)}
 							</text>
 						{/each}
@@ -464,17 +463,12 @@
 			{/if}
 		</g>
 	</svg>
-	</div>
-	{#if credit}<div class="credit">{credit}</div>{/if}
-	{#if series.length > 1}
-		<div class="legend">
-			{#each series as s (s.id)}
-				<button class="key" class:off={isHidden(s)} onclick={() => toggle(s.id)} aria-pressed={!isHidden(s)}>
-					<span class="swatch" style:background={s.color} class:dashed={s.dashed}></span>{s.label}
-				</button>
-			{/each}
+	{#if handlePopover && selectedHandle && popoverPosition && dragging === null}
+		<div class="handle-popover" style:left="{popoverPosition.left}px" style:top="{popoverPosition.top}px" style:width="{POPOVER_WIDTH}px">
+			{@render handlePopover(selectedHandle.slot)}
 		</div>
 	{/if}
+	</div>
 </figure>
 
 <style>
@@ -482,7 +476,10 @@
 		margin: 0;
 		min-width: 0;
 	}
-	/* Fills its container. The plot takes whatever height the title, credit and legend leave. */
+	.plot {
+		position: relative;
+	}
+	/* Fills its container. */
 	.graph.fill {
 		height: 100%;
 		display: flex;
@@ -491,33 +488,10 @@
 	.graph.fill .plot {
 		flex: 1 1 0;
 		min-height: 0;
-		position: relative;
 	}
 	.graph.fill svg {
 		position: absolute;
 		inset: 0;
-	}
-	.caption-row {
-		display: flex;
-		align-items: flex-start;
-		gap: 12px;
-		margin-bottom: 4px;
-	}
-	.title {
-		flex: 1;
-		min-width: 0;
-	}
-	.actions {
-		flex: none;
-		display: flex;
-		gap: 4px;
-	}
-	h3 {
-		font-size: 15px;
-	}
-	.stats {
-		color: var(--text-secondary);
-		font-size: 12px;
 	}
 	svg {
 		display: block;
@@ -534,36 +508,15 @@
 	.handle:active {
 		cursor: grabbing;
 	}
-	.credit {
-		color: var(--muted);
-		font-size: 11px;
-		margin-top: 2px;
-	}
-	.legend {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px 12px;
-		margin-top: 4px;
-	}
-	.key {
-		background: none;
-		border: none;
-		padding: 2px 0;
-		color: var(--text-secondary);
-		font-size: 12px;
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-	}
-	.key.off {
-		opacity: 0.4;
-	}
-	.swatch {
-		width: 16px;
-		height: 3px;
-		border-radius: 2px;
-	}
-	.swatch.dashed {
-		background: repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 7px) !important;
+	/* Glass over the curves, so the lines behind it still show a little. */
+	.handle-popover {
+		position: absolute;
+		z-index: 2;
+		padding: 6px 8px;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-card);
+		background: color-mix(in srgb, var(--panel) 92%, transparent);
+		backdrop-filter: blur(14px);
+		box-shadow: 0 12px 30px rgb(0 0 0 / 0.45);
 	}
 </style>

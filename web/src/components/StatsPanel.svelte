@@ -77,18 +77,18 @@
 	}
 	dt {
 		color: var(--text-secondary);
-		font-size: 13px;
+		font-size: var(--text-body);
 	}
 	dd {
 		margin: 0;
 		font-family: var(--font-mono);
-		font-size: 13px;
+		font-size: var(--text-body);
 		color: var(--text);
 		white-space: nowrap;
 	}
 	.note {
 		margin: 0;
-		font-size: 12px;
+		font-size: var(--text-detail);
 		color: var(--muted);
 	}
 </style>

@@ -3,6 +3,7 @@
 	   are Catppuccin's. */
 	--background: #11111b; /* crust */
 	--panel: #181825; /* mantle */
+	--card: #1e1e2e; /* base */
 	--raised: #313244; /* surface0 */
 	--text: #cdd6f4; /* text */
 	--text-secondary: #bac2de; /* subtext1 */
@@ -31,12 +32,23 @@
 	/* The filter table knobs. */
 	--knob: #b4befe; /* lavender */
 	--on-accent: #11111b; /* crust */
-	--selected: color-mix(in srgb, var(--after) 16%, transparent);
+	/* Buttons that start something, like the EQ, and links. */
+	--accent: #cba6f7; /* mauve */
+	--selected: color-mix(in srgb, var(--accent) 14%, transparent);
+	--hover: color-mix(in srgb, var(--text) 6%, transparent);
 	--radius: 6px;
-	--font-sans: 'Fira Sans', system-ui, sans-serif;
-	--font-mono: 'Fira Code', ui-monospace, monospace;
+	--radius-card: 9px;
+	/* Every bit of text is Maple Mono, with its ligatures turning -> and :: into single marks.
+	   Without it installed, the next monospace font stands in. */
+	--font-sans: 'Maple Mono NF', 'Maple Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
+	--font-mono: var(--font-sans);
+	--text-small: 10.5px;
+	--text-detail: 11px;
+	--text-body: 12px;
+	--text-title: 13px;
 	font-family: var(--font-sans);
-	font-size: 14px;
+	font-feature-settings: 'calt' 1, 'liga' 1;
+	font-size: var(--text-body);
 	line-height: 1.4;
 	color: var(--text);
 	background: var(--background);
@@ -45,9 +57,10 @@
 
 /* Catppuccin Latte. */
 :root[data-theme='light'] {
-	--background: #eff1f5;
+	--background: #dce0e8;
 	--panel: #e6e9ef;
-	--raised: #dce0e8;
+	--card: #eff1f5;
+	--raised: #ccd0da;
 	--text: #4c4f69;
 	--text-secondary: #5c5f77;
 	--muted: #7c7f93;
@@ -73,6 +86,7 @@
 	--curve-8: #dd7878;
 	--knob: #7287fd;
 	--on-accent: #eff1f5;
+	--accent: #8839ef;
 	color-scheme: light;
 }
 
@@ -95,7 +109,11 @@ textarea {
 	background: var(--panel);
 	border: 1px solid var(--border);
 	border-radius: var(--radius);
-	padding: 5px 8px;
+	padding: 2px 7px;
+}
+
+a {
+	color: var(--accent);
 }
 
 button {
@@ -112,15 +130,16 @@ button:disabled {
 }
 
 button.primary {
-	background: var(--after);
-	border-color: var(--after);
+	background: var(--accent);
+	border-color: var(--accent);
+	font-weight: 700;
 	color: var(--on-accent);
 }
 
 input[type='checkbox'],
 input[type='range'] {
 	padding: 0;
-	accent-color: var(--after);
+	accent-color: var(--accent);
 }
 
 label {
@@ -143,22 +162,78 @@ h3 {
 	font-variant-numeric: tabular-nums;
 }
 
-/* A "What's this?" explanation under a setting. */
-.explain {
-	font-size: 12.5px;
-	color: var(--text-secondary);
-	border-left: 2px solid var(--border);
-	padding-left: 10px;
+/* A small square button holding a drawn icon. */
+.icon-button {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 22px;
+	height: 22px;
+	padding: 0;
+	color: var(--muted);
+	background: transparent;
+	border-color: var(--grid);
 }
-.explain summary {
-	cursor: pointer;
-	color: var(--after);
-	width: fit-content;
+.icon-button:hover:not(:disabled) {
+	color: var(--text);
+	background: var(--hover);
 }
-.explain[open] summary {
-	margin-bottom: 4px;
+.icon-button svg {
+	width: 12px;
+	height: 12px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.7;
+	stroke-linecap: round;
+	stroke-linejoin: round;
 }
-.explain p {
-	margin: 0 0 6px;
-	line-height: 1.45;
+
+/* Two or three choices side by side, one of them on. */
+.segmented {
+	display: inline-flex;
+	padding: 2px;
+	gap: 1px;
+	border-radius: var(--radius);
+	background: var(--background);
+}
+.segmented button {
+	border: none;
+	background: transparent;
+	color: var(--muted);
+	padding: 1px 7px;
+	border-radius: 4px;
+}
+.segmented button[aria-pressed='true'] {
+	background: var(--border);
+	color: var(--text);
+}
+.segmented button:hover:not([aria-pressed='true']) {
+	color: var(--text);
+}
+
+/* The app's three columns: curves, graph and filters. */
+.card {
+	background: var(--card);
+	border: 1px solid var(--grid);
+	border-radius: var(--radius-card);
+	min-width: 0;
+	min-height: 0;
+}
+
+/* A card's top row: its name, a count, and its buttons at the right. */
+.card-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 28px;
+	padding: 0 6px 0 8px;
+}
+.card-head h2 {
+	font-size: var(--text-body);
+}
+.card-head .count {
+	color: var(--faint);
+}
+.card-head .push {
+	margin-left: auto;
 }

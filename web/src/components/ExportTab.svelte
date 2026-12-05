@@ -38,7 +38,7 @@
 		gap: 8px;
 	}
 	h2 {
-		font-size: 12px;
+		font-size: var(--text-detail);
 		text-transform: uppercase;
 		letter-spacing: 0.06em;
 		color: var(--muted);

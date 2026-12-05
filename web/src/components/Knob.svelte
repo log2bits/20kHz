@@ -11,6 +11,7 @@
 		label,
 		disabled = false,
 		resetTo,
+		size = 22,
 		onturn,
 	}: {
 		value: number;
@@ -25,11 +26,14 @@
 		disabled?: boolean;
 		/** Double-click sets this value. */
 		resetTo?: number;
+		/** Width and height in pixels. */
+		size?: number;
 		onturn: (value: number, phase: 'start' | 'move' | 'end') => void;
 	} = $props();
 
-	const SIZE = 22;
-	const RADIUS = 8;
+	/** The arc's radius as a share of the knob's size, leaving room for its stroke. */
+	const RADIUS_SHARE = 8 / 22;
+	const radius = $derived(size * RADIUS_SHARE);
 	const SWEEP_DEGREES = 270;
 	const DRAG_PIXELS_FOR_FULL_RANGE = 160;
 	const FINE_FACTOR = 10;
@@ -51,14 +55,14 @@
 	/** A point on the knob's circle, with 0 degrees at the top. */
 	function point(degrees: number): [number, number] {
 		const radians = (degrees * Math.PI) / 180;
-		return [SIZE / 2 + RADIUS * Math.sin(radians), SIZE / 2 - RADIUS * Math.cos(radians)];
+		return [size / 2 + radius * Math.sin(radians), size / 2 - radius * Math.cos(radians)];
 	}
 
 	function arc(fromDegrees: number, toDegrees: number): string {
 		const [startX, startY] = point(Math.min(fromDegrees, toDegrees));
 		const [endX, endY] = point(Math.max(fromDegrees, toDegrees));
 		const large = Math.abs(toDegrees - fromDegrees) > 180 ? 1 : 0;
-		return `M ${startX} ${startY} A ${RADIUS} ${RADIUS} 0 ${large} 1 ${endX} ${endY}`;
+		return `M ${startX} ${startY} A ${radius} ${radius} 0 ${large} 1 ${endX} ${endY}`;
 	}
 
 	const angle = $derived(-SWEEP_DEGREES / 2 + toPosition(value) * SWEEP_DEGREES);
@@ -109,9 +113,9 @@
 <svg
 	class="knob"
 	class:disabled
-	width={SIZE}
-	height={SIZE}
-	viewBox="0 0 {SIZE} {SIZE}"
+	width={size}
+	height={size}
+	viewBox="0 0 {size} {size}"
 	role="slider"
 	tabindex={disabled ? -1 : 0}
 	aria-label={label}

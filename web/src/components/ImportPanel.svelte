@@ -55,11 +55,11 @@
 	}
 	p {
 		margin: 0;
-		font-size: 13px;
+		font-size: var(--text-body);
 	}
 	textarea {
 		width: 100%;
-		font-size: 12px;
+		font-size: var(--text-detail);
 		resize: vertical;
 	}
 	.actions {
@@ -69,7 +69,7 @@
 	}
 	.upload {
 		position: relative;
-		font-size: 13px;
+		font-size: var(--text-body);
 		color: var(--text-secondary);
 		cursor: pointer;
 		text-decoration: underline;
@@ -88,6 +88,6 @@
 	}
 	.warning {
 		color: var(--series-2);
-		font-size: 12px;
+		font-size: var(--text-detail);
 	}
 </style>

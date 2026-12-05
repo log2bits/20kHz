@@ -110,24 +110,24 @@
 		max-width: 100%;
 	}
 	input {
-		font-size: 12px;
+		font-size: var(--text-detail);
 	}
 	.status {
 		display: flex;
 		align-items: center;
 		gap: 6px;
 		margin: 0;
-		font-size: 12px;
+		font-size: var(--text-detail);
 		color: var(--text-secondary);
 	}
 	.note {
 		margin: 0;
-		font-size: 12px;
+		font-size: var(--text-detail);
 		color: var(--text-secondary);
 	}
 	.note button {
 		margin-left: 4px;
 		padding: 0 6px;
-		font-size: 12px;
+		font-size: var(--text-detail);
 	}
 </style>

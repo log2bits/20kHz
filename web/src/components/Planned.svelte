@@ -26,14 +26,14 @@
 	}
 	.title {
 		color: var(--text-secondary);
-		font-size: 13px;
+		font-size: var(--text-body);
 	}
 	.tag {
-		font-size: 11px;
+		font-size: var(--text-small);
 		white-space: nowrap;
 	}
 	p {
 		margin: 2px 0 0;
-		font-size: 12px;
+		font-size: var(--text-detail);
 	}
 </style>

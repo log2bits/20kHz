@@ -1,10 +1,7 @@
 <script lang="ts">
 	import CurvesPanel from './components/CurvesPanel.svelte';
-	import ExportTab from './components/ExportTab.svelte';
-	import EqPanel from './components/EqPanel.svelte';
+	import FiltersPanel from './components/FiltersPanel.svelte';
 	import GraphArea from './components/GraphArea.svelte';
-	import ImportTab from './components/ImportTab.svelte';
-	import ListenTab from './components/ListenTab.svelte';
 	import TopBar from './components/TopBar.svelte';
 	import { builtinCompensations, builtinProfiles, loadCore } from './lib/core';
 	import { loadCatalog } from './lib/catalog';
@@ -12,11 +9,6 @@
 	import { Sources } from './lib/sources.svelte';
 	import { CUSTOM_PROFILE, Setup } from './lib/setup.svelte';
 	import { STAGE_LABELS, Studio } from './lib/studio.svelte';
-	import { viewport } from './lib/viewport.svelte';
-
-	type Tab = 'import' | 'export' | 'listen';
-	const TAB_LABELS: Record<Tab, string> = { import: 'Import', export: 'Export', listen: 'Listen' };
-	const TABS = Object.keys(TAB_LABELS) as Tab[];
 
 	const studio = new Studio();
 	const setup = new Setup(studio);
@@ -24,10 +16,7 @@
 	const sources = new Sources(library, setup);
 	let coreReady = $state(false);
 	let loadFailed = $state('');
-	let tab = $state<Tab>('export');
 	let draggingFile = $state(false);
-	/** The main graph fills the window below this. */
-	let topBarHeight = $state(0);
 
 	loadCore()
 		.then(() => {
@@ -40,12 +29,17 @@
 		})
 		.catch((error) => (loadFailed = String(error)));
 
+	/** The filters only show while a curve is being EQ'd. */
+	const eqMode = $derived(library.eq.measurementId !== null);
+
 	const statusLine = $derived.by(() => {
 		if (loadFailed) return loadFailed;
+		if (!coreReady) return 'Loading the solver...';
+		if (!eqMode) return library.items.length === 0 ? 'Search or drop files to add curves.' : 'Click a line to pick its curve. Press EQ to fit filters.';
 		const timing = studio.timing;
 		switch (studio.status) {
 			case 'waiting':
-				return studio.message || 'Add a curve to start.';
+				return studio.message;
 			case 'solving':
 				return studio.shown && !studio.solvingQuietly ? `${STAGE_LABELS[studio.shown.stage]}...` : 'Solving...';
 			case 'dragging':
@@ -54,9 +48,12 @@
 				return studio.message;
 			default:
 				if (!timing) return '';
-				return `Solved in ${timing.totalMs.toFixed(0)} ms, first filters at ${timing.firstReportMs?.toFixed(0) ?? '-'} ms, ${timing.reports} steps shown.`;
+				return `Solved in ${timing.totalMs.toFixed(0)} ms :: first filters at ${timing.firstReportMs?.toFixed(0) ?? '-'} ms :: ${timing.reports} steps shown`;
 		}
 	});
+	const isError = $derived(studio.status === 'error' || loadFailed !== '');
+	const isBusy = $derived(eqMode && (studio.status === 'solving' || studio.status === 'dragging'));
+	const totals = $derived(sources.database.totals);
 
 	function hasFiles(event: DragEvent): boolean {
 		return event.dataTransfer?.types.includes('Files') ?? false;
@@ -76,156 +73,142 @@
 	}
 </script>
 
-{#snippet eqPanel()}
-	<EqPanel {studio} {setup} {library} />
-{/snippet}
-
 <svelte:window ondragover={dragOver} ondragleave={(event) => event.relatedTarget === null && (draggingFile = false)} ondrop={drop} />
 
-<div bind:clientHeight={topBarHeight}>
-	<TopBar {library} {sources} status={statusLine} isError={studio.status === 'error' || loadFailed !== ''} />
-</div>
+<div class="app">
+	<TopBar {library} {sources} {setup} {studio} {eqMode} />
 
-<main style:--top-bar-height="{topBarHeight}px">
-	<div class="side-column">
-		{#if coreReady}
-			<CurvesPanel {library} {sources} compensations={setup.compensations} />
-		{:else}
-			<p class="muted">{loadFailed ? 'The solver failed to load.' : 'Loading the solver...'}</p>
-		{/if}
-		{#if setup.loadError}<p class="load-error">{setup.loadError}</p>{/if}
-	{#if coreReady}
-	<aside class="side">
-		<nav class="tabs" aria-label="Panels">
-			{#each TABS as option (option)}
-				<button class:active={tab === option} aria-current={tab === option ? 'page' : undefined} onclick={() => (tab = option)}>{TAB_LABELS[option]}</button>
-			{/each}
-		</nav>
-		<div class="panel">
-			{#if tab === 'import'}
-				<ImportTab {studio} />
-			{:else if tab === 'listen'}
-				<ListenTab />
+	<main class:eq-mode={eqMode}>
+		<div class="curves-column">
+			{#if coreReady}
+				<CurvesPanel {library} {sources} compensations={setup.compensations} {eqMode} />
 			{:else}
-				<ExportTab {studio} />
+				<p class="muted">{loadFailed ? 'The solver failed to load.' : 'Loading the solver...'}</p>
 			{/if}
+			{#if setup.loadError}<p class="load-error">{setup.loadError}</p>{/if}
 		</div>
-	</aside>
-	{/if}
-	</div>
 
-	<div class="graph-column">
-		<GraphArea {studio} {library} belowMain={coreReady && !viewport.isPhone ? eqPanel : undefined} />
-	</div>
+		<GraphArea {studio} {setup} {library} {sources} {eqMode} />
 
-	{#if coreReady && viewport.isPhone}
-		<div class="filters">{@render eqPanel()}</div>
-	{/if}
-</main>
+		{#if coreReady && eqMode}
+			<FiltersPanel {studio} {setup} {library} />
+		{/if}
+	</main>
+
+	<footer>
+		<span class="status" class:error={isError} aria-live="polite" title={statusLine}>
+			<span class="dot" class:busy={isBusy}></span>{statusLine}
+		</span>
+		{#if totals}
+			<span class="totals">{totals.products.toLocaleString('en-US')} products :: {totals.measurements.toLocaleString('en-US')} measurements</span>
+		{/if}
+	</footer>
+</div>
 
 {#if draggingFile}
 	<div class="drop-hint" aria-hidden="true">Drop to add the curve</div>
 {/if}
 
 <style>
-	/* Uses the whole window. The side column is a fixed width and the graph takes the rest. */
-	main {
-		--page-padding: 14px;
-		--main-graph-min-height: 420px;
-		--shared-graph-min-height: 300px;
-		display: grid;
-		grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
-		grid-template-areas: 'side graph';
-		gap: 16px 20px;
-		padding: var(--page-padding) 16px;
-		align-items: start;
-	}
-	.graph-column {
-		grid-area: graph;
-		min-width: 0;
-	}
-	.filters {
-		grid-area: filters;
-		min-width: 0;
-	}
-	/* Stays in view with its own scroll while the graph column scrolls down to the filters. */
-	.side-column {
-		grid-area: side;
+	/* The app fills the window and never scrolls as a page. Long lists scroll inside their card. */
+	.app {
+		height: 100dvh;
 		display: flex;
 		flex-direction: column;
-		gap: 14px;
-		min-width: 0;
-		position: sticky;
-		top: var(--page-padding);
-		max-height: calc(100dvh - var(--top-bar-height) - var(--page-padding) * 2);
-		overflow-y: auto;
-		scrollbar-width: thin;
+	}
+	main {
+		--side-width: 240px;
+		flex: 1 1 0;
+		min-height: 0;
+		display: grid;
+		grid-template-columns: var(--side-width) minmax(0, 1fr);
+		grid-template-rows: minmax(0, 1fr);
+		gap: 8px;
+		padding: 8px;
+	}
+	main.eq-mode {
+		grid-template-columns: var(--side-width) minmax(0, 1fr) var(--side-width);
+	}
+	.curves-column {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		min-height: 0;
 	}
 	.load-error {
 		color: var(--danger);
 		margin: 0;
 	}
-	.side {
-		min-width: 0;
-		background: var(--panel);
-		border: 1px solid var(--grid);
-		border-radius: var(--radius);
-	}
-	.tabs {
+	footer {
+		height: 22px;
+		flex: none;
 		display: flex;
-		border-bottom: 1px solid var(--grid);
+		align-items: center;
+		gap: 12px;
+		padding: 0 10px;
+		border-top: 1px solid var(--grid);
+		background: var(--panel);
+		font-size: var(--text-small);
+		color: var(--faint);
 	}
-	.tabs button {
-		flex: 1;
-		background: transparent;
-		border: none;
-		border-bottom: 2px solid transparent;
-		border-radius: 0;
-		padding: 9px 4px;
-		color: var(--text-secondary);
-		font-size: 13px;
+	.status {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		min-width: 0;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
-	.tabs button.active {
-		color: var(--text);
-		border-bottom-color: var(--after);
+	.status.error {
+		color: var(--danger);
 	}
-	.panel {
-		padding: 14px;
+	.dot {
+		flex: none;
+		width: 5px;
+		height: 5px;
+		border-radius: 50%;
+		background: var(--series-1);
+	}
+	.dot.busy {
+		background: var(--locked);
+	}
+	.status.error .dot {
+		background: var(--danger);
+	}
+	.totals {
+		margin-left: auto;
+		white-space: nowrap;
 	}
 	.drop-hint {
 		position: fixed;
 		inset: 12px;
 		display: grid;
 		place-items: center;
-		border: 2px dashed var(--after);
+		border: 2px dashed var(--accent);
 		border-radius: 12px;
 		background: color-mix(in srgb, var(--background) 85%, transparent);
 		color: var(--text);
-		font-size: 18px;
+		font-size: var(--text-title);
 		pointer-events: none;
 		z-index: 10;
 	}
-	/* On a phone the graph sticks to the top and the tabs move to a bar at the bottom. */
+	/* Narrow windows stack the cards and scroll as a page, graph first. */
 	@media (max-width: 800px) {
-		main {
+		.app {
+			height: auto;
+			min-height: 100dvh;
+		}
+		main,
+		main.eq-mode {
 			grid-template-columns: minmax(0, 1fr);
-			grid-template-areas: 'graph' 'filters' 'side';
 			grid-template-rows: auto;
-			gap: 12px;
-			padding: 0 12px 24px;
 		}
-		.side-column {
-			position: static;
-			max-height: none;
-			overflow-y: visible;
+		.curves-column {
+			order: 2;
 		}
-		.graph-column {
-			position: sticky;
-			top: 0;
-			z-index: 2;
-			background: var(--background);
-			padding: 8px 0 6px;
-			border-bottom: 1px solid var(--grid);
+		.totals {
+			display: none;
 		}
 	}
 </style>

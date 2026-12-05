@@ -56,7 +56,7 @@
 		grid-template-columns: 2.6em 5.8em repeat(3, minmax(0, 1fr));
 		gap: 4px;
 		align-items: center;
-		font-size: 12px;
+		font-size: var(--text-detail);
 	}
 	.label {
 		color: var(--text-secondary);

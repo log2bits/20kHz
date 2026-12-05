@@ -82,7 +82,7 @@
 		gap: 4px;
 	}
 	.categories button {
-		font-size: 12px;
+		font-size: var(--text-detail);
 		padding: 2px 10px;
 	}
 	.categories button.active {
@@ -122,24 +122,24 @@
 	.product {
 		max-width: 100%;
 		color: var(--text);
-		font-size: 13px;
+		font-size: var(--text-body);
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 	.muted {
-		font-size: 11.5px;
+		font-size: var(--text-small);
 		color: var(--muted);
 	}
 	.distance {
 		flex: none;
 		font-family: var(--font-mono);
-		font-size: 12px;
+		font-size: var(--text-detail);
 		color: var(--text-secondary);
 	}
 	.add {
 		flex: none;
-		font-size: 12px;
+		font-size: var(--text-detail);
 		padding: 3px 8px;
 		min-width: 7.5em;
 	}
@@ -149,7 +149,7 @@
 	}
 	.note {
 		margin: 0;
-		font-size: 12px;
+		font-size: var(--text-detail);
 		color: var(--muted);
 	}
 </style>

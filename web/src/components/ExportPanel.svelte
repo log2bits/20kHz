@@ -62,7 +62,7 @@
 		gap: 4px;
 	}
 	.tabs button {
-		font-size: 12px;
+		font-size: var(--text-detail);
 	}
 	.tabs .active {
 		border-color: var(--after);
@@ -70,7 +70,7 @@
 	}
 	textarea {
 		width: 100%;
-		font-size: 12px;
+		font-size: var(--text-detail);
 		resize: vertical;
 		white-space: pre;
 	}

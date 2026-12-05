@@ -231,7 +231,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: 2px;
-		font-size: 12px;
+		font-size: var(--text-detail);
 		color: var(--muted);
 		overflow-wrap: anywhere;
 	}
@@ -240,7 +240,7 @@
 		align-items: center;
 		gap: 4px;
 		width: fit-content;
-		font-size: 13px;
+		font-size: var(--text-body);
 		color: var(--after);
 	}
 	.source svg {
@@ -257,7 +257,7 @@
 	}
 	.error {
 		margin: 0;
-		font-size: 12px;
+		font-size: var(--text-detail);
 		color: var(--danger);
 	}
 	.expression {
@@ -276,7 +276,7 @@
 		display: flex;
 		align-items: center;
 		gap: 6px;
-		font-size: 12px;
+		font-size: var(--text-detail);
 		color: var(--text-secondary);
 		padding: 0 4px;
 	}
@@ -286,17 +286,17 @@
 		gap: 8px;
 	}
 	.adjust-row span {
-		font-size: 11.5px;
+		font-size: var(--text-small);
 	}
 	.adjust-row :global(input) {
 		width: 3em;
 	}
 	.adjust > input {
-		font-size: 12px;
+		font-size: var(--text-detail);
 	}
 	.more summary {
 		cursor: pointer;
-		font-size: 12.5px;
+		font-size: var(--text-detail);
 		color: var(--text-secondary);
 		width: fit-content;
 	}

@@ -81,7 +81,7 @@
 	}
 	.back {
 		flex: none;
-		font-size: 12px;
+		font-size: var(--text-detail);
 		padding: 3px 10px;
 	}
 	.title {
@@ -90,7 +90,7 @@
 	}
 	.average {
 		flex: none;
-		font-size: 12px;
+		font-size: var(--text-detail);
 		padding: 3px 10px;
 		border-color: var(--after);
 	}
@@ -100,13 +100,13 @@
 	}
 	h3 {
 		margin: 0;
-		font-size: 14px;
+		font-size: var(--text-body);
 		color: var(--text);
 		overflow-wrap: anywhere;
 	}
 	.muted {
 		margin: 0;
-		font-size: 11.5px;
+		font-size: var(--text-small);
 		color: var(--muted);
 	}
 	ul {
@@ -127,14 +127,14 @@
 	.who {
 		flex: 1;
 		min-width: 0;
-		font-size: 13px;
+		font-size: var(--text-body);
 	}
 	.measurer {
 		color: var(--text);
 		margin-right: 6px;
 	}
 	.detail {
-		font-size: 11.5px;
+		font-size: var(--text-small);
 		color: var(--muted);
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -142,13 +142,13 @@
 	}
 	.source {
 		flex: none;
-		font-size: 12px;
+		font-size: var(--text-detail);
 		color: var(--after);
 	}
 	.add {
 		flex: none;
 		min-width: 6.5em;
-		font-size: 12px;
+		font-size: var(--text-detail);
 		padding: 3px 8px;
 	}
 	.add[aria-disabled='true'] {

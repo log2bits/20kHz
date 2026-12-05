@@ -111,7 +111,7 @@
 		background: var(--panel);
 		color: var(--text);
 		/* It can sit inside a heading or legend, so it starts from plain text, not theirs. */
-		font-size: 14px;
+		font-size: var(--text-body);
 		font-weight: 400;
 		line-height: normal;
 		letter-spacing: normal;
@@ -119,8 +119,8 @@
 		text-align: left;
 		white-space: normal;
 		border: 1px solid var(--border);
-		border-radius: var(--radius);
-		box-shadow: 0 10px 30px rgb(0 0 0 / 0.35);
+		border-radius: var(--radius-card);
+		box-shadow: 0 12px 30px rgb(0 0 0 / 0.45);
 	}
 	.floating:popover-open {
 		display: flex;
@@ -130,11 +130,11 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 8px;
-		padding: 8px 10px 8px 14px;
+		padding: 4px 6px 4px 10px;
 		border-bottom: 1px solid var(--grid);
 	}
 	h3 {
-		font-size: 13.5px;
+		font-size: var(--text-body);
 		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -145,15 +145,16 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		width: 24px;
-		height: 24px;
+		width: 22px;
+		height: 22px;
 		padding: 0;
-		font-size: 12px;
+		border-color: transparent;
+		background: transparent;
 		color: var(--muted);
 	}
 	.body {
 		overflow-y: auto;
-		padding: 12px 14px;
+		padding: 8px 10px 10px;
 		scrollbar-width: thin;
 	}
 </style>

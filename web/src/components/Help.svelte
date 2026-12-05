@@ -28,7 +28,7 @@
 		height: 18px;
 		padding: 0;
 		border-radius: 50%;
-		font-size: 11px;
+		font-size: var(--text-small);
 		font-weight: 600;
 		line-height: 1;
 		color: var(--muted);
@@ -49,7 +49,7 @@
 		border-color: var(--muted);
 	}
 	.text {
-		font-size: 13px;
+		font-size: var(--text-body);
 		line-height: 1.5;
 		color: var(--text-secondary);
 	}

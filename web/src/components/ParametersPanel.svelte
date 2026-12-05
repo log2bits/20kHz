@@ -226,7 +226,7 @@
 		align-items: center;
 		gap: 6px;
 		margin: 0;
-		font-size: 12px;
+		font-size: var(--text-detail);
 		font-weight: 600;
 		text-transform: uppercase;
 		letter-spacing: 0.04em;
@@ -243,14 +243,14 @@
 		display: flex;
 		flex-direction: column;
 		gap: 4px;
-		font-size: 12px;
+		font-size: var(--text-detail);
 		color: var(--text-secondary);
 	}
 	.row input,
 	.row select {
 		height: 30px;
 		box-sizing: border-box;
-		font-size: 13px;
+		font-size: var(--text-body);
 	}
 	.number {
 		width: 5em;
@@ -263,13 +263,13 @@
 		align-items: center;
 		gap: 6px;
 		height: 30px;
-		font-size: 13px;
+		font-size: var(--text-body);
 	}
 	.ranges {
 		display: flex;
 		flex-direction: column;
 		gap: 4px;
-		font-size: 12px;
+		font-size: var(--text-detail);
 	}
 	/* Same columns as RangeInput, so the headings sit over the inputs. */
 	.columns {
@@ -277,11 +277,11 @@
 		grid-template-columns: 2.6em 5.8em repeat(3, minmax(0, 1fr));
 		gap: 4px;
 		color: var(--muted);
-		font-size: 11px;
+		font-size: var(--text-small);
 	}
 	.note {
 		margin: 0;
-		font-size: 12px;
+		font-size: var(--text-detail);
 		color: var(--muted);
 	}
 	.files {
@@ -289,7 +289,7 @@
 		align-items: center;
 		gap: 10px;
 		flex-wrap: wrap;
-		font-size: 12px;
+		font-size: var(--text-detail);
 	}
 	.upload {
 		position: relative;
@@ -304,7 +304,7 @@
 		cursor: pointer;
 	}
 	.files button {
-		font-size: 12px;
+		font-size: var(--text-detail);
 		padding: 3px 8px;
 	}
 </style>

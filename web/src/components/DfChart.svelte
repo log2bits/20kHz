@@ -114,13 +114,13 @@
 	}
 	.tick {
 		fill: var(--muted);
-		font-size: 11px;
+		font-size: var(--text-small);
 	}
 	figcaption {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 6px 16px;
-		font-size: 13px;
+		font-size: var(--text-body);
 		color: var(--text-secondary);
 	}
 	.readout-hz {

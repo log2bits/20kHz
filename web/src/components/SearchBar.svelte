@@ -73,6 +73,9 @@
 		const list = event.currentTarget;
 		if (list.scrollHeight - list.scrollTop - list.clientHeight < LOAD_MORE_WITHIN_PX) shownCount += PAGE_SIZE;
 	}
+	const placeholder = $derived(
+		database.totals ? `Search ${database.totals.products.toLocaleString('en-US')} headphones, targets...` : 'Search headphones, targets and more',
+	);
 	const hasMeasurements = $derived(database.status === 'ready' || sources.searchEntries.some((entry) => entry.kind === 'measurement'));
 
 	$effect(() => {
@@ -148,11 +151,12 @@
 
 <div class="search" bind:this={root} onfocusout={focusOut}>
 	<div class="bar" class:open>
+		<svg class="glass" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5" /><path d="M11 11l3.5 3.5" /></svg>
 		<input
 			bind:this={input}
 			bind:value={query}
 			type="search"
-			placeholder="Search headphones, targets and more"
+			placeholder={placeholder}
 			aria-label="Search the database"
 			role="combobox"
 			aria-expanded={open}
@@ -164,6 +168,7 @@
 			onclick={() => (open = true)}
 			onkeydown={key}
 		/>
+		{#if !open}<kbd title="Press / to search">/</kbd>{/if}
 		<label class="upload" title="Your own measurement file. Pick two for left and right. You can also drop files on the page.">
 			<span>Upload</span>
 			<input type="file" accept={CURVE_FILES} multiple onchange={upload} />
@@ -284,20 +289,43 @@
 	}
 	.bar {
 		display: flex;
-		border: 1px solid var(--border);
-		border-radius: var(--radius);
-		background: var(--raised);
+		align-items: center;
+		height: 26px;
+		padding-left: 8px;
+		border: 1px solid var(--grid);
+		border-radius: 7px;
+		background: var(--card);
 	}
 	.bar:focus-within {
-		border-color: var(--after);
+		border-color: var(--accent);
+	}
+	.glass {
+		flex: none;
+		width: 12px;
+		height: 12px;
+		fill: none;
+		stroke: var(--faint);
+		stroke-width: 1.8;
+		stroke-linecap: round;
+	}
+	kbd {
+		flex: none;
+		margin-right: 6px;
+		padding: 0 5px;
+		border-radius: 4px;
+		background: var(--grid);
+		color: var(--muted);
+		font: inherit;
+		font-size: var(--text-small);
 	}
 	.bar input[type='search'] {
 		flex: 1;
 		min-width: 0;
+		height: 100%;
 		border: none;
 		background: transparent;
-		padding: 7px 12px;
-		font-size: 14px;
+		padding: 0 8px;
+		font-size: var(--text-body);
 		color: var(--text);
 		outline: none;
 	}
@@ -306,10 +334,12 @@
 		flex: none;
 		display: flex;
 		align-items: center;
-		padding: 0 12px;
-		border-left: 1px solid var(--border);
-		color: var(--text-secondary);
-		font-size: 13px;
+		align-self: stretch;
+		padding: 0 8px;
+		border-left: 1px solid var(--grid);
+		border-radius: 0 7px 7px 0;
+		color: var(--muted);
+		font-size: var(--text-body);
 		cursor: pointer;
 	}
 	.upload:hover {
@@ -344,7 +374,7 @@
 		padding: 2px 2px 6px;
 	}
 	.kinds button {
-		font-size: 12px;
+		font-size: var(--text-detail);
 		padding: 2px 10px;
 		background: transparent;
 		color: var(--text-secondary);
@@ -377,7 +407,7 @@
 	}
 	li.more {
 		display: block;
-		font-size: 12.5px;
+		font-size: var(--text-detail);
 		color: var(--after);
 		margin-bottom: 6px;
 	}
@@ -388,7 +418,7 @@
 		display: contents;
 	}
 	.kind {
-		font-size: 11px;
+		font-size: var(--text-small);
 		color: var(--muted);
 	}
 	.name {
@@ -402,18 +432,18 @@
 		color: var(--text-secondary);
 	}
 	.count {
-		font-size: 11px;
+		font-size: var(--text-small);
 		color: var(--muted);
 		font-family: var(--font-mono);
 	}
 	.state {
-		font-size: 11px;
+		font-size: var(--text-small);
 		color: var(--after);
 	}
 	.detail {
 		grid-column: 2 / -1;
 		min-width: 0;
-		font-size: 11.5px;
+		font-size: var(--text-small);
 		color: var(--muted);
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -421,7 +451,7 @@
 	}
 	.note {
 		margin: 6px 8px;
-		font-size: 12px;
+		font-size: var(--text-detail);
 		color: var(--muted);
 	}
 	/* Stays in view at the bottom of a long list. */
@@ -435,13 +465,13 @@
 		padding: 8px;
 		border-top: 1px solid var(--grid);
 		cursor: pointer;
-		font-size: 13px;
+		font-size: var(--text-body);
 		color: var(--text);
 	}
 	.upload-row:hover {
 		background: var(--selected);
 	}
 	.upload-row .muted {
-		font-size: 11.5px;
+		font-size: var(--text-small);
 	}
 </style>

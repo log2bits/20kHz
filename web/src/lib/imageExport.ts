@@ -35,6 +35,15 @@ const THEME_VARIABLES = [
 	'--series-2',
 	'--series-3',
 	'--series-4',
+	'--curve-1',
+	'--curve-2',
+	'--curve-3',
+	'--curve-4',
+	'--curve-5',
+	'--curve-6',
+	'--curve-7',
+	'--curve-8',
+	'--font-sans',
 ];
 
 function svgText(svg: SVGSVGElement): string {

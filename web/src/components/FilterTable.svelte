@@ -7,54 +7,19 @@
 	import { FREQUENCY_RANGE } from '../lib/plot';
 	import { isIdle, type Studio } from '../lib/studio.svelte';
 	import type { Setup } from '../lib/setup.svelte';
-	import { rangeMax, rangeMin } from '../lib/profileEdit';
-	import type { Filter, Slot, SlotType, ValueRange } from '../lib/types';
+	import { editFilter, frequencyText, gainKnobRange, gainLimits, gainText, isFixed, limitsOf, qText, Q_KNOB_RANGE, turnFilter, TYPE_LABELS, type FilterField } from '../lib/filterKnobs';
+	import type { Filter, SlotType } from '../lib/types';
 
 	let { studio, setup }: { studio: Studio; setup: Setup } = $props();
 
-	const TYPE_LABELS: Record<Filter['type'], string> = {
-		peak: 'Peak',
-		low_shelf: 'Low shelf',
-		high_shelf: 'High shelf',
-		low_pass: 'Low pass',
-		high_pass: 'High pass',
-	};
 	/** Phones get two-letter type names so a row with a type menu still fits. */
 	const SHORT_TYPE_LABELS: Record<Filter['type'], string> = { peak: 'PK', low_shelf: 'LS', high_shelf: 'HS', low_pass: 'LP', high_pass: 'HP' };
 	const narrow = new MediaQuery('max-width: 480px');
 	const typeLabels = $derived(narrow.current ? SHORT_TYPE_LABELS : TYPE_LABELS);
 	/** Knockouts below this rms z change are shown as a dash. */
 	const NEGLIGIBLE_KNOCKOUT = 0.005;
-	/** A dB knob turns over the slot's gain range, but no wider than this, so small gains still show. */
-	const MAX_GAIN_KNOB_DB = 12;
-	/** The Q knob's arc runs on a log scale over this range. */
-	const Q_KNOB_RANGE: [number, number] = [0.1, 10];
-
-	type Field = 'frequency' | 'gain' | 'q';
-
-	function limitsOf(range: ValueRange): [number, number] {
-		return [rangeMin(range), rangeMax(range)];
-	}
-
-	function gainKnobRange(slot: Slot): [number, number] {
-		const span = Math.min(MAX_GAIN_KNOB_DB, Math.max(Math.abs(rangeMin(slot.gain)), Math.abs(rangeMax(slot.gain))));
-		return [-span, studio.cutsOnly ? 0 : span];
-	}
-
-	function gainLimits(slot: Slot): [number, number] {
-		const [low, high] = limitsOf(slot.gain);
-		return [low, studio.cutsOnly ? Math.min(high, 0) : high];
-	}
-
-	function isFixed(range: ValueRange): boolean {
-		return rangeMin(range) === rangeMax(range);
-	}
-
-	/** A knob turned: the same path as dragging the filter's handle on the graph. */
-	function turn(slot: number, field: Field, value: number, phase: 'start' | 'move' | 'end') {
-		const next = { ...filters[slot], [field]: value };
-		studio.drag(slot, phase, next.frequency, next.gain, next.q);
-	}
+	const turn = (slot: number, field: FilterField, value: number, phase: 'start' | 'move' | 'end') => turnFilter(studio, slot, field, value, phase);
+	const edit = (slot: number, field: FilterField, text: string) => editFilter(studio, slot, field, text);
 
 	const cutsOnlyNote = $derived(
 		studio.cutsOnly
@@ -81,14 +46,6 @@
 			(entry) => Math.abs(entry.filter.frequency - filter.frequency) < 0.01 && Math.abs(entry.filter.gain - filter.gain) < 0.001,
 		);
 		return match ? match.knockout_rms_z : null;
-	}
-
-	function edit(slot: number, field: 'frequency' | 'gain' | 'q', text: string) {
-		const value = Number(text);
-		if (!Number.isFinite(value) || (field !== 'gain' && value <= 0)) return;
-		const current = filters[slot];
-		const allowed = field === 'gain' && studio.cutsOnly ? Math.min(value, 0) : value;
-		studio.setFilter(slot, { frequency: current.frequency, gain: current.gain, q: current.q, [field]: allowed });
 	}
 
 	function grab(slot: number, event: PointerEvent & { currentTarget: HTMLElement }) {
@@ -197,7 +154,7 @@
 									log
 									disabled={isFixed(slotLimits.fc)}
 									onturn={(value, phase) => turn(slot, 'frequency', value, phase)}
-									text={filter.frequency.toFixed(0)}
+									text={frequencyText(filter.frequency)}
 									inputLabel="Filter {slot + 1} frequency"
 									onedit={(text) => edit(slot, 'frequency', text)}
 								/>
@@ -206,13 +163,13 @@
 								<KnobInput
 									label="Turn filter {slot + 1} gain"
 									value={filter.gain}
-									range={gainKnobRange(slotLimits)}
-									limits={gainLimits(slotLimits)}
+									range={gainKnobRange(slotLimits, studio.cutsOnly)}
+									limits={gainLimits(slotLimits, studio.cutsOnly)}
 									bipolar
 									resetTo={0}
 									disabled={isFixed(slotLimits.gain)}
 									onturn={(value, phase) => turn(slot, 'gain', value, phase)}
-									text={(Math.round(filter.gain * 10) / 10 || 0).toFixed(1)}
+									text={gainText(filter.gain)}
 									inputLabel="Filter {slot + 1} gain"
 									onedit={(text) => edit(slot, 'gain', text)}
 								/>
@@ -226,7 +183,7 @@
 									log
 									disabled={isFixed(slotLimits.q)}
 									onturn={(value, phase) => turn(slot, 'q', value, phase)}
-									text={filter.q.toFixed(2)}
+									text={qText(filter.q)}
 									inputLabel="Filter {slot + 1} Q"
 									onedit={(text) => edit(slot, 'q', text)}
 								/>
@@ -281,7 +238,7 @@
 	.empty {
 		margin: 8px 0;
 		color: var(--muted);
-		font-size: 13px;
+		font-size: var(--text-body);
 	}
 	.table-wrap {
 		overflow-x: auto;
@@ -289,7 +246,7 @@
 	table {
 		border-collapse: collapse;
 		width: 100%;
-		font-size: 12.5px;
+		font-size: var(--text-detail);
 	}
 	th {
 		text-align: left;
@@ -332,7 +289,7 @@
 		padding: 1px 2px;
 	}
 	.small {
-		font-size: 11px;
+		font-size: var(--text-small);
 		padding: 1px 6px;
 	}
 	/* Both row buttons share a height, so the remove button can be square. */
@@ -409,11 +366,11 @@
 		margin-top: 8px;
 	}
 	.table-actions button {
-		font-size: 12px;
+		font-size: var(--text-detail);
 	}
 	.spare {
 		align-self: center;
-		font-size: 12px;
+		font-size: var(--text-detail);
 		color: var(--muted);
 	}
 	.sr-only {
@@ -425,7 +382,7 @@
 	}
 	@media (max-width: 480px) {
 		table {
-			font-size: 11.5px;
+			font-size: var(--text-small);
 		}
 		.type:not(.editable),
 		.knockout {

@@ -17,7 +17,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: 4px;
-		font-size: 12px;
+		font-size: var(--text-detail);
 	}
 	/* Same columns as RangeInput, so the headings sit over the inputs. */
 	.columns {
@@ -25,7 +25,7 @@
 		grid-template-columns: 2.6em 5.8em repeat(3, minmax(0, 1fr));
 		gap: 4px;
 		color: var(--muted);
-		font-size: 11px;
+		font-size: var(--text-small);
 		margin-top: 2px;
 	}
 </style>
