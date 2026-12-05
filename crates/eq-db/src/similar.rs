@@ -167,6 +167,7 @@ mod tests {
 				.collect(),
 			measurements: Measurements::default(),
 			targets: vec![],
+			diffuse_fields: vec![],
 		}
 	}
 

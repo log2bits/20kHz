@@ -111,6 +111,7 @@ mod tests {
 			],
 			measurements: Measurements { product: vec![0, 0, 1, 2, 3], ..Default::default() },
 			targets: vec![],
+			diffuse_fields: vec![],
 		}
 	}
 

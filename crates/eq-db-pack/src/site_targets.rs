@@ -7,18 +7,14 @@
 use std::collections::HashMap;
 
 use eq_db::catalog::{Category, Compensation, Target, TargetKind};
-use eq_db::grid::{self, GRID_POINTS};
+use eq_db::grid::GRID_POINTS;
 
-use crate::compensation;
+use crate::diffuse_fields;
 use crate::grouping::Grouped;
 use crate::input::{Scrape, TargetRecord};
+use crate::matching::{leveled, rms_difference, SAME_CURVE_RMS_DB};
 use crate::targets::TargetCurves;
 
-/// Copies closer than this, in RMS dB from 20 Hz to 16 kHz after leveling, are one target.
-const SAME_TARGET_RMS_DB: f32 = 0.5;
-const COMPARE_MAX_HZ: f64 = 16000.0;
-const LEVEL_FROM_HZ: f64 = 200.0;
-const LEVEL_TO_HZ: f64 = 2000.0;
 /// Squig marks a target already drawn against Diffuse Field with a delta.
 const DELTA_MARKS: [char; 2] = ['Δ', '∆'];
 
@@ -34,8 +30,8 @@ struct Kept {
 	sites: Vec<usize>,
 }
 
-/// Adds every site's targets to `file`. A site's own Diffuse Field is left out, since it's
-/// what the site's curves come off by, and it's flat once off.
+/// Adds every site's targets to `file`. Diffuse Fields are left out, since the database
+/// lists those on their own.
 pub fn collect(records: &[TargetRecord], grouped: &Grouped, scrape: &Scrape, file: &mut TargetCurves) -> SiteTargets {
 	let sites = &grouped.catalog.sites;
 	let site_of: HashMap<(&str, &str), usize> = sites
@@ -63,9 +59,8 @@ pub fn collect(records: &[TargetRecord], grouped: &Grouped, scrape: &Scrape, fil
 	let mut copies_merged = 0;
 	for site in order {
 		let site_df = grouped.site_dfs[site].as_ref();
-		let own_df = compensation::diffuse_field_name(by_site[site].iter().map(|record| record.name.as_str()));
 		for record in &by_site[site] {
-			if Some(record.name.as_str()) == own_df {
+			if diffuse_fields::is_plain_diffuse_field(&record.name) {
 				continue;
 			}
 			let Some(curve) = scrape.target(record).map(|curve| curve.values).filter(|values| values.len() == GRID_POINTS) else {
@@ -84,7 +79,7 @@ pub fn collect(records: &[TargetRecord], grouped: &Grouped, scrape: &Scrape, fil
 			let category = grouped.site_categories[site];
 			let copies = kept.entry((category, record.name.trim().to_lowercase())).or_default();
 			let is_copy = |copy: &&mut Kept| {
-				rms_difference(&copy.raw, &raw) < SAME_TARGET_RMS_DB || rms_difference(&copy.compensated, &compensated) < SAME_TARGET_RMS_DB
+				rms_difference(&copy.raw, &raw) < SAME_CURVE_RMS_DB || rms_difference(&copy.compensated, &compensated) < SAME_CURVE_RMS_DB
 			};
 			if let Some(copy) = copies.iter_mut().find(is_copy) {
 				copy.sites.push(site);
@@ -127,29 +122,4 @@ pub fn collect(records: &[TargetRecord], grouped: &Grouped, scrape: &Scrape, fil
 	}
 	targets.sort_by(|a, b| (a.category as u8, a.name.to_lowercase()).cmp(&(b.category as u8, b.name.to_lowercase())));
 	SiteTargets { targets, copies_merged }
-}
-
-fn leveled(curve: &[f32]) -> Vec<f32> {
-	let from = grid::index_below(LEVEL_FROM_HZ);
-	let to = grid::index_below(LEVEL_TO_HZ);
-	let level = curve[from..=to].iter().sum::<f32>() / (to - from + 1) as f32;
-	curve.iter().map(|value| value - level).collect()
-}
-
-fn rms_difference(a: &[f32], b: &[f32]) -> f32 {
-	let end = grid::index_below(COMPARE_MAX_HZ);
-	let squared: f32 = a[..=end].iter().zip(&b[..=end]).map(|(a, b)| (a - b).powi(2)).sum();
-	(squared / (end + 1) as f32).sqrt()
-}
-
-#[cfg(test)]
-mod tests {
-	use super::*;
-
-	#[test]
-	fn copies_match_once_leveled() {
-		let curve: Vec<f32> = (0..GRID_POINTS).map(|index| (index as f32 / 30.0).sin()).collect();
-		let louder: Vec<f32> = curve.iter().map(|value| value + 12.0).collect();
-		assert!(rms_difference(&leveled(&curve), &leveled(&louder)) < 1e-4);
-	}
 }

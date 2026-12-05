@@ -1,14 +1,22 @@
 // Where curves come from: the search's entries, the measurement database, and files. Each
 // adds to the library with its DF picked and its source credited.
 
-import { databaseTargetEntries, type CatalogEntry } from './catalog';
+import { compensationEntries, databaseTargetEntries, type CatalogEntry } from './catalog';
 import { averageCurves } from './core';
-import { compensationWarning, MeasurementDb, productName, type MeasurementInfo, type ProductCategory, type ProductSummary } from './database.svelte';
+import {
+	compensationWarning,
+	databaseDfId,
+	MeasurementDb,
+	productName,
+	type MeasurementInfo,
+	type ProductCategory,
+	type ProductSummary,
+} from './database.svelte';
 import { tagList } from './expression';
-import { NO_COMPENSATION, SOURCE_COMPENSATION, type Library, type LibraryItem, type NewItem } from './library.svelte';
+import { NO_COMPENSATION, type Library, type LibraryItem, type NewItem } from './library.svelte';
 import { curveFromFiles, fetchCurve, fetchExampleCurve, type Example, type LoadedCurve } from './loading';
 import type { Setup } from './setup.svelte';
-import type { Curve, Rig } from './types';
+import type { Curve, NamedCurve, Rig } from './types';
 
 /** The search id of a database measurement, so the list knows it's on the graph. */
 export function databaseEntryId(measurement: number): string {
@@ -34,20 +42,40 @@ export class Sources {
 	loading = $state<string[]>([]);
 	/** The headphone measurement database. */
 	readonly database = new MeasurementDb();
-	/** The database's targets and bounds, then everything else the search finds. */
-	readonly searchEntries = $derived([...databaseTargetEntries(this.database.targets), ...this.catalog]);
+	/** The database's targets and bounds, every DF, then the static index. */
+	readonly searchEntries = $derived.by(() => [
+		...databaseTargetEntries(this.database.targets, (index) => this.database.dfId(index)),
+		...compensationEntries(this.setup.compensations),
+		...this.catalog,
+	]);
 
 	constructor(
 		private library: Library,
 		private setup: Setup,
 	) {}
 
-	/** Loads the database and hands its measurement spreads to the library. */
+	/** Loads the database, adds its DFs to the DF list and hands its measurement spreads to the library. */
 	async loadDatabase(): Promise<void> {
 		await this.database.load();
+		this.addDatabaseDfs();
 		const { iem, headphones } = this.database.spreads;
 		this.library.spreads = { iem, headphones };
 		this.library.sync();
+	}
+
+	/** A database DF that matches a built-in only adds who publishes it to the built-in's note. */
+	private addDatabaseDfs(): void {
+		const added: NamedCurve[] = [];
+		for (const df of this.database.diffuseFields) {
+			const builtin = this.setup.compensations.find((compensation) => compensation.id === df.builtin);
+			if (builtin) {
+				builtin.note = `${builtin.note} ${df.credit}.`;
+				continue;
+			}
+			const curve = { ...df.points, meta: { ...df.points.meta, kind: df.category === 'headphones' ? 'over_ear' : 'iem' } } as Curve;
+			added.push({ id: databaseDfId(df), name: df.name, note: `${df.credit}.`, curve, estimated: df.kind !== 'target' });
+		}
+		this.setup.compensations = [...this.setup.compensations, ...added];
 	}
 
 	/** Runs `work` with `id` marked as loading. A failure goes to the library's error line. */
@@ -112,17 +140,16 @@ export class Sources {
 			if (entry.databaseTarget !== undefined) {
 				const { curves, df } = this.database.targetCurves(entry.databaseTarget);
 				const loaded = curves.map((curve) => credited({ curve, note: entry.source ?? '', warnings: [] }));
-				const sourceDf = df && { curve: df, note: `The DF of the rig ${entry.source ?? 'its site'} drew it on.`, warnings: [] };
-				const fromDatabase = { ...fromEntry, sourceDf };
+				const fromDatabase = { ...fromEntry, df: df ?? NO_COMPENSATION };
 				if (entry.kind === 'bounds') this.library.add({ ...fromDatabase, kind: 'bounds', upper: loaded[0], lower: loaded[1] });
 				else this.library.add({ ...fromDatabase, kind: 'curve', source: loaded[0] });
 			} else if (entry.kind === 'bounds') {
 				const [upper, lower] = await Promise.all([fetchCurve([entry.upper!]), fetchCurve([entry.lower!])]);
 				this.library.add({ ...fromEntry, kind: 'bounds', upper: credited(upper), lower: credited(lower) });
 			} else if (entry.kind === 'compensation') {
-				const builtin = this.setup.compensations.find((compensation) => compensation.id === entry.builtinId);
-				if (!builtin) throw new Error(`${entry.name} isn't built in`);
-				const source = { curve: structuredClone($state.snapshot(builtin.curve)) as Curve, note: builtin.note ?? 'Built in', warnings: [] };
+				const compensation = this.setup.compensations.find((compensation) => compensation.id === entry.compensationId);
+				if (!compensation) throw new Error(`${entry.name} isn't in the DF list`);
+				const source = { curve: structuredClone($state.snapshot(compensation.curve)) as Curve, note: compensation.note ?? '', warnings: [] };
 				this.library.add({ name: entry.name, catalogId: entry.id, kind: 'curve', source: credited(source) });
 			} else {
 				this.library.add({ ...fromEntry, kind: 'curve', source: credited(await fetchCurve(entry.files ?? [])) });
@@ -137,13 +164,11 @@ export class Sources {
 		const curve = channels.length > 1 ? averageCurves(channels) : channels[0];
 		curve.meta = { ...channels[0].meta, name, channel: channels.length > 1 ? 'average' : channels[0].meta.channel };
 		const note = `${info.label}, from ${info.site}${channels.length > 1 ? ', left and right averaged' : ''}`;
-		const sourceNote = compensation === 'target' ? `${info.site}'s own DF target.` : (compensationWarning(compensation, info.site) ?? '');
 		return {
 			kind: 'curve',
 			name,
 			catalogId: databaseEntryId(info.measurement),
-			df: df ? SOURCE_COMPENSATION : databaseDf(curve.meta.rig, product.category),
-			sourceDf: df && { curve: df, note: sourceNote, warnings: [] },
+			df: df ?? databaseDf(curve.meta.rig, product.category),
 			warning: df ? compensationWarning(compensation, info.site) : "The site's DF isn't known, so this guesses one from the rig.",
 			source: { curve, note, warnings: [] },
 		};

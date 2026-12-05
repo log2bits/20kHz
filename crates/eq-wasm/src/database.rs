@@ -5,7 +5,7 @@
 use eq_core::curve::{Channel, CurveMeta, DeviceKind, Domain, Rig};
 use eq_core::Curve;
 use eq_db::blob::CurveBlob;
-use eq_db::catalog::{self, Catalog, Category, Compensation, Target};
+use eq_db::catalog::{self, Catalog, Category, Compensation, DiffuseField, Target};
 use eq_db::grid;
 use eq_db::search::SearchIndex;
 use eq_db::similar::{self, Shapes};
@@ -20,7 +20,7 @@ pub struct MeasurementDatabase {
 	index: SearchIndex,
 	shapes: Shapes,
 	curves: Option<CurveBlob>,
-	/// Targets, bounds and each site's Diffuse Field.
+	/// Targets, bounds and Diffuse Fields.
 	target_curves: CurveBlob,
 	first_curves: Vec<u32>,
 	by_product: Vec<Vec<u32>>,
@@ -70,16 +70,26 @@ struct ProductDetail<'a> {
 struct Channels {
 	left: Option<Curve>,
 	right: Option<Curve>,
-	/// The Diffuse Field of the site's rig, to take off.
-	df: Option<Curve>,
+	/// The site's Diffuse Field, by index into `diffuse_fields`.
+	df: Option<u32>,
 	compensation: Compensation,
 }
 
 #[derive(Serialize)]
 struct TargetCurves {
 	curves: Vec<Curve>,
-	/// The Diffuse Field of the rig it was drawn on. Null when it's already compensated.
-	df: Option<Curve>,
+	/// The Diffuse Field of the rig it was drawn on, by index into `diffuse_fields`. Null
+	/// when it's already compensated.
+	df: Option<u32>,
+}
+
+#[derive(Serialize)]
+struct DiffuseFieldCurve<'a> {
+	index: usize,
+	#[serde(flatten)]
+	entry: &'a DiffuseField,
+	/// The curve itself. `curve` is its place in the targets file.
+	points: Curve,
 }
 
 #[derive(Serialize)]
@@ -109,10 +119,13 @@ impl MeasurementDatabase {
 			.targets
 			.iter()
 			.map(|target| target.first_curve as usize + target.kind.curve_count())
-			.chain(catalog.sites.iter().filter_map(|site| site.df).map(|df| df as usize + 1))
+			.chain(catalog.diffuse_fields.iter().map(|field| field.curve as usize + 1))
 			.max()
 			.unwrap_or(0);
-		if shapes.len() != catalog.products.len() || target_curves.len() < target_curves_needed {
+		let fields_needed =
+			catalog.sites.iter().filter_map(|site| site.df).chain(catalog.targets.iter().filter_map(|target| target.df)).max();
+		let fields_missing = fields_needed.is_some_and(|needed| needed as usize >= catalog.diffuse_fields.len());
+		if shapes.len() != catalog.products.len() || target_curves.len() < target_curves_needed || fields_missing {
 			return Err(JsError::new("the database files are from different builds"));
 		}
 		let index = SearchIndex::new(&catalog);
@@ -212,8 +225,22 @@ impl MeasurementDatabase {
 		let curves = (first..first + entry.kind.curve_count())
 			.map(|index| self.target_curve(index as u32, meta.clone()))
 			.collect::<JsResult<Vec<Curve>>>()?;
-		let df = self.df_curve(entry.df, &format!("Diffuse Field for {}", entry.name))?;
-		Ok(to_json(&TargetCurves { curves, df }))
+		Ok(to_json(&TargetCurves { curves, df: entry.df }))
+	}
+
+	/// `[DiffuseField + index + points]`: every Diffuse Field the database takes off curves,
+	/// each with its curve.
+	pub fn diffuse_fields(&mut self) -> JsResult<String> {
+		let fields = self.catalog.diffuse_fields.clone();
+		let all = fields
+			.iter()
+			.enumerate()
+			.map(|(index, entry)| {
+				let meta = CurveMeta { name: entry.name.clone(), domain: Domain::Raw, source: entry.credit.clone(), ..Default::default() };
+				Ok(DiffuseFieldCurve { index, entry, points: self.target_curve(entry.curve, meta)? })
+			})
+			.collect::<JsResult<Vec<_>>>()?;
+		Ok(to_json(&all))
 	}
 
 	/// `[ProductSummary + distance_db]`: products of `category` ("iem", "earbuds" or
@@ -245,7 +272,7 @@ impl MeasurementDatabase {
 	}
 
 	/// `{left, right, df, compensation}`: each channel a `Curve` or null, and the site's
-	/// Diffuse Field with where it came from.
+	/// Diffuse Field by index with where it came from.
 	pub fn curves(&mut self, measurement: usize) -> JsResult<String> {
 		if measurement >= self.catalog.measurement_count() {
 			return Err(JsError::new(&format!("no measurement {measurement}")));
@@ -264,8 +291,7 @@ impl MeasurementDatabase {
 		let left = read(channels & catalog::LEFT != 0)?;
 		let right = read(channels & catalog::RIGHT != 0)?;
 		let site = &self.catalog.sites[self.catalog.measurements.site[measurement] as usize];
-		let (site_df, compensation) = (site.df, site.compensation);
-		let df = self.df_curve(site_df, &format!("{} Diffuse Field", site.name))?;
+		let (df, compensation) = (site.df, site.compensation);
 		let to_curve = |values: Vec<f32>, channel: Channel| self.to_curve(measurement, values, channel);
 		Ok(to_json(&Channels {
 			left: left.map(|values| to_curve(values, Channel::Left)),
@@ -280,12 +306,6 @@ impl MeasurementDatabase {
 	fn target_curve(&mut self, index: u32, meta: CurveMeta) -> JsResult<Curve> {
 		let values = self.target_curves.curve(index as usize).map_err(fail)?;
 		Ok(Curve { frequencies: grid::frequencies(), values: values.into_iter().map(f64::from).collect(), meta, history: Vec::new() })
-	}
-
-	fn df_curve(&mut self, index: Option<u32>, name: &str) -> JsResult<Option<Curve>> {
-		let Some(index) = index else { return Ok(None) };
-		let meta = CurveMeta { name: name.to_string(), domain: Domain::Raw, ..Default::default() };
-		self.target_curve(index, meta).map(Some)
 	}
 
 	fn check_product(&self, product: usize) -> JsResult<()> {

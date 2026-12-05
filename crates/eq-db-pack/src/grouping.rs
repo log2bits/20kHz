@@ -6,11 +6,11 @@ use std::fmt::Write;
 use std::path::Path;
 
 use eq_db::catalog::{self, Catalog, Category, Compensation, Measurements, Product, Rig, Site};
-use eq_db::grid::GRID_POINTS;
 use eq_db::similar;
 use serde::Deserialize;
 
 use crate::compensation::{self, Measured};
+use crate::diffuse_fields::{self, SiteFacts};
 use crate::input::{Record, Scrape, SiteInfo, TargetRecord};
 use crate::naming::{self, Brands, ParsedName};
 use crate::spread::{self, Spread};
@@ -57,6 +57,8 @@ pub struct Grouped {
 	pub site_folders: Vec<String>,
 	pub site_categories: Vec<Category>,
 	pub site_dfs: Vec<Option<Vec<f32>>>,
+	/// Each of the catalog's Diffuse Fields as a curve, in its order.
+	pub diffuse_field_curves: Vec<Vec<f32>>,
 	/// How much measurements of one product disagree, per category.
 	pub spreads: Vec<Spread>,
 }
@@ -198,8 +200,14 @@ pub fn group(
 		product.category = most_common(categories);
 	}
 
-	let site_targets: Vec<Option<Vec<f32>>> =
-		catalog_sites.iter().zip(&site_folders).map(|(site, folder)| diffuse_field_target(&site.source, folder, targets, scrape)).collect();
+	let site_categories: Vec<Category> = catalog_sites
+		.iter()
+		.zip(&site_folders)
+		.map(|(site, folder)| site_category(&site.source, site_info.get(&(site.source.as_str(), folder.as_str())).copied()))
+		.collect();
+	let site_rig_labels = most_common_rig_labels(catalog_sites.len(), &measurements, &rigs);
+	let mut site_measurements = vec![0; catalog_sites.len()];
+	measurements.site.iter().for_each(|&site| site_measurements[site as usize] += 1);
 	let measured: Vec<Measured> = entries
 		.iter()
 		.enumerate()
@@ -209,15 +217,23 @@ pub fn group(
 			curve: &entry.average,
 		})
 		.collect();
-	let compensated = compensation::compensate(&measured, &site_targets);
-	for (site, kind) in catalog_sites.iter_mut().zip(&compensated.site_compensation) {
-		site.compensation = *kind;
-	}
-	let site_categories: Vec<Category> = catalog_sites
+	let site_facts: Vec<SiteFacts> = catalog_sites
 		.iter()
-		.zip(&site_folders)
-		.map(|(site, folder)| site_category(&site.source, sites.iter().find(|info| info.source == site.source && &info.folder == folder)))
+		.enumerate()
+		.map(|(index, site)| SiteFacts {
+			site,
+			folder: &site_folders[index],
+			category: site_categories[index],
+			rig_label: &site_rig_labels[index],
+		})
 		.collect();
+	let published = diffuse_fields::published(&site_facts, targets, scrape);
+	let compensated = compensation::compensate(&measured, &published.site_curves());
+	let fields = diffuse_fields::all(published, &site_facts, &compensated.site_compensation, &compensated.site_dfs, &site_measurements);
+	for (index, site) in catalog_sites.iter_mut().enumerate() {
+		site.compensation = compensated.site_compensation[index];
+		site.df = fields.site_df[index];
+	}
 	let spreads = spread::spreads(&measured, &measurements.product, &compensated.site_dfs);
 	let shapes = mean_shapes(products.len(), &measurements.product, &compensated.shapes);
 	let family_shapes = mean_shapes(family_keys.len(), &products_to_families(&products, &measurements.product), &compensated.shapes);
@@ -234,6 +250,7 @@ pub fn group(
 		products,
 		measurements,
 		targets: Vec::new(),
+		diffuse_fields: fields.list,
 	};
 	Grouped {
 		catalog,
@@ -248,6 +265,7 @@ pub fn group(
 		site_folders,
 		site_categories,
 		site_dfs: compensated.site_dfs,
+		diffuse_field_curves: fields.curves,
 		spreads,
 	}
 }
@@ -420,11 +438,21 @@ fn most_common(categories: &[Category]) -> Category {
 		.unwrap_or(Category::Iem)
 }
 
-fn diffuse_field_target(source: &str, folder: &str, targets: &[TargetRecord], scrape: &Scrape) -> Option<Vec<f32>> {
-	let here: Vec<&TargetRecord> = targets.iter().filter(|target| target.source == source && target.folder == folder).collect();
-	let name = compensation::diffuse_field_name(here.iter().map(|target| target.name.as_str()))?;
-	let target = here.into_iter().find(|target| target.name == name)?;
-	scrape.target(target).map(|curve| curve.values).filter(|values| values.len() == GRID_POINTS)
+/// Per site, the rig label most of its measurements carry.
+fn most_common_rig_labels(site_count: usize, measurements: &Measurements, rigs: &[Rig]) -> Vec<String> {
+	let mut counts: Vec<HashMap<u8, usize>> = vec![HashMap::new(); site_count];
+	for (&site, &rig) in measurements.site.iter().zip(&measurements.rig) {
+		*counts[site as usize].entry(rig).or_default() += 1;
+	}
+	counts
+		.into_iter()
+		.map(|by_rig| {
+			by_rig
+				.into_iter()
+				.max_by_key(|(rig, count)| (*count, *rig))
+				.map_or_else(String::new, |(rig, _)| rigs[rig as usize].label.clone())
+		})
+		.collect()
 }
 
 /// Each group's shape: the average of its members' shapes, when any have one.

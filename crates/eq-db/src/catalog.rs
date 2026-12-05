@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::DbError;
 
-pub const CATALOG_FORMAT: u32 = 3;
+pub const CATALOG_FORMAT: u32 = 4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -30,9 +30,27 @@ pub struct Site {
 	/// Where its Diffuse Field came from: the site's own target, or one estimated from its
 	/// measurements when it ships none.
 	pub compensation: Compensation,
-	/// That Diffuse Field, as a curve in the targets file.
+	/// That Diffuse Field, as an index into the catalog's `diffuse_fields`.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub df: Option<u32>,
+}
+
+/// One rig's Diffuse Field. Sites publish the same few files, so each distinct curve is kept
+/// once with every site that publishes it. A site without one gets an estimate.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DiffuseField {
+	pub name: String,
+	/// Target when sites publish it, Estimated when it comes from one site's measurements,
+	/// None for the typical one sites with too few measurements share.
+	pub kind: Compensation,
+	pub category: Category,
+	/// Where it came from, for credit.
+	pub credit: String,
+	/// Its curve in the targets file.
+	pub curve: u32,
+	/// The app's built-in DF with the same curve, by id. The app lists that one instead.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub builtin: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -85,7 +103,7 @@ pub struct Target {
 	pub url: String,
 	/// Its curves in the targets file: one for a curve, upper then lower for bounds.
 	pub first_curve: u32,
-	/// The Diffuse Field of the rig it was drawn on, as a curve in the targets file.
+	/// The Diffuse Field of the rig it was drawn on, as an index into `diffuse_fields`.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub df: Option<u32>,
 	/// How many sites publish it, a rough guide to how well known it is.
@@ -137,6 +155,8 @@ pub struct Catalog {
 	pub measurements: Measurements,
 	#[serde(default)]
 	pub targets: Vec<Target>,
+	#[serde(default)]
+	pub diffuse_fields: Vec<DiffuseField>,
 }
 
 impl Catalog {
@@ -222,6 +242,7 @@ mod tests {
 				sites: 1,
 				dev_only: true,
 			}],
+			diffuse_fields: vec![],
 		};
 		assert_eq!(catalog.curve_count(), 4);
 		assert_eq!(catalog.first_curves(), vec![0, 2, 3]);

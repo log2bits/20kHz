@@ -3,8 +3,10 @@
 //! cargo run --release -p eq-db-pack -- --scrape scraper/out --dest web/public/db
 
 mod compensation;
+mod diffuse_fields;
 mod grouping;
 mod input;
+mod matching;
 mod naming;
 mod site_targets;
 mod spread;
@@ -109,8 +111,8 @@ fn run() -> Result<(), String> {
 	};
 	let mut grouped = grouping::group(&records, &curves, &sites, &targets, &scrape, &aliases);
 	let mut target_curves = TargetCurves::default();
-	for (site, df) in grouped.catalog.sites.iter_mut().zip(&grouped.site_dfs) {
-		site.df = df.clone().map(|curve| target_curves.push(curve));
+	for (field, curve) in grouped.catalog.diffuse_fields.iter_mut().zip(&grouped.diffuse_field_curves) {
+		field.curve = target_curves.push(curve.clone());
 	}
 	let listed = targets::load(&options.targets, Path::new("."), options.include_dev_only, &mut target_curves)?;
 	let from_sites = site_targets::collect(&targets, &grouped, &scrape, &mut target_curves);

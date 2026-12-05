@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { CUSTOM_COMPENSATION, NO_COMPENSATION, SOURCE_COMPENSATION } from '../lib/library.svelte';
+	import { CUSTOM_COMPENSATION, NO_COMPENSATION } from '../lib/library.svelte';
 	import type { LoadedCurve } from '../lib/loading';
 	import type { NamedCurve } from '../lib/types';
 
@@ -7,20 +7,19 @@
 		compensations,
 		value,
 		customDf,
-		sourceDf = null,
 		onchoose,
 		onupload,
 	}: {
 		compensations: NamedCurve[];
 		value: string;
 		customDf: LoadedCurve | null;
-		/** The DF that came with the curve from the database, offered first when there is one. */
-		sourceDf?: LoadedCurve | null;
 		onchoose: (id: string) => void;
 		onupload: (files: File[]) => void;
 	} = $props();
 
 	const note = $derived(compensations.find((compensation) => compensation.id === value)?.note);
+	const published = $derived(compensations.filter((compensation) => !compensation.estimated));
+	const estimated = $derived(compensations.filter((compensation) => compensation.estimated));
 
 	function upload(event: Event & { currentTarget: HTMLInputElement }) {
 		const files = [...(event.currentTarget.files ?? [])];
@@ -32,16 +31,23 @@
 <label class="field">
 	<span>Measured on (DF compensation)</span>
 	<select {value} onchange={(event) => onchoose(event.currentTarget.value)}>
-		{#if sourceDf}<option value={SOURCE_COMPENSATION}>{sourceDf.curve.meta.name}</option>{/if}
 		<option value={NO_COMPENSATION}>None, already compensated</option>
-		{#each compensations as compensation (compensation.id)}
-			<option value={compensation.id}>{compensation.name}</option>
-		{/each}
+		<optgroup label="Published for a rig">
+			{#each published as compensation (compensation.id)}
+				<option value={compensation.id}>{compensation.name}</option>
+			{/each}
+		</optgroup>
+		{#if estimated.length > 0}
+			<optgroup label="Estimated for a site without one">
+				{#each estimated as compensation (compensation.id)}
+					<option value={compensation.id}>{compensation.name}</option>
+				{/each}
+			</optgroup>
+		{/if}
 		<option value={CUSTOM_COMPENSATION}>Upload a DF curve</option>
 	</select>
 </label>
 {#if note}<p class="note">{note}</p>{/if}
-{#if value === SOURCE_COMPENSATION && sourceDf}<p class="note">{sourceDf.note}</p>{/if}
 {#if value === CUSTOM_COMPENSATION}
 	<label class="field">
 		<span>DF curve</span>

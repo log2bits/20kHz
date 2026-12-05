@@ -14,8 +14,6 @@ import type { Curve, CurveMeta } from './types';
 
 export const NO_COMPENSATION = 'none';
 export const CUSTOM_COMPENSATION = 'custom';
-/** The DF the curve's own site publishes, or one estimated from its measurements. */
-export const SOURCE_COMPENSATION = 'source';
 /** 1/N octave. 0 is no smoothing. */
 export const SMOOTHING_CHOICES = [0, 3, 6, 12, 24, 48];
 /** Light enough to keep every real feature, enough to take the measurement noise off. */
@@ -33,11 +31,9 @@ interface ItemCommon {
 	tag: number;
 	name: string;
 	display: Display;
-	/** NO_COMPENSATION, a built-in DF's id, SOURCE_COMPENSATION or CUSTOM_COMPENSATION. */
+	/** NO_COMPENSATION, a DF's id in the list, or CUSTOM_COMPENSATION. */
 	df: string;
 	customDf: LoadedCurve | null;
-	/** The DF that came with it from the database, if any. */
-	sourceDf: LoadedCurve | null;
 	smoothing: number;
 	/** Shifted so it averages 0 dB from 200 Hz to 2 kHz, to line up with the others. */
 	leveled: boolean;
@@ -165,7 +161,6 @@ export class Library {
 	dfCurve(item: LibraryItem): Curve | null {
 		if (item.kind === 'expression') return null;
 		if (item.df === CUSTOM_COMPENSATION) return item.customDf?.curve ?? null;
-		if (item.df === SOURCE_COMPENSATION) return item.sourceDf?.curve ?? null;
 		return this.setup.compensations.find((compensation) => compensation.id === item.df)?.curve ?? null;
 	}
 
@@ -258,7 +253,6 @@ export class Library {
 			display: 'solid',
 			df: NO_COMPENSATION,
 			customDf: null,
-			sourceDf: null,
 			smoothing: fields.kind === 'expression' ? 0 : DEFAULT_SMOOTHING,
 			leveled: true,
 			adjust: { ...NO_ADJUSTMENTS },

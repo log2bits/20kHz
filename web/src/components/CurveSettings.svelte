@@ -80,7 +80,6 @@
 			{compensations}
 			value={item.df}
 			customDf={item.customDf}
-			sourceDf={item.sourceDf}
 			onchoose={(id) => library.chooseDf(item.id, id)}
 			onupload={(files) => sources.uploadDf(item.id, files)}
 		/>

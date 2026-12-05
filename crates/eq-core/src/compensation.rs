@@ -16,18 +16,18 @@ pub struct BuiltinCompensation {
 pub const BUILTIN_COMPENSATIONS: &[BuiltinCompensation] = &[
 	BuiltinCompensation {
 		id: "5128",
-		name: "5128 DF (over-ear)",
+		name: "5128 DF",
 		rig: Rig::Bk5128,
 		kind: DeviceKind::OverEar,
-		note: "Bruel & Kjaer 5128 head, for over-ear headphones.",
+		note: "Bruel & Kjaer 5128 head.",
 		text: include_str!("../assets/compensation/5128_over_ear.txt"),
 	},
 	BuiltinCompensation {
 		id: "iem",
-		name: "IEM DF",
+		name: "ISO 11904-1 DF",
 		rig: Rig::Other,
 		kind: DeviceKind::Iem,
-		note: "For in-ears on 711-style couplers.",
+		note: "squig.link's stock \"Diffuse Field\", which most IEM sites use. It matches AutoEQ's ISO 11904-1 average of real ears within 0.2 dB.",
 		text: include_str!("../assets/compensation/iem.txt"),
 	},
 	BuiltinCompensation {
@@ -37,14 +37,6 @@ pub const BUILTIN_COMPENSATIONS: &[BuiltinCompensation] = &[
 		kind: DeviceKind::OverEar,
 		note: "GRAS KEMAR head, from AutoEQ.",
 		text: include_str!("../assets/compensation/gras_kemar.csv"),
-	},
-	BuiltinCompensation {
-		id: "iso",
-		name: "ISO 11904-1 DF",
-		rig: Rig::Other,
-		kind: DeviceKind::OverEar,
-		note: "The ISO 11904-1 average of real ears, from AutoEQ.",
-		text: include_str!("../assets/compensation/iso_11904_1.csv"),
 	},
 ];
 

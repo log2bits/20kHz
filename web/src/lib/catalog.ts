@@ -2,9 +2,8 @@
 // and bounds, and the static index under /catalog/. Every entry says where it came from, so
 // the graph can credit it.
 
-import { builtinCompensations } from "./core";
 import type { DatabaseTarget } from "./database.svelte";
-import type { DeviceKind, Rig } from "./types";
+import type { DeviceKind, NamedCurve, Rig } from "./types";
 
 export type EntryKind = "measurement" | "target" | "bounds" | "compensation";
 
@@ -35,7 +34,7 @@ export interface CatalogEntry {
   keywords?: string[];
   rig?: Rig;
   deviceKind?: DeviceKind;
-  /** The built-in DF a raw curve loses. Left out when it's already compensated. */
+  /** The id of the DF a raw curve loses. Left out when it's already compensated. */
   df?: string;
   source?: string;
   measurer?: string;
@@ -43,8 +42,8 @@ export interface CatalogEntry {
   files?: string[];
   upper?: string;
   lower?: string;
-  /** A built-in DF curve's id, for compensation entries. */
-  builtinId?: string;
+  /** The DF's id in the DF list, for compensation entries. */
+  compensationId?: string;
   /** A target or bounds in the measurement database. */
   databaseTarget?: number;
   /** Breaks ties in the results, like how many sites publish a target. */
@@ -56,14 +55,17 @@ interface CatalogIndex {
 }
 
 const CATALOG_URL = `${import.meta.env.BASE_URL}catalog/`;
-function compensationEntries(): CatalogEntry[] {
-  return builtinCompensations().map((compensation) => ({
+
+/** Every DF in the list, built in or from the database, as search entries. */
+export function compensationEntries(compensations: NamedCurve[]): CatalogEntry[] {
+  return compensations.map((compensation) => ({
     id: `df-${compensation.id}`,
     kind: "compensation",
     name: compensation.name,
-    keywords: ["diffuse field", "df", "compensation", compensation.note ?? ""],
+    keywords: ["diffuse field", "df", "compensation", compensation.estimated ? "estimated" : ""],
+    deviceKind: compensation.curve.meta.kind,
     source: compensation.note,
-    builtinId: compensation.id,
+    compensationId: compensation.id,
   }));
 }
 
@@ -86,8 +88,8 @@ async function fetchIndex(): Promise<CatalogEntry[]> {
   }
 }
 
-/** The database's targets and bounds as search entries. */
-export function databaseTargetEntries(targets: DatabaseTarget[]): CatalogEntry[] {
+/** The database's targets and bounds as search entries. `dfId` turns a DF index into its id. */
+export function databaseTargetEntries(targets: DatabaseTarget[], dfId: (index: number | undefined) => string | null): CatalogEntry[] {
   return targets.map((target) => ({
     id: `db-target-${target.target}`,
     kind: target.kind === "bounds" ? "bounds" : "target",
@@ -95,17 +97,15 @@ export function databaseTargetEntries(targets: DatabaseTarget[]): CatalogEntry[]
     keywords: [target.credit, target.dev_only ? "dev only" : ""],
     deviceKind: target.category === "headphones" ? "over_ear" : "iem",
     source: target.dev_only ? `${target.credit}, dev server only` : target.credit,
-    // The DF comes with it from the database.
-    df: target.df !== undefined ? "source" : undefined,
+    df: dfId(target.df) ?? undefined,
     databaseTarget: target.target,
     popularity: target.sites ?? 1,
   }));
 }
 
-/** Every entry the search can find. Call once the wasm core is loaded. */
+/** The static index's entries. */
 export async function loadCatalog(): Promise<CatalogEntry[]> {
-  const stored = await fetchIndex();
-  return [...stored, ...compensationEntries()];
+  return fetchIndex();
 }
 
 /** One line under the name: the rig, raw or compensated, and the source. */

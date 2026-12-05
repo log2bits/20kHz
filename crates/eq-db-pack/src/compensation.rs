@@ -12,22 +12,6 @@ use eq_db::similar;
 /// Fewer measurements than this give too noisy a typical curve to estimate a target from.
 const MIN_MEASUREMENTS_TO_ESTIMATE: usize = 20;
 
-/// Picks a site's Diffuse Field target by name. Deltas, tilts, and targets with added bass or
-/// treble aren't plain Diffuse Field.
-pub fn diffuse_field_name<'a>(names: impl IntoIterator<Item = &'a str>) -> Option<&'a str> {
-	let mut candidates: Vec<&str> = names.into_iter().filter(|name| is_plain_diffuse_field(name)).collect();
-	candidates.sort_by_key(|name| (!name.eq_ignore_ascii_case("Diffuse Field"), name.len()));
-	candidates.first().copied()
-}
-
-fn is_plain_diffuse_field(name: &str) -> bool {
-	let lower = name.to_lowercase();
-	let says_df = lower.contains("diffuse")
-		|| lower.split(|character: char| !character.is_ascii_alphanumeric()).any(|word| word == "df" || word.ends_with("df"));
-	const NOT_PLAIN: &[&str] = &["Δ", "∆", "tilt", "db", "harman", "popavg", "neutral", "personal", "filters"];
-	says_df && !NOT_PLAIN.iter().any(|marker| lower.contains(&marker.to_lowercase()))
-}
-
 /// The pointwise median of curves, all on the grid.
 fn median_curve(curves: &[&[f32]]) -> Vec<f32> {
 	(0..GRID_POINTS)
@@ -120,14 +104,6 @@ pub fn compensate(measured: &[Measured], site_targets: &[Option<Vec<f32>>]) -> C
 #[cfg(test)]
 mod tests {
 	use super::*;
-
-	#[test]
-	fn plain_diffuse_field_targets_are_picked_by_name() {
-		assert_eq!(diffuse_field_name(["Harman", "KEMAR-DF (KB50XX)", "Diffuse Field"]), Some("Diffuse Field"));
-		assert_eq!(diffuse_field_name(["Δ 5128 DF", "5128 DF", "10dB Tilt KEMAR DF"]), Some("5128 DF"));
-		assert_eq!(diffuse_field_name(["∆ 5128DF for 711 - 10dB Tilt", "PopAvg-DF Hpcom", "IEF Neutral"]), None);
-		assert_eq!(diffuse_field_name(["ISO 11904-2 DF"]), Some("ISO 11904-2 DF"));
-	}
 
 	#[test]
 	fn a_site_without_a_target_gets_one_estimated_from_its_curves() {

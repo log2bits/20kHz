@@ -51,7 +51,7 @@ export interface ProductDetail extends ProductSummary {
 
 export interface DatabaseTarget {
 	target: number;
-	/** Its rig's Diffuse Field in the targets file. Left out when it's already compensated. */
+	/** Its rig's Diffuse Field, by index into the database's DF list. Left out when it's already compensated. */
 	df?: number;
 	/** How many sites publish it. */
 	sites?: number;
@@ -63,24 +63,42 @@ export interface DatabaseTarget {
 	dev_only?: boolean;
 }
 
-/** One measurement's channels, and its site's DF with where that came from. */
+/** One measurement's channels, and its site's DF id with where that came from. */
 export interface MeasurementCurves {
 	channels: Curve[];
-	df: Curve | null;
+	df: string | null;
 	compensation: Compensation;
 }
 
 export interface TargetCurves {
 	/** One for a target, upper then lower for bounds. */
 	curves: Curve[];
-	/** The DF of the rig it was drawn on. Null when it's already compensated. */
-	df: Curve | null;
+	/** The DF id of the rig it was drawn on. Null when it's already compensated. */
+	df: string | null;
+}
+
+/** One Diffuse Field the database takes off curves. Sites share a few, so each is listed once. */
+export interface DatabaseDf {
+	index: number;
+	name: string;
+	/** 'target' when sites publish it, 'estimated' from one site's measurements, 'none' for the typical one. */
+	kind: Compensation;
+	category: ProductCategory;
+	credit: string;
+	/** The app's built-in DF with the same curve, which stands in for it. */
+	builtin?: string;
+	points: Curve;
+}
+
+/** A database DF's id in the DF list. One that matches a built-in is the built-in. */
+export function databaseDfId(df: DatabaseDf): string {
+	return df.builtin ?? `db-df-${df.index}`;
 }
 
 /** Why a site's DF may be off, or null when it's the site's own. */
 export function compensationWarning(compensation: Compensation, site: string): string | null {
-	if (compensation === 'estimated') return `${site} doesn't publish a DF target, so its DF is estimated from its measurements.`;
-	if (compensation === 'none') return `${site} doesn't publish a DF target and has too few measurements to estimate one, so it uses a typical DF.`;
+	if (compensation === 'estimated') return `${site} doesn't publish a DF, so this uses one estimated from its measurements.`;
+	if (compensation === 'none') return `${site} doesn't publish a DF and has too few measurements to estimate one, so this uses a typical one.`;
 	return null;
 }
 
@@ -117,6 +135,8 @@ export class MeasurementDb {
 	targets = $state.raw<DatabaseTarget[]>([]);
 	/** How far measurements of one headphone typically sit apart, per category, in dB. */
 	spreads = $state.raw<Partial<Record<ProductCategory, Curve>>>({});
+	/** Every DF the database takes off curves, published or estimated. */
+	diffuseFields = $state.raw<DatabaseDf[]>([]);
 	error = $state('');
 	private database: MeasurementDatabase | null = null;
 	private curvesLoading: Promise<void> | null = null;
@@ -131,6 +151,7 @@ export class MeasurementDb {
 			}
 			this.database = new MeasurementDatabase(catalog, shapes, targetFile);
 			this.totals = JSON.parse(this.database.totals());
+			this.diffuseFields = JSON.parse(this.database.diffuse_fields());
 			const targets: DatabaseTarget[] = JSON.parse(this.database.targets());
 			const shipped = targets.filter((target) => import.meta.env.DEV || !target.dev_only);
 			this.targets = shipped.filter((target) => target.kind !== 'spread');
@@ -176,15 +197,22 @@ export class MeasurementDb {
 	/** One measurement's left and right curves and its DF, fetching the curve file the first time. */
 	async curves(measurement: number): Promise<MeasurementCurves> {
 		const database = await this.withCurves();
-		const read: { left: Curve | null; right: Curve | null; df: Curve | null; compensation: Compensation } = JSON.parse(database.curves(measurement));
+		const read: { left: Curve | null; right: Curve | null; df: number | null; compensation: Compensation } = JSON.parse(database.curves(measurement));
 		const channels = [read.left, read.right].filter((curve): curve is Curve => curve !== null);
-		return { channels, df: read.df, compensation: read.compensation };
+		return { channels, df: this.dfId(read.df), compensation: read.compensation };
 	}
 
 	/** A target's curve, or bounds' upper then lower, with the DF they come off by. */
 	targetCurves(target: number): TargetCurves {
 		if (!this.database) throw new Error("The measurement database isn't loaded");
-		return JSON.parse(this.database.target_curves(target));
+		const read: { curves: Curve[]; df: number | null } = JSON.parse(this.database.target_curves(target));
+		return { curves: read.curves, df: this.dfId(read.df) };
+	}
+
+	/** A DF's id in the DF list, from its index in the database. */
+	dfId(index: number | null | undefined): string | null {
+		const df = index === null || index === undefined ? undefined : this.diffuseFields[index];
+		return df ? databaseDfId(df) : null;
 	}
 
 	private async withCurves(): Promise<MeasurementDatabase> {

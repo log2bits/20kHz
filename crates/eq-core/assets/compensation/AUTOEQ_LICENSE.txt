@@ -1,4 +1,4 @@
-gras_kemar.csv and iso_11904_1.csv are AutoEQ's "Diffuse field GRAS KEMAR" and "Diffuse field ISO 11904-1" targets,
+gras_kemar.csv is AutoEQ's "Diffuse field GRAS KEMAR" target,
 from https://github.com/jaakkopasanen/AutoEq (last changed in commit 8616bed4a6), used under this license:
 
 MIT License
