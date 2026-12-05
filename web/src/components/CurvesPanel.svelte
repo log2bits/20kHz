@@ -99,6 +99,8 @@
 						{#if item.kind === 'expression' && library.drawn.get(item.id)?.error}
 							<WarningIcon text={library.drawn.get(item.id)?.error ?? ''} />
 						{/if}
+					</div>
+					<div class="actions">
 						<button
 							class="icon"
 							class:on={isFlat}
@@ -198,19 +200,25 @@
 		padding: 0;
 		display: flex;
 		flex-direction: column;
+		gap: 6px;
 	}
 	li {
-		border-bottom: 1px solid var(--grid);
-		padding: 4px 0;
-	}
-	li:last-child {
-		border-bottom: none;
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		background: var(--background);
+		padding: 4px 8px 6px 4px;
 	}
 	.row {
 		display: flex;
 		align-items: center;
 		gap: 6px;
 		min-width: 0;
+	}
+	.actions {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		padding-left: 34px;
 	}
 	.swatch-button {
 		background: none;
@@ -255,9 +263,7 @@
 		border: none;
 		padding: 4px 0;
 		color: var(--text);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		overflow-wrap: anywhere;
 	}
 	.name.off {
 		color: var(--muted);
@@ -296,6 +302,7 @@
 	}
 	.remove {
 		color: var(--muted);
+		margin-left: auto;
 	}
 		.add {
 		display: flex;
