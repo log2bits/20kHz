@@ -3,7 +3,7 @@
 // math on the others. The EQ picks one as its measurement and another as its target.
 
 import { colorsByStart } from './curveColors';
-import { DISPLAY_GRID, fillGaps, levelOf, resample, shift, smooth, subtract } from './curveMath';
+import { applySmoothing, DISPLAY_GRID, fillGaps, levelOf, PSYCHOACOUSTIC, resample, shift, subtract, type Smoothing } from './curveMath';
 import { evaluate, ExpressionError, parse, references } from './expression';
 import type { LoadedCurve } from './loading';
 import { adjustmentCurve, hasAdjustments, NO_ADJUSTMENTS, type Adjustments } from './targetAdjust';
@@ -14,8 +14,8 @@ import type { Curve, CurveMeta } from './types';
 
 export const NO_COMPENSATION = 'none';
 export const CUSTOM_COMPENSATION = 'custom';
-/** 1/N octave. 0 is no smoothing. */
-export const SMOOTHING_CHOICES = [0, 3, 6, 12, 24, 48];
+/** 1/N octave, 0 for none, or psychoacoustic like REW's. */
+export const SMOOTHING_CHOICES: Smoothing[] = [0, 3, 6, 12, 24, 48, PSYCHOACOUSTIC];
 /** Light enough to keep every real feature, enough to take the measurement noise off. */
 const DEFAULT_SMOOTHING = 24;
 
@@ -34,7 +34,7 @@ interface ItemCommon {
 	/** NO_COMPENSATION, a DF's id in the list, or CUSTOM_COMPENSATION. */
 	df: string;
 	customDf: LoadedCurve | null;
-	smoothing: number;
+	smoothing: Smoothing;
 	/** Shifted so it averages 0 dB from 200 Hz to 2 kHz, to line up with the others. */
 	leveled: boolean;
 	/** Bass, tilt, treble and ear gain on top, like squig.link's target adjustments. */
@@ -204,7 +204,7 @@ export class Library {
 			let values = resample(curve.frequencies, curve.values);
 			if (dfValues) values = subtract(values, dfValues);
 			if (added) values = values.map((value, index) => value + added[index]);
-			return item.smoothing > 0 ? smooth(values, item.smoothing) : values;
+			return applySmoothing(values, item.smoothing);
 		};
 		if (item.kind === 'curve') {
 			const values = prepare(item.source.curve);
@@ -238,7 +238,7 @@ export class Library {
 				const added = adjustmentCurve(item.adjust, DISPLAY_GRID);
 				values = values.map((value, index) => value + added[index]);
 			}
-			if (item.smoothing > 0) values = smooth(fillGaps(values), item.smoothing);
+			if (item.smoothing !== 0) values = applySmoothing(fillGaps(values), item.smoothing);
 			return { values: item.leveled ? shift(values, -levelOf(values)) : values };
 		} catch (error) {
 			if (!(error instanceof ExpressionError)) throw error;

@@ -1,6 +1,9 @@
 // Curve math for drawing: one shared log grid, resampling onto it, smoothing and leveling.
 
 import { FREQUENCY_RANGE } from './plot';
+import { PSYCHOACOUSTIC, psychoacousticSmooth } from './psychoacoustic';
+
+export { PSYCHOACOUSTIC };
 
 const DISPLAY_POINTS = 480;
 
@@ -66,6 +69,14 @@ function monotoneSlopes(positions: number[], values: number[]): number[] {
 export function smooth(values: number[], fraction: number): number[] {
 	const reach = Math.max(1, Math.round(1 / fraction / 4 / OCTAVES_PER_STEP));
 	return movingAverage(movingAverage(values, reach), reach);
+}
+
+/** How a curve is smoothed: 1/N octave, 0 for none, or psychoacoustic. */
+export type Smoothing = number | typeof PSYCHOACOUSTIC;
+
+export function applySmoothing(values: number[], smoothing: Smoothing, frequencies: number[] = DISPLAY_GRID): number[] {
+	if (smoothing === PSYCHOACOUSTIC) return psychoacousticSmooth(values, frequencies);
+	return smoothing > 0 ? smooth(values, smoothing) : values;
 }
 
 function movingAverage(values: number[], reach: number): number[] {

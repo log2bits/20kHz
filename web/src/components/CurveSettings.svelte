@@ -2,6 +2,7 @@
 	import DfPicker from './DfPicker.svelte';
 	import Planned from './Planned.svelte';
 	import { curveText } from '../lib/curveExport';
+	import { PSYCHOACOUSTIC, type Smoothing } from '../lib/curveMath';
 	import { saveText } from '../lib/imageExport';
 	import { SMOOTHING_CHOICES, type Library, type LibraryItem } from '../lib/library.svelte';
 	import type { LoadedCurve } from '../lib/loading';
@@ -48,6 +49,15 @@
 		}
 	}
 
+	function smoothingLabel(smoothing: Smoothing): string {
+		if (smoothing === PSYCHOACOUSTIC) return 'Psychoacoustic';
+		return smoothing === 0 ? 'None' : `1/${smoothing} octave`;
+	}
+
+	function chooseSmoothing(text: string) {
+		library.change(item.id, { smoothing: text === PSYCHOACOUSTIC ? PSYCHOACOUSTIC : Number(text) });
+	}
+
 	function exportText() {
 		if (drawn) saveText(curveText(item.name, drawn), item.name);
 	}
@@ -88,9 +98,9 @@
 	<div class="row">
 		<label class="field">
 			<span>Smoothing</span>
-			<select value={item.smoothing} onchange={(event) => library.change(item.id, { smoothing: Number(event.currentTarget.value) })}>
-				{#each SMOOTHING_CHOICES as fraction (fraction)}
-					<option value={fraction}>{fraction === 0 ? 'None' : `1/${fraction} octave`}</option>
+			<select value={item.smoothing} onchange={(event) => chooseSmoothing(event.currentTarget.value)}>
+				{#each SMOOTHING_CHOICES as smoothing (smoothing)}
+					<option value={smoothing}>{smoothingLabel(smoothing)}</option>
 				{/each}
 			</select>
 		</label>
@@ -99,7 +109,10 @@
 			Line up at 0 dB
 		</label>
 	</div>
-	<p class="hint">Smoothing only changes the drawing. The EQ always fits the full detail. Lining up shifts the curve so it averages 0 dB from 200 Hz to 2 kHz, like the others.</p>
+	<p class="hint">
+		Smoothing only changes the drawing. The EQ always fits the full detail. Psychoacoustic works like REW's. It's 1/3 octave below 100 Hz, narrowing to 1/6 octave
+		above 1 kHz, and peaks count for more than dips. Lining up shifts the curve so it averages 0 dB from 200 Hz to 2 kHz, like the others.
+	</p>
 
 	{#if item.kind !== 'bounds'}
 		<fieldset class="adjust">
