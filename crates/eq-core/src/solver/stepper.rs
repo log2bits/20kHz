@@ -25,7 +25,7 @@ const HOP_TRIES: usize = 16;
 const REFIT_ITERATIONS: usize = 12;
 
 enum Phase {
-	Pursuit(Pursuit),
+	Pursuit(Box<Pursuit>),
 	Fit(Minimizer),
 	Refine(BasinHop),
 	Polish(Minimizer),
@@ -82,7 +82,7 @@ impl Solver {
 			let (cost, params) = minimize(&typed, &params_of(&typed, progress), FIT_ITERATIONS, None);
 			Candidate { cost, params, typing: typed.typing() }
 		});
-		Ok(Solver { coarse, fine, relaxed, dictionary, best, phase: Phase::Pursuit(pursuit) })
+		Ok(Solver { coarse, fine, relaxed, dictionary, best, phase: Phase::Pursuit(Box::new(pursuit)) })
 	}
 
 	/// Only the polish and the snap, starting from `start` with `locks` held. After a drag this

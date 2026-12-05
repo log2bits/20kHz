@@ -180,7 +180,7 @@ fn job_from_flags(flags: &mut Flags, needs_preset: bool) -> Result<Job, String> 
 		None | Some("free") => Volume::Free,
 		Some("avoid-clipping") => Volume::AvoidClipping,
 		Some("keep-volume") => Volume::KeepVolume,
-		Some(other) => return Err(format!("--volume takes free, avoid-clipping or keep-volume, not {other}").into()),
+		Some(other) => return Err(format!("--volume takes free, avoid-clipping or keep-volume, not {other}")),
 	};
 	options.boost_penalty = flags.number("--boost-penalty")?;
 	options.fit_range =
