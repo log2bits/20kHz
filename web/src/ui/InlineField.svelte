@@ -61,8 +61,7 @@
 	/* The value inside takes the rest of the box, with no box of its own. It's as tall as the
 	   box without stretching, since a stretched item drops out of baseline alignment and the
 	   label would ride up to the top. */
-	.inline-field :global(input),
-	.inline-field :global(select) {
+	.inline-field :global(input) {
 		flex: 1;
 		min-width: 0;
 		height: 100%;
@@ -72,8 +71,5 @@
 		background: transparent;
 		outline: none;
 		text-overflow: ellipsis;
-	}
-	.inline-field :global(select:hover) {
-		background: transparent;
 	}
 </style>

@@ -160,8 +160,7 @@
    Circles and pills set it back to round. */
 *,
 ::before,
-::after,
-::picker(select) {
+::after {
 	corner-shape: squircle;
 }
 
@@ -187,7 +186,6 @@ a {
    snaps their borders to device pixels like any other box's. */
 button,
 input,
-select,
 textarea {
 	appearance: none;
 	font: inherit;
@@ -203,13 +201,11 @@ button {
 	white-space: nowrap;
 }
 /* Hover lightens the fill and leaves the line alone. */
-button:hover:not(:disabled),
-select:hover:not(:disabled) {
+button:hover:not(:disabled) {
 	background: var(--field-hover);
 }
 /* Focus is the soft picked outline in place of the border, never thicker than any line. */
-button:focus-visible,
-select:focus-visible {
+button:focus-visible {
 	outline: none;
 	border-color: var(--focus-border);
 }
@@ -238,58 +234,6 @@ input[type='checkbox'],
 input[type='range'] {
 	padding: 0;
 	accent-color: var(--accent);
-}
-
-/* Every dropdown looks the same, and in browsers that allow it so does its list. */
-select {
-	appearance: base-select;
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	height: var(--row);
-	padding: 0 calc(var(--pad) + 1px) 0 calc(var(--pad) - 1px);
-	white-space: nowrap;
-	overflow: hidden;
-	cursor: pointer;
-}
-/* SelectField draws its own chevron inside its button. A browser doesn't always draw this one
-   beside an author's button, so it's off everywhere and they all look the same. */
-select::picker-icon {
-	display: none;
-}
-::picker(select) {
-	appearance: base-select;
-	margin-top: 4px;
-	padding: 4px;
-	color: var(--text);
-	background: var(--panel);
-	border: 1px solid var(--line);
-	border-radius: var(--r);
-	box-shadow: var(--shadow-floating);
-	scrollbar-width: thin;
-}
-option {
-	padding: 4px 8px;
-	border-radius: calc(var(--r) - 3px);
-	background: var(--panel);
-	color: var(--text);
-}
-option:hover,
-option:focus-visible {
-	background: var(--field-hover);
-	outline: none;
-}
-option:checked {
-	background: var(--selected);
-	color: var(--accent);
-}
-option::checkmark {
-	display: none;
-}
-optgroup {
-	background: var(--panel);
-	color: var(--faint);
-	font-size: var(--text-small);
 }
 
 /* Anything fixed, like titles, labels and button text, is in small caps. Anything that can
