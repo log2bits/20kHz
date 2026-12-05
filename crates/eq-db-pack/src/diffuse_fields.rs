@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use eq_core::compensation::BUILTIN_COMPENSATIONS;
 use eq_core::curve::DeviceKind;
-use eq_db::catalog::{Category, DiffuseField, Site};
+use eq_db::catalog::{Category, Compensation, DiffuseField, Site};
 use eq_db::grid::{self, GRID_POINTS};
 
 use crate::input::{Scrape, TargetRecord};
@@ -17,6 +17,11 @@ use crate::matching::{leveled, rms_difference, SAME_CURVE_RMS_DB};
 const GENERIC_NAMES: &[&str] = &["diffuse field", "generic diffuse field", "diffuse field unsmoothened"];
 const GENERIC_PREFIX: &str = "Generic ";
 const UNKNOWN_RIG: &str = "Unknown";
+
+/// Rigs with one standard Diffuse Field, by rig id and built-in DF id. A site that publishes
+/// no DF but measures only on one of these gets that DF. The 711 and KEMAR aren't here, since
+/// sites on them take off different DFs.
+const RIG_DIFFUSE_FIELDS: &[(&str, &str)] = &[("bk-5128", "5128")];
 
 /// Picks a site's Diffuse Field target by name. Deltas, tilts, and targets with added bass or
 /// treble aren't plain Diffuse Field.
@@ -52,6 +57,8 @@ pub struct SiteFacts<'a> {
 	pub category: Category,
 	/// The rig most of its measurements were made on, as the site labels it.
 	pub rig_label: &'a str,
+	/// The rig id when every one of its measurements is on that rig.
+	pub only_rig: Option<&'a str>,
 	pub measurements: usize,
 }
 
@@ -59,6 +66,7 @@ pub struct PublishedFields {
 	fields: Vec<Published>,
 	/// Per site, the field it takes off its curves.
 	site_field: Vec<Option<usize>>,
+	site_compensation: Vec<Compensation>,
 }
 
 impl PublishedFields {
@@ -124,15 +132,33 @@ pub fn published(sites: &[SiteFacts], targets: &[TargetRecord], scrape: &Scrape)
 			}
 		}
 	}
-	PublishedFields { fields, site_field }
+	let mut site_compensation: Vec<Compensation> =
+		site_field.iter().map(|field| if field.is_some() { Compensation::Target } else { Compensation::None }).collect();
+	for (site, facts) in sites.iter().enumerate() {
+		if site_field[site].is_some() {
+			continue;
+		}
+		let Some(field) = rig_field(&fields, facts.only_rig) else { continue };
+		site_field[site] = Some(field);
+		site_compensation[site] = Compensation::Rig;
+	}
+	PublishedFields { fields, site_field, site_compensation }
+}
+
+/// The built-in field that is the standard DF for this rig, if it has one.
+fn rig_field(fields: &[Published], rig: Option<&str>) -> Option<usize> {
+	let rig = rig?;
+	let (_, builtin) = RIG_DIFFUSE_FIELDS.iter().find(|(rig_id, _)| *rig_id == rig)?;
+	fields.iter().position(|field| field.builtin == Some(*builtin))
 }
 
 pub struct DiffuseFields {
 	pub list: Vec<DiffuseField>,
 	/// Parallel to `list`.
 	pub curves: Vec<Vec<f32>>,
-	/// Per site, its field in `list`, or None when it publishes none.
+	/// Per site, its field in `list`, or None when it has none.
 	pub site_df: Vec<Option<u32>>,
+	pub site_compensation: Vec<Compensation>,
 }
 
 /// The published fields any site uses, each with its name and credit.
@@ -150,10 +176,15 @@ pub fn all(mut published: PublishedFields, sites: &[SiteFacts]) -> DiffuseFields
 	}
 	tell_apart(&published, &mut names, sites);
 
-	let mut result = DiffuseFields { list: Vec::new(), curves: Vec::new(), site_df: vec![None; sites.len()] };
+	let mut result = DiffuseFields {
+		list: Vec::new(),
+		curves: Vec::new(),
+		site_df: vec![None; sites.len()],
+		site_compensation: published.site_compensation.clone(),
+	};
 	let mut kept: Vec<Option<u32>> = vec![None; published.fields.len()];
 	for (index, field) in published.fields.into_iter().enumerate() {
-		if field.sites.is_empty() {
+		if field.sites.is_empty() && !published.site_field.contains(&Some(index)) {
 			continue;
 		}
 		kept[index] = Some(result.list.len() as u32);
@@ -161,7 +192,7 @@ pub fn all(mut published: PublishedFields, sites: &[SiteFacts]) -> DiffuseFields
 		result.list.push(DiffuseField {
 			name: names[index].clone(),
 			category,
-			credit: published_credit(&field.sites, sites),
+			credit: if field.sites.is_empty() { String::new() } else { published_credit(&field.sites, sites) },
 			curve: 0,
 			builtin: field.builtin.map(str::to_string),
 		});
@@ -329,7 +360,14 @@ mod tests {
 		let facts: Vec<SiteFacts> = sites
 			.iter()
 			.zip(rigs)
-			.map(|(site, rig_label)| SiteFacts { site, folder: "/", category: Category::Headphones, rig_label, measurements: 10 })
+			.map(|(site, rig_label)| SiteFacts {
+				site,
+				folder: "/",
+				category: Category::Headphones,
+				rig_label,
+				only_rig: None,
+				measurements: 10,
+			})
 			.collect();
 		let published = PublishedFields {
 			fields: vec![
@@ -339,6 +377,7 @@ mod tests {
 				field(3.0, &[(3, "4128 DF ")]),
 			],
 			site_field: vec![Some(0), Some(1), Some(2), Some(3)],
+			site_compensation: vec![Compensation::Target; 4],
 		};
 		let credit = published_credit(&published.fields[0].sites, &facts);
 		assert_eq!(credit, "Published as \"KEMAR DF (KB50xx)\" or \"KEMAR-DF (KB50XX)\" by A and 2 more sites");
@@ -347,5 +386,37 @@ mod tests {
 		assert_eq!(names, ["KEMAR DF (KB50xx)", "GRAS 43AG DF", "4128 DF (IEC 711)"]);
 		assert!(fields.curves[2].iter().all(|value| (value - 2.0).abs() < 1e-5), "the two 4128 DFs average");
 		assert_eq!(fields.site_df, [Some(0), Some(1), Some(2), Some(2)]);
+	}
+
+	#[test]
+	fn a_5128_site_without_a_df_gets_the_5128_df() {
+		let sites = [site("A"), site("B")];
+		let facts: Vec<SiteFacts> = sites
+			.iter()
+			.map(|site| SiteFacts {
+				site,
+				folder: "/",
+				category: Category::Headphones,
+				rig_label: "B&K 5128",
+				only_rig: Some("bk-5128"),
+				measurements: 10,
+			})
+			.collect();
+		let mut builtin = field(0.0, &[]);
+		builtin.builtin = Some("5128");
+		builtin.builtin_name = Some("5128 DF");
+		let fields = vec![builtin, field(1.0, &[(0, "Diffuse Field")])];
+		assert_eq!(rig_field(&fields, Some("bk-5128")), Some(0));
+		assert_eq!(rig_field(&fields, Some("iec-60318-4")), None);
+		let published = PublishedFields {
+			fields,
+			site_field: vec![Some(1), Some(0)],
+			site_compensation: vec![Compensation::Target, Compensation::Rig],
+		};
+		let result = all(published, &facts);
+		assert_eq!(result.list[0].name, "5128 DF");
+		assert_eq!(result.list[0].credit, "");
+		assert_eq!(result.site_df, [Some(1), Some(0)]);
+		assert_eq!(result.site_compensation, [Compensation::Target, Compensation::Rig]);
 	}
 }

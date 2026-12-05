@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::DbError;
 
-pub const CATALOG_FORMAT: u32 = 5;
+pub const CATALOG_FORMAT: u32 = 6;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -27,8 +27,8 @@ pub struct Site {
 	pub source: String,
 	pub name: String,
 	pub url: String,
-	/// Target when the site publishes a Diffuse Field, None when it doesn't and its curves
-	/// stay raw.
+	/// Target when the site publishes a Diffuse Field, Rig when it doesn't but names a rig
+	/// with one standard DF, None when its curves stay raw.
 	pub compensation: Compensation,
 	/// That Diffuse Field, as an index into the catalog's `diffuse_fields`.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
@@ -54,6 +54,9 @@ pub struct DiffuseField {
 #[serde(rename_all = "snake_case")]
 pub enum Compensation {
 	Target,
+	/// The site publishes no DF, but every measurement is on a rig with one standard DF,
+	/// like the 5128, so that one is used.
+	Rig,
 	None,
 }
 

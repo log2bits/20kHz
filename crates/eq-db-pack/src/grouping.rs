@@ -208,6 +208,7 @@ pub fn group(
 		.map(|(site, folder)| site_category(&site.source, site_info.get(&(site.source.as_str(), folder.as_str())).copied()))
 		.collect();
 	let site_rig_labels = most_common_rig_labels(catalog_sites.len(), &measurements, &rigs);
+	let site_only_rigs = only_rigs(catalog_sites.len(), &measurements, &rigs);
 	let measured: Vec<Measured> = entries
 		.iter()
 		.enumerate()
@@ -227,6 +228,7 @@ pub fn group(
 			folder: &site_folders[index],
 			category: site_categories[index],
 			rig_label: &site_rig_labels[index],
+			only_rig: site_only_rigs[index],
 			measurements: site_measurements[index],
 		})
 		.collect();
@@ -235,12 +237,12 @@ pub fn group(
 	let compensated = compensation::compensate(&measured, &site_dfs);
 	let fields = diffuse_fields::all(published, &site_facts);
 	for (index, site) in catalog_sites.iter_mut().enumerate() {
-		site.compensation = compensated.site_compensation[index];
+		site.compensation = fields.site_compensation[index];
 		site.df = fields.site_df[index];
 	}
 	let spreads = spread::spreads(&measured, &measurements.product, &site_dfs);
-	let shapes = mean_shapes(products.len(), &measurements.product, &compensated.shapes);
-	let family_shapes = mean_shapes(family_keys.len(), &products_to_families(&products, &measurements.product), &compensated.shapes);
+	let shapes = mean_shapes(products.len(), &measurements.product, &compensated);
+	let family_shapes = mean_shapes(family_keys.len(), &products_to_families(&products, &measurements.product), &compensated);
 	let mut family_measurements = vec![0; family_keys.len()];
 	measurements.product.iter().for_each(|&product| family_measurements[products[product as usize].family as usize] += 1);
 	let family_names: Vec<String> = family_keys.iter().map(|key| model_names[key].clone()).collect();
@@ -449,6 +451,20 @@ fn most_common(categories: &[Category]) -> Category {
 		.max_by_key(|(category, count)| (*count, *category == Category::Iem))
 		.map(|(category, _)| category)
 		.unwrap_or(Category::Iem)
+}
+
+/// Per site, the rig id when every one of its measurements is on that rig.
+fn only_rigs<'a>(site_count: usize, measurements: &Measurements, rigs: &'a [Rig]) -> Vec<Option<&'a str>> {
+	let mut site_rig: Vec<Option<Option<u8>>> = vec![None; site_count];
+	for (&site, &rig) in measurements.site.iter().zip(&measurements.rig) {
+		let seen = &mut site_rig[site as usize];
+		*seen = match *seen {
+			None => Some(Some(rig)),
+			Some(Some(only)) if only == rig => Some(Some(rig)),
+			_ => Some(None),
+		};
+	}
+	site_rig.into_iter().map(|rig| rig.flatten().map(|rig| rigs[rig as usize].id.as_str())).collect()
 }
 
 /// Per site, the rig label most of its measurements carry.

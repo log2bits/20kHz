@@ -60,7 +60,7 @@ export class Sources {
 		for (const df of this.database.diffuseFields) {
 			const builtin = this.setup.compensations.find((compensation) => compensation.id === df.builtin);
 			if (builtin) {
-				builtin.note = `${builtin.note} ${df.credit}.`;
+				if (df.credit) builtin.note = `${builtin.note} ${df.credit}.`;
 				continue;
 			}
 			const curve = { ...df.points, meta: { ...df.points.meta, kind: df.category === 'headphones' ? 'over_ear' : 'iem' } } as Curve;
@@ -155,7 +155,9 @@ export class Sources {
 		const curve = channels.length > 1 ? averageCurves(channels) : channels[0];
 		curve.meta = { ...channels[0].meta, name, channel: channels.length > 1 ? 'average' : channels[0].meta.channel };
 		const averaged = channels.length > 1 || info.average;
-		const note = `${info.label}, from ${info.site}${averaged ? ', left and right averaged' : ''}`;
+		const rigDf = compensation === 'rig' ? this.database.diffuseFields.find((field) => databaseDfId(field) === df) : undefined;
+		const rigNote = rigDf ? `. ${info.site} publishes no DF, so this uses the ${rigDf.name}, the standard one for the ${info.rig}` : '';
+		const note = `${info.label}, from ${info.site}${averaged ? ', left and right averaged' : ''}${rigNote}`;
 		return {
 			kind: 'curve',
 			name,
