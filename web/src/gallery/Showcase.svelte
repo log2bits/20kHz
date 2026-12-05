@@ -17,6 +17,24 @@
 	let hideCurve = $state(false);
 	let filterType = $state('Low shelf');
 	let display = $state('After EQ');
+
+	// Moves a segmented control's highlight under the picked option, and keeps it there when the
+	// control resizes. The first placement doesn't slide, so the page doesn't animate on load.
+	function followPicked(current: string) {
+		return (track: HTMLElement) => {
+			const place = () => {
+				const picked = track.querySelector<HTMLElement>(`[data-choice="${CSS.escape(current)}"]`);
+				if (!picked) return;
+				track.style.setProperty('--picked-left', `${picked.offsetLeft}px`);
+				track.style.setProperty('--picked-width', `${picked.offsetWidth}px`);
+			};
+			place();
+			requestAnimationFrame(() => (track.dataset.placed = ''));
+			const observer = new ResizeObserver(place);
+			observer.observe(track);
+			return () => observer.disconnect();
+		};
+	}
 </script>
 
 <!-- The ring and the question mark are one drawing, so they stay centered on each other at any
@@ -42,8 +60,8 @@
 	<span class="title"><span class="caps">{text}</span>{#if help}<button class="help" aria-label="About {text}">{@render question()}</button>{/if}</span>
 {/snippet}
 {#snippet segmented(choices: string[], current: string, choose: (choice: string) => void)}
-	<div class="segmented">
-		{#each choices as choice (choice)}<button aria-pressed={choice === current} onclick={() => choose(choice)}>{choice}</button>{/each}
+	<div class="segmented" {@attach followPicked(current)}>
+		{#each choices as choice (choice)}<button data-choice={choice} aria-pressed={choice === current} onclick={() => choose(choice)}>{choice}</button>{/each}
 	</div>
 {/snippet}
 {#snippet closeButton()}<button aria-label="Close">{@render cross()}</button>{/snippet}
@@ -203,11 +221,15 @@
 		--legend-height: 16px;
 		--pill-height: 16px;
 		--scroll-thumb-inset: 1.5px;
-		--segment-inset: 2px;
 		/* The row's height less its two borders, split above and below the pill. */
 		--pill-inset: calc((var(--row) - 2px - var(--pill-height)) / 2);
 		/* Softer outlines, so a selected or invalid box doesn't look like it bulges. */
 		--selected-border: color-mix(in srgb, var(--accent) 50%, transparent);
+		/* The same picked colors, solid over the body, for a highlight that has to cover a line
+		   under it rather than mix with it. */
+		--selected-border-solid: color-mix(in srgb, var(--accent) 50%, var(--background-b));
+		--selected-solid: color-mix(in srgb, var(--accent) 14%, var(--background-b));
+		--slide: 180ms ease;
 		--invalid-border: color-mix(in srgb, var(--danger) 50%, transparent);
 		--focus-border: var(--selected-border);
 		--disabled-opacity: 0.45;
@@ -699,37 +721,57 @@
 		white-space: nowrap;
 	}
 
-	/* Segmented: one control with its own border. The picked option is a rounded box inset inside
-	   it, so its outline never lies on top of the control's and every corner stays round. */
+	/* Segmented: one control with its own border, and one highlight that slides to the picked
+	   option. The highlight is the option plus the control's border all round, so its outline
+	   lies exactly on the control's lines, the same size as any other box. */
 	.segmented {
+		position: relative;
 		display: inline-flex;
 		align-self: flex-start;
 		height: var(--row);
 		/* The app's old global .segmented style pads it. The rework removes that. */
-		padding: var(--segment-inset);
+		padding: 0;
 		gap: 0;
 		border: 1px solid var(--line);
 		border-radius: var(--r);
 		background: var(--field);
 	}
+	.segmented::before {
+		content: '';
+		position: absolute;
+		top: -1px;
+		bottom: -1px;
+		left: calc(var(--picked-left, 0px) - 1px);
+		width: calc(var(--picked-width, 0px) + 2px);
+		border: 1px solid var(--selected-border-solid);
+		border-radius: var(--r);
+		background: var(--selected-solid);
+	}
+	.segmented:global([data-placed])::before {
+		transition:
+			left var(--slide),
+			width var(--slide);
+	}
+	.segmented:has(:focus-visible) {
+		border-color: var(--focus-border);
+	}
 	.segmented button {
+		position: relative;
 		height: 100%;
-		padding: 0 calc(10px - var(--segment-inset));
-		border-color: transparent;
-		/* Nested inside the control's border and inset, so the curves run parallel. */
-		border-radius: calc(var(--r) - 1px - var(--segment-inset));
+		padding: 0 10px;
+		border: none;
+		border-radius: 0;
 		background: transparent;
 		color: var(--muted);
 		white-space: nowrap;
+		transition: color var(--slide);
 	}
-	.segmented button:hover:not(:disabled, [aria-pressed='true']) {
-		border-color: transparent;
+	.segmented button:hover:not(:disabled) {
 		background: transparent;
 		color: var(--text);
 	}
 	/* Anything picked or on: a soft accent outline with a tinted fill. */
 	.rows .selected,
-	.segmented button[aria-pressed='true'],
 	.toggle[aria-pressed='true'],
 	.icons button[aria-pressed='true'] {
 		border-color: var(--selected-border);
