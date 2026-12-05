@@ -46,25 +46,48 @@ function roundValue(v) {
 }
 
 // Average several measurements of one channel in dB, the way the sites combine
-// repeat samples and multi-file entries. They share a frequency grid, so this
-// averages by matching frequency; a point missing from some curves averages
-// over the ones that have it.
+// repeat samples and multi-file entries. Samples can sit on different frequency
+// grids and at different levels (one REW export at 70 dB, another at 95 dB), so
+// each is read on the first sample's grid, on a log frequency axis, and shifted
+// to the first sample's level before averaging. Matching points by exact
+// frequency instead wove the samples together into a zigzag.
 export function averageCurves(curves) {
-  const present = curves.filter((c) => c && c.length);
+  const present = curves.filter((c) => c && c.length).map((c) => [...c].sort((a, b) => a[0] - b[0]));
   if (present.length === 0) return null;
   if (present.length === 1) return present[0];
-  const sum = new Map();
-  for (const curve of present) {
-    for (const [frequency, value] of curve) {
-      const entry = sum.get(frequency) || [0, 0];
-      entry[0] += value;
-      entry[1] += 1;
-      sum.set(frequency, entry);
-    }
+  const [first, ...others] = present;
+  const sums = first.map(([, value]) => value);
+  const counts = first.map(() => 1);
+  for (const other of others) {
+    const read = first.map(([frequency]) => valueAt(other, frequency));
+    const overlap = read.map((value, index) => value - first[index][1]).filter(Number.isFinite);
+    if (overlap.length === 0) continue;
+    const shift = overlap.reduce((sum, value) => sum + value, 0) / overlap.length;
+    read.forEach((value, index) => {
+      if (!Number.isFinite(value)) return;
+      sums[index] += value - shift;
+      counts[index] += 1;
+    });
   }
-  return [...sum.entries()]
-    .map(([frequency, [total, count]]) => [frequency, total / count])
-    .sort((a, b) => a[0] - b[0]);
+  return first.map(([frequency], index) => [frequency, sums[index] / counts[index]]);
+}
+
+// The curve's value at `frequency`, interpolated on a log frequency axis. NaN
+// outside the curve's range, so a shorter sample doesn't get stretched.
+function valueAt(curve, frequency) {
+  if (frequency < curve[0][0] || frequency > curve[curve.length - 1][0]) return NaN;
+  let low = 0;
+  let high = curve.length - 1;
+  while (high - low > 1) {
+    const middle = (low + high) >> 1;
+    if (curve[middle][0] <= frequency) low = middle;
+    else high = middle;
+  }
+  const [lowFrequency, lowValue] = curve[low];
+  const [highFrequency, highValue] = curve[high];
+  if (highFrequency === lowFrequency) return lowValue;
+  const share = Math.log(frequency / lowFrequency) / Math.log(highFrequency / lowFrequency);
+  return lowValue + share * (highValue - lowValue);
 }
 
 // REW and AudioTools exports put provenance in leading "*" comment lines:
