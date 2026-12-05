@@ -156,7 +156,7 @@ export class Sources {
 		curve.meta = { ...channels[0].meta, name, channel: channels.length > 1 ? 'average' : channels[0].meta.channel };
 		const averaged = channels.length > 1 || info.average;
 		const rigDf = compensation === 'rig' ? this.database.diffuseFields.find((field) => databaseDfId(field) === df) : undefined;
-		const rigNote = rigDf ? `. ${info.site} publishes no DF, so this uses the ${rigDf.name}, the standard one for the ${info.rig}` : '';
+		const rigNote = rigDf ? `. ${info.site} publishes no DF, so this uses the ${rigDf.name}, which sites on the ${info.rig} take off` : '';
 		const note = `${info.label}, from ${info.site}${averaged ? ', left and right averaged' : ''}${rigNote}`;
 		return {
 			kind: 'curve',

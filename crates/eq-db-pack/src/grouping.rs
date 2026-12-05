@@ -233,9 +233,9 @@ pub fn group(
 		})
 		.collect();
 	let published = diffuse_fields::published(&site_facts, targets, scrape);
-	let site_dfs = published.site_curves();
-	let compensated = compensation::compensate(&measured, &site_dfs);
 	let fields = diffuse_fields::all(published, &site_facts);
+	let site_dfs = fields.site_curves();
+	let compensated = compensation::compensate(&measured, &site_dfs);
 	for (index, site) in catalog_sites.iter_mut().enumerate() {
 		site.compensation = fields.site_compensation[index];
 		site.df = fields.site_df[index];
@@ -453,7 +453,10 @@ fn most_common(categories: &[Category]) -> Category {
 		.unwrap_or(Category::Iem)
 }
 
-/// Per site, the rig id when every one of its measurements is on that rig.
+/// The rig id the scraper gives a measurement whose rig the site doesn't say.
+const UNKNOWN_RIG_ID: &str = "unknown";
+
+/// Per site, the rig id when every one of its measurements is on that one known rig.
 fn only_rigs<'a>(site_count: usize, measurements: &Measurements, rigs: &'a [Rig]) -> Vec<Option<&'a str>> {
 	let mut site_rig: Vec<Option<Option<u8>>> = vec![None; site_count];
 	for (&site, &rig) in measurements.site.iter().zip(&measurements.rig) {
@@ -464,7 +467,7 @@ fn only_rigs<'a>(site_count: usize, measurements: &Measurements, rigs: &'a [Rig]
 			_ => Some(None),
 		};
 	}
-	site_rig.into_iter().map(|rig| rig.flatten().map(|rig| rigs[rig as usize].id.as_str())).collect()
+	site_rig.into_iter().map(|rig| rig.flatten().map(|rig| rigs[rig as usize].id.as_str()).filter(|&rig| rig != UNKNOWN_RIG_ID)).collect()
 }
 
 /// Per site, the rig label most of its measurements carry.

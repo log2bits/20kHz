@@ -14,7 +14,7 @@ const CURVES_FILE = 'curves.bin';
 export type ProductCategory = 'iem' | 'earbuds' | 'headphones';
 /** How a site's curves were compensated for similarity. */
 /** 'target' when the site publishes a DF, 'none' when its curves stay raw. */
-/** Target: the site's own DF. Rig: it publishes none, so the standard DF for its rig. None: raw. */
+/** Target: the site's own DF. Rig: it publishes none, so the DF sites on its rig take off. None: raw. */
 export type Compensation = 'target' | 'rig' | 'none';
 
 export interface ProductSummary {

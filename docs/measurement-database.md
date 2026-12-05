@@ -19,7 +19,7 @@ It takes about 12 seconds.
 
 peqDB and AutoEQ re-host measurers who also run their own sites. So a peqDB curve is dropped when a direct source has the same product within 0.5 dB, and an AutoEQ curve when a direct source or peqDB does. That drops 7,207 copies, 1,857 of them from AutoEQ, along with 50 whose names a site cut short (like "M"). That leaves 40,370 measurements in 21,157 products and 11,519 models.
 
-22,987 of those come from sites that have no DF, so they're raw. Only products with at least one compensated measurement get a shape: 7,253 of 15,510 IEMs, 882 of 5,550 headphones and 8 of 98 earbuds.
+14,841 of those come from sites that have no DF, so they're raw.
 
 ## Curves
 
@@ -45,7 +45,7 @@ A product is a brand, a model and a variant like tips or pads. Variants of one m
 
 ## Similarity
 
-Each measurement is compensated by its own site's Diffuse Field, from the DF list below. A site's DF is picked by name, skipping deltas, tilts and targets with added bass or treble. A site that publishes no DF but measures everything on a B&K 5128 gets the 5128 DF, since that rig has one standard DF. That's 10 sites and 1,298 measurements, Headphone Database and Earphones Archive among them. The 711 and KEMAR don't get this, since sites on them take off different DFs. Any other site without a DF gets none, and its curves stay raw. I used to estimate one: the site's median measurement minus how far a median measurement sits above DF on the sites that publish one. Tried on the 74 sites that do publish one, each left out of its own estimate, it lands within 0.9 dB RMS (20 Hz to 16 kHz) on the median site, but only because most of them share squig's stock DF. On a site with a different rig it misses by 2 to 4.7 dB RMS and up to 14 dB in the treble: crinacle's 5128 and 711 databases, the KEMAR headphone sites and foxtoldmeso's 5128. A site's median also depends on what it reviews. Those misses fall where an EQ works, so estimates stay off. They have no shape, so they're left out of similar products and the measurement spread, and the app asks for a DF when one is added.
+Each measurement is compensated by its own site's Diffuse Field, from the DF list below. A site's DF is picked by name, skipping deltas, tilts and targets with added bass or treble. A site that publishes no DF but measures everything on one named rig gets the DF its rig's sites take off. Among the sites on that rig that publish a DF, the DF with the most measurements wins. That gives 73 sites and 9,444 measurements a DF: 5128 DF for the 5128 (Headphone Database and Earphones Archive among them), ISO 11904-1 DF for the 711 and the KEMAR KB501X, KEMAR DF (KB006x) for the KB006X and the 43AG DF for the 43AG. The HMS II.3 stays raw, since no site on it publishes a DF. So do sites that don't name their rig or mix rigs. I used to estimate one: the site's median measurement minus how far a median measurement sits above DF on the sites that publish one. Tried on the 74 sites that do publish one, each left out of its own estimate, it lands within 0.9 dB RMS (20 Hz to 16 kHz) on the median site, but only because most of them share squig's stock DF. On a site with a different rig it misses by 2 to 4.7 dB RMS and up to 14 dB in the treble: crinacle's 5128 and 711 databases, the KEMAR headphone sites and foxtoldmeso's 5128. A site's median also depends on what it reviews. Those misses fall where an EQ works, so estimates stay off. They have no shape, so they're left out of similar products and the measurement spread, and the app asks for a DF when one is added.
 
 ## Diffuse Fields
 
@@ -84,7 +84,7 @@ It holds four kinds of curve:
 
 With nothing typed, the search bar shows the five most measured products, the most widely carried targets, the bounds and the DF curves, each with a row that lists all of its kind. Typing finds products ahead of everything else. Picking a product opens it in the dropdown: every measurement with who made it, the rig, the sample and a link to where it was published, each with an Add button, and "Average all", which adds every measurement faint plus an expression curve averaging them.
 
-Add averages left and right and picks the site's own DF in the curve's DF menu. When the site publishes none but is on a 5128, the curve gets the 5128 DF and its note says why. Otherwise it comes in raw with a warning saying so, and a DF can be picked in its settings like any other.
+Add averages left and right and picks the site's own DF in the curve's DF menu. When the site publishes none but names its rig, the curve gets that rig's DF and its note says why. Otherwise it comes in raw with a warning saying so, and a DF can be picked in its settings like any other.
 
 Similar products moved out of the dropdown. Every curve on the graph has a button that finds the ten products closest to it as drawn, so custom curves and expressions work too.
 
