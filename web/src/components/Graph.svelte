@@ -104,9 +104,9 @@
 	const AXIS_INSET = 8;
 	/** Level lines fade out over this many pixels at each side, so they don't run into the card's border. */
 	const EDGE_FADE_PX = 24;
-	const POPOVER_WIDTH = 236;
+	const POPOVER_WIDTH = 248;
 	/** Roughly the filter popover's height, to keep it inside the plot. */
-	const POPOVER_HEIGHT = 112;
+	const POPOVER_HEIGHT = 143;
 	/** Space between a handle and its popover. */
 	const POPOVER_GAP = 18;
 	/** Axis numbers closer than this to the plot's edge are left out rather than cut off. */
@@ -554,15 +554,14 @@
 	.handle:active {
 		cursor: grabbing;
 	}
-	/* Glass over the curves, so the lines behind it still show a little. */
+	/* Drawn like a floating panel, placed by the graph beside the picked handle. */
 	.handle-popover {
 		position: absolute;
 		z-index: 2;
-		padding: 6px 8px;
-		border: 1px solid var(--border);
-		border-radius: var(--radius-card);
-		background: color-mix(in srgb, var(--panel) 92%, transparent);
-		backdrop-filter: blur(14px);
-		box-shadow: 0 12px 30px rgb(0 0 0 / 0.45);
+		overflow: hidden;
+		border: 1px solid var(--line);
+		border-radius: var(--r-card);
+		background: var(--background-b);
+		box-shadow: var(--shadow-floating);
 	}
 </style>

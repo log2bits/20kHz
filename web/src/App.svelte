@@ -1,7 +1,7 @@
 <script lang="ts">
 	import CurvesPanel from './components/CurvesPanel.svelte';
-	import FiltersPanel from './components/FiltersPanel.svelte';
-	import GraphArea from './components/GraphArea.svelte';
+	import EqPanel from './components/eq/EqPanel.svelte';
+	import GraphPanel from './components/GraphPanel.svelte';
 	import TopBar from './components/TopBar.svelte';
 	import { builtinCompensations, builtinProfiles, loadCore } from './lib/core';
 	import { loadCatalog } from './lib/catalog';
@@ -17,6 +17,7 @@
 	let coreReady = $state(false);
 	let loadFailed = $state('');
 	let draggingFile = $state(false);
+	let eqCollapsed = $state(false);
 
 	loadCore()
 		.then(() => {
@@ -78,7 +79,7 @@
 <div class="app">
 	<TopBar {library} {sources} {setup} {studio} {eqMode} />
 
-	<main class:eq-mode={eqMode}>
+	<main class:eq-collapsed={eqCollapsed}>
 		<div class="curves-column">
 			{#if coreReady}
 				<CurvesPanel {library} {sources} compensations={setup.compensations} {eqMode} />
@@ -88,10 +89,10 @@
 			{#if setup.loadError}<p class="load-error">{setup.loadError}</p>{/if}
 		</div>
 
-		<GraphArea {studio} {setup} {library} {sources} {eqMode} />
+		<GraphPanel {studio} {setup} {library} {eqMode} />
 
-		{#if coreReady && eqMode}
-			<FiltersPanel {studio} {setup} {library} />
+		{#if coreReady}
+			<EqPanel {studio} {setup} {library} {sources} bind:collapsed={eqCollapsed} />
 		{/if}
 	</main>
 
@@ -121,13 +122,14 @@
 		flex: 1 1 0;
 		min-height: 0;
 		display: grid;
-		grid-template-columns: var(--side-width) minmax(0, 1fr);
+		--eq-width: 320px;
+		grid-template-columns: var(--side-width) minmax(0, 1fr) var(--eq-width);
 		grid-template-rows: minmax(0, 1fr);
-		gap: 10px;
-		padding: 10px;
+		gap: var(--space-layout);
+		padding: var(--space-layout);
 	}
-	main.eq-mode {
-		grid-template-columns: var(--side-width) minmax(0, 1fr) var(--side-width);
+	main.eq-collapsed {
+		--eq-width: var(--row);
 	}
 	.curves-column {
 		display: flex;
@@ -201,7 +203,7 @@
 			min-height: 100dvh;
 		}
 		main,
-		main.eq-mode {
+		main.eq-collapsed {
 			flex: 1 0 auto;
 			grid-template-columns: minmax(0, 1fr);
 			grid-template-rows: none;

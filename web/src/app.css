@@ -4,14 +4,14 @@
 	--background: #11111b; /* crust */
 	--panel: #181825; /* mantle */
 	--card: #1e1e2e; /* base */
-	--raised: #313244; /* surface0 */
 	/* A card lightened a step, for panel headers and footers. */
 	--card-lifted: color-mix(in srgb, var(--text) 5%, var(--card));
 	--text: #cdd6f4; /* text */
 	--text-secondary: #bac2de; /* subtext1 */
 	--muted: #a6adc8; /* subtext0 */
 	--faint: #7f849c; /* overlay1 */
-	/* Lines are the text color, see-through, so a border reads the same on any background. */
+	/* Lines are the text color, see-through, so a line reads the same on any background. The
+	   graph's grid is fainter than every other line. */
 	--grid: color-mix(in srgb, var(--text) 9%, transparent);
 	--border: color-mix(in srgb, var(--text) 17%, transparent);
 	--before: #fab387; /* peach */
@@ -23,6 +23,7 @@
 	--series-3: #f5c2e7; /* pink */
 	--series-4: #cba6f7; /* mauve */
 	--danger: #f38ba8; /* red */
+	--warning: var(--series-2);
 	/* Curves added to the graph. Blue is left out for the after-EQ line. */
 	--curve-1: #fab387; /* peach */
 	--curve-2: #a6e3a1; /* green */
@@ -32,22 +33,38 @@
 	--curve-6: #f38ba8; /* red */
 	--curve-7: #f9e2af; /* yellow */
 	--curve-8: #f2cdcd; /* flamingo */
-	/* The filter table knobs. */
+	/* The filter knobs. */
 	--knob: #b4befe; /* lavender */
 	--on-accent: #11111b; /* crust */
-	/* Buttons that start something, like the EQ, and links. */
+	/* Picked things, the main action and links. */
 	--accent: #cba6f7; /* mauve */
-	--selected: color-mix(in srgb, var(--accent) 14%, transparent);
-	--hover: color-mix(in srgb, var(--text) 6%, transparent);
-	/* Corners are squircles where the browser can draw them, which bend less than a circle
-	   at the same radius, so the radii are larger than they'd be for round corners. */
-	--radius-small: 7px;
-	--radius: 11px;
-	--radius-card: 20px;
-	/* Buttons, dropdowns and text boxes in a row all share this height. */
-	--control-height: 28px;
-	/* The space inside a card's edge, the same on every side. */
-	--card-padding: 8px;
+
+	/* Every size and space comes from these, so one change reaches every panel. */
+	/* Space inside a panel's edge. Boxes like rows and fieldsets start here, and text and
+	   controls start one more step in. */
+	--pad: 6px;
+	/* Every control and row is this tall. */
+	--row: 24px;
+	/* Between anything stacked, and at the top and bottom of a panel's body. */
+	--space-stack: 8px;
+	/* Between things side by side. */
+	--space-inline: 8px;
+	/* Between panels in the layout. */
+	--space-layout: 8px;
+	--fieldset-pad: 12px;
+	--legend-gap: 6px;
+	/* As tall as the help button beside a title. */
+	--legend-height: 16px;
+	--pill-height: 16px;
+	/* A row's height less its two borders, split above and below a pill. */
+	--pill-inset: calc((var(--row) - 2px - var(--pill-height)) / 2);
+	--scroll-thumb-inset: 1.5px;
+	/* Corners are squircles where the browser can draw them. A fieldset's radius is the
+	   card's minus the padding around it, so the corners run parallel. */
+	--r: 8px;
+	--r-card: 14px;
+	--r-fieldset: max(var(--r), calc(var(--r-card) - var(--pad)));
+
 	/* Every bit of text is Maple Mono, with its ligatures turning -> and :: into single marks.
 	   Without it installed, the next monospace font stands in. */
 	--font-sans: 'Maple Mono NF', 'Maple Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
@@ -56,6 +73,39 @@
 	--text-detail: 12px;
 	--text-body: 13px;
 	--text-title: 14.5px;
+	/* Fixed text, like titles, labels and button text, is in small caps at this size. */
+	--caps-size: 10.5px;
+	--caps-spacing: 0.08em;
+	/* A panel's own title. */
+	--title-size: 12.5px;
+	/* Text that wraps gets a whole pixel line height, so what's below it stays on the pixel
+	   grid and its borders draw crisp. */
+	--text-line: 18px;
+	--text-small-line: 16px;
+
+	/* Every line: panel edges, dividers, fieldsets, section rules and control borders. */
+	--line: var(--border);
+	/* Three backgrounds. A for a panel's header and footer, B for its body, and C for anything
+	   you can click or type in. A control is always one step darker than what it sits on, so in
+	   a header or footer it takes B. */
+	--background-a: var(--card-lifted);
+	--background-b: var(--card);
+	--background-c: var(--panel);
+	--field: var(--background-c);
+	--field-hover: color-mix(in srgb, var(--text) 7%, var(--field));
+	/* Picked things get a soft accent outline and a tinted fill. Softer outlines don't look
+	   like they bulge. The solid ones cover a line under them rather than mix with it. */
+	--selected: color-mix(in srgb, var(--accent) 14%, transparent);
+	--selected-border: color-mix(in srgb, var(--accent) 50%, transparent);
+	--selected-solid: color-mix(in srgb, var(--accent) 14%, var(--background-b));
+	--selected-border-solid: color-mix(in srgb, var(--accent) 50%, var(--background-b));
+	--invalid-border: color-mix(in srgb, var(--danger) 50%, transparent);
+	--focus-border: var(--selected-border);
+	--disabled-opacity: 0.45;
+	--shadow-docked: 0 6px 20px rgb(0 0 0 / 0.35);
+	--shadow-floating: 0 12px 30px rgb(0 0 0 / 0.45);
+	--slide: 180ms ease;
+
 	font-family: var(--font-sans);
 	font-feature-settings: 'calt' 1, 'liga' 1;
 	font-size: var(--text-body);
@@ -70,7 +120,6 @@
 	--background: #dce0e8;
 	--panel: #e6e9ef;
 	--card: #eff1f5;
-	--raised: #ccd0da;
 	--card-lifted: color-mix(in srgb, white 60%, var(--card));
 	--text: #4c4f69;
 	--text-secondary: #5c5f77;
@@ -87,6 +136,7 @@
 	--series-3: #ea76cb;
 	--series-4: #8839ef;
 	--danger: #d20f39;
+	--warning: var(--series-2);
 	--curve-1: #fe640b;
 	--curve-2: #40a02b;
 	--curve-3: #8839ef;
@@ -98,6 +148,8 @@
 	--knob: #7287fd;
 	--on-accent: #eff1f5;
 	--accent: #8839ef;
+	--shadow-docked: 0 6px 20px rgb(0 0 0 / 0.12);
+	--shadow-floating: 0 12px 30px rgb(0 0 0 / 0.18);
 	color-scheme: light;
 }
 
@@ -106,7 +158,7 @@
 }
 
 /* G2 corners: the curve eases into the straight edge instead of meeting it at a sharp bend.
-   Circles stay circles. */
+   Circles and pills set it back to round. */
 *,
 ::before,
 ::after,
@@ -120,16 +172,73 @@ body {
 	min-width: 320px;
 }
 
+h1,
+h2,
+h3,
+h4,
+p {
+	margin: 0;
+}
+
+a {
+	color: var(--accent);
+}
+
+/* One look for every button and field. Plain boxes rather than native widgets, so the browser
+   snaps their borders to device pixels like any other box's. */
 button,
-select,
 input,
+select,
 textarea {
+	appearance: none;
 	font: inherit;
 	color: var(--text);
-	background: var(--panel);
-	border: 1px solid var(--border);
-	border-radius: var(--radius);
-	padding: 4px 9px;
+	background: var(--field);
+	border: 1px solid var(--line);
+	border-radius: var(--r);
+}
+button {
+	height: var(--row);
+	padding: 0 10px;
+	cursor: pointer;
+	white-space: nowrap;
+}
+/* Hover lightens the fill and leaves the line alone. */
+button:hover:not(:disabled),
+select:hover:not(:disabled) {
+	background: var(--field-hover);
+}
+/* Focus is the soft picked outline in place of the border, never thicker than any line. */
+button:focus-visible,
+select:focus-visible {
+	outline: none;
+	border-color: var(--focus-border);
+}
+input:focus,
+textarea:focus {
+	outline: none;
+	border-color: var(--focus-border);
+}
+:disabled {
+	opacity: var(--disabled-opacity);
+	cursor: not-allowed;
+}
+input,
+textarea {
+	padding: 0 calc(var(--pad) - 1px);
+}
+input {
+	height: var(--row);
+}
+textarea {
+	padding-block: 4px;
+	line-height: var(--text-line);
+	resize: vertical;
+}
+input[type='checkbox'],
+input[type='range'] {
+	padding: 0;
+	accent-color: var(--accent);
 }
 
 /* Every dropdown looks the same, and in browsers that allow it so does its list. */
@@ -138,12 +247,9 @@ select {
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
-	min-height: var(--control-height);
-	padding: 0 8px 0 10px;
-	background: var(--panel);
-	border-color: var(--border);
+	height: var(--row);
+	padding: 0 calc(var(--pad) + 1px) 0 calc(var(--pad) - 1px);
 	white-space: nowrap;
-	/* A long pick is cut off at the select's edge rather than spilling over its neighbors. */
 	overflow: hidden;
 	cursor: pointer;
 }
@@ -168,20 +274,20 @@ select:open::picker-icon {
 	padding: 4px;
 	color: var(--text);
 	background: var(--panel);
-	border: 1px solid var(--border);
-	border-radius: var(--radius);
-	box-shadow: 0 12px 30px rgb(0 0 0 / 0.45);
+	border: 1px solid var(--line);
+	border-radius: var(--r);
+	box-shadow: var(--shadow-floating);
 	scrollbar-width: thin;
 }
 option {
 	padding: 4px 8px;
-	border-radius: var(--radius-small);
+	border-radius: calc(var(--r) - 3px);
 	background: var(--panel);
 	color: var(--text);
 }
 option:hover,
 option:focus-visible {
-	background: var(--hover);
+	background: var(--field-hover);
 	outline: none;
 }
 option:checked {
@@ -197,45 +303,18 @@ optgroup {
 	font-size: var(--text-small);
 }
 
-a {
-	color: var(--accent);
-}
-
+/* Anything fixed, like titles, labels and button text, is in small caps. Anything that can
+   change, like names and values, keeps its case. */
+.caps,
 button {
-	cursor: pointer;
+	font-size: var(--caps-size);
+	letter-spacing: var(--caps-spacing);
+	text-transform: uppercase;
 }
-
-button:hover:not(:disabled) {
-	border-color: var(--muted);
-}
-
-button:disabled {
-	opacity: 0.5;
-	cursor: default;
-}
-
-button.primary {
-	background: var(--accent);
-	border-color: var(--accent);
-	font-weight: 700;
-	color: var(--on-accent);
-}
-
-input[type='checkbox'],
-input[type='range'] {
-	padding: 0;
-	accent-color: var(--accent);
-}
-
-label {
-	color: var(--text-secondary);
-}
-
-h1,
-h2,
-h3 {
-	margin: 0;
-	font-weight: 700;
+/* Unit symbols and names inside fixed text keep their case, so dB never reads DB. */
+.keep-case {
+	text-transform: none;
+	letter-spacing: normal;
 }
 
 .muted {
@@ -247,77 +326,188 @@ h3 {
 	font-variant-numeric: tabular-nums;
 }
 
-/* A small square button holding a drawn icon. */
-.icon-button {
-	flex: none;
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/* Lists of rows, like curves and filters. Rows share columns, set with --row-columns, so every
+   gap is the same and a column is as wide as its widest cell. */
+.row-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	grid-template-columns: var(--row-columns);
+	row-gap: var(--space-stack);
+}
+.row-list > li {
+	position: relative;
+	grid-column: 1 / -1;
+	display: grid;
+	grid-template-columns: subgrid;
+	align-items: center;
+	column-gap: var(--space-inline);
+	height: var(--row);
+	/* Text lines up with the titles. A button at the end sits evenly in the row's corner. */
+	padding: 0 var(--pill-inset) 0 calc(var(--pad) - 1px);
+	border: 1px solid var(--line);
+	border-radius: var(--r);
+	background: var(--field);
+}
+.row-list > li:hover {
+	background: var(--field-hover);
+}
+.row-list > li.selected {
+	border-color: var(--selected-border);
+	background: var(--selected);
+}
+/* The whole row is one button, drawn under its text. Buttons in the row sit above it. */
+.row-hit {
+	position: absolute;
+	inset: -1px;
+	height: auto;
+	padding: 0;
+	border: 1px solid transparent;
+	border-radius: var(--r);
+	background: transparent;
+}
+.row-hit:hover:not(:disabled) {
+	background: transparent;
+}
+.row-list > li > :not(.row-hit) {
+	pointer-events: none;
+}
+.row-list > li > button:not(.row-hit),
+.row-list > li > .row-control {
+	position: relative;
+	pointer-events: auto;
+}
+/* A small round button at a row's end, as tall as a pill. */
+.row-button {
 	display: grid;
 	place-items: center;
-	width: var(--control-height);
-	height: var(--control-height);
+	width: var(--pill-height);
+	height: var(--pill-height);
 	padding: 0;
-	color: var(--muted);
+	border-color: transparent;
+	border-radius: 50%;
+	corner-shape: round;
 	background: transparent;
-	border-color: var(--grid);
-}
-.icon-button:hover:not(:disabled) {
-	color: var(--text);
-	background: var(--hover);
-}
-.icon-button svg {
-	width: 14px;
-	height: 14px;
-	fill: none;
-	stroke: currentColor;
-	stroke-width: 1.7;
-	stroke-linecap: round;
-	stroke-linejoin: round;
-}
-
-/* Two or three choices side by side, one of them on. */
-.segmented {
-	display: inline-flex;
-	padding: 3px;
-	gap: 2px;
-	border-radius: var(--radius);
-	background: var(--background);
-}
-.segmented button {
-	border: none;
-	background: transparent;
-	color: var(--muted);
-	padding: 2px 9px;
-	border-radius: var(--radius-small);
-}
-.segmented button[aria-pressed='true'] {
-	background: var(--raised);
-	color: var(--text);
-}
-.segmented button:hover:not([aria-pressed='true']) {
-	color: var(--text);
-}
-
-/* The app's three columns: curves, graph and filters. */
-.card {
-	background: var(--card);
-	border: 1px solid var(--grid);
-	border-radius: var(--radius-card);
-	min-width: 0;
-	min-height: 0;
-}
-
-/* A card's top row: its name, a count, and its buttons at the right. */
-.card-head {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	padding: var(--card-padding);
-}
-.card-head h2 {
-	font-size: var(--text-body);
-}
-.card-head .count {
 	color: var(--faint);
 }
-.card-head .push {
-	margin-left: auto;
+.row-button:hover:not(:disabled) {
+	border-color: var(--line);
+	color: var(--text);
+}
+.row-button[aria-pressed='true'] {
+	border-color: var(--selected-border);
+	background: var(--selected);
+	color: var(--accent);
+}
+.row-button svg {
+	width: 12px;
+	height: 12px;
+}
+.row-name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* A list that scrolls fades out at whichever edge has more past it, instead of stopping at a
+   hard edge. Its scrollbar gets a lane in the panel's right padding. */
+.scroll-list {
+	margin-right: calc(var(--pad) * -1);
+	padding-right: max(0px, calc(var(--pad) - var(--scrollbar-room, 0px)));
+	overflow-y: auto;
+	scrollbar-gutter: stable;
+	mask-image: linear-gradient(to bottom, transparent, black var(--fade-top), black calc(100% - var(--fade-bottom)), transparent);
+	animation: fade-hidden-rows linear both;
+	animation-timeline: scroll(self);
+}
+@supports not selector(::-webkit-scrollbar) {
+	.scroll-list {
+		scrollbar-width: thin;
+		scrollbar-color: var(--line) transparent;
+	}
+}
+.scroll-list::-webkit-scrollbar {
+	width: var(--pad);
+}
+.scroll-list::-webkit-scrollbar-track {
+	background: transparent;
+}
+/* A thin thumb centered in the lane, by a clear border around a clipped fill. */
+.scroll-list::-webkit-scrollbar-thumb {
+	border: var(--scroll-thumb-inset) solid transparent;
+	border-radius: 999px;
+	background: var(--line) padding-box;
+}
+.scroll-list::-webkit-scrollbar-thumb:hover {
+	background-color: var(--faint);
+}
+@property --fade-top {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 0px;
+}
+@property --fade-bottom {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 0px;
+}
+/* Each edge fades only while there's more past it. A list that fits never animates, so it
+   never fades. */
+@keyframes fade-hidden-rows {
+	0% {
+		--fade-top: 0px;
+		--fade-bottom: var(--row);
+	}
+	10%,
+	90% {
+		--fade-top: var(--row);
+		--fade-bottom: var(--row);
+	}
+	100% {
+		--fade-top: var(--row);
+		--fade-bottom: 0px;
+	}
+}
+
+/* Text in a panel that isn't in a box, like a note or an empty list, sits one padding in. */
+.panel-note {
+	padding: 0 var(--pad);
+	color: var(--faint);
+	line-height: var(--text-line);
+}
+.panel-error {
+	padding: 0 var(--pad);
+	color: var(--danger);
+	font-size: var(--text-small);
+	line-height: var(--text-small-line);
+}
+/* Buttons side by side, wrapping when there's no room. */
+.button-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-inline);
+}
+/* Two fields side by side. */
+.field-pair {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--space-inline);
+}
+/* The main action: accent text, with the usual border since nothing is picked. */
+button.primary {
+	color: var(--accent);
+}
+button.danger {
+	color: var(--danger);
 }

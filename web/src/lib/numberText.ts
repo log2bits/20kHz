@@ -1,0 +1,21 @@
+// Numbers typed into fields.
+
+/** The number typed, or null for blank or anything that isn't one. */
+export function numberOrNull(text: string): number | null {
+	const value = Number(text);
+	return text.trim() === '' || !Number.isFinite(value) ? null : value;
+}
+
+/** Every number in a list typed with commas or spaces between them. */
+export function numberList(text: string): number[] {
+	return text
+		.split(/[,\s]+/)
+		.map(numberOrNull)
+		.filter((value): value is number => value !== null);
+}
+
+/** A level change to one decimal, with its sign, like +1.5 dB. */
+export function decibelText(value: number): string {
+	const rounded = Math.round(value * 10) / 10 || 0;
+	return `${rounded > 0 ? '+' : ''}${rounded.toFixed(1)} dB`;
+}

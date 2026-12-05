@@ -1,0 +1,146 @@
+// Every help text in the app, in one place, so it reads the same wherever it shows. In the
+// text, `code` is drawn as code and [words](url) is a link.
+
+export interface HelpTopic {
+	title: string;
+	paragraphs: string[];
+}
+
+export const HELP = {
+	about: {
+		title: 'About EQ Studio',
+		paragraphs: [
+			'Search for headphones and targets to compare them on the graph. The EQ panel fits filters that move one curve toward another, inside what your EQ app or device can do.',
+			'The ? buttons around the app explain each setting.',
+			'[Diffuse fields](./diffuse-fields.html) explains the DF curves and how the database picks them.',
+		],
+	},
+	curves: {
+		title: 'Curves',
+		paragraphs: [
+			"Everything on the graph. Click a curve's color to make it faint or hide it. Its tag, like c1, is its name in expressions.",
+			'A check means its DF is verified for its rig. A warning means no DF is known, so it is drawn raw. No mark means an analysis of its shape guessed the DF.',
+			"Click a name to pick its line on the graph. The sliders button opens the curve's settings.",
+			'Add curves with the search box at the top, or drop files anywhere on the page.',
+		],
+	},
+	role: {
+		title: 'Role',
+		paragraphs: [
+			'EQ fits filters that move this curve toward the target. Target is what the EQ aims for, a curve or a pair of bounds.',
+			'Flat draws this curve as a straight line at 0 dB, with every other curve shown as its difference from it.',
+		],
+	},
+	expression: {
+		title: 'Expressions',
+		paragraphs: [
+			'Curves go by their tag, like c3. `avg(c1..c4)` averages a range, and `c3 + c1 - c2` adds the difference of c1 and c2 to c3.',
+			'`min`, `max` and `sum` work like avg, and numbers add or scale.',
+			'It uses each curve as drawn, with its DF off, smoothed and lined up.',
+		],
+	},
+	df: {
+		title: 'DF compensation',
+		paragraphs: [
+			'Every ear boosts sound around 3 kHz by 10 dB or more, and measurement rigs copy that. A diffuse field (DF) curve is what one rig\'s ear does on its own. Taking it off leaves what the headphone does, so curves from different rigs line up.',
+			'Pick the rig the curve was measured on. If it has no big bump around 3 kHz, it is already compensated, so pick None.',
+			'Guesses come from an algorithm that learned what each rig\'s measurements look like, from sites that name their rig. The percentage is how often guesses that sure were right on sites it never saw.',
+			'[How the app picks DFs](./diffuse-fields.html)',
+		],
+	},
+	drawing: {
+		title: 'Smoothing and lining up',
+		paragraphs: [
+			'Smoothing only changes the drawing. The EQ always fits the full detail.',
+			"Psychoacoustic works like REW's. It's 1/3 octave below 100 Hz, narrowing to 1/6 octave above 1 kHz, and peaks count for more than dips.",
+			'Lining up shifts the curve so it averages 0 dB from 200 Hz to 2 kHz, like the others.',
+		],
+	},
+	adjust: {
+		title: 'Adjustments',
+		paragraphs: [
+			"These go on top of the curve, the same way squig.link's target tools work.",
+			'Bass is a low shelf at 105 Hz. Tilt tilts the whole curve, in dB per octave. Treble is a high shelf at 2.5 kHz. Ear gain is a peak at 2.75 kHz.',
+			'Drag a knob up or down, with Shift for fine steps, or type a number. Double-click a knob to set it back to 0.',
+			'Paste a squig.link share link to copy its numbers.',
+		],
+	},
+	similar: {
+		title: 'Finding similar headphones',
+		paragraphs: [
+			"Products are ranked by RMS difference from this curve, 20 Hz to 10 kHz, with each curve's DF off, so what rig measured them matters less.",
+			'Add average adds every measurement faint, plus a curve that averages them.',
+		],
+	},
+	goal: {
+		title: 'Goal',
+		paragraphs: [
+			'The EQ moves the curve on the left toward the target on the right. The target can be a curve or a pair of bounds.',
+			"Within error doesn't chase misses that look like the way measurements of one headphone disagree. Exactly fits every bump of the target.",
+			'The gear opens the fit settings: the frequency range, Q limits, volume and seed.',
+		],
+	},
+	device: {
+		title: 'Device',
+		paragraphs: [
+			'The EQ app or device the filters are for. It sets how many filters there are, their types and the values each one can take.',
+			'Every setting stays editable. Edit opens them all, and you can save the result as a JSON file to load later.',
+		],
+	},
+	filters: {
+		title: 'Filters',
+		paragraphs: [
+			"The EQ's filters, fit so the curve marked EQ moves toward the target.",
+			'Click a row or a numbered dot on the graph to turn its knobs. Scroll on a dot to change its Q.',
+			'A pinned filter stays put and the others fit around it. Click the pin on a row, or double-click a dot, to pin or unpin it. Dragging a dot pins it where you drop it.',
+			'Table has every filter with its limits, knockout and order.',
+		],
+	},
+	result: {
+		title: 'Result',
+		paragraphs: [
+			'Error is how far the curve sits from the target, or the middle of the bounds, before and after the EQ.',
+			'Outside is the share of the fitted range that falls outside the target tolerance or the bounds.',
+			'Preamp is what to set the app or device preamp to, when it has one.',
+		],
+	},
+	filterCount: {
+		title: 'Filter count',
+		paragraphs: [
+			'Most filters is the most the solver may use. It uses as few as it needs.',
+			'The type limits are the most of each type. Empty is no limit. The solver picks each filter\'s type itself and leaves out filters it doesn\'t need.',
+		],
+	},
+	filterRanges: {
+		title: 'Filter ranges',
+		paragraphs: [
+			"The lowest and highest value and the step each filter can take, set on every filter at once. A filter's Limits button in the table sets just that one.",
+			'When the filters have their own ranges, these show the span of them all.',
+		],
+	},
+	fit: {
+		title: 'Fit settings',
+		paragraphs: [
+			'These keep the filters the solver places sensible, inside the device\'s ranges. Narrow peaks chase measurement noise, shelves overshoot past Q 1, and the split keeps a low shelf low and a high shelf high.',
+			'Pinned filters only follow the device\'s ranges.',
+			'The seed picks which random starts the search tries. The same inputs and seed always give the same EQ.',
+		],
+	},
+	importPreset: {
+		title: 'Import a preset',
+		paragraphs: [
+			'Loads an Equalizer APO, AutoEQ, Peace or squig.link preset as the EQ, with every filter pinned where the preset has it.',
+			'Unpin filters to let the solver move them.',
+		],
+	},
+	export: {
+		title: 'Export',
+		paragraphs: ['Copy the text into your EQ app, or download it as a file. Filters the solver left unused are left out.'],
+	},
+	bounds: {
+		title: 'Bounds',
+		paragraphs: ['Bounds are an upper and a lower curve, drawn as one shaded band. An EQ toward bounds keeps the curve inside them rather than on one line.'],
+	},
+} as const satisfies Record<string, HelpTopic>;
+
+export type HelpId = keyof typeof HELP;

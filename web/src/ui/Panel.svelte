@@ -1,0 +1,265 @@
+<script lang="ts">
+	// Every box in the app. A docked panel sits in the layout. A floating one opens beside the
+	// button that opened it, drags by its header, remembers where it was dragged, and closes with
+	// its x or Escape. A transient one, like help, also closes on a click outside it.
+	import type { Snippet } from 'svelte';
+	import HelpButton from './HelpButton.svelte';
+	import IconButton from './IconButton.svelte';
+	import { floating as panels, portal, type Position } from './floating.svelte';
+	import type { HelpId } from './help';
+
+	let {
+		title,
+		name = false,
+		help,
+		count,
+		floating = false,
+		open = $bindable(false),
+		anchor = null,
+		placeKey,
+		width = 340,
+		transient = false,
+		flush = false,
+		actions,
+		children,
+		footer,
+	}: {
+		title: string;
+		/** The title is a name that can change, like a curve's, so it keeps its case. */
+		name?: boolean;
+		help?: HelpId;
+		count?: string | number;
+		floating?: boolean;
+		open?: boolean;
+		/** What a floating panel opens beside, when there's no remembered place. */
+		anchor?: HTMLElement | null;
+		/** Floating panels with the same key open where the last one was dragged. */
+		placeKey?: string;
+		width?: number;
+		transient?: boolean;
+		/** The body has no padding or gaps, for content like the graph. */
+		flush?: boolean;
+		actions?: Snippet;
+		children: Snippet;
+		footer?: Snippet;
+	} = $props();
+
+	/** Floating panels stay at least this far inside the window. */
+	const EDGE = 8;
+	/** Space between a panel and the button that opened it. */
+	const ANCHOR_GAP = 6;
+	const id = $props.id();
+
+	let position = $state<Position>({ left: EDGE, top: EDGE });
+	let layer = $state(0);
+	let element = $state<HTMLElement | null>(null);
+
+	function close() {
+		open = false;
+	}
+
+	function clamp(next: Position): Position {
+		if (!element) return next;
+		const maxLeft = Math.max(EDGE, window.innerWidth - element.offsetWidth - EDGE);
+		const maxTop = Math.max(EDGE, window.innerHeight - element.offsetHeight - EDGE);
+		return { left: Math.round(Math.min(maxLeft, Math.max(EDGE, next.left))), top: Math.round(Math.min(maxTop, Math.max(EDGE, next.top))) };
+	}
+
+	/** Under the anchor, or over it when there's more room there, right edges lined up. */
+	function besideAnchor(panel: HTMLElement, target: DOMRect): Position {
+		const roomBelow = window.innerHeight - target.bottom - ANCHOR_GAP - EDGE;
+		const above = panel.offsetHeight > roomBelow && target.top > roomBelow;
+		return { left: target.right - panel.offsetWidth, top: above ? target.top - ANCHOR_GAP - panel.offsetHeight : target.bottom + ANCHOR_GAP };
+	}
+
+	function centered(panel: HTMLElement): Position {
+		return { left: (window.innerWidth - panel.offsetWidth) / 2, top: (window.innerHeight - panel.offsetHeight) / 3 };
+	}
+
+	function raise() {
+		layer = panels.raise(id, close);
+	}
+
+	/** Places a floating panel as it opens and keeps it in the window. */
+	function placeWhenOpened(panel: HTMLElement) {
+		const remembered = placeKey ? panels.position(placeKey) : undefined;
+		position = clamp(remembered ?? (anchor ? besideAnchor(panel, anchor.getBoundingClientRect()) : centered(panel)));
+		raise();
+		const keepInside = () => (position = clamp(position));
+		const closeOutside = (event: PointerEvent) => {
+			const target = event.target as Node;
+			if (!panel.contains(target) && !anchor?.contains(target)) close();
+		};
+		window.addEventListener('resize', keepInside);
+		if (transient) document.addEventListener('pointerdown', closeOutside, true);
+		return () => {
+			panels.closed(id);
+			window.removeEventListener('resize', keepInside);
+			document.removeEventListener('pointerdown', closeOutside, true);
+		};
+	}
+
+	let drag: { pointerX: number; pointerY: number; from: Position } | null = null;
+
+	function startDrag(event: PointerEvent & { currentTarget: HTMLElement }) {
+		if (!floating || event.button !== 0 || (event.target as HTMLElement).closest('button, input, select, a')) return;
+		event.preventDefault();
+		event.currentTarget.setPointerCapture(event.pointerId);
+		drag = { pointerX: event.clientX, pointerY: event.clientY, from: position };
+	}
+
+	function moveDrag(event: PointerEvent) {
+		if (!drag) return;
+		position = clamp({ left: drag.from.left + event.clientX - drag.pointerX, top: drag.from.top + event.clientY - drag.pointerY });
+	}
+
+	function endDrag() {
+		if (drag && placeKey) panels.remember(placeKey, position);
+		drag = null;
+	}
+</script>
+
+{#snippet panel()}
+	<!-- Dragging a panel is a mouse and touch convenience. Nothing needs it to work. -->
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<header class="head" class:draggable={floating} onpointerdown={startDrag} onpointermove={moveDrag} onpointerup={endDrag} onpointercancel={endDrag}>
+		<h2 id="{id}-title" class="title" class:name class:caps={!name}>{title}</h2>
+		{#if help}<HelpButton topic={help} />{/if}
+		{#if count !== undefined}<span class="count">{count}</span>{/if}
+		<div class="icons">
+			{@render actions?.()}
+			{#if floating}<IconButton icon="cross" label="Close" onclick={close} />{/if}
+		</div>
+	</header>
+	<div class="body" class:flush>
+		{@render children()}
+	</div>
+	{#if footer}
+		<footer class="foot">{@render footer()}</footer>
+	{/if}
+{/snippet}
+
+{#if floating}
+	{#if open}
+		<div
+			bind:this={element}
+			class="panel floating"
+			role="dialog"
+			tabindex="-1"
+			aria-labelledby="{id}-title"
+			style:left="{position.left}px"
+			style:top="{position.top}px"
+			style:width="min({width}px, calc(100vw - {EDGE * 2}px))"
+			style:z-index={layer}
+			onpointerdown={raise}
+			{@attach portal}
+			{@attach placeWhenOpened}
+		>
+			{@render panel()}
+		</div>
+	{/if}
+{:else}
+	<section class="panel docked" aria-labelledby="{id}-title">
+		{@render panel()}
+	</section>
+{/if}
+
+<style>
+	/* Docked and floating panels share one surface, header, body and footer. */
+	.panel {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		min-height: 0;
+		background: var(--background-b);
+		border: 1px solid var(--line);
+		border-radius: var(--r-card);
+		box-shadow: var(--shadow-docked);
+		font-size: var(--text-detail);
+		overflow: hidden;
+	}
+	.floating {
+		position: fixed;
+		max-height: calc(100dvh - 16px);
+		box-shadow: var(--shadow-floating);
+		/* It can sit inside any text, so it starts from plain text, not that text's. */
+		font-weight: 400;
+		text-transform: none;
+		letter-spacing: normal;
+		text-align: left;
+		white-space: normal;
+	}
+	/* The header and footer take background A, and the controls in them B, one step darker. */
+	.head,
+	.foot {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: var(--space-inline);
+		min-height: calc(var(--row) + var(--pad) * 2 + 1px);
+		padding: var(--pad);
+		background: var(--background-a);
+		--field: var(--background-b);
+	}
+	.head {
+		padding-left: calc(var(--pad) * 2);
+		border-bottom: 1px solid var(--line);
+	}
+	.draggable {
+		cursor: grab;
+		touch-action: none;
+	}
+	.draggable:active {
+		cursor: grabbing;
+	}
+	.foot {
+		border-top: 1px solid var(--line);
+	}
+	/* A panel's own title is the first thing to read, so it's bigger and brighter. Trimmed to
+	   its capitals, so it centers with the help button beside it. */
+	.title {
+		min-width: 0;
+		font-size: var(--title-size);
+		font-weight: 600;
+		color: var(--text);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.title.caps {
+		text-box: trim-both cap alphabetic;
+		letter-spacing: 0.06em;
+	}
+	/* A name can be any length, so it gives way to the icons. */
+	.title.name {
+		line-height: var(--row);
+	}
+	/* Digits are as tall as capitals, so the count centers like the title beside it. */
+	.count {
+		text-box: trim-both cap alphabetic;
+		color: var(--faint);
+		font-size: var(--text-small);
+	}
+	.icons {
+		flex: none;
+		display: flex;
+		gap: 4px;
+		margin-left: auto;
+	}
+	/* Above and below, the body keeps the same space as between the things stacked in it. */
+	.body {
+		flex: 1 1 auto;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-stack);
+		padding: var(--space-stack) var(--pad);
+		overflow-y: auto;
+		scrollbar-width: thin;
+	}
+	.body.flush {
+		padding: 0;
+		gap: 0;
+		overflow: hidden;
+	}
+</style>

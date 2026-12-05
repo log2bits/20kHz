@@ -1,6 +1,8 @@
 <script lang="ts">
 	import FilterEditor from './FilterEditor.svelte';
-	import FloatingPanel from './FloatingPanel.svelte';
+	import Panel from '../ui/Panel.svelte';
+	import IconButton from '../ui/IconButton.svelte';
+	import Toggle from '../ui/Toggle.svelte';
 	import Graph, { type Band, type Handle, type Series, type ThinLine } from './Graph.svelte';
 	import { RIG_NAMES } from '../lib/catalog';
 	import { savePng, saveSvg } from '../lib/imageExport';
@@ -8,16 +10,15 @@
 	import { COLORS } from '../lib/plot';
 	import { Tween } from 'svelte/motion';
 	import { cubicOut } from 'svelte/easing';
-	import { isLine, type Display, type Library, type LibraryItem } from '../lib/library.svelte';
+	import type { Display, Library, LibraryItem } from '../lib/library.svelte';
 	import type { Setup } from '../lib/setup.svelte';
-	import type { Sources } from '../lib/sources.svelte';
-	import { isIdle, type Studio } from '../lib/studio.svelte';
+		import { isIdle, type Studio } from '../lib/studio.svelte';
 	import { viewport } from '../lib/viewport.svelte';
 	import type { CurveMeta } from '../lib/types';
 
-	/** The graph card. Comparing, it draws the curves. In EQ mode it adds the EQ's lines and
+	/** The graph panel. Comparing, it draws the curves. In EQ mode it adds the EQ's lines and
 	 *  filter handles, and the picked filter's knobs float beside its handle. */
-	let { studio, setup, library, sources, eqMode }: { studio: Studio; setup: Setup; library: Library; sources: Sources; eqMode: boolean } = $props();
+	let { studio, setup, library, eqMode }: { studio: Studio; setup: Setup; library: Library; eqMode: boolean } = $props();
 
 	const PHONE_HEIGHT = 230;
 	/** The main graph shows at least +-this much, so a flat EQ doesn't look like a big one. */
@@ -26,8 +27,9 @@
 	const RANGE_EASE_MS = 300;
 	const AFTER_ID = 'after';
 	const EQ_ID = 'eq';
-	const SAVE_PANEL_ID = 'save-graph';
+	const SAVE_MENU_WIDTH = 200;
 	let showSave = $state(false);
+	let saveButton = $state<HTMLButtonElement | null>(null);
 
 	let mainSvg = $state<SVGSVGElement | null>(null);
 	/** The EQ's own lines on the main graph that are switched off. The EQ curve starts off. */
@@ -169,24 +171,6 @@
 		studio.drag(slot, phase, frequency, gain);
 	}
 
-	/** Catalog entries that are targets or bounds, so the EQ button can tell them from headphones. */
-	const targetEntryIds = $derived(new Set(sources.searchEntries.filter((entry) => entry.kind === 'target' || entry.kind === 'bounds').map((entry) => entry.id)));
-	const looksLikeTarget = (item: LibraryItem) => item.kind === 'bounds' || (item.catalogId !== null && targetEntryIds.has(item.catalogId));
-
-	/** What the EQ button would fit: the picked curve or the first headphone, toward the first target. */
-	const eqPick = $derived.by(() => {
-		const lines = library.items.filter(isLine);
-		const picked = library.find(library.selectedId);
-		const measurement = isLine(picked) && !looksLikeTarget(picked) ? picked : (lines.find((item) => !looksLikeTarget(item)) ?? lines[0]);
-		if (!measurement) return null;
-		const others = library.items.filter((item) => item.id !== measurement.id);
-		return { measurement, target: others.find(looksLikeTarget) ?? others[0] ?? null };
-	});
-
-	function startEq() {
-		if (eqPick) library.setEq({ measurementId: eqPick.measurement.id, targetId: eqPick.target?.id ?? null });
-	}
-
 	function creditFor(meta: CurveMeta): string {
 		const parts = [meta.source && `from ${meta.source}`, meta.measurer && `by ${meta.measurer}`, meta.rig !== 'other' && `on a ${RIG_NAMES[meta.rig]}`];
 		return parts.filter(Boolean).join(' :: ');
@@ -204,42 +188,17 @@
 		if (eqMode && measurementItem) return creditFor(library.curveOf(measurementItem).meta);
 		return flatItem ? `relative to c${flatItem.tag}` : '';
 	});
-	const showsPreamp = $derived(eqMode && report !== null && !!studio.inputs.profile?.preamp);
-
-	function decibels(value: number): string {
-		return `${value > 0 ? '+' : ''}${value.toFixed(1)} dB`;
-	}
 </script>
 
 {#snippet filterPopover(filterSlot: number)}
 	<FilterEditor {studio} {setup} {filterSlot} />
 {/snippet}
 
-<section class="card graph-card" aria-label="Graph">
-	<div class="title-row">
-		<div class="titles">
-			<strong>{title}</strong>
-			{#if subtitle}<span class="subtitle" title={subtitle}>{subtitle}</span>{/if}
-		</div>
-		<div class="tools">
-			{#if !eqMode && eqPick}
-				<button class="start-eq" onclick={startEq} title="Fit an EQ that moves c{eqPick.measurement.tag} toward {eqPick.target ? `c${eqPick.target.tag}` : 'a target'}">
-					<svg viewBox="0 0 18 12" aria-hidden="true"><path d="M1 10C5 10 6 2 9 2S13 10 17 10" /></svg>
-					EQ c{eqPick.measurement.tag}{eqPick.target ? ` -> c${eqPick.target.tag}` : ''}
-				</button>
-			{/if}
-			<button class="icon-button" popovertarget={SAVE_PANEL_ID} aria-expanded={showSave} aria-label="Save the graph as an image" title="Save as an image">
-				<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13h10" /></svg>
-			</button>
-			<FloatingPanel id={SAVE_PANEL_ID} title="Save the graph" width={200} bind:open={showSave}>
-				<div class="save">
-					<button onclick={() => mainSvg && saveSvg(mainSvg, measurementName)}>SVG</button>
-					<button onclick={() => mainSvg && savePng(mainSvg, measurementName)}>PNG</button>
-				</div>
-			</FloatingPanel>
-		</div>
-	</div>
-
+<Panel {title} name flush>
+	{#snippet actions()}
+		<IconButton bind:element={saveButton} icon="download" label="Save the graph as an image" pressed={showSave} onclick={() => (showSave = !showSave)} />
+	{/snippet}
+	{#if subtitle}<p class="credit" title={subtitle}>{subtitle}</p>{/if}
 	<div class="plot-slot" class:phone={viewport.isPhone}>
 		<Graph
 			{title}
@@ -262,98 +221,36 @@
 			onPick={(id) => (library.selectedId = library.find(id) ? id : null)}
 		/>
 	</div>
-
-	<div class="toolbar">
+	{#snippet footer()}
 		{#if eqMode}
-			<div class="segmented" role="group" aria-label="Lines to draw">
-				<button aria-pressed={!hiddenOverlays.has(AFTER_ID)} onclick={() => toggleOverlay(AFTER_ID)} title="The measurement with the EQ on">after EQ</button>
-				<button aria-pressed={!hiddenOverlays.has(EQ_ID)} onclick={() => toggleOverlay(EQ_ID)} title="The EQ's own curve">EQ curve</button>
-			</div>
-			{#if target}
-				<div class="segmented" role="group" aria-label="Fit the target">
-					<button aria-pressed={!library.eq.withinError} onclick={() => library.setEq({ withinError: false })} title="Fit every bump of the target">fit exactly</button>
-					<button aria-pressed={library.eq.withinError} onclick={() => library.setEq({ withinError: true })} title="Don't chase misses that look like the way measurements of one headphone disagree">within error</button>
-				</div>
-			{/if}
-			{#if showsPreamp && report}
-				<span class="readout push">preamp <span class="value">{decibels(report.preamp)}</span></span>
-			{/if}
-		{:else}
-			{#if flatItem}
-				<button class="chip" onclick={() => library.toggleFlat(flatItem.id)} title="Back to drawing every curve as measured">
-					flat c{flatItem.tag}
-					<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>
-				</button>
-			{/if}
-			<span class="hint push">click a line to pick its curve :: drag files in to add them</span>
+			<Toggle pressed={!hiddenOverlays.has(AFTER_ID)} title="The measurement with the EQ on" onchange={() => toggleOverlay(AFTER_ID)}>After EQ</Toggle>
+			<Toggle pressed={!hiddenOverlays.has(EQ_ID)} title="The EQ's own curve" onchange={() => toggleOverlay(EQ_ID)}>EQ curve</Toggle>
 		{/if}
+		{#if flatItem}
+			<Toggle pressed title="Back to drawing every curve as measured" onchange={() => library.toggleFlat(flatItem.id)}>Flat <span class="keep-case">c{flatItem.tag}</span></Toggle>
+		{/if}
+		{#if !eqMode}<span class="hint">Click a line to pick its curve. Drop files anywhere to add them.</span>{/if}
+	{/snippet}
+</Panel>
+
+<Panel title="Save the graph" floating transient bind:open={showSave} anchor={saveButton} width={SAVE_MENU_WIDTH}>
+	<div class="save">
+		<button onclick={() => mainSvg && saveSvg(mainSvg, measurementName)}>SVG</button>
+		<button onclick={() => mainSvg && savePng(mainSvg, measurementName)}>PNG</button>
 	</div>
-</section>
+</Panel>
 
 <style>
-	/* The header and toolbar keep the card's padding. The plot between them runs to the card's
-	   edges, so the card's border is the graph's only frame. */
-	.graph-card {
-		display: flex;
-		flex-direction: column;
-	}
-	.title-row {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 10px;
-		padding: var(--card-padding);
-		border-bottom: 1px solid var(--grid);
-	}
-	.titles {
-		display: flex;
-		align-items: baseline;
-		gap: 10px;
-		min-width: 0;
-		line-height: 1;
-	}
-	.titles strong {
-		font-size: var(--text-title);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.subtitle {
+	/* Who measured the curve, above the plot. */
+	.credit {
+		flex: none;
+		padding: var(--space-stack) calc(var(--pad) * 2) 0;
 		color: var(--faint);
 		font-size: var(--text-small);
+		line-height: var(--text-small-line);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
-	}
-	.tools {
-		flex: none;
-		display: flex;
-		gap: 4px;
-	}
-	.start-eq {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		height: var(--control-height);
-		padding: 0 10px;
-		border-color: var(--accent);
-		background: var(--selected);
-		color: var(--accent);
-	}
-	.start-eq svg {
-		width: 12px;
-		height: 10px;
-		fill: none;
-		stroke: currentColor;
-		stroke-width: 1.8;
-		stroke-linecap: round;
-	}
-	.save {
-		display: flex;
-		gap: 6px;
-	}
-	.save button {
-		flex: 1;
 	}
 	.plot-slot {
 		flex: 1 1 0;
@@ -362,43 +259,14 @@
 	.plot-slot.phone {
 		flex: none;
 	}
-	.toolbar {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 4px 10px;
-		padding: var(--card-padding);
-		border-top: 1px solid var(--grid);
-		font-size: var(--text-detail);
-	}
-	.push {
-		margin-left: auto;
-	}
-	@media (max-width: 800px) {
-		.hint {
-			display: none;
-		}
-	}
-	.hint,
-	.readout {
+	.hint {
+		padding: 0 var(--pad);
 		color: var(--faint);
+		font-size: var(--text-small);
 	}
-	.readout .value {
-		color: var(--text);
-	}
-	.chip {
-		display: flex;
-		align-items: center;
-		gap: 4px;
-		height: 24px;
-		padding: 0 8px;
-		color: var(--text-secondary);
-	}
-	.chip svg {
-		width: 10px;
-		height: 10px;
-		stroke: currentColor;
-		stroke-width: 1.8;
-		stroke-linecap: round;
+	.save {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: var(--space-inline);
 	}
 </style>
