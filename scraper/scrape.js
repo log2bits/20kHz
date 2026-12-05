@@ -150,6 +150,8 @@ async function main() {
     ? ALL_SOURCES
     : sources;
 
+  // The targets run fetches every target again, so its count isn't new measurements.
+  const unit = requested.every((name) => name === "targets") ? "target curves fetched" : "new models";
   const manifest = new Manifest();
   const progress = new Progress();
   if (manifest.done.size) console.log(`resuming: ${manifest.done.size} models already recorded`);
@@ -160,7 +162,7 @@ async function main() {
     const file = manifest.finalize();
     manifest.close();
     const snap = progress.snapshot();
-    console.log(`\n${snap.newCount} new models this run (${snap.skipCount} skipped). manifest at ${file}`);
+    console.log(`\n${snap.newCount} ${unit} this run (${snap.skipCount} skipped). manifest at ${file}`);
   };
   process.on("SIGINT", () => {
     console.log("\ninterrupted, saving progress...");
@@ -180,7 +182,7 @@ async function main() {
       console.log(`=== ${name} ===`);
       try {
         const count = await run(manifest, { ...options, progress });
-        console.log(`${name}: ${count} new models`);
+        console.log(`${name}: ${count} ${name === "targets" ? "target curves fetched" : "new models"}`);
       } catch (error) {
         console.error(`${name} failed: ${error.message}`);
       }
