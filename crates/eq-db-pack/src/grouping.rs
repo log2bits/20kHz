@@ -13,6 +13,7 @@ use crate::compensation::{self, Measured};
 use crate::diffuse_fields::{self, SiteFacts};
 use crate::input::{Record, Scrape, SiteInfo, TargetRecord};
 use crate::naming::{self, Brands, ParsedName};
+use crate::rig_check::{self, Move, SiteLabels};
 use crate::spread::{self, Spread};
 
 const PEQDB: &str = "peqdb";
@@ -47,6 +48,8 @@ impl Aliases {
 
 pub struct Grouped {
 	pub catalog: Catalog,
+	/// Sites moved off the DF their rig gave them, because their curves match another's.
+	pub rig_moves: Vec<Move>,
 	/// Every curve in blob order, left before right.
 	pub curves: Vec<Vec<f32>>,
 	/// One per product.
@@ -233,7 +236,13 @@ pub fn group(
 		})
 		.collect();
 	let published = diffuse_fields::published(&site_facts, targets, scrape);
-	let fields = diffuse_fields::all(published, &site_facts);
+	let mut fields = diffuse_fields::all(published, &site_facts);
+	let measurers: Vec<String> = catalog_sites.iter().map(|site| site.name.clone()).collect();
+	let rig_moves = rig_check::check_inferred(
+		SiteLabels { measurers: &measurers, site_df: &mut fields.site_df, compensation: &fields.site_compensation },
+		&measured,
+		&measurements.product,
+	);
 	let site_dfs = fields.site_curves();
 	let compensated = compensation::compensate(&measured, &site_dfs);
 	for (index, site) in catalog_sites.iter_mut().enumerate() {
@@ -274,6 +283,7 @@ pub fn group(
 		site_dfs,
 		diffuse_field_curves: fields.curves,
 		spreads,
+		rig_moves,
 	}
 }
 

@@ -10,6 +10,7 @@ mod grouping;
 mod input;
 mod matching;
 mod naming;
+mod rig_check;
 mod site_targets;
 mod spread;
 mod targets;
@@ -112,6 +113,18 @@ fn run() -> Result<(), String> {
 		_ => grouping::Aliases::default(),
 	};
 	let mut grouped = grouping::group(&records, &curves, &sites, &targets, &scrape, &aliases);
+	for moved in &grouped.rig_moves {
+		let site = &grouped.catalog.sites[moved.site];
+		let name = |df: u32| grouped.catalog.diffuse_fields[df as usize].name.as_str();
+		eprintln!(
+			"{} {}: curves match {} sites at {:.2} dB, so it takes that off instead of {}",
+			site.name,
+			grouped.site_folders[moved.site],
+			name(moved.to),
+			moved.distance_db,
+			name(moved.from)
+		);
+	}
 	let mut target_curves = TargetCurves::default();
 	for (field, curve) in grouped.catalog.diffuse_fields.iter_mut().zip(&grouped.diffuse_field_curves) {
 		field.curve = target_curves.push(curve.clone());
