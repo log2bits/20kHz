@@ -116,7 +116,10 @@
 	const AXIS_LABEL_GAP_PX = 6;
 	const BAND_NAMES_ROW = 18;
 	const BAND_NAMES_GAP = 4;
-	const BAND_OPACITY = 0.2;
+	/** A band is this solid in its middle, fading out toward its edges. */
+	const BAND_MIDDLE_OPACITY = 0.34;
+	/** Layers per half of a band. More is a smoother fade. */
+	const BAND_SLICES = 12;
 	/** Below this many pixels a region's name is left out rather than overlap its neighbors. */
 	const MIN_PX_PER_CHARACTER = 7.5;
 	const HANDLE_RADIUS = 8;
@@ -202,11 +205,26 @@
 			.defined((value) => Number.isFinite(value))
 			.curve(curveMonotoneX),
 	);
-	function bandPath(band: Band): string {
-		const top = frequencies.map((f, i) => `${x(f)},${y(band.upper[i])}`);
-		const bottom = frequencies.map((f, i) => `${x(f)},${y(band.lower[i])}`).reverse();
-		return `M${top.join('L')}L${bottom.join('L')}Z`;
+	/** A band as layers that each run from its middle part way out, stacked so they build up
+	 *  in the middle and fade out toward the edges. Layers overlap rather than sit side by side,
+	 *  so there are no seams between them. */
+	function bandSlices(band: Band): { d: string; opacity: number }[] {
+		const middle = band.upper.map((upper, i) => (upper + band.lower[i]) / 2);
+		const between = (edge: number[], share: number) => edge.map((value, i) => middle[i] + (value - middle[i]) * share);
+		const layerOpacity = (1 - (1 - BAND_MIDDLE_OPACITY) ** (1 / BAND_SLICES)) * (band.opacity ?? 1);
+		const slices: { d: string; opacity: number }[] = [];
+		for (const edge of [band.upper, band.lower]) {
+			for (let step = 1; step <= BAND_SLICES; step++) slices.push({ d: areaPath(between(edge, step / BAND_SLICES), middle), opacity: layerOpacity });
+		}
+		return slices;
 	}
+
+	function areaPath(top: number[], bottom: number[]): string {
+		const topPoints = frequencies.map((f, i) => `${x(f)},${y(top[i])}`);
+		const bottomPoints = frequencies.map((f, i) => `${x(f)},${y(bottom[i])}`).reverse();
+		return `M${topPoints.join('L')}L${bottomPoints.join('L')}Z`;
+	}
+
 	const visibleBands = $derived(bands.filter((band) => !band.hidden && band.upper.length === frequencies.length));
 	/** Every region gets its stretch of the strip. Its name shows when it fits. */
 	const bandNames = $derived(
@@ -410,7 +428,9 @@
 			</g>
 			<g clip-path="url(#{clipId})">
 			{#each visibleBands as band (band.id)}
-				<path d={bandPath(band)} style:fill={band.color} fill-opacity={BAND_OPACITY * (band.opacity ?? 1)} />
+				{#each bandSlices(band) as slice, index (index)}
+					<path d={slice.d} style:fill={band.color} fill-opacity={slice.opacity} />
+				{/each}
 			{/each}
 			{#each filterShapes as shape (shape.id)}
 				<linearGradient id={shape.id} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={shape.peakY} y2={shape.zero}>
