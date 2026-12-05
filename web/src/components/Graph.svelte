@@ -6,6 +6,8 @@
 		values: number[];
 		dashed?: boolean;
 		width?: number;
+		/** Under 1 for a curve that sits back, like one that goes into an average. */
+		opacity?: number;
 		/** Only read when the graph has `onLegendToggle`. Otherwise the graph tracks it. */
 		hidden?: boolean;
 	}
@@ -17,6 +19,7 @@
 		lower: number[];
 		color: string;
 		hidden?: boolean;
+		opacity?: number;
 	}
 
 	/** One filter's own curve. The graph draws just its top, fading out toward 0 dB. */
@@ -338,7 +341,7 @@
 			{/if}
 			<g clip-path="url(#{clipId})">
 			{#each visibleBands as band (band.id)}
-				<path d={bandPath(band)} style:fill={band.color} fill-opacity={BAND_OPACITY} />
+				<path d={bandPath(band)} style:fill={band.color} fill-opacity={BAND_OPACITY * (band.opacity ?? 1)} />
 			{/each}
 			{#each filterTops as top (top.id)}
 				{@const color = top.highlighted ? 'var(--text)' : 'var(--text-secondary)'}
@@ -362,6 +365,7 @@
 						d={path(s.values)}
 						fill="none"
 						style:stroke={s.color}
+						stroke-opacity={s.opacity ?? 1}
 						stroke-width={s.width ?? 1.8}
 						stroke-dasharray={s.dashed ? '6 4' : undefined}
 						stroke-linejoin="round"

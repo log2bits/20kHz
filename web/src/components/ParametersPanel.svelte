@@ -11,6 +11,7 @@
 
 	const MAX_FILTERS = 31;
 	const FIT_LIMITS_HZ = [20000, 16000, 10000, 8000];
+	const FIT_FLOORS_HZ = [20, 30, 50, 80, 100, 150, 200];
 	const TYPE_LIMIT_FIELDS: { type: SlotType; label: string }[] = [
 		{ type: 'peak', label: 'Peaks' },
 		{ type: 'low_shelf', label: 'Low shelves' },
@@ -131,6 +132,14 @@
 	<section>
 		<h3>Fit</h3>
 		<div class="row">
+			<label class="field">
+				<span>Fit from</span>
+				<select value={studio.inputs.fitMinHz} onchange={(event) => studio.update({ fitMinHz: Number(event.currentTarget.value) })}>
+					{#each FIT_FLOORS_HZ as floor (floor)}
+						<option value={floor}>{floor} Hz</option>
+					{/each}
+				</select>
+			</label>
 			<label class="field">
 				<span>Fit up to</span>
 				<select value={studio.inputs.fitMaxHz} onchange={(event) => studio.update({ fitMaxHz: Number(event.currentTarget.value) })}>

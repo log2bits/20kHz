@@ -3,7 +3,7 @@
 	import FilterTable from './FilterTable.svelte';
 	import ParametersPanel from './ParametersPanel.svelte';
 	import StatsPanel from './StatsPanel.svelte';
-	import type { BoundsMode, Library } from '../lib/library.svelte';
+	import { isLine, type BoundsMode, type Library } from '../lib/library.svelte';
 	import { slotsOf } from '../lib/profileEdit';
 	import { VOLUME_HINTS, VOLUME_LABELS, type AppVolume } from '../lib/request';
 	import { CUSTOM_PROFILE, type Setup } from '../lib/setup.svelte';
@@ -25,7 +25,7 @@
 		{ label: 'Fixed bands (graphic EQ)', matches: isFixedBands },
 	];
 
-	const curves = $derived(library.items.filter((item) => item.kind === 'curve'));
+	const curves = $derived(library.items.filter(isLine));
 	const target = $derived(library.target);
 	const canAdd = $derived(studio.curves !== null && library.measurement !== undefined && target !== undefined);
 	const profile = $derived(setup.profile);

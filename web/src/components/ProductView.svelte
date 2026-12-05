@@ -1,14 +1,18 @@
 <script lang="ts">
-	import { CATEGORY_LABELS, productName } from '../lib/database.svelte';
-	import { databaseEntryId, type Library } from '../lib/library.svelte';
+	import WarningIcon from './WarningIcon.svelte';
+	import { CATEGORY_LABELS, productName, type MeasurementInfo } from '../lib/database.svelte';
+	import type { Library } from '../lib/library.svelte';
+	import { databaseEntryId, type Sources } from '../lib/sources.svelte';
 
-	/** One product from the database: every measurement of it, and products that sound alike. */
-	let { library, product, onpick, onback }: { library: Library; product: number; onpick: (product: number) => void; onback: () => void } = $props();
+	/** One product from the database and every measurement of it. */
+	let { library, sources, product, onback }: { library: Library; sources: Sources; product: number; onback: () => void } = $props();
 
-	const SIMILAR_COUNT = 8;
+	const detail = $derived(sources.database.product(product));
+	const averaging = $derived(sources.loading.includes(`average-${product}`));
 
-	const detail = $derived(library.database.product(product));
-	const similar = $derived(library.database.similar(product, SIMILAR_COUNT));
+	function warningFor(info: MeasurementInfo): string | null {
+		return info.rig === 'Unknown' ? "The rig isn't stated, so the DF this takes off is a guess." : null;
+	}
 
 	function plural(count: number, word: string): string {
 		return `${count} ${word}${count === 1 ? '' : 's'}`;
@@ -24,15 +28,27 @@
 				<h3>{productName(detail)}</h3>
 				<p class="muted">{CATEGORY_LABELS[detail.category]}, {plural(detail.measurements, 'measurement')}</p>
 			</div>
+			{#if detail.measurements > 1}
+				<button
+					class="average"
+					aria-disabled={averaging}
+					onclick={() => !averaging && sources.addAverage(detail, detail.measurement_list)}
+					title="Adds every measurement faint, and an expression curve averaging them"
+				>
+					{averaging ? 'Adding...' : `Average all ${detail.measurements}`}
+				</button>
+			{/if}
 		</div>
 
 		<ul class="measurements" aria-label="Measurements">
 			{#each detail.measurement_list as info (info.measurement)}
-				{@const added = library.isMeasurementAdded(info.measurement)}
-				{@const loading = library.loading.includes(databaseEntryId(info.measurement))}
+				{@const added = library.isAdded(databaseEntryId(info.measurement))}
+				{@const loading = sources.loading.includes(databaseEntryId(info.measurement))}
+				{@const warning = warningFor(info)}
 				<li>
 					<div class="who">
 						<span class="measurer">{info.measurer}</span>
+						{#if warning}<WarningIcon text={warning} />{/if}
 						{#if info.site !== info.measurer}<span class="muted">on {info.site}</span>{/if}
 						<div class="detail">
 							{[info.rig === 'Unknown' ? 'Rig not stated' : info.rig, info.sample, info.left && info.right ? 'L and R' : 'One channel'].filter(Boolean).join(', ')}
@@ -40,27 +56,13 @@
 					</div>
 					<a class="source" href={info.url} target="_blank" rel="noopener noreferrer" title="Open it where it was published: {info.label}">Source</a>
 					<!-- aria-disabled rather than disabled, so the button keeps focus and the results stay open. -->
-					<button class="add" aria-disabled={added || loading} class:done={added} onclick={() => library.addMeasurement(detail, info)}>
+					<button class="add" aria-disabled={added || loading} class:done={added} onclick={() => sources.addMeasurement(detail, info)}>
 						{loading ? 'Loading...' : added ? 'On the graph' : 'Add'}
 					</button>
 				</li>
 			{/each}
 		</ul>
 
-		{#if similar.length > 0}
-			<h4 title="Closest average response from 20 Hz to 10 kHz, after each site's Diffuse Field target comes out">Sounds similar</h4>
-			<ul class="similar" aria-label="Similar products">
-				{#each similar as match (match.product)}
-					<li>
-						<button onclick={() => onpick(match.product)}>
-							<span class="name">{productName(match)}</span>
-							<span class="muted">{plural(match.measurements, 'measurement')}</span>
-							<span class="distance" title="RMS difference in dB">{match.distance_db.toFixed(1)} dB</span>
-						</button>
-					</li>
-				{/each}
-			</ul>
-		{/if}
 	</div>
 {/if}
 
@@ -84,21 +86,24 @@
 		padding: 3px 10px;
 	}
 	.title {
+		flex: 1;
 		min-width: 0;
+	}
+	.average {
+		flex: none;
+		font-size: 12px;
+		padding: 3px 10px;
+		border-color: var(--after);
+	}
+	.average[aria-disabled='true'] {
+		opacity: 0.7;
+		cursor: default;
 	}
 	h3 {
 		margin: 0;
 		font-size: 14px;
 		color: var(--text);
 		overflow-wrap: anywhere;
-	}
-	h4 {
-		margin: 6px 4px 0;
-		font-size: 12px;
-		font-weight: 600;
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
-		color: var(--text-secondary);
 	}
 	.muted {
 		margin: 0;
@@ -153,34 +158,5 @@
 	}
 	.add.done {
 		color: var(--after);
-	}
-	.similar button {
-		display: flex;
-		align-items: baseline;
-		gap: 8px;
-		width: 100%;
-		text-align: left;
-		background: transparent;
-		border: none;
-		padding: 5px 4px;
-		border-radius: 4px;
-		font-size: 13px;
-		color: var(--text);
-	}
-	.similar button:hover {
-		background: var(--selected);
-	}
-	.similar .name {
-		flex: 1;
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.distance {
-		flex: none;
-		font-family: var(--font-mono);
-		font-size: 12px;
-		color: var(--text-secondary);
 	}
 </style>

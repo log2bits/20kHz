@@ -62,6 +62,7 @@ export function initialInputs(): Inputs {
 		target: null,
 		goalDf: null,
 		profile: null,
+		fitMinHz: 20,
 		fitMaxHz: 20000,
 		volume: 'avoid_clipping',
 		seed: 0,

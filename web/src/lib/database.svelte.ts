@@ -112,8 +112,9 @@ export class MeasurementDb {
 		}
 	}
 
+	/** An empty query lists every product, most measured first. */
 	search(query: string, limit: number): ProductSummary[] {
-		if (!this.database || !query.trim()) return [];
+		if (!this.database) return [];
 		return JSON.parse(this.database.search(query, limit));
 	}
 

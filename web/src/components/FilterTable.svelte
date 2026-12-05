@@ -264,9 +264,9 @@
 	{#if spareCount > 0}
 		<span class="spare">{rows.length} of up to {slots.length} filters in use</span>
 	{/if}
-	{#if studio.locks.length > 0 && studio.request}
-		<button onclick={() => studio.unlockAll()}>Unlock all and re-solve</button>
-		<button onclick={() => studio.solveFromScratch()} title="Search again with the pins held. Other filters may move a lot.">Re-solve from scratch</button>
+	{#if studio.request}
+		{#if studio.locks.length > 0}<button onclick={() => studio.unlockAll()}>Unlock all and re-solve</button>{/if}
+		<button onclick={() => studio.solveFromScratch()} title="Search again from scratch, with any pins held. Filters may move a lot.">Re-solve</button>
 	{/if}
 </div>
 

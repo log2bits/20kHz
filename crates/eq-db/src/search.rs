@@ -14,6 +14,8 @@ const POPULARITY_WEIGHT: f64 = 0.5;
 
 pub struct SearchIndex {
 	entries: Vec<Entry>,
+	/// Every product, most measured first, for an empty query.
+	by_popularity: Vec<usize>,
 }
 
 struct Entry {
@@ -37,11 +39,14 @@ impl SearchIndex {
 				let popularity = POPULARITY_WEIGHT * (1.0 + counts[product].len() as f64).log10();
 				Entry { compact: words.concat(), words, bonus: stock + popularity }
 			})
-			.collect();
-		SearchIndex { entries }
+			.collect::<Vec<Entry>>();
+		let mut by_popularity: Vec<usize> = (0..entries.len()).collect();
+		by_popularity.sort_by(|&a, &b| entries[b].bonus.total_cmp(&entries[a].bonus).then(a.cmp(&b)));
+		SearchIndex { entries, by_popularity }
 	}
 
-	/// Up to `limit` products, best match first.
+	/// Up to `limit` products, best match first. An empty query lists every product, most
+	/// measured first.
 	pub fn search(&self, query: &str, limit: usize) -> Vec<usize> {
 		let terms: Vec<String> = query
 			.split_whitespace()
@@ -51,7 +56,7 @@ impl SearchIndex {
 			.filter(|term| !term.is_empty())
 			.collect();
 		if terms.is_empty() {
-			return Vec::new();
+			return self.by_popularity.iter().copied().take(limit).collect();
 		}
 		let mut scored: Vec<(f64, usize)> =
 			self.entries.iter().enumerate().filter_map(|(product, entry)| entry.score(&terms).map(|score| (score, product))).collect();
@@ -122,6 +127,12 @@ mod tests {
 		let index = SearchIndex::new(&catalog());
 		assert_eq!(index.search("650 dekoni", 10), vec![1]);
 		assert!(index.search("650 moondrop", 10).is_empty());
-		assert!(index.search("  ", 10).is_empty());
+	}
+
+	#[test]
+	fn an_empty_query_lists_the_most_measured_first() {
+		let index = SearchIndex::new(&catalog());
+		assert_eq!(index.search("  ", 10), vec![0, 2, 3, 1]);
+		assert_eq!(index.search("", 2), vec![0, 2]);
 	}
 }

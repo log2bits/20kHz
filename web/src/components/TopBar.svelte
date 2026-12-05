@@ -2,20 +2,21 @@
 	import SearchBar from './SearchBar.svelte';
 	import { EXAMPLES } from '../lib/loading';
 	import type { Library } from '../lib/library.svelte';
+	import type { Sources } from '../lib/sources.svelte';
 	import { theme } from '../lib/theme.svelte';
 
-	let { library, status, isError }: { library: Library; status: string; isError: boolean } = $props();
+	let { library, sources, status, isError }: { library: Library; sources: Sources; status: string; isError: boolean } = $props();
 
 	async function pickExample(label: string) {
 		const example = EXAMPLES.find((candidate) => candidate.label === label);
 		if (!example) return;
-		await library.loadExample(example);
+		await sources.loadExample(example);
 	}
 </script>
 
 <header>
 	<h1>EQ Studio</h1>
-	<div class="search-area"><SearchBar {library} /></div>
+	<div class="search-area"><SearchBar {library} {sources} /></div>
 	{#if import.meta.env.DEV}
 		<select class="examples" value="" onchange={(event) => pickExample(event.currentTarget.value)} aria-label="Dev examples">
 			<option value="" disabled>Dev examples</option>

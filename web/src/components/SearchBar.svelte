@@ -3,12 +3,18 @@
 	import { entryDetail, KIND_LABELS, search, type CatalogEntry, type EntryKind } from '../lib/catalog';
 	import { CATEGORY_LABELS, productName, type ProductSummary } from '../lib/database.svelte';
 	import type { Library } from '../lib/library.svelte';
+	import type { Sources } from '../lib/sources.svelte';
 
-	let { library }: { library: Library } = $props();
+	let { library, sources }: { library: Library; sources: Sources } = $props();
 
 	const CURVE_FILES = '.txt,.csv,.json,.tsv,.dat,text/*';
 	const MAX_RESULTS = 40;
 	const MAX_PRODUCTS = 30;
+	/** With nothing typed, each kind shows this many, then a row that lists the rest. */
+	const OVERVIEW_PER_KIND = 5;
+	/** A long list loads this many more rows when scrolled near its end. */
+	const PAGE_SIZE = 60;
+	const LOAD_MORE_WITHIN_PX = 200;
 	const KIND_FILTERS: [EntryKind | null, string][] = [
 		[null, 'All'],
 		['measurement', 'Measurements'],
@@ -28,24 +34,51 @@
 	let root = $state<HTMLDivElement | null>(null);
 	let input = $state<HTMLInputElement | null>(null);
 
-	/** Database products first, then the other entries. */
-	type Result = { type: 'product'; id: string; product: ProductSummary } | { type: 'entry'; id: string; entry: CatalogEntry };
+	/** Rows in the list. `more` lists every entry of one kind. */
+	type Result =
+		| { type: 'product'; id: string; product: ProductSummary }
+		| { type: 'entry'; id: string; entry: CatalogEntry }
+		| { type: 'more'; id: string; kind: EntryKind; count: number };
 
-	const database = $derived(library.database);
-	const products = $derived(kind === null || kind === 'measurement' ? database.search(query, MAX_PRODUCTS) : []);
-	const results = $derived<Result[]>([
-		...products.map((product): Result => ({ type: 'product', id: `product-${product.product}`, product })),
-		...search(library.searchEntries, query, kind)
-			.slice(0, MAX_RESULTS)
-			.map((entry): Result => ({ type: 'entry', id: entry.id, entry })),
-	]);
-	const hasMeasurements = $derived(database.status === 'ready' || library.searchEntries.some((entry) => entry.kind === 'measurement'));
+	let shownCount = $state(PAGE_SIZE);
+	const database = $derived(sources.database);
+	const productRow = (product: ProductSummary): Result => ({ type: 'product', id: `product-${product.product}`, product });
+	const entryRow = (entry: CatalogEntry): Result => ({ type: 'entry', id: entry.id, entry });
+	const KIND_PLURALS: Record<EntryKind, string> = { measurement: 'headphones and IEMs', target: 'targets', bounds: 'bounds', compensation: 'DF curves' };
+
+	/** With nothing typed and no kind picked, a few of each kind. */
+	function overview(): Result[] {
+		const rows: Result[] = database.search('', OVERVIEW_PER_KIND).map(productRow);
+		const productCount = database.totals?.products ?? 0;
+		if (productCount > OVERVIEW_PER_KIND) rows.push({ type: 'more', id: 'more-measurement', kind: 'measurement', count: productCount });
+		for (const entryKind of ['target', 'bounds', 'compensation'] as EntryKind[]) {
+			const entries = search(sources.searchEntries, '', entryKind);
+			rows.push(...entries.slice(0, OVERVIEW_PER_KIND).map(entryRow));
+			if (entries.length > OVERVIEW_PER_KIND) rows.push({ type: 'more', id: `more-${entryKind}`, kind: entryKind, count: entries.length });
+		}
+		return rows;
+	}
+
+	const results = $derived.by((): Result[] => {
+		if (!query.trim() && kind === null) return overview();
+		const productLimit = kind === 'measurement' ? shownCount : MAX_PRODUCTS;
+		const products = kind === null || kind === 'measurement' ? database.search(query, productLimit) : [];
+		const entryLimit = kind === null ? MAX_RESULTS : shownCount;
+		return [...products.map(productRow), ...search(sources.searchEntries, query, kind).slice(0, entryLimit).map(entryRow)];
+	});
+
+	function loadMoreNearEnd(event: Event & { currentTarget: HTMLElement }) {
+		const list = event.currentTarget;
+		if (list.scrollHeight - list.scrollTop - list.clientHeight < LOAD_MORE_WITHIN_PX) shownCount += PAGE_SIZE;
+	}
+	const hasMeasurements = $derived(database.status === 'ready' || sources.searchEntries.some((entry) => entry.kind === 'measurement'));
 
 	$effect(() => {
 		// A new query or filter starts from the top result.
 		void query;
 		void kind;
 		active = 0;
+		shownCount = PAGE_SIZE;
 		openProduct = null;
 	});
 
@@ -55,8 +88,12 @@
 			openProduct = result.product.product;
 			return;
 		}
-		if (library.isAdded(result.entry)) return;
-		library.addEntry(result.entry);
+		if (result.type === 'more') {
+			kind = result.kind;
+			return;
+		}
+		if (library.isAdded(result.entry.id)) return;
+		sources.addEntry(result.entry);
 	}
 
 	function key(event: KeyboardEvent) {
@@ -100,7 +137,7 @@
 	function upload(event: Event & { currentTarget: HTMLInputElement }) {
 		const files = [...(event.currentTarget.files ?? [])];
 		event.currentTarget.value = '';
-		library.addFiles(files);
+		sources.addFiles(files);
 		open = false;
 	}
 </script>
@@ -131,9 +168,9 @@
 		</label>
 	</div>
 	{#if open}
-		<div class="results">
+		<div class="results" onscroll={loadMoreNearEnd}>
 			{#if openProduct !== null}
-				<ProductView {library} product={openProduct} onpick={(product) => (openProduct = product)} onback={() => {
+				<ProductView {library} {sources} product={openProduct} onback={() => {
 						openProduct = null;
 						input?.focus();
 					}} />
@@ -167,9 +204,23 @@
 							</div>
 							<div class="detail">{product.measurements === 1 ? '1 measurement' : `${product.measurements} measurements`}, pick one to add</div>
 						</li>
+					{:else if result.type === 'more'}
+						<!-- svelte-ignore a11y_click_events_have_key_events -->
+						<li
+							id="{listId}-{index}"
+							role="option"
+							aria-selected={index === active}
+							class="more"
+							class:active={index === active}
+							onmousedown={(event) => event.preventDefault()}
+							onclick={() => choose(result)}
+							onpointerenter={() => (active = index)}
+						>
+							All {result.count.toLocaleString()} {KIND_PLURALS[result.kind]}
+						</li>
 					{:else}
 					{@const entry = result.entry}
-					{@const added = library.isAdded(entry)}
+					{@const added = library.isAdded(entry.id)}
 					<!-- The keys are handled by the search field, which points at the active option. -->
 					<!-- svelte-ignore a11y_click_events_have_key_events -->
 					<li
@@ -186,7 +237,7 @@
 						<div class="line">
 							<span class="kind">{KIND_LABELS[entry.kind]}</span>
 							<span class="name">{entry.name}</span>
-							{#if library.loading.includes(entry.id)}
+							{#if sources.loading.includes(entry.id)}
 								<span class="state">Loading...</span>
 							{:else if added}
 								<span class="state">On the graph</span>
@@ -200,9 +251,9 @@
 			{#if results.length === 0}
 				<p class="note">Nothing matches "{query}".</p>
 			{/if}
-			{#if database.totals && !query.trim()}
+			{#if database.totals && !query.trim() && kind === null}
 				<p class="note">
-					Type to search {database.totals.products.toLocaleString()} headphones and IEMs, with {database.totals.measurements.toLocaleString()} measurements from
+					Type to search all {database.totals.products.toLocaleString()} headphones and IEMs, with {database.totals.measurements.toLocaleString()} measurements from
 					{database.totals.measurers} measurers. Every curve links back to where it was published.
 				</p>
 			{/if}
@@ -313,6 +364,11 @@
 	}
 	li.active {
 		background: var(--selected);
+	}
+	li.more {
+		font-size: 12.5px;
+		color: var(--after);
+		margin-bottom: 6px;
 	}
 	li.added {
 		cursor: default;

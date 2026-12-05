@@ -48,6 +48,7 @@ export interface Inputs {
 	/** The DF of the goal's rig, for the target or both bounds. Null when already compensated. */
 	goalDf: Curve | null;
 	profile: DeviceProfile | null;
+	fitMinHz: number;
 	fitMaxHz: number;
 	volume: AppVolume;
 	seed: number;
@@ -55,8 +56,6 @@ export interface Inputs {
 	/** How many of each type the solver may use, when the device lets it pick. */
 	typeLimits: Required<TypeLimits>;
 }
-
-const AUDIBLE_MIN_HZ = 20;
 
 export function withDomain(curve: Curve, domain: Curve['meta']['domain']): Curve {
 	return { ...curve, meta: { ...curve.meta, domain } };
@@ -91,7 +90,7 @@ export function buildRequest(inputs: Inputs): { request: SolveRequest } | { miss
 			profile: inputs.profile,
 			options: {
 				seed: inputs.seed,
-				fit_range: [AUDIBLE_MIN_HZ, inputs.fitMaxHz],
+				fit_range: [inputs.fitMinHz, inputs.fitMaxHz],
 				volume: inputs.volume,
 				fit_limits: inputs.fitLimits,
 				free_types: inputs.profile.type_choices?.length ? inputs.typeLimits : undefined,

@@ -7,13 +7,14 @@
 	import { COLORS } from '../lib/plot';
 	import { Tween } from 'svelte/motion';
 	import { cubicOut } from 'svelte/easing';
-	import type { Library, LibraryItem } from '../lib/library.svelte';
+	import type { Display, Library, LibraryItem } from '../lib/library.svelte';
+	import type { Sources } from '../lib/sources.svelte';
 	import { isIdle, type Studio } from '../lib/studio.svelte';
 	import { viewport } from '../lib/viewport.svelte';
 	import type { CurveMeta, ShapeStats } from '../lib/types';
 
 	/** `belowMain` goes under the main graph, sharing the first screen with it. */
-	let { studio, library, belowMain }: { studio: Studio; library: Library; belowMain?: Snippet } = $props();
+	let { studio, library, sources, belowMain }: { studio: Studio; library: Library; sources: Sources; belowMain?: Snippet } = $props();
 
 	const PHONE_HEIGHT = 230;
 	/** The main graph shows at least +-this much, so a flat EQ doesn't look like a big one. */
@@ -40,18 +41,21 @@
 	/** The target's level from 200 Hz to 2 kHz, taken off the EQ's lines so they sit on the target as drawn. */
 	const targetLevel = $derived(report ? levelOf(report.center, report.frequencies) : 0);
 
-	/** How far to move an item so it lines up. The EQ's measurement lines up with where the
-	 *  solver put it against the target, so the after-EQ line starts from it. */
-	function offsetFor(item: LibraryItem, values: number[]): number {
-		if (!item.leveled) return 0;
-		if (report && item.id === library.eq.measurementId) return levelOf(report.before, report.frequencies) - targetLevel - levelOf(values);
-		return -levelOf(values);
+	/** Items come in lined up at 0 dB. The EQ's measurement moves to where the solver put it
+	 *  against the target, so the after-EQ line starts from it. */
+	function offsetFor(item: LibraryItem): number {
+		if (!item.leveled || !report || item.id !== library.eq.measurementId) return 0;
+		return levelOf(report.before, report.frequencies) - targetLevel;
 	}
+	const NOTHING = DISPLAY_GRID.map(() => NaN);
+	/** A faint curve, like one that goes into an average, sits back behind the others. */
+	const FAINT_OPACITY = 0.22;
+	const opacityOf = (display: Display) => (display === 'faint' ? FAINT_OPACITY : 1);
 
 	const placedItems = $derived(
 		library.items.map((item) => {
-			const processed = library.process(item);
-			const offset = offsetFor(item, processed.values);
+			const processed = library.drawn.get(item.id) ?? { values: NOTHING };
+			const offset = offsetFor(item);
 			return {
 				item,
 				values: shift(processed.values, offset),
@@ -82,14 +86,15 @@
 
 	const mainBands = $derived(
 		drawnItems.flatMap(({ item, upper, lower }): Band[] =>
-			upper && lower ? [{ id: item.id, upper, lower, color: item.color, hidden: !item.visible }] : [],
+			upper && lower ? [{ id: item.id, upper, lower, color: library.colorOf(item), hidden: item.display === 'hidden', opacity: opacityOf(item.display) }] : [],
 		),
 	);
 
 	const mainSeries = $derived.by((): Series[] => {
 		const series: Series[] = drawnItems.map(({ item, values }) => {
 			const dashed = item.id === library.eq.targetId;
-			return { id: item.id, label: item.name, color: item.color, values, dashed, width: dashed ? 1.4 : 1.8, hidden: !item.visible };
+			const series: Series = { id: item.id, label: item.name, color: library.colorOf(item), values, dashed, width: dashed ? 1.4 : 1.8 };
+			return { ...series, hidden: item.display === 'hidden', opacity: opacityOf(item.display) };
 		});
 		if (curves && measurementItem) {
 			const after = onDisplayGrid(curves.after);
@@ -102,7 +107,7 @@
 	function toggleSeries(id: string) {
 		const item = library.find(id);
 		if (item) {
-			library.change(id, { visible: !item.visible });
+			library.cycleDisplay(id);
 			return;
 		}
 		const next = new Set(hiddenOverlays);
@@ -172,7 +177,7 @@
 		const known = parts.filter(Boolean);
 		return known.length > 0 ? `${meta.name}, ${known.join(', ')}` : `${meta.name}. Source and rig not set.`;
 	}
-	const credit = $derived(measurementItem ? creditFor(measurementItem.source.curve.meta) : '');
+	const credit = $derived(measurementItem ? creditFor(library.curveOf(measurementItem).meta) : '');
 	const title = $derived(measurementItem ? `${measurementItem.name}, ${studio.inputs.profile?.name ?? ''}` : 'Frequency response');
 </script>
 

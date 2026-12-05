@@ -1,4 +1,4 @@
-// Saves a graph's SVG as an .svg or .png file.
+// Saves files: a graph's SVG as .svg or .png, and curves as text.
 
 const PNG_SCALE = 2;
 
@@ -7,6 +7,13 @@ function download(url: string, filename: string): void {
 	link.href = url;
 	link.download = filename;
 	link.click();
+}
+
+/** Saves `text` as `filename`.txt. */
+export function saveText(text: string, filename: string): void {
+	const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+	download(url, `${filename}.txt`);
+	URL.revokeObjectURL(url);
 }
 
 /** The CSS variables graphs draw with. A saved file can't look them up, so their values are

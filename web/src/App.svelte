@@ -9,6 +9,7 @@
 	import { builtinCompensations, builtinProfiles, loadCore } from './lib/core';
 	import { loadCatalog } from './lib/catalog';
 	import { Library } from './lib/library.svelte';
+	import { Sources } from './lib/sources.svelte';
 	import { CUSTOM_PROFILE, Setup } from './lib/setup.svelte';
 	import { STAGE_LABELS, Studio } from './lib/studio.svelte';
 	import { viewport } from './lib/viewport.svelte';
@@ -20,6 +21,7 @@
 	const studio = new Studio();
 	const setup = new Setup(studio);
 	const library = new Library(studio, setup);
+	const sources = new Sources(library, setup);
 	let coreReady = $state(false);
 	let loadFailed = $state('');
 	let tab = $state<Tab>('export');
@@ -33,8 +35,8 @@
 			setup.compensations = builtinCompensations();
 			setup.chooseProfile(CUSTOM_PROFILE);
 			coreReady = true;
-			void library.database.load();
-			return loadCatalog().then((entries) => (library.catalog = entries));
+			void sources.database.load();
+			return loadCatalog().then((entries) => (sources.catalog = entries));
 		})
 		.catch((error) => (loadFailed = String(error)));
 
@@ -70,7 +72,7 @@
 		if (!hasFiles(event)) return;
 		event.preventDefault();
 		draggingFile = false;
-		if (coreReady) library.addFiles([...(event.dataTransfer?.files ?? [])]);
+		if (coreReady) sources.addFiles([...(event.dataTransfer?.files ?? [])]);
 	}
 </script>
 
@@ -81,13 +83,13 @@
 <svelte:window ondragover={dragOver} ondragleave={(event) => event.relatedTarget === null && (draggingFile = false)} ondrop={drop} />
 
 <div bind:clientHeight={topBarHeight}>
-	<TopBar {library} status={statusLine} isError={studio.status === 'error' || loadFailed !== ''} />
+	<TopBar {library} {sources} status={statusLine} isError={studio.status === 'error' || loadFailed !== ''} />
 </div>
 
 <main style:--top-bar-height="{topBarHeight}px">
 	<div class="side-column">
 		{#if coreReady}
-			<CurvesPanel {library} compensations={setup.compensations} />
+			<CurvesPanel {library} {sources} compensations={setup.compensations} />
 		{:else}
 			<p class="muted">{loadFailed ? 'The solver failed to load.' : 'Loading the solver...'}</p>
 		{/if}
@@ -113,7 +115,7 @@
 	</div>
 
 	<div class="graph-column">
-		<GraphArea {studio} {library} belowMain={coreReady && !viewport.isPhone ? eqPanel : undefined} />
+		<GraphArea {studio} {library} {sources} belowMain={coreReady && !viewport.isPhone ? eqPanel : undefined} />
 	</div>
 
 	{#if coreReady && viewport.isPhone}

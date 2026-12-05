@@ -2,10 +2,23 @@
 	import CurveSettings from './CurveSettings.svelte';
 	import FloatingPanel from './FloatingPanel.svelte';
 	import Panel from './Panel.svelte';
-	import type { Library } from '../lib/library.svelte';
+	import WarningIcon from './WarningIcon.svelte';
+	import { tagList } from '../lib/expression';
+	import { DISPLAY_CYCLE, DISPLAY_LABELS, type Library, type LibraryItem } from '../lib/library.svelte';
+	import type { Sources } from '../lib/sources.svelte';
 	import type { NamedCurve } from '../lib/types';
 
-	let { library, compensations }: { library: Library; compensations: NamedCurve[] } = $props();
+	let { library, sources, compensations }: { library: Library; sources: Sources; compensations: NamedCurve[] } = $props();
+
+	function nextDisplay(item: LibraryItem): string {
+		return DISPLAY_LABELS[DISPLAY_CYCLE[(DISPLAY_CYCLE.indexOf(item.display) + 1) % DISPLAY_CYCLE.length]].toLowerCase();
+	}
+
+	/** Starts an expression averaging the curves already in the list. */
+	function addExpression() {
+		const tags = library.items.filter((item) => item.kind === 'curve').map((item) => item.tag);
+		library.addExpression(tags.length > 0 ? `avg(${tagList(tags)})` : '');
+	}
 
 	const CURVE_FILES = '.txt,.csv,.json,.tsv,.dat,text/*';
 
@@ -20,7 +33,7 @@
 	}
 
 	async function addBounds() {
-		await library.addBounds(upperFiles, lowerFiles);
+		await sources.addBounds(upperFiles, lowerFiles);
 		addingBounds = false;
 		upperFiles = [];
 		lowerFiles = [];
@@ -57,22 +70,25 @@
 					<div class="row">
 						<button
 							class="swatch-button"
-							onclick={() => library.change(item.id, { visible: !item.visible })}
-							aria-pressed={item.visible}
-							aria-label="{item.visible ? 'Hide' : 'Show'} {item.name}"
-							title={item.visible ? 'Hide' : 'Show'}
+							onclick={() => library.cycleDisplay(item.id)}
+							aria-label="{item.name} is {DISPLAY_LABELS[item.display].toLowerCase()}. Make it {nextDisplay(item)}"
+							title="{DISPLAY_LABELS[item.display]}. Click for {nextDisplay(item)}."
 						>
 							<span
-								class="swatch"
-								class:off={!item.visible}
+								class="swatch {item.display}"
 								class:dashed={item.id === library.eq.targetId}
 								class:band={item.kind === 'bounds'}
-								style:--swatch={item.color}
+								style:--swatch={library.colorOf(item)}
 							></span>
 						</button>
-						<button class="name" class:off={!item.visible} popovertarget={settingsPanelId(item.id)}>
+						<span class="tag" title="Its name in expressions">c{item.tag}</span>
+						<button class="name" class:off={item.display === 'hidden'} popovertarget={settingsPanelId(item.id)}>
 							{item.name}
 						</button>
+						{#if item.warning}<WarningIcon text={item.warning} />{/if}
+						{#if item.kind === 'expression' && library.drawn.get(item.id)?.error}
+							<WarningIcon text={library.drawn.get(item.id)?.error ?? ''} />
+						{/if}
 						<button
 							class="icon"
 							class:on={isFlat}
@@ -103,7 +119,7 @@
 							(isOpen) => (library.openId = isOpen ? item.id : library.openId === item.id ? null : library.openId)
 						}
 					>
-						<CurveSettings {library} {item} {compensations} />
+						<CurveSettings {library} {sources} {item} {compensations} />
 					</FloatingPanel>
 				</li>
 			{/each}
@@ -113,8 +129,9 @@
 	<div class="add">
 		<label class="add-button">
 			<span>Add a curve</span>
-			<input type="file" accept={CURVE_FILES} multiple onchange={(event) => library.addFiles(filesOf(event))} />
+			<input type="file" accept={CURVE_FILES} multiple onchange={(event) => sources.addFiles(filesOf(event))} />
 		</label>
+		<button class="add-button" onclick={addExpression} title="A curve made with math on the others, like avg(c1..c4) or c3 + c1 - c2">Add expression</button>
 		<button class="add-button" onclick={() => (addingBounds = !addingBounds)} aria-expanded={addingBounds}>Add bounds</button>
 	</div>
 	{#if addingBounds}
@@ -176,8 +193,19 @@
 		border-radius: 2px;
 		box-sizing: border-box;
 	}
-	.swatch.off {
-		opacity: 0.3;
+	.swatch.faint {
+		opacity: 0.35;
+	}
+	.swatch.hidden {
+		opacity: 0.15;
+		border-top-style: dotted;
+	}
+	.tag {
+		flex: none;
+		font-family: var(--font-mono);
+		font-size: 11px;
+		color: var(--muted);
+		min-width: 2.2em;
 	}
 	.name {
 		flex: 1;
