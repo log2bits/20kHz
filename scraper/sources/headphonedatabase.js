@@ -8,6 +8,10 @@ import { getText, getJson } from "../lib/http.js";
 import { writeCurve } from "../lib/store.js";
 import { curveToText } from "../lib/parse.js";
 
+// The site never says which rig a curve was made on. Its owner, GadgetryTech, measured on a
+// clone KB006x rig for years and on a 5128 lately, and the curves show both, so none is stated.
+export const HEADPHONE_DATABASE_RIG = { rig: "unknown", rigLabel: "Unknown" };
+
 const HOME_URL = "https://headphonedatabase.com/";
 const API = "https://headphonedatabase.com/api/measurements.php";
 const DEFAULT_GAP_MS = 150;
@@ -84,8 +88,8 @@ export async function scrapeHeadphoneDatabase(manifest, { limitPhones, progress,
             source: "headphonedatabase",
             measurer: "Headphone Database",
             folder: "/",
-            rig: "bk-5128",
-            rigLabel: "B&K 5128",
+            rig: HEADPHONE_DATABASE_RIG.rig,
+            rigLabel: HEADPHONE_DATABASE_RIG.rigLabel,
             model,
             brand: row.brand,
             channels: got,

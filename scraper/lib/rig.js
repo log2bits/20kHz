@@ -9,7 +9,7 @@ const RIGS = [
   { id: "gras-43ag", label: "GRAS 43AG", re: /gras\s*43ag|43ag-?7?/i },
   { id: "gras-45ca", label: "GRAS 45CA", re: /gras\s*45ca|45ca/i },
   { id: "gras-45cc", label: "GRAS 45CC", re: /gras\s*45cc|45cc/i },
-  { id: "kemar-kb501x", label: "KEMAR KB501X pinna", re: /kb50(0|1)x/i },
+  { id: "kemar-kb501x", label: "KEMAR KB50xx pinna", re: /kb50[01x]x/i },
   { id: "kemar-kb006x", label: "KEMAR KB006X pinna", re: /kb006x/i },
   { id: "kemar", label: "KEMAR", re: /kemar/i },
   { id: "gras-45bc", label: "GRAS 45BC KEMAR", re: /45bc/i },

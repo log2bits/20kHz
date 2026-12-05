@@ -29,7 +29,7 @@ import path from "node:path";
 import { Manifest, OUT_DIR } from "./lib/store.js";
 import { Progress } from "./lib/progress.js";
 import { scrapeSquiglink, scrapeTargets, indexSites } from "./sources/squiglink.js";
-import { scrapeHeadphoneDatabase } from "./sources/headphonedatabase.js";
+import { scrapeHeadphoneDatabase, HEADPHONE_DATABASE_RIG } from "./sources/headphonedatabase.js";
 import { scrapePeqdb } from "./sources/peqdb.js";
 import { scrapeAutoeq } from "./sources/autoeq.js";
 import { scrapeLocal } from "./sources/local.js";
@@ -102,7 +102,7 @@ function showStatus() {
 
 // Refresh rig labels on data already scraped, using current configs, without
 // re-downloading any curves. Rewrites each squig.link manifest entry's rig from
-// the freshly classified site index; headphonedatabase entries are left as-is.
+// the freshly classified site index, and headphonedatabase entries from its fixed rig.
 async function relabel() {
   const jsonlPath = path.join(OUT_DIR, "manifest.jsonl");
   if (!fs.existsSync(jsonlPath)) {
@@ -115,7 +115,7 @@ async function relabel() {
   let changed = 0;
   const out = lines.map((line) => {
     const entry = JSON.parse(line);
-    const record = index.get(`${entry.source}|${entry.folder || "/"}`);
+    const record = entry.source === "headphonedatabase" ? HEADPHONE_DATABASE_RIG : index.get(`${entry.source}|${entry.folder || "/"}`);
     if (record && (entry.rig !== record.rig || entry.convertsTo !== record.convertsTo || entry.rigConfidence !== record.rigConfidence || entry.rigGuess !== record.rigGuess)) {
       entry.rig = record.rig;
       entry.rigLabel = record.rigLabel;
