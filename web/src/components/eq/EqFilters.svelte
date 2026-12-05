@@ -79,7 +79,7 @@
 
 <style>
 	.filter-rows {
-		--row-columns: 18px 15px minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr) var(--pill-height);
+		--row-columns: auto 15px minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr) auto;
 		row-gap: 4px;
 	}
 	.filter-rows > li {
@@ -90,6 +90,7 @@
 	}
 	/* A pinned filter's number takes the pin color, like its dot on the graph. */
 	.number {
+		width: 16px;
 		color: var(--faint);
 		font-variant-numeric: tabular-nums;
 	}

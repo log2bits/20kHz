@@ -1,5 +1,5 @@
 <script lang="ts">
-	import CurvesPanel from './components/CurvesPanel.svelte';
+	import CurvesPanel from './components/curves/CurvesPanel.svelte';
 	import EqPanel from './components/eq/EqPanel.svelte';
 	import GraphPanel from './components/GraphPanel.svelte';
 	import TopBar from './components/TopBar.svelte';
@@ -82,7 +82,7 @@
 	<main class:eq-collapsed={eqCollapsed}>
 		<div class="curves-column">
 			{#if coreReady}
-				<CurvesPanel {library} {sources} compensations={setup.compensations} {eqMode} />
+				<CurvesPanel {library} {sources} compensations={setup.compensations} />
 			{:else}
 				<p class="muted">{loadFailed ? 'The solver failed to load.' : 'Loading the solver...'}</p>
 			{/if}

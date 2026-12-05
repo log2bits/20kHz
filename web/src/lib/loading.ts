@@ -3,6 +3,9 @@
 import { averageCurves, parseCurve } from './core';
 import type { Curve } from './types';
 
+/** What the file pickers offer for a measurement, target or DF curve. */
+export const CURVE_FILE_TYPES = '.txt,.csv,.json,.tsv,.dat,text/*';
+
 export interface LoadedCurve {
 	curve: Curve;
 	/** What the parser found, in a line, for the user to check. */

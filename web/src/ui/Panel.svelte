@@ -72,6 +72,19 @@
 		return { left: target.right - panel.offsetWidth, top: above ? target.top - ANCHOR_GAP - panel.offsetHeight : target.bottom + ANCHOR_GAP };
 	}
 
+	/** Beside the floating panel it was opened from, right of it when there's room, so the two
+	 *  read side by side and neither covers the other. */
+	function besidePanel(panel: HTMLElement, host: DOMRect): Position {
+		const right = host.right + ANCHOR_GAP;
+		const fitsRight = right + panel.offsetWidth <= window.innerWidth - EDGE;
+		return { left: fitsRight ? right : host.left - ANCHOR_GAP - panel.offsetWidth, top: host.top };
+	}
+
+	function besideOpener(panel: HTMLElement, opener: HTMLElement): Position {
+		const host = opener.closest('.floating');
+		return host ? besidePanel(panel, host.getBoundingClientRect()) : besideAnchor(panel, opener.getBoundingClientRect());
+	}
+
 	function centered(panel: HTMLElement): Position {
 		return { left: (window.innerWidth - panel.offsetWidth) / 2, top: (window.innerHeight - panel.offsetHeight) / 3 };
 	}
@@ -83,7 +96,7 @@
 	/** Places a floating panel as it opens and keeps it in the window. */
 	function placeWhenOpened(panel: HTMLElement) {
 		const remembered = placeKey ? panels.position(placeKey) : undefined;
-		position = clamp(remembered ?? (anchor ? besideAnchor(panel, anchor.getBoundingClientRect()) : centered(panel)));
+		position = clamp(remembered ?? (anchor ? besideOpener(panel, anchor) : centered(panel)));
 		raise();
 		const keepInside = () => (position = clamp(position));
 		const closeOutside = (event: PointerEvent) => {

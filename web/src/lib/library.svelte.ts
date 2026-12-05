@@ -117,8 +117,6 @@ export class Library {
 	openId = $state<string | null>(null);
 	/** The item picked on the graph, marked in the list. */
 	selectedId = $state<string | null>(null);
-	/** The item whose similar products are open, if any. */
-	similarId = $state<string | null>(null);
 	error = $state('');
 	/** Every item as drawn, by id. Expressions read the items they name from here. */
 	readonly drawn = $derived.by(() => this.drawAll());
@@ -275,7 +273,6 @@ export class Library {
 	replaceAll(items: NewItem[], eq: Partial<EqChoice>): LibraryItem[] {
 		this.items = [];
 		this.openId = null;
-		this.similarId = null;
 		this.flatId = null;
 		this.selectedId = null;
 		const added = items.map((fields) => this.add(fields));
@@ -317,7 +314,6 @@ export class Library {
 		if (this.eq.measurementId === id) this.eq.measurementId = null;
 		if (this.eq.targetId === id) this.eq.targetId = null;
 		if (this.flatId === id) this.flatId = null;
-		if (this.similarId === id) this.similarId = null;
 		if (this.selectedId === id) this.selectedId = null;
 		this.sync();
 	}

@@ -336,7 +336,8 @@ button {
 }
 
 /* Lists of rows, like curves and filters. Rows share columns, set with --row-columns, so every
-   gap is the same and a column is as wide as its widest cell. */
+   gap is the same and a column is as wide as its widest cell. A row's padding and border come
+   out of its first and last columns, so those should be auto or fr, never a fixed width. */
 .row-list {
 	list-style: none;
 	margin: 0;
