@@ -304,7 +304,7 @@
 		white-space: nowrap;
 	}
 
-	/* Badges are tinted pills. In a row, the space above, below and to the right of one is the
+	/* Badges are outlined pills. In a row, the space above, below and to the right of one is the
 	   same, so it sits evenly in the row's corner. */
 	.rows li:has(.badge) {
 		padding-right: var(--pill-inset);
@@ -318,7 +318,7 @@
 		padding: 0 7px;
 		border-radius: 999px;
 		corner-shape: round;
-		background: color-mix(in srgb, var(--tone) 18%, transparent);
+		border: 1px solid color-mix(in srgb, var(--tone) 50%, transparent);
 		font-size: 9.5px;
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
