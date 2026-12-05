@@ -1,103 +1,160 @@
-//! How much one headphone's measurements disagree at each frequency, across measurers, rigs,
-//! units and seating. Each product measured on two or more sites gives its measurements'
-//! differences from their own average, with each site's Diffuse Field off and each curve
-//! leveled. Pooled over every such product in a category, that's a typical spread per
-//! frequency: what nobody can pin down for one listener, so an EQ shouldn't chase it.
+//! How much one headphone's measurements disagree, across measurerers, rigs, units and
+//! seating, and in what shapes. Each product measured on two or more sites gives its
+//! measurements' differences from their own average, with each site's Diffuse Field off.
+//! Pooled over every such product in a category, those differences give an error covariance:
+//! the per-frequency spread, and the few shapes most of it comes in. That's what nobody can
+//! pin down for one listener, so an EQ shouldn't chase it.
+//!
+//! Level is arbitrary, so each curve is leveled before comparing. Pinning curves to one
+//! frequency or band would make the error look small there and nowhere else. Instead each
+//! curve is leveled by its mean over the whole range, weighted by how steady each frequency
+//! is: the least squares estimate of the level. The weights come from the spread itself, so
+//! that's iterated a few times.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 
-use eq_db::catalog::Category;
-use eq_db::grid::{self, GRID_POINTS};
+use eq_db::catalog::{Category, ERROR_SHAPES};
+use eq_db::grid::GRID_POINTS;
 
 use crate::compensation::Measured;
+use crate::error_shapes::top_shapes;
 
 /// Products with fewer sites than this say nothing about measurer to measurer spread.
 const MIN_SITES: usize = 2;
 /// Fewer products than this make too rough a spread to ship.
 const MIN_PRODUCTS: usize = 30;
-/// Turns a median absolute deviation into a standard deviation, for normal data.
-const MAD_TO_SD: f32 = 1.4826;
-/// Deviations past this are broken curves, not spread.
-const MAX_DEVIATION_DB: f32 = 25.0;
-const LEVEL_FROM_HZ: f64 = 200.0;
-const LEVEL_TO_HZ: f64 = 2000.0;
-/// The spread is smoothed over this many grid points each side, about 1/6 octave.
+/// A deviation past this anywhere is a broken curve, not spread.
+const MAX_DEVIATION_DB: f64 = 25.0;
+/// A deviation whose mean squared size is past this many variances is an outlier, like a
+/// mislabeled curve, and is left out.
+const OUTLIER_MEAN_SQUARED_Z: f64 = 9.0;
+/// Rounds of leveling by the spread, then measuring the spread again.
+const LEVELING_ROUNDS: usize = 4;
+/// Keeps the weights finite where the spread is tiny.
+const MIN_VARIANCE_DB2: f64 = 0.01;
+/// The leftover spread is smoothed over this many grid points each side, about 1/6 octave.
 const SMOOTHING_REACH: usize = 3;
 
 pub struct Spread {
 	pub category: Category,
+	/// The whole spread per frequency, in dB: what the shapes and the leftover add up to.
 	pub sd_db: Vec<f32>,
+	/// The spread the shapes don't explain, per frequency, in dB.
+	pub leftover_db: Vec<f32>,
+	/// The top error shapes in dB, largest first.
+	pub shapes: Vec<Vec<f32>>,
+	/// How much of the error variance the shapes explain, from 0 to 1.
+	pub explained: f64,
 	pub products: usize,
 	pub measurements: usize,
 }
 
-/// One spread curve per category with enough products. `site_dfs` is per site.
+/// One spread per category with enough products. `site_dfs` is per site.
 pub fn spreads(measured: &[Measured], product_of: &[u32], site_dfs: &[Option<Vec<f32>>]) -> Vec<Spread> {
-	let mut by_product: HashMap<u32, Vec<usize>> = HashMap::new();
+	// A BTreeMap, so products add up in the same order every run.
+	let mut by_product: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
 	for (index, &product) in product_of.iter().enumerate() {
 		by_product.entry(product).or_default().push(index);
 	}
-	let level_from = grid::index_below(LEVEL_FROM_HZ);
-	let level_to = grid::index_below(LEVEL_TO_HZ);
-	let compensated = |index: usize| -> Option<Vec<f32>> {
+	let compensated = |index: usize| -> Option<Vec<f64>> {
 		let entry = &measured[index];
 		let df = site_dfs[entry.site].as_ref()?;
-		let curve: Vec<f32> = entry.curve.iter().zip(df).map(|(value, df)| value - df).collect();
-		let level = curve[level_from..=level_to].iter().sum::<f32>() / (level_to - level_from + 1) as f32;
-		Some(curve.iter().map(|value| value - level).collect())
+		Some(entry.curve.iter().zip(df).map(|(value, df)| f64::from(value - df)).collect())
 	};
-
-	let mut deviations: HashMap<Category, (Vec<Vec<f32>>, usize, usize)> = HashMap::new();
+	let mut groups: BTreeMap<Category, Vec<Vec<Vec<f64>>>> = BTreeMap::new();
 	for members in by_product.values() {
 		let sites: HashSet<usize> = members.iter().map(|&index| measured[index].site).collect();
 		if sites.len() < MIN_SITES {
 			continue;
 		}
-		let curves: Vec<Vec<f32>> = members.iter().filter_map(|&index| compensated(index)).collect();
-		if curves.len() < MIN_SITES {
-			continue;
-		}
-		let count = curves.len() as f32;
-		// A member's distance from a mean it's part of runs short by sqrt((n - 1) / n).
-		let unbias = (count / (count - 1.0)).sqrt();
-		let mean: Vec<f32> = (0..GRID_POINTS).map(|point| curves.iter().map(|curve| curve[point]).sum::<f32>() / count).collect();
-		let (pooled, products, measurements) =
-			deviations.entry(measured[members[0]].category).or_insert_with(|| (vec![Vec::new(); GRID_POINTS], 0, 0));
-		*products += 1;
-		*measurements += curves.len();
-		for curve in &curves {
-			for point in 0..GRID_POINTS {
-				let deviation = ((curve[point] - mean[point]) * unbias).abs();
-				if deviation <= MAX_DEVIATION_DB {
-					pooled[point].push(deviation);
-				}
-			}
+		let curves: Vec<Vec<f64>> = members.iter().filter_map(|&index| compensated(index)).collect();
+		if curves.len() >= MIN_SITES {
+			groups.entry(measured[members[0]].category).or_default().push(curves);
 		}
 	}
-
-	let mut found: Vec<Spread> = deviations
+	groups
 		.into_iter()
-		.filter(|(_, (pooled, products, _))| *products >= MIN_PRODUCTS && pooled.iter().all(|deviations| !deviations.is_empty()))
-		.map(|(category, (mut pooled, products, measurements))| {
-			let sd: Vec<f32> = pooled.iter_mut().map(|deviations| median(deviations) * MAD_TO_SD).collect();
-			Spread { category, sd_db: smoothed(&sd), products, measurements }
+		.filter(|(_, products)| products.len() >= MIN_PRODUCTS)
+		.map(|(category, products)| spread_of(category, &products))
+		.collect()
+}
+
+fn spread_of(category: Category, products: &[Vec<Vec<f64>>]) -> Spread {
+	let mut variance = vec![1.0; GRID_POINTS];
+	let mut deviations = Vec::new();
+	for _ in 0..LEVELING_ROUNDS {
+		let weights: Vec<f64> = variance.iter().map(|value: &f64| 1.0 / value.max(MIN_VARIANCE_DB2)).collect();
+		deviations = products.iter().flat_map(|curves| deviations_of(curves, &weights)).collect();
+		deviations.retain(|deviation: &Vec<f64>| deviation.iter().all(|value| value.abs() <= MAX_DEVIATION_DB));
+		variance = mean_square(&deviations);
+		deviations.retain(|deviation| {
+			deviation.iter().zip(&variance).map(|(value, variance)| value * value / variance.max(MIN_VARIANCE_DB2)).sum::<f64>()
+				/ GRID_POINTS as f64
+				<= OUTLIER_MEAN_SQUARED_Z
+		});
+		variance = mean_square(&deviations);
+	}
+	let covariance = covariance_of(&deviations);
+	let shapes = top_shapes(&covariance, ERROR_SHAPES);
+	let explained_by_shapes: Vec<f64> =
+		(0..GRID_POINTS).map(|point| shapes.iter().map(|shape| shape[point] * shape[point]).sum()).collect();
+	let leftover: Vec<f64> = variance.iter().zip(&explained_by_shapes).map(|(total, explained)| (total - explained).max(0.0)).collect();
+	let leftover = smoothed(&leftover);
+	let explained = explained_by_shapes.iter().sum::<f64>() / variance.iter().sum::<f64>();
+	let to_db = |values: &[f64]| values.iter().map(|value| value.max(0.0).sqrt() as f32).collect::<Vec<f32>>();
+	let total: Vec<f64> = leftover.iter().zip(&explained_by_shapes).map(|(leftover, shapes)| leftover + shapes).collect();
+	Spread {
+		category,
+		sd_db: to_db(&total),
+		leftover_db: to_db(&leftover),
+		shapes: shapes.iter().map(|shape| shape.iter().map(|&value| value as f32).collect()).collect(),
+		explained,
+		products: products.len(),
+		measurements: deviations.len(),
+	}
+}
+
+/// Each curve's difference from the product's average, after leveling each one by its
+/// weighted mean.
+fn deviations_of(curves: &[Vec<f64>], weights: &[f64]) -> Vec<Vec<f64>> {
+	let total_weight: f64 = weights.iter().sum();
+	let leveled: Vec<Vec<f64>> = curves
+		.iter()
+		.map(|curve| {
+			let level = curve.iter().zip(weights).map(|(value, weight)| value * weight).sum::<f64>() / total_weight;
+			curve.iter().map(|value| value - level).collect()
 		})
 		.collect();
-	found.sort_by_key(|spread| spread.category as u8);
-	found
+	let count = leveled.len() as f64;
+	// A member's distance from a mean it's part of runs short by sqrt((n - 1) / n).
+	let unbias = (count / (count - 1.0)).sqrt();
+	let mean: Vec<f64> = (0..GRID_POINTS).map(|point| leveled.iter().map(|curve| curve[point]).sum::<f64>() / count).collect();
+	leveled.iter().map(|curve| curve.iter().zip(&mean).map(|(value, mean)| (value - mean) * unbias).collect()).collect()
 }
 
-fn median(values: &mut [f32]) -> f32 {
-	let middle = values.len() / 2;
-	*values.select_nth_unstable_by(middle, f32::total_cmp).1
+fn mean_square(deviations: &[Vec<f64>]) -> Vec<f64> {
+	let count = deviations.len().max(1) as f64;
+	(0..GRID_POINTS).map(|point| deviations.iter().map(|deviation| deviation[point] * deviation[point]).sum::<f64>() / count).collect()
 }
 
-fn smoothed(values: &[f32]) -> Vec<f32> {
+fn covariance_of(deviations: &[Vec<f64>]) -> Vec<Vec<f64>> {
+	let count = deviations.len().max(1) as f64;
+	let mut covariance = vec![vec![0.0; GRID_POINTS]; GRID_POINTS];
+	for deviation in deviations {
+		for (i, row) in covariance.iter_mut().enumerate() {
+			let scaled = deviation[i] / count;
+			row.iter_mut().zip(deviation).for_each(|(cell, value)| *cell += scaled * value);
+		}
+	}
+	covariance
+}
+
+fn smoothed(values: &[f64]) -> Vec<f64> {
 	(0..values.len())
 		.map(|index| {
 			let from = index.saturating_sub(SMOOTHING_REACH);
 			let to = (index + SMOOTHING_REACH + 1).min(values.len());
-			values[from..to].iter().sum::<f32>() / (to - from) as f32
+			values[from..to].iter().sum::<f64>() / (to - from) as f64
 		})
 		.collect()
 }
@@ -127,10 +184,12 @@ mod tests {
 		let found = spreads(&measured, &product_of, &site_dfs);
 		assert_eq!(found.len(), 1);
 		assert_eq!((found[0].products, found[0].measurements), (MIN_PRODUCTS, 2 * MIN_PRODUCTS));
-		// Low down the two agree. High up they sit 2 dB either side of their mean.
-		assert!(found[0].sd_db[100] < 0.01);
-		let expected = 2.0 * 2f32.sqrt() * MAD_TO_SD;
-		assert!((found[0].sd_db[GRID_POINTS - 1] - expected).abs() < 0.01);
+		// The two differ only in the treble, so leveling by the steady bass leaves it near 0
+		// there, and the whole difference shows up high.
+		assert!(found[0].sd_db[100] < 0.05, "{}", found[0].sd_db[100]);
+		let expected = 2.0 * 2f32.sqrt();
+		assert!((found[0].sd_db[GRID_POINTS - 1] - expected).abs() < 0.05, "{}", found[0].sd_db[GRID_POINTS - 1]);
+		assert!(found[0].explained > 0.95, "one shape explains it all");
 		assert!(spreads(&measured[..2], &product_of[..2], &site_dfs).is_empty(), "one product is too few");
 	}
 }

@@ -5,9 +5,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::DbError;
 
-pub const CATALOG_FORMAT: u32 = 6;
+pub const CATALOG_FORMAT: u32 = 7;
+/// How many measurement error shapes a spread carries.
+pub const ERROR_SHAPES: usize = 10;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Category {
 	Iem,
@@ -126,16 +128,18 @@ fn is_one(count: &u32) -> bool {
 pub enum TargetKind {
 	Curve,
 	Bounds,
-	/// How far apart measurements of one headphone typically sit at each frequency, in dB.
-	/// Added either side of a target curve, it makes bounds.
+	/// How measurements of one headphone disagree. Its curves are the whole spread per
+	/// frequency, then the spread the shapes leave over, then `ERROR_SHAPES` error shapes, all
+	/// in dB.
 	Spread,
 }
 
 impl TargetKind {
 	pub fn curve_count(self) -> usize {
 		match self {
-			TargetKind::Curve | TargetKind::Spread => 1,
+			TargetKind::Curve => 1,
 			TargetKind::Bounds => 2,
+			TargetKind::Spread => 2 + ERROR_SHAPES,
 		}
 	}
 }

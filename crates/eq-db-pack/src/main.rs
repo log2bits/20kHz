@@ -4,6 +4,7 @@
 
 mod compensation;
 mod diffuse_fields;
+mod error_shapes;
 mod grouping;
 mod input;
 mod matching;
@@ -130,19 +131,26 @@ fn run() -> Result<(), String> {
 			let at = |hz: f64| format!("{:.1}", spread.sd_db[eq_db::grid::index_below(hz)]);
 			let report: Vec<String> = SPREAD_REPORT_HZ.iter().map(|&hz| format!("{hz} Hz {}", at(hz))).collect();
 			eprintln!(
-				"{:?} spread from {} products, {} measurements, SD in dB: {}",
+				"{:?} spread from {} products, {} measurements, SD in dB: {}. The top {} error shapes explain {:.0}% of it",
 				spread.category,
 				spread.products,
 				spread.measurements,
-				report.join(", ")
+				report.join(", "),
+				spread.shapes.len(),
+				spread.explained * 100.0
 			);
+			let first_curve = target_curves.push(spread.sd_db.clone());
+			target_curves.push(spread.leftover_db.clone());
+			spread.shapes.iter().for_each(|shape| {
+				target_curves.push(shape.clone());
+			});
 			Target {
 				name: format!("{:?} measurement spread", spread.category),
 				kind: TargetKind::Spread,
 				category: spread.category,
 				credit: format!("{} products measured on two or more sites", spread.products),
 				url: String::new(),
-				first_curve: target_curves.push(spread.sd_db.clone()),
+				first_curve,
 				df: None,
 				sites: 1,
 				dev_only: false,
