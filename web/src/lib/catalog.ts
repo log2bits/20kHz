@@ -56,17 +56,26 @@ interface CatalogIndex {
 
 const CATALOG_URL = `${import.meta.env.BASE_URL}catalog/`;
 
-/** Every DF in the list, built in or from the database, as search entries. */
+/** Every DF in the list that measurements use, built in or from the database, as search
+ *  entries, the most used first. One only site targets are drawn on stays out. */
 export function compensationEntries(compensations: NamedCurve[]): CatalogEntry[] {
-  return compensations.map((compensation) => ({
-    id: `df-${compensation.id}`,
-    kind: "compensation",
-    name: compensation.name,
-    keywords: ["diffuse field", "df", "compensation"],
-    deviceKind: compensation.curve.meta.kind,
-    source: compensation.note,
-    compensationId: compensation.id,
-  }));
+  return compensations
+    .filter((compensation) => compensation.measurements !== 0)
+    .map((compensation) => ({
+      id: `df-${compensation.id}`,
+      kind: "compensation",
+      name: compensation.name,
+      keywords: ["diffuse field", "df", "compensation"],
+      deviceKind: compensation.curve.meta.kind,
+      source: [measurementCount(compensation.measurements), compensation.note].filter(Boolean).join(". "),
+      compensationId: compensation.id,
+      popularity: compensation.measurements,
+    }));
+}
+
+function measurementCount(count: number | undefined): string {
+  if (count === undefined) return "";
+  return `${count.toLocaleString()} measurement${count === 1 ? "" : "s"}`;
 }
 
 /** The static index, with its file paths made absolute. A missing index is an empty one. */
@@ -170,8 +179,8 @@ export function search(
     .sort(
       (a, b) =>
         b.score - a.score ||
-        (b.entry.popularity ?? 0) - (a.entry.popularity ?? 0) ||
         KIND_ORDER.indexOf(a.entry.kind) - KIND_ORDER.indexOf(b.entry.kind) ||
+        (b.entry.popularity ?? 0) - (a.entry.popularity ?? 0) ||
         a.entry.name.localeCompare(b.entry.name),
     )
     .map(({ entry }) => entry);

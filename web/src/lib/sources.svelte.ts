@@ -71,10 +71,11 @@ export class Sources {
 			const builtin = this.setup.compensations.find((compensation) => compensation.id === df.builtin);
 			if (builtin) {
 				if (df.credit) builtin.note = `${builtin.note} ${df.credit}.`;
+				builtin.measurements = df.measurements;
 				continue;
 			}
 			const curve = { ...df.points, meta: { ...df.points.meta, kind: df.category === 'headphones' ? 'over_ear' : 'iem' } } as Curve;
-			added.push({ id: databaseDfId(df), name: df.name, note: `${df.credit}.`, curve });
+			added.push({ id: databaseDfId(df), name: df.name, note: `${df.credit}.`, measurements: df.measurements, curve });
 		}
 		this.setup.compensations = [...this.setup.compensations, ...added];
 	}

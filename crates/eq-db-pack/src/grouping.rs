@@ -66,7 +66,8 @@ pub struct Grouped {
 	/// Per catalog site: its folder on the source, what it measures, and its Diffuse Field.
 	pub site_folders: Vec<String>,
 	pub site_categories: Vec<Category>,
-	pub site_dfs: Vec<Option<Vec<f32>>>,
+	/// Per site, the DF its targets are drawn on: the one it publishes, or else its own.
+	pub site_target_dfs: Vec<Option<u32>>,
 	/// Each of the catalog's Diffuse Fields as a curve, in its order.
 	pub diffuse_field_curves: Vec<Vec<f32>>,
 	/// How much measurements of one product disagree, per category.
@@ -245,6 +246,8 @@ pub fn group(
 		.as_ref()
 		.map_or(0, |training| df_training::guess_sites(&training.guesser, &measured, &mut fields.site_df, &mut fields.site_compensation));
 	let site_dfs = fields.site_curves();
+	let site_target_dfs: Vec<Option<u32>> =
+		fields.site_published.iter().zip(&fields.site_df).map(|(published, own)| published.or(*own)).collect();
 	let compensated = compensation::compensate(&measured, &site_dfs);
 	for (index, site) in catalog_sites.iter_mut().enumerate() {
 		site.compensation = fields.site_compensation[index];
@@ -281,7 +284,7 @@ pub fn group(
 		family_shapes,
 		site_folders,
 		site_categories,
-		site_dfs,
+		site_target_dfs,
 		diffuse_field_curves: fields.curves,
 		spreads,
 		training,

@@ -240,6 +240,8 @@ export interface NamedCurve {
 	name: string;
 	/** Which rig or use it's for. */
 	note?: string;
+	/** For a DF, how many database measurements take it off, once the database loads. */
+	measurements?: number;
 	curve: Curve;
 }
 

@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use eq_core::compensation::BUILTIN_COMPENSATIONS;
 use eq_core::curve::DeviceKind;
-use eq_db::catalog::{Category, Compensation, DiffuseField, Site};
+use eq_db::catalog::{Catalog, Category, Compensation, DiffuseField, Site};
 use eq_db::grid::{self, GRID_POINTS};
 
 use crate::input::{Scrape, TargetRecord};
@@ -186,6 +186,8 @@ pub struct DiffuseFields {
 	pub curves: Vec<Vec<f32>>,
 	/// Per site, its field in `list`, or None when it has none.
 	pub site_df: Vec<Option<u32>>,
+	/// Per site, the field it publishes, trusted or not. Its targets are drawn on it.
+	pub site_published: Vec<Option<u32>>,
 	pub site_compensation: Vec<Compensation>,
 }
 
@@ -210,12 +212,19 @@ pub fn all(mut published: PublishedFields, sites: &[SiteFacts]) -> DiffuseFields
 		}
 	}
 	tell_apart(&published, &mut names, sites);
+	let site_published = published.site_field.clone();
 	let site_compensation = trusted_fields(&mut published, sites);
 
-	let mut result = DiffuseFields { list: Vec::new(), curves: Vec::new(), site_df: vec![None; sites.len()], site_compensation };
+	let mut result = DiffuseFields {
+		list: Vec::new(),
+		curves: Vec::new(),
+		site_df: vec![None; sites.len()],
+		site_published: vec![None; sites.len()],
+		site_compensation,
+	};
 	let mut kept: Vec<Option<u32>> = vec![None; published.fields.len()];
 	for (index, field) in published.fields.into_iter().enumerate() {
-		if field.sites.is_empty() && !published.site_field.contains(&Some(index)) {
+		if field.sites.is_empty() && !published.site_field.contains(&Some(index)) && !site_published.contains(&Some(index)) {
 			continue;
 		}
 		kept[index] = Some(result.list.len() as u32);
@@ -226,13 +235,60 @@ pub fn all(mut published: PublishedFields, sites: &[SiteFacts]) -> DiffuseFields
 			credit: if field.sites.is_empty() { String::new() } else { published_credit(&field.sites, sites) },
 			curve: 0,
 			builtin: field.builtin.map(str::to_string),
+			measurements: 0,
 		});
 		result.curves.push(field.curve);
 	}
 	for (site, field) in published.site_field.iter().enumerate() {
 		result.site_df[site] = field.and_then(|field| kept[field]);
+		result.site_published[site] = site_published[site].and_then(|field| kept[field]);
 	}
 	result
+}
+
+/// Drops every field no site takes off and no target is drawn on, and counts the
+/// measurements that take off each one that's left. A field measurements use gets their
+/// commonest kind, since sites that publish it can measure another. `curves` is parallel to
+/// the fields.
+pub fn drop_unused(catalog: &mut Catalog, curves: &mut Vec<Vec<f32>>) {
+	let mut measurements = vec![0u32; catalog.diffuse_fields.len()];
+	let mut categories: Vec<Vec<Category>> = vec![Vec::new(); catalog.diffuse_fields.len()];
+	for (&site, &product) in catalog.measurements.site.iter().zip(&catalog.measurements.product) {
+		if let Some(df) = catalog.sites[site as usize].df {
+			measurements[df as usize] += 1;
+			categories[df as usize].push(catalog.products[product as usize].category);
+		}
+	}
+	let mut used: Vec<bool> = measurements.iter().map(|&count| count > 0).collect();
+	catalog.targets.iter().filter_map(|target| target.df).for_each(|df| used[df as usize] = true);
+	let mut new_index: Vec<Option<u32>> = vec![None; used.len()];
+	let mut next = 0;
+	for (field, &keep) in used.iter().enumerate() {
+		if keep {
+			new_index[field] = Some(next);
+			next += 1;
+		}
+	}
+	let mut kept_fields = Vec::new();
+	let mut kept_curves = Vec::new();
+	for (field, (mut entry, curve)) in std::mem::take(&mut catalog.diffuse_fields).into_iter().zip(std::mem::take(curves)).enumerate() {
+		if used[field] {
+			entry.measurements = measurements[field];
+			if !categories[field].is_empty() {
+				entry.category = most_common(categories[field].iter().copied());
+			}
+			kept_fields.push(entry);
+			kept_curves.push(curve);
+		}
+	}
+	catalog.diffuse_fields = kept_fields;
+	*curves = kept_curves;
+	let remap = |df: &mut Option<u32>| *df = df.and_then(|df| new_index[df as usize]);
+	catalog.sites.iter_mut().for_each(|site| remap(&mut site.df));
+	catalog.targets.iter_mut().for_each(|target| remap(&mut target.df));
+	if let Some(guesser) = &mut catalog.df_guesser {
+		guesser.fields.iter_mut().for_each(|df| *df = new_index[*df as usize].expect("the guesser only knows DFs that sites take off"));
+	}
 }
 
 /// Drops a credit in parentheses to a site that doesn't publish the file, like JaRaBa's
@@ -538,5 +594,56 @@ mod tests {
 			result.site_compensation,
 			[Compensation::Target, Compensation::Target, Compensation::Rig, Compensation::Rig, Compensation::None]
 		);
+	}
+
+	#[test]
+	fn unused_fields_go_and_the_rest_are_counted() {
+		let entry = |name: &str| DiffuseField {
+			name: name.into(),
+			category: Category::Iem,
+			credit: String::new(),
+			curve: 0,
+			builtin: None,
+			measurements: 0,
+		};
+		let mut used_site = site("A");
+		used_site.df = Some(2);
+		let target = eq_db::catalog::Target {
+			name: "Target".into(),
+			kind: eq_db::catalog::TargetKind::Curve,
+			category: Category::Iem,
+			credit: String::new(),
+			url: String::new(),
+			first_curve: 0,
+			df: Some(1),
+			sites: 1,
+			dev_only: false,
+		};
+		let mut catalog = Catalog {
+			format: eq_db::catalog::CATALOG_FORMAT,
+			rigs: vec![],
+			sites: vec![used_site],
+			measurers: vec![],
+			brands: vec![],
+			products: vec![eq_db::catalog::Product {
+				brand: 0,
+				model: "HD 600".into(),
+				variant: String::new(),
+				family: 0,
+				category: Category::Headphones,
+			}],
+			measurements: eq_db::catalog::Measurements { site: vec![0, 0], product: vec![0, 0], ..Default::default() },
+			targets: vec![target],
+			diffuse_fields: vec![entry("Unused"), entry("Target only"), entry("Measured")],
+			df_guesser: None,
+		};
+		let mut curves = vec![vec![0.0], vec![1.0], vec![2.0]];
+		drop_unused(&mut catalog, &mut curves);
+		let names: Vec<&str> = catalog.diffuse_fields.iter().map(|field| field.name.as_str()).collect();
+		assert_eq!(names, ["Target only", "Measured"]);
+		assert_eq!(curves, [vec![1.0], vec![2.0]]);
+		assert_eq!(catalog.diffuse_fields[1].measurements, 2);
+		assert_eq!(catalog.diffuse_fields[1].category, Category::Headphones, "the kind its measurements are");
+		assert_eq!((catalog.sites[0].df, catalog.targets[0].df), (Some(1), Some(0)));
 	}
 }

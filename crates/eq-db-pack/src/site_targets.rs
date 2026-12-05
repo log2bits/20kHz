@@ -54,7 +54,8 @@ pub fn collect(records: &[TargetRecord], grouped: &Grouped, scrape: &Scrape, fil
 	let mut kept: HashMap<(Category, String), Vec<Kept>> = HashMap::new();
 	let mut copies_merged = 0;
 	for site in order {
-		let site_df = grouped.site_dfs[site].as_ref();
+		let site_df_index = grouped.site_target_dfs[site];
+		let site_df = site_df_index.map(|df| &grouped.diffuse_field_curves[df as usize]);
 		for record in &by_site[site] {
 			if diffuse_fields::is_plain_diffuse_field(&record.name) {
 				continue;
@@ -90,7 +91,7 @@ pub fn collect(records: &[TargetRecord], grouped: &Grouped, scrape: &Scrape, fil
 				credit: String::new(),
 				url: sites[site].url.clone(),
 				first_curve: file.push(curve),
-				df: if is_delta { None } else { sites[site].df },
+				df: if is_delta { None } else { site_df_index },
 				sites: 1,
 				dev_only: false,
 			});

@@ -50,6 +50,9 @@ pub struct DiffuseField {
 	/// The app's built-in DF with the same curve, by id. The app lists that one instead.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub builtin: Option<String>,
+	/// How many measurements take it off. Zero for one only site targets are drawn on.
+	#[serde(default)]
+	pub measurements: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

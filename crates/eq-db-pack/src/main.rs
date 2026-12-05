@@ -113,9 +113,6 @@ fn run() -> Result<(), String> {
 	};
 	let mut grouped = grouping::group(&records, &curves, &sites, &targets, &scrape, &aliases);
 	let mut target_curves = TargetCurves::default();
-	for (field, curve) in grouped.catalog.diffuse_fields.iter_mut().zip(&grouped.diffuse_field_curves) {
-		field.curve = target_curves.push(curve.clone());
-	}
 	let listed = targets::load(&options.targets, Path::new("."), options.include_dev_only, &mut target_curves)?;
 	let from_sites = site_targets::collect(&targets, &grouped, &scrape, &mut target_curves);
 	eprintln!(
@@ -183,6 +180,13 @@ fn run() -> Result<(), String> {
 			);
 		}
 		grouped.catalog.df_guesser = Some(training.guesser);
+	}
+	let field_count = grouped.catalog.diffuse_fields.len();
+	diffuse_fields::drop_unused(&mut grouped.catalog, &mut grouped.diffuse_field_curves);
+	eprintln!("{} of {field_count} DFs are used. Measurements per DF:", grouped.catalog.diffuse_fields.len());
+	for (field, curve) in grouped.catalog.diffuse_fields.iter_mut().zip(&grouped.diffuse_field_curves) {
+		field.curve = target_curves.push(curve.clone());
+		eprintln!("  {}: {}", field.name, field.measurements);
 	}
 	eprintln!(
 		"{} measurements in {} products ({} models), {} peqDB and AutoEQ copies of other sources dropped",

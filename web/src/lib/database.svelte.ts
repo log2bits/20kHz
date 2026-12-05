@@ -89,6 +89,8 @@ export interface DatabaseDf {
 	credit: string;
 	/** The app's built-in DF with the same curve, which stands in for it. */
 	builtin?: string;
+	/** How many measurements take it off. Zero for one only site targets are drawn on. */
+	measurements: number;
 	points: Curve;
 }
 
