@@ -202,6 +202,7 @@
 		/* As tall as the help button beside the title. */
 		--legend-height: 16px;
 		--pill-height: 16px;
+		--scroll-thumb-inset: 1.5px;
 		/* The row's height less its two borders, split above and below the pill. */
 		--pill-inset: calc((var(--row) - 2px - var(--pill-height)) / 2);
 		/* Softer outlines, so a selected or invalid box doesn't look like it bulges. */
@@ -413,18 +414,76 @@
 	}
 
 	/* Rows share columns, so the tag column is as wide as the widest tag and every gap is the
-	   same: swatch, tag, name, then any pills. Past a few rows, the list scrolls, cut mid row so
-	   it's clear there's more. */
+	   same: swatch, tag, name, then any pills. Past a few rows, the list scrolls. */
 	.rows {
 		list-style: none;
-		margin: 0;
+		margin: 0 calc(var(--pad) * -1) 0 0;
 		padding: 0;
 		display: grid;
 		grid-template-columns: auto max-content minmax(0, 1fr) auto;
 		row-gap: var(--space-stack);
 		max-height: calc(var(--visible-rows) * var(--row) + (var(--visible-rows) - 1) * var(--space-stack));
 		overflow-y: auto;
-		scrollbar-width: thin;
+		/* The scrollbar gets its own lane in the panel's padding, always kept, so the rows stay as
+		   wide as everything else whether the list scrolls or not. */
+		scrollbar-gutter: stable;
+		/* Where rows are hidden above or below, they fade out instead of stopping at a hard edge.
+		   The scrollbar's lane is left out of the fade. */
+		mask-image: linear-gradient(to bottom, transparent, black var(--fade-top), black calc(100% - var(--fade-bottom)), transparent), linear-gradient(black, black);
+		mask-size: calc(100% - var(--pad)) 100%, var(--pad) 100%;
+		mask-position: left, right;
+		mask-repeat: no-repeat;
+		animation: fade-hidden-rows linear both;
+		animation-timeline: scroll(self);
+	}
+	/* Only Chromium draws a scrollbar this slim. Other browsers get their thin one. */
+	@supports not selector(::-webkit-scrollbar) {
+		.rows {
+			scrollbar-width: thin;
+			scrollbar-color: var(--line) transparent;
+		}
+	}
+	.rows::-webkit-scrollbar {
+		width: var(--pad);
+	}
+	.rows::-webkit-scrollbar-track {
+		background: transparent;
+	}
+	/* A thin thumb centered in the lane, by a clear border around a clipped fill. */
+	.rows::-webkit-scrollbar-thumb {
+		border: var(--scroll-thumb-inset) solid transparent;
+		border-radius: 999px;
+		background: var(--line) padding-box;
+	}
+	.rows::-webkit-scrollbar-thumb:hover {
+		background-color: var(--faint);
+	}
+	@property --fade-top {
+		syntax: '<length>';
+		inherits: false;
+		initial-value: 0px;
+	}
+	@property --fade-bottom {
+		syntax: '<length>';
+		inherits: false;
+		initial-value: 0px;
+	}
+	/* Each edge fades only while there's more past it. A list that fits never animates, so it
+	   never fades. */
+	@keyframes fade-hidden-rows {
+		0% {
+			--fade-top: 0px;
+			--fade-bottom: var(--row);
+		}
+		10%,
+		90% {
+			--fade-top: var(--row);
+			--fade-bottom: var(--row);
+		}
+		100% {
+			--fade-top: var(--row);
+			--fade-bottom: 0px;
+		}
 	}
 	.rows li {
 		grid-column: 1 / -1;
