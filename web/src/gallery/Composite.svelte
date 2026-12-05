@@ -114,6 +114,11 @@
 		/* As tall as the help button beside the title. */
 		--legend-height: 16px;
 		--r-small: 5px;
+		--pill-height: 16px;
+		/* The row's height less its two borders, split above and below the pill. */
+		--pill-inset: calc((var(--row) - 2px - var(--pill-height)) / 2);
+		/* A softer accent for outlines, so a selected box doesn't look like it bulges. */
+		--selected-border: color-mix(in srgb, var(--accent) 50%, transparent);
 		--r: 8px;
 		--r-card: 14px;
 		--caps-size: 10.5px;
@@ -299,17 +304,22 @@
 		white-space: nowrap;
 	}
 
-	/* Badges */
+	/* Badges are tinted pills. In a row, the space above, below and to the right of one is the
+	   same, so it sits evenly in the row's corner. */
+	.rows li:has(.badge) {
+		padding-right: var(--pill-inset);
+	}
 	.badge {
 		--tone: var(--muted);
 		flex: none;
 		display: inline-flex;
 		align-items: center;
-		height: 18px;
-		padding: 0 6px;
-		border: 1px solid color-mix(in srgb, var(--tone) 45%, transparent);
-		border-radius: var(--r-small);
-		font-size: 10px;
+		height: var(--pill-height);
+		padding: 0 7px;
+		border-radius: 999px;
+		corner-shape: round;
+		background: color-mix(in srgb, var(--tone) 18%, transparent);
+		font-size: 9.5px;
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--tone);
@@ -455,11 +465,11 @@
 		background: transparent;
 		color: var(--text);
 	}
-	/* Anything picked or on: an accent outline with a tinted fill. */
+	/* Anything picked or on: a soft accent outline with a tinted fill. */
 	.rows .selected,
 	.segmented button[aria-pressed='true'],
 	.toggle[aria-pressed='true'] {
-		border-color: var(--accent);
+		border-color: var(--selected-border);
 		background: var(--selected);
 	}
 	.segmented button[aria-pressed='true'],
