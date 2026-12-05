@@ -23,6 +23,11 @@
 				: [],
 	);
 	const drawn = $derived(library.drawn.get(item.id));
+	const dfGuess = $derived.by(() => {
+		const guess = sources.guessDf(item);
+		const df = guess && compensations.find((compensation) => compensation.id === guess.id);
+		return guess && df ? { id: guess.id, name: df.name, probability: guess.probability } : null;
+	});
 
 	const ADJUST_FIELDS: { field: keyof Adjustments; label: string; step: number; title: string }[] = [
 		{ field: 'bass', label: 'Bass, dB', step: 1, title: 'A low shelf at 105 Hz' },
@@ -90,6 +95,7 @@
 			{compensations}
 			value={item.df}
 			customDf={item.customDf}
+			guess={dfGuess}
 			onchoose={(id) => library.chooseDf(item.id, id)}
 			onupload={(files) => sources.uploadDf(item.id, files)}
 		/>

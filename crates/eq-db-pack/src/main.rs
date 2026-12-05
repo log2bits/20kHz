@@ -3,6 +3,7 @@
 //! cargo run --release -p eq-db-pack -- --scrape scraper/out --dest web/public/db
 
 mod compensation;
+mod df_training;
 mod diffuse_fields;
 mod error_shapes;
 mod grouping;
@@ -158,6 +159,18 @@ fn run() -> Result<(), String> {
 		})
 		.collect();
 	grouped.catalog.targets = listed.targets.into_iter().chain(from_sites.targets).chain(spreads).collect();
+	let training_started = Instant::now();
+	if let Some(training) = df_training::train(&grouped.catalog, &grouped.curves) {
+		eprintln!(
+			"DF guesser: {} DFs from {} measurements in {:.1}s. On held-out sites it guesses {:.0}% right, against {:.0}% for always the commonest",
+			training.guesser.fields.len(),
+			training.examples,
+			training_started.elapsed().as_secs_f64(),
+			training.held_out_accuracy * 100.0,
+			training.commonest_accuracy * 100.0
+		);
+		grouped.catalog.df_guesser = Some(training.guesser);
+	}
 	eprintln!(
 		"{} measurements in {} products ({} models), {} peqDB and AutoEQ copies of other sources dropped",
 		grouped.catalog.measurement_count(),

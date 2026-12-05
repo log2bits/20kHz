@@ -6,6 +6,7 @@ import { averageCurves } from './core';
 import {
 	compensationWarning,
 	databaseDfId,
+	type DfGuess,
 	MeasurementDb,
 	productName,
 	type MeasurementInfo,
@@ -44,6 +45,15 @@ export class Sources {
 		private library: Library,
 		private setup: Setup,
 	) {}
+
+	/** The likeliest DF for a curve item, from the shape of its raw curve. Null until the
+	 *  database loads. */
+	guessDf(item: LibraryItem): DfGuess | null {
+		if (item.kind !== 'curve' || this.database.status !== 'ready') return null;
+		const curve = item.source.curve;
+		const category = curve.meta.kind === 'iem' ? 'iem' : 'headphones';
+		return this.database.guessDf(curve.frequencies, curve.values, category)[0] ?? null;
+	}
 
 	/** Loads the database, adds its DFs to the DF list and hands its measurement spreads to the library. */
 	async loadDatabase(): Promise<void> {

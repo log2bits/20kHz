@@ -257,6 +257,7 @@ pub fn group(
 		measurements,
 		targets: Vec::new(),
 		diffuse_fields: fields.list,
+		df_guesser: None,
 	};
 	Grouped {
 		catalog,

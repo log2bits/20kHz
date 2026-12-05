@@ -7,12 +7,15 @@
 		compensations,
 		value,
 		customDf,
+		guess = null,
 		onchoose,
 		onupload,
 	}: {
 		compensations: NamedCurve[];
 		value: string;
 		customDf: LoadedCurve | null;
+		/** The DF the curve's shape points to, from the database's guesser. */
+		guess?: { id: string; name: string; probability: number } | null;
 		onchoose: (id: string) => void;
 		onupload: (files: File[]) => void;
 	} = $props();
@@ -37,6 +40,12 @@
 	</select>
 </label>
 {#if note}<p class="note">{note}</p>{/if}
+{#if guess && guess.id !== value}
+	<p class="note guess" title="A small network trained on thousands of measurements whose sites name their rig guessed this from the curve's shape. It tells a 5128 from a 711 coupler well, but rigs with the same ear simulator look alike to it. It only makes sense for a raw curve with the ear's bump around 3 kHz still in.">
+		Its shape looks measured on <strong>{guess.name}</strong> ({Math.round(guess.probability * 100)}% sure).
+		<button type="button" onclick={() => onchoose(guess.id)}>Use it</button>
+	</p>
+{/if}
 {#if value === CUSTOM_COMPENSATION}
 	<label class="field">
 		<span>DF curve</span>
@@ -72,6 +81,10 @@
 	}
 	input {
 		font-size: 12px;
+	}
+	.guess button {
+		margin-left: 4px;
+		padding: 0 6px;
 	}
 	.note {
 		margin: 0;

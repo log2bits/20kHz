@@ -6,6 +6,7 @@ use eq_core::curve::{Channel, CurveMeta, DeviceKind, Domain, Rig};
 use eq_core::Curve;
 use eq_db::blob::CurveBlob;
 use eq_db::catalog::{self, Catalog, Category, Compensation, DiffuseField, Target};
+use eq_db::df_guess::DfGuess;
 use eq_db::grid;
 use eq_db::search::SearchIndex;
 use eq_db::similar::{self, Shapes};
@@ -273,6 +274,18 @@ impl MeasurementDatabase {
 			.map(|found| Similar { product: self.summary(found.product), distance_db: found.distance_db })
 			.collect();
 		Ok(to_json(&found))
+	}
+
+	/// `[DfGuess]`: which Diffuse Field a raw curve was likely measured with, likeliest first,
+	/// for a curve of `category` ("iem", "earbuds" or "headphones"). Empty when the database
+	/// has no guesser.
+	pub fn guess_df(&self, frequencies: &[f64], values: &[f64], category: &str) -> JsResult<String> {
+		let category: Category = serde_json::from_value(serde_json::Value::String(category.into()))
+			.map_err(|_| JsError::new(&format!("no category {category}")))?;
+		let Some(guesser) = &self.catalog.df_guesser else { return Ok(to_json(&Vec::<DfGuess>::new())) };
+		let points: Vec<(f64, f64)> = frequencies.iter().copied().zip(values.iter().copied()).collect();
+		let resampled = grid::resample(&points).ok_or_else(|| JsError::new("the curve needs at least two points"))?;
+		Ok(to_json(&guesser.guess(&resampled.values, category)))
 	}
 
 	/// `{left, right, average, df, compensation}`: each channel a `Curve` or null, and the site's

@@ -168,6 +168,7 @@ mod tests {
 			measurements: Measurements::default(),
 			targets: vec![],
 			diffuse_fields: vec![],
+			df_guesser: None,
 		}
 	}
 

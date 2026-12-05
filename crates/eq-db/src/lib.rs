@@ -3,6 +3,7 @@
 pub mod blob;
 pub mod catalog;
 pub mod codec;
+pub mod df_guess;
 pub mod grid;
 pub mod search;
 pub mod similar;

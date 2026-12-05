@@ -136,6 +136,12 @@ export interface MeasurementSpread {
 	error: MeasurementError;
 }
 
+/** A DF from the DF list and how likely a curve was measured with it, from 0 to 1. */
+export interface DfGuess {
+	id: string;
+	probability: number;
+}
+
 export class MeasurementDb {
 	status = $state<Status>('loading');
 	totals = $state<Totals | null>(null);
@@ -220,6 +226,24 @@ export class MeasurementDb {
 		if (!this.database) throw new Error("The measurement database isn't loaded");
 		const read: { curves: Curve[]; df: number | null } = JSON.parse(this.database.target_curves(target));
 		return { curves: read.curves, df: this.dfId(read.df) };
+	}
+
+	/** Which DF a raw curve was likely measured with, likeliest first, as ids in the DF list. */
+	guessDf(frequencies: number[], values: number[], category: ProductCategory): DfGuess[] {
+		if (!this.database) return [];
+		const real = values.map((value, index) => [frequencies[index], value]).filter(([, value]) => Number.isFinite(value));
+		if (real.length < 2) return [];
+		const guesses: { df: number; probability: number }[] = JSON.parse(
+			this.database.guess_df(
+				Float64Array.from(real, ([frequency]) => frequency),
+				Float64Array.from(real, ([, value]) => value),
+				category,
+			),
+		);
+		return guesses.flatMap(({ df, probability }) => {
+			const id = this.dfId(df);
+			return id ? [{ id, probability }] : [];
+		});
 	}
 
 	/** A DF's id in the DF list, from its index in the database. */

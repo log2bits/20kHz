@@ -3,9 +3,10 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::df_guess::DfGuesser;
 use crate::DbError;
 
-pub const CATALOG_FORMAT: u32 = 7;
+pub const CATALOG_FORMAT: u32 = 8;
 /// How many measurement error shapes a spread carries.
 pub const ERROR_SHAPES: usize = 10;
 
@@ -162,6 +163,9 @@ pub struct Catalog {
 	pub targets: Vec<Target>,
 	#[serde(default)]
 	pub diffuse_fields: Vec<DiffuseField>,
+	/// Guesses a raw curve's DF. None when too few DFs had labeled measurements to learn.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub df_guesser: Option<DfGuesser>,
 }
 
 impl Catalog {
@@ -248,6 +252,7 @@ mod tests {
 				dev_only: true,
 			}],
 			diffuse_fields: vec![],
+			df_guesser: None,
 		};
 		assert_eq!(catalog.curve_count(), 4);
 		assert_eq!(catalog.first_curves(), vec![0, 2, 3]);
