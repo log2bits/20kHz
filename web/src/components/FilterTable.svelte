@@ -37,7 +37,12 @@
 
 	function gainKnobRange(slot: Slot): [number, number] {
 		const span = Math.min(MAX_GAIN_KNOB_DB, Math.max(Math.abs(rangeMin(slot.gain)), Math.abs(rangeMax(slot.gain))));
-		return [-span, span];
+		return [-span, studio.cutsOnly ? 0 : span];
+	}
+
+	function gainLimits(slot: Slot): [number, number] {
+		const [low, high] = limitsOf(slot.gain);
+		return [low, studio.cutsOnly ? Math.min(high, 0) : high];
 	}
 
 	function isFixed(range: ValueRange): boolean {
@@ -50,6 +55,13 @@
 		studio.drag(slot, phase, next.frequency, next.gain, next.q);
 	}
 
+	const cutsOnlyNote = $derived(
+		studio.cutsOnly
+			? studio.inputs.profile?.cuts_only
+				? 'This device only cuts, so gains stay at 0 dB or below.'
+				: 'No preamp and Volume is on Avoid clipping, so gains stay at 0 dB or below. Set Volume to Keep the volume the same to allow boosts.'
+			: undefined,
+	);
 	const slots = $derived(setup.slots);
 	const filters = $derived(studio.shown?.filters ?? []);
 	const typeChoices = $derived(studio.inputs.profile?.type_choices ?? []);
@@ -74,7 +86,8 @@
 		const value = Number(text);
 		if (!Number.isFinite(value) || (field !== 'gain' && value <= 0)) return;
 		const current = filters[slot];
-		studio.setFilter(slot, { frequency: current.frequency, gain: current.gain, q: current.q, [field]: value });
+		const allowed = field === 'gain' && studio.cutsOnly ? Math.min(value, 0) : value;
+		studio.setFilter(slot, { frequency: current.frequency, gain: current.gain, q: current.q, [field]: allowed });
 	}
 
 	function grab(slot: number, event: PointerEvent & { currentTarget: HTMLElement }) {
@@ -136,7 +149,7 @@
 					<th>#</th>
 					<th class="type" class:editable={typeChoices.length > 0}>Type</th>
 					<th>Hz</th>
-					<th>dB</th>
+					<th title={cutsOnlyNote}>dB</th>
 					<th>Q</th>
 					<th class="knockout" title="How much the rms error grows with this filter off">Knockout</th>
 					<th><span class="sr-only">Pin</span></th>
@@ -186,12 +199,12 @@
 								/>
 								<input value={filter.frequency.toFixed(0)} inputmode="decimal" onchange={(e) => edit(slot, 'frequency', e.currentTarget.value)} aria-label="Filter {slot + 1} frequency" />
 							</td>
-							<td class="value">
+							<td class="value" title={cutsOnlyNote}>
 								<Knob
 									label="Turn filter {slot + 1} gain"
 									value={filter.gain}
 									range={gainKnobRange(slotLimits)}
-									limits={limitsOf(slotLimits.gain)}
+									limits={gainLimits(slotLimits)}
 									bipolar
 									resetTo={0}
 									disabled={isFixed(slotLimits.gain)}
