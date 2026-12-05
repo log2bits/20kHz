@@ -1,6 +1,7 @@
 <script lang="ts">
 	import ProductView from './ProductView.svelte';
 	import { entryDetail, KIND_LABELS, search, type CatalogEntry, type EntryKind } from '../lib/catalog';
+	import { searchText } from '../lib/searchText';
 	import { CATEGORY_LABELS, productName, type ProductSummary } from '../lib/database.svelte';
 	import type { Library } from '../lib/library.svelte';
 	import type { Sources } from '../lib/sources.svelte';
@@ -62,9 +63,10 @@
 	const results = $derived.by((): Result[] => {
 		if (!query.trim() && kind === null) return overview();
 		const productLimit = kind === 'measurement' ? shownCount : MAX_PRODUCTS;
-		const products = kind === null || kind === 'measurement' ? database.search(query, productLimit) : [];
+		const text = searchText(query);
+		const products = kind === null || kind === 'measurement' ? database.search(text, productLimit) : [];
 		const entryLimit = kind === null ? MAX_RESULTS : shownCount;
-		return [...products.map(productRow), ...search(sources.searchEntries, query, kind).slice(0, entryLimit).map(entryRow)];
+		return [...products.map(productRow), ...search(sources.searchEntries, text, kind).slice(0, entryLimit).map(entryRow)];
 	});
 
 	function loadMoreNearEnd(event: Event & { currentTarget: HTMLElement }) {
