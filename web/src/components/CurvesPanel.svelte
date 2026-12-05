@@ -1,5 +1,6 @@
 <script lang="ts">
 	import CurveSettings from './CurveSettings.svelte';
+	import CrossIcon from './CrossIcon.svelte';
 	import FloatingPanel from './FloatingPanel.svelte';
 	import Help from './Help.svelte';
 	import Panel from './Panel.svelte';
@@ -115,7 +116,7 @@
 						<button class="name" class:off={item.display === 'hidden'} popovertarget={settingsPanelId(item.id)} title={item.name}>
 							{item.name}
 						</button>
-						<button class="small remove" onclick={() => library.remove(item.id)} aria-label="Remove {item.name}" title="Remove">x</button>
+						<button class="small remove" onclick={() => library.remove(item.id)} aria-label="Remove {item.name}" title="Remove"><CrossIcon /></button>
 					</div>
 					<div class="actions">
 						<span class="df-status">
@@ -331,6 +332,9 @@
 		flex: none;
 	}
 	.remove {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
 		color: var(--muted);
 		background: var(--panel);
 	}

@@ -3,6 +3,7 @@
 	// button opens it with `popovertarget={id}`. Escape, a click outside or the close button
 	// shut it, and only one is open at a time.
 	import type { Snippet } from 'svelte';
+	import CrossIcon from './CrossIcon.svelte';
 
 	let {
 		id,
@@ -90,7 +91,7 @@
 >
 	<header>
 		<h3>{title}</h3>
-		<button class="close" aria-label="Close" onclick={() => (open = false)}>x</button>
+		<button class="close" aria-label="Close" onclick={() => (open = false)}><CrossIcon /></button>
 	</header>
 	<div class="body" bind:this={body}>
 		{#if open}<div>{@render children()}</div>{/if}
@@ -141,6 +142,9 @@
 	}
 	.close {
 		flex: none;
+		display: flex;
+		align-items: center;
+		justify-content: center;
 		font-size: 12px;
 		padding: 2px 8px;
 		color: var(--muted);

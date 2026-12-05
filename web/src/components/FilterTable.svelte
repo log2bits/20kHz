@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { MediaQuery } from 'svelte/reactivity';
+	import CrossIcon from './CrossIcon.svelte';
 	import FloatingPanel from './FloatingPanel.svelte';
 	import Knob from './Knob.svelte';
 	import SlotLimits from './SlotLimits.svelte';
@@ -240,7 +241,7 @@
 						{/if}
 						<td class="row-actions">
 							<button class="small" class:on-limits={openLimits === slot} aria-expanded={openLimits === slot} aria-label="Limits for filter {slot + 1}" popovertarget={limitsPanelId(slot)}><span class="wide-label">Limits</span><span class="narrow-label" aria-hidden="true">...</span></button>
-							<button class="small remove" aria-label="Remove filter {slot + 1}" title="Remove this filter" onclick={() => remove(slot)}>x</button>
+							<button class="small remove" aria-label="Remove filter {slot + 1}" title="Remove this filter" onclick={() => remove(slot)}><CrossIcon /></button>
 						</td>
 					</tr>
 				{/each}
@@ -342,6 +343,12 @@
 	.small {
 		font-size: 11px;
 		padding: 1px 6px;
+	}
+	.remove {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		vertical-align: middle;
 	}
 	.row-actions {
 		white-space: nowrap;
