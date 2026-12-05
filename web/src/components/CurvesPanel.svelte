@@ -279,6 +279,7 @@
 		height: 24px;
 		padding: 0;
 		color: var(--text-secondary);
+		background: var(--panel);
 	}
 	.icon svg {
 		width: 15px;
@@ -304,10 +305,11 @@
 	}
 	.remove {
 		color: var(--muted);
+		background: var(--panel);
 	}
-		.add {
-		display: flex;
-		flex-wrap: wrap;
+	.add {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
 		gap: 6px;
 	}
 	.add-button {
@@ -318,6 +320,7 @@
 		background: var(--raised);
 		color: var(--text);
 		font-size: 13px;
+		text-align: center;
 		cursor: pointer;
 	}
 	label.add-button:first-child {
