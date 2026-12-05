@@ -8,3 +8,8 @@
 # Packed measurement database (built by eq-db-pack, about 6.4 MB)
 /web/public/db
 /scraper/local
+
+# Rig label scripts: dumped database and their Python environment
+/tools/rig-labels/data
+/tools/rig-labels/.venv
+/tools/rig-labels/__pycache__
