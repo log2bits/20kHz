@@ -10,6 +10,7 @@ mod grouping;
 mod input;
 mod matching;
 mod naming;
+mod rig_fields;
 mod site_targets;
 mod spread;
 mod targets;
@@ -156,6 +157,16 @@ fn run() -> Result<(), String> {
 		})
 		.collect();
 	grouped.catalog.targets = listed.targets.into_iter().chain(from_sites.targets).chain(spreads).collect();
+	if let Some(agreement) = &grouped.agreement {
+		eprintln!(
+			"Headphone rig DFs picked by how well the same headphone agrees across rigs: average gap {:.2} dB before, {:.2} dB after",
+			agreement.gap_before_db, agreement.gap_after_db
+		);
+		let name = |df: Option<u32>| df.map_or("none", |df| grouped.catalog.diffuse_fields[df as usize].name.as_str());
+		for choice in &agreement.choices {
+			eprintln!("  {} ({} sites): {} -> {}", choice.rig, choice.sites, name(choice.before), name(Some(choice.after)));
+		}
+	}
 	if let Some(training) = grouped.training.take() {
 		eprintln!(
 			"DF guesser: {} DFs from {} measurements on sites that state their rig. On held-out sites it guesses {:.0}% right, against {:.0}% for always the commonest. It picked the DF for {} sites that don't state their rig",

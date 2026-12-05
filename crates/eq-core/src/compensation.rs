@@ -23,6 +23,14 @@ pub const BUILTIN_COMPENSATIONS: &[BuiltinCompensation] = &[
 		text: include_str!("../assets/compensation/5128_over_ear.txt"),
 	},
 	BuiltinCompensation {
+		id: "5128-bk",
+		name: "5128 DF (B&K manual)",
+		rig: Rig::Bk5128,
+		kind: DeviceKind::OverEar,
+		note: "Bruel & Kjaer's typical DF for the 5128, read from the vector curve in its user manual (BE 1909, Fig. 3.6).",
+		text: include_str!("../assets/compensation/5128_bk_manual.txt"),
+	},
+	BuiltinCompensation {
 		id: "iem",
 		name: "ISO 11904-1 DF (IEC 711)",
 		rig: Rig::Other,

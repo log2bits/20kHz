@@ -12,6 +12,7 @@ use serde::Deserialize;
 use crate::compensation::{self, Measured};
 use crate::df_training::{self, Training};
 use crate::diffuse_fields::{self, SiteFacts};
+use crate::rig_fields::{self, Agreement};
 use crate::input::{Record, Scrape, SiteInfo, TargetRecord};
 use crate::naming::{self, Brands, ParsedName};
 use crate::spread::{self, Spread};
@@ -53,6 +54,8 @@ pub struct Grouped {
 	pub training: Option<Training>,
 	/// Sites whose DF the guesser picked.
 	pub guessed_sites: usize,
+	/// Which DF each headphone rig ended up with, picked by how well rigs agree.
+	pub agreement: Option<Agreement>,
 	/// Every curve in blob order, left before right.
 	pub curves: Vec<Vec<f32>>,
 	/// One per product.
@@ -241,6 +244,7 @@ pub fn group(
 		.collect();
 	let published = diffuse_fields::published(&site_facts, targets, scrape);
 	let mut fields = diffuse_fields::all(published, &site_facts);
+	let agreement = rig_fields::agree(&measured, &measurements.product, &site_facts, &mut fields);
 	let training = df_training::train(&measured, &fields.site_df);
 	let guessed_sites = training
 		.as_ref()
@@ -289,6 +293,7 @@ pub fn group(
 		spreads,
 		training,
 		guessed_sites,
+		agreement,
 	}
 }
 

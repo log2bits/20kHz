@@ -360,7 +360,7 @@ impl MeasurementDatabase {
 			values: values.into_iter().map(f64::from).collect(),
 			meta: CurveMeta {
 				name,
-				rig: rig_of(&self.catalog.rigs[measurements.rig[measurement] as usize].id),
+				rig: Rig::from_scraper_id(&self.catalog.rigs[measurements.rig[measurement] as usize].id),
 				kind: if entry.category == Category::Headphones { DeviceKind::OverEar } else { DeviceKind::Iem },
 				channel,
 				coupling: entry.variant.clone(),
@@ -382,12 +382,3 @@ fn credit(measurer: &str, site: &str) -> String {
 	}
 }
 
-/// The scraper's rig ids as eq-core rigs. KEMAR and unknown rigs are `Other`.
-fn rig_of(id: &str) -> Rig {
-	match id {
-		"iec-60318-4" => Rig::Iec711,
-		"bk-5128" => Rig::Bk5128,
-		"gras-43ag" => Rig::Gras43ag,
-		_ => Rig::Other,
-	}
-}

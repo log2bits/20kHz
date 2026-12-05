@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 
 use eq_core::compensation::BUILTIN_COMPENSATIONS;
-use eq_core::curve::DeviceKind;
+use eq_core::curve::{DeviceKind, Rig};
 use eq_db::catalog::{Catalog, Category, Compensation, DiffuseField, Site};
 use eq_db::grid::{self, GRID_POINTS};
 
@@ -40,6 +40,7 @@ struct Published {
 	leveled: Vec<f32>,
 	builtin: Option<&'static str>,
 	builtin_name: Option<&'static str>,
+	builtin_rig: Option<Rig>,
 	category: Option<Category>,
 	/// Each publishing site with the name it gave it.
 	sites: Vec<(usize, String)>,
@@ -80,6 +81,7 @@ pub fn published(sites: &[SiteFacts], targets: &[TargetRecord], scrape: &Scrape)
 				curve: values,
 				builtin: Some(builtin.id),
 				builtin_name: Some(builtin.name),
+				builtin_rig: Some(builtin.rig),
 				category: Some(category),
 				sites: Vec::new(),
 			})
@@ -107,6 +109,7 @@ pub fn published(sites: &[SiteFacts], targets: &[TargetRecord], scrape: &Scrape)
 						leveled: curve_leveled,
 						builtin: None,
 						builtin_name: None,
+						builtin_rig: None,
 						category: None,
 						sites: Vec::new(),
 					});
@@ -189,6 +192,12 @@ pub struct DiffuseFields {
 	/// Per site, the field it publishes, trusted or not. Its targets are drawn on it.
 	pub site_published: Vec<Option<u32>>,
 	pub site_compensation: Vec<Compensation>,
+	/// Parallel to `list`: a headphone site publishes it, or it's a built-in for headphones.
+	pub for_headphones: Vec<bool>,
+	/// Parallel to `list`: the rigs it's for. The stated rigs of the sites that publish it by a
+	/// name of its own, and a built-in's own rig. Squig's stock "Diffuse Field" ships with
+	/// every site, so keeping it says nothing about the rig.
+	pub rigs: Vec<Vec<String>>,
 }
 
 impl DiffuseFields {
@@ -221,12 +230,30 @@ pub fn all(mut published: PublishedFields, sites: &[SiteFacts]) -> DiffuseFields
 		site_df: vec![None; sites.len()],
 		site_published: vec![None; sites.len()],
 		site_compensation,
+		for_headphones: Vec::new(),
+		rigs: Vec::new(),
 	};
 	let mut kept: Vec<Option<u32>> = vec![None; published.fields.len()];
 	for (index, field) in published.fields.into_iter().enumerate() {
-		if field.sites.is_empty() && !published.site_field.contains(&Some(index)) && !site_published.contains(&Some(index)) {
+		let unused = field.sites.is_empty() && !published.site_field.contains(&Some(index)) && !site_published.contains(&Some(index));
+		if unused && field.builtin.is_none() {
 			continue;
 		}
+		let mut rigs: Vec<String> = field
+			.sites
+			.iter()
+			.filter(|(_, name)| !GENERIC_NAMES.contains(&name.to_lowercase().as_str()))
+			.filter_map(|(site, _)| sites[*site].only_rig.map(str::to_string))
+			.collect();
+		rigs.extend(field.builtin_rig.filter(|&rig| rig != Rig::Other).into_iter().flat_map(|rig| {
+			sites.iter().filter_map(|facts| facts.only_rig).filter(move |id| Rig::from_scraper_id(id) == rig).map(str::to_string)
+		}));
+		rigs.sort_unstable();
+		rigs.dedup();
+		result.rigs.push(rigs);
+		result.for_headphones.push(
+			field.category == Some(Category::Headphones) || field.sites.iter().any(|(site, _)| sites[*site].category == Category::Headphones),
+		);
 		kept[index] = Some(result.list.len() as u32);
 		let category = field.category.unwrap_or_else(|| most_common(field.sites.iter().map(|(site, _)| sites[*site].category)));
 		result.list.push(DiffuseField {
@@ -460,6 +487,7 @@ mod tests {
 			curve: values,
 			builtin: None,
 			builtin_name: None,
+			builtin_rig: None,
 			category: None,
 			sites: sites.iter().map(|(site, name)| (*site, name.to_string())).collect(),
 		}
