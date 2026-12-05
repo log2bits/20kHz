@@ -16,7 +16,7 @@
 
 	const CURVE_FILES = '.txt,.csv,.json,.tsv,.dat,text/*';
 	const ADD_PANEL_ID = 'add-curve';
-	const SETTINGS_WIDTH = 380;
+	const SETTINGS_WIDTH = 440;
 	const SIMILAR_WIDTH = 440;
 	let showAdd = $state(false);
 
@@ -216,22 +216,22 @@
 	.curves {
 		display: flex;
 		flex-direction: column;
-		padding-bottom: 4px;
 		max-height: 100%;
 	}
+	/* Rows sit 4px in and pad 4px more, so their text lines up with the card's title. */
 	.items {
 		list-style: none;
 		margin: 0;
-		padding: 0 4px;
+		padding: 0 4px 4px;
 		overflow-y: auto;
 		scrollbar-width: thin;
 	}
 	li {
 		display: flex;
 		align-items: center;
-		gap: 5px;
-		height: 24px;
-		padding: 0 2px;
+		gap: 6px;
+		height: 28px;
+		padding: 0 4px;
 		border-radius: var(--radius);
 	}
 	li:hover {
@@ -300,7 +300,7 @@
 		flex: none;
 		padding: 0 4px;
 		border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
-		border-radius: 4px;
+		border-radius: var(--radius-small);
 		color: var(--accent);
 		font-size: var(--text-small);
 		line-height: 14px;
@@ -379,7 +379,7 @@
 		font-size: var(--text-small);
 	}
 	.hint {
-		padding: 4px 8px;
+		padding: 0 var(--card-padding) var(--card-padding);
 	}
 	fieldset {
 		display: flex;
@@ -405,7 +405,7 @@
 	}
 	.error {
 		margin: 0;
-		padding: 4px 8px;
+		padding: 0 var(--card-padding) var(--card-padding);
 		color: var(--danger);
 	}
 </style>

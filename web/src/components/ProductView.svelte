@@ -119,7 +119,7 @@
 		align-items: center;
 		gap: 8px;
 		padding: 5px 4px;
-		border-radius: 4px;
+		border-radius: var(--radius-small);
 	}
 	.measurements li:hover {
 		background: var(--selected);

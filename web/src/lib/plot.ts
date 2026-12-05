@@ -4,6 +4,11 @@ import { scaleLog, scaleLinear } from 'd3-scale';
 
 export const FREQUENCY_RANGE: [number, number] = [20, 20000];
 export const FREQUENCY_TICKS = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000];
+/** A line at every whole step of each decade, 20, 30, 40 up to 20k, so the graph reads as log
+ *  paper. The labeled ticks above are drawn stronger. */
+export const FREQUENCY_GRID = [10, 100, 1000, 10000]
+	.flatMap((decade) => [1, 2, 3, 4, 5, 6, 7, 8, 9].map((step) => step * decade))
+	.filter((frequency) => frequency >= FREQUENCY_RANGE[0] && frequency <= FREQUENCY_RANGE[1]);
 /** The usual names for parts of the range, drawn under the main graph. */
 export const FREQUENCY_REGIONS = [
 	{ name: 'Sub bass', from: 20, to: 60 },

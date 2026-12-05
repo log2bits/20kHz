@@ -133,7 +133,7 @@
 		align-items: baseline;
 		gap: 2px;
 		padding: 0 5px;
-		border-radius: 5px;
+		border-radius: var(--radius-small);
 		background: var(--background);
 	}
 	input {

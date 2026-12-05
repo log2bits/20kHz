@@ -290,11 +290,11 @@
 	.bar {
 		display: flex;
 		align-items: center;
-		height: 26px;
+		height: var(--control-height);
 		padding-left: 8px;
-		border: 1px solid var(--grid);
-		border-radius: 7px;
-		background: var(--card);
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		background: var(--panel);
 	}
 	.bar:focus-within {
 		border-color: var(--accent);
@@ -312,7 +312,7 @@
 		flex: none;
 		margin-right: 6px;
 		padding: 0 5px;
-		border-radius: 4px;
+		border-radius: var(--radius-small);
 		background: var(--grid);
 		color: var(--muted);
 		font: inherit;
@@ -336,8 +336,8 @@
 		align-items: center;
 		align-self: stretch;
 		padding: 0 8px;
-		border-left: 1px solid var(--grid);
-		border-radius: 0 7px 7px 0;
+		border-left: 1px solid var(--border);
+		border-radius: 0 var(--radius) var(--radius) 0;
 		color: var(--muted);
 		font-size: var(--text-body);
 		cursor: pointer;
@@ -399,7 +399,7 @@
 		grid-template-columns: subgrid;
 		align-items: baseline;
 		padding: 6px 8px;
-		border-radius: 4px;
+		border-radius: var(--radius-small);
 		cursor: pointer;
 	}
 	li.active {

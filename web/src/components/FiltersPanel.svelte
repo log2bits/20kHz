@@ -148,18 +148,18 @@
 	.filters {
 		display: flex;
 		flex-direction: column;
-		padding-bottom: 6px;
+		padding-bottom: var(--card-padding);
 	}
 	.close :global(svg) {
-		width: 12px;
-		height: 12px;
+		width: 15px;
+		height: 15px;
 	}
 	.picks {
 		display: flex;
 		flex-direction: column;
-		gap: 3px;
-		padding: 0 6px 6px;
-		margin-bottom: 4px;
+		gap: 4px;
+		padding: 0 var(--card-padding) var(--card-padding);
+		margin-bottom: 6px;
 		border-bottom: 1px solid var(--grid);
 	}
 	.picks label {
@@ -170,22 +170,17 @@
 	}
 	.picks select {
 		min-width: 0;
-		height: 22px;
-		padding: 0 4px;
-		border-color: var(--grid);
-		background: var(--panel);
-		color: var(--text-secondary);
 	}
 	.grid {
 		display: grid;
-		grid-template-columns: 24px 18px minmax(0, 1fr) 44px 36px;
+		grid-template-columns: 28px 18px minmax(0, 1fr) 50px 42px;
 		gap: 4px;
 		align-items: center;
 		text-align: right;
 	}
 	.head {
-		padding: 0 10px 2px;
-		font-size: 9px;
+		padding: 0 var(--card-padding) 2px;
+		font-size: 10px;
 		letter-spacing: 0.08em;
 		color: var(--faint);
 	}
@@ -195,13 +190,13 @@
 	.rows {
 		list-style: none;
 		margin: 0;
-		padding: 0 6px;
+		padding: 0 4px;
 		overflow-y: auto;
 		scrollbar-width: thin;
 	}
 	.row {
 		width: 100%;
-		height: 22px;
+		height: 26px;
 		padding: 0 4px;
 		border: none;
 		border-radius: var(--radius);
@@ -244,7 +239,7 @@
 	}
 	.note {
 		margin: 0;
-		padding: 4px 8px;
+		padding: 0 var(--card-padding);
 		color: var(--faint);
 		font-size: var(--text-small);
 	}
@@ -252,8 +247,8 @@
 		display: flex;
 		flex-direction: column;
 		gap: 2px;
-		margin: 6px 6px 0;
-		padding: 6px 4px 0;
+		margin: 8px var(--card-padding) 0;
+		padding: 8px 0 0;
 		border-top: 1px solid var(--grid);
 		font-size: var(--text-small);
 		color: var(--muted);

@@ -271,7 +271,7 @@
 		min-width: 1.7em;
 		padding: 0 4px;
 		border: 1.5px solid var(--text-secondary);
-		border-radius: 4px;
+		border-radius: var(--radius-small);
 		text-align: center;
 		background: var(--text-secondary);
 		color: var(--on-accent);
@@ -284,24 +284,20 @@
 	.value {
 		white-space: nowrap;
 	}
-	select {
-		font: inherit;
-		padding: 1px 2px;
-	}
 	.small {
 		font-size: var(--text-small);
 		padding: 1px 6px;
 	}
 	/* Both row buttons share a height, so the remove button can be square. */
 	.row-actions button {
-		height: 20px;
+		height: 24px;
 		vertical-align: middle;
 	}
 	.row-actions .remove {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		width: 20px;
+		width: 24px;
 		padding: 0;
 	}
 	.row-actions {
@@ -399,9 +395,6 @@
 		.value :global(.knob) {
 			width: 18px;
 			height: 18px;
-		}
-		select {
-			padding: 1px 0;
 		}
 		.small {
 			padding: 1px 4px;

@@ -130,7 +130,7 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 8px;
-		padding: 4px 6px 4px 10px;
+		padding: 6px 6px 6px 12px;
 		border-bottom: 1px solid var(--grid);
 	}
 	h3 {
@@ -145,8 +145,8 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		width: 22px;
-		height: 22px;
+		width: 26px;
+		height: 26px;
 		padding: 0;
 		border-color: transparent;
 		background: transparent;
@@ -154,7 +154,7 @@
 	}
 	.body {
 		overflow-y: auto;
-		padding: 8px 10px 10px;
+		padding: 10px 12px 12px;
 		scrollbar-width: thin;
 	}
 </style>

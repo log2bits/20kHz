@@ -33,7 +33,10 @@
 	<div class="search-area"><SearchBar {library} {sources} /></div>
 	<div class="end">
 		{#if import.meta.env.DEV}
-			<select class="examples" value="" onchange={(event) => pickExample(event.currentTarget.value)} aria-label="Dev examples">
+			<select class="examples" value="" onchange={(event) => {
+				void pickExample(event.currentTarget.value);
+				event.currentTarget.value = '';
+			}} aria-label="Dev examples">
 				<option value="" disabled>Dev examples</option>
 				{#each EXAMPLES as example (example.label)}
 					<option value={example.label}>{example.label}</option>
@@ -74,7 +77,7 @@
 
 <style>
 	header {
-		height: 40px;
+		height: 48px;
 		display: flex;
 		align-items: center;
 		gap: 10px;
@@ -114,23 +117,12 @@
 	.end {
 		justify-content: flex-end;
 	}
-	.end .icon-button {
-		width: 26px;
-		height: 26px;
-	}
-	.end .icon-button svg {
-		width: 14px;
-		height: 14px;
-	}
 	.export {
-		height: 26px;
-		padding: 0 10px;
-		border-radius: 7px;
+		height: var(--control-height);
+		padding: 0 12px;
 	}
 	.examples {
-		height: 26px;
-		max-width: 10em;
-		color: var(--muted);
+		max-width: 12em;
 	}
 	.about {
 		display: flex;

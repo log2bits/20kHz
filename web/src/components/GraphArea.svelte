@@ -106,15 +106,15 @@
 	const mainSeries = $derived.by((): Series[] => {
 		const series: Series[] = drawnItems.map(({ item, values }) => {
 			const dashed = item.id === library.eq.targetId;
-			const series: Series = { id: item.id, label: item.name, color: library.colorOf(item), values, dashed, width: dashed ? 1.4 : 1.8 };
+			const series: Series = { id: item.id, label: item.name, color: library.colorOf(item), values, dashed, width: dashed ? 2.2 : 2.6 };
 			return { ...series, hidden: item.display === 'hidden', opacity: opacityOf(item.display) };
 		});
 		if (!eqMode) return series;
 		if (curves && measurementItem) {
 			const after = onDisplayGrid(curves.after);
-			series.push({ id: AFTER_ID, label: 'After EQ', color: COLORS.after, values: relative(report ? shift(after, -targetLevel) : after), width: 2.1, hidden: hiddenOverlays.has(AFTER_ID) });
+			series.push({ id: AFTER_ID, label: 'After EQ', color: COLORS.after, values: relative(report ? shift(after, -targetLevel) : after), width: 3, hidden: hiddenOverlays.has(AFTER_ID) });
 		}
-		if (curves) series.push({ id: EQ_ID, label: 'EQ', color: COLORS.eq, values: onDisplayGrid(curves.eq), width: 1.6, hidden: hiddenOverlays.has(EQ_ID) });
+		if (curves) series.push({ id: EQ_ID, label: 'EQ', color: COLORS.eq, values: onDisplayGrid(curves.eq), width: 2.4, hidden: hiddenOverlays.has(EQ_ID) });
 		return series;
 	});
 
@@ -293,15 +293,15 @@
 	.graph-card {
 		display: flex;
 		flex-direction: column;
-		gap: 4px;
-		padding: 6px 8px 4px;
+		gap: 6px;
+		padding: var(--card-padding);
 	}
 	.title-row {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: 10px;
-		min-height: 22px;
+		min-height: var(--control-height);
 	}
 	.titles {
 		display: flex;
@@ -331,8 +331,8 @@
 		display: flex;
 		align-items: center;
 		gap: 6px;
-		height: 22px;
-		padding: 0 8px;
+		height: var(--control-height);
+		padding: 0 10px;
 		border-color: var(--accent);
 		background: var(--selected);
 		color: var(--accent);
@@ -364,8 +364,8 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 4px 10px;
-		min-height: 26px;
-		padding-top: 4px;
+		min-height: var(--control-height);
+		padding-top: var(--card-padding);
 		border-top: 1px solid var(--grid);
 		font-size: var(--text-detail);
 	}
@@ -388,8 +388,8 @@
 		display: flex;
 		align-items: center;
 		gap: 4px;
-		height: 20px;
-		padding: 0 6px;
+		height: 24px;
+		padding: 0 8px;
 		color: var(--text-secondary);
 	}
 	.chip svg {

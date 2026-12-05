@@ -117,14 +117,14 @@
 		flex-direction: column;
 	}
 	main {
-		--side-width: 240px;
+		--side-width: 270px;
 		flex: 1 1 0;
 		min-height: 0;
 		display: grid;
 		grid-template-columns: var(--side-width) minmax(0, 1fr);
 		grid-template-rows: minmax(0, 1fr);
-		gap: 8px;
-		padding: 8px;
+		gap: 10px;
+		padding: 10px;
 	}
 	main.eq-mode {
 		grid-template-columns: var(--side-width) minmax(0, 1fr) var(--side-width);
@@ -140,7 +140,7 @@
 		margin: 0;
 	}
 	footer {
-		height: 22px;
+		height: 26px;
 		flex: none;
 		display: flex;
 		align-items: center;

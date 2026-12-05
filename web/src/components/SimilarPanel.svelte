@@ -114,7 +114,7 @@
 		border: none;
 		padding: 3px 4px;
 		text-align: left;
-		border-radius: 4px;
+		border-radius: var(--radius-small);
 	}
 	.name:hover {
 		background: var(--selected);

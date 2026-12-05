@@ -42,7 +42,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { curveMonotoneX, line } from 'd3-shape';
-	import { FREQUENCY_REGIONS, FREQUENCY_TICKS, COLORS, formatFrequency, frequencyScale, levelScale, nearestIndex } from '../lib/plot';
+	import { FREQUENCY_GRID, FREQUENCY_REGIONS, FREQUENCY_TICKS, COLORS, formatFrequency, frequencyScale, levelScale, nearestIndex } from '../lib/plot';
 
 	interface Props {
 		/** Read out by screen readers. The card around the graph shows the visible title. */
@@ -103,20 +103,23 @@
 	/** Axis numbers closer than this to the plot's edge are left out rather than cut off. */
 	const AXIS_LABEL_CLEARANCE = 12;
 	/** Rough width of one character of the axis numbers, to keep neighbors from overlapping. */
-	const AXIS_CHARACTER_PX = 6;
+	const AXIS_CHARACTER_PX = 7;
 	const AXIS_LABEL_GAP_PX = 6;
-	const BAND_NAMES_ROW = 14;
+	const BAND_NAMES_ROW = 18;
 	const BAND_NAMES_GAP = 4;
 	const BAND_OPACITY = 0.2;
 	/** Below this many pixels a region's name is left out rather than overlap its neighbors. */
-	const MIN_PX_PER_CHARACTER = 6.5;
+	const MIN_PX_PER_CHARACTER = 7.5;
 	const HANDLE_RADIUS = 8;
 	const MIN_FILL_HEIGHT = 200;
 	/** A filter's top is where it's at least this share of its peak. Below that it's faded out. */
-	const FILTER_TOP_SHARE = 0.3;
+	const FILTER_TOP_SHARE = 0.12;
+	/** From this share of its peak in, a filter's top is a solid line. */
+	const FILTER_SOLID_SHARE = 0.75;
+	/** One dash and its gap, in pixels, along a filter's top. */
+	const DOT_PERIOD_PX = 7;
 	/** Filters smaller than this (dB) don't get a top drawn. */
 	const MIN_FILTER_TOP_DB = 0.1;
-	const FILTER_TOP_FADE_STOPS = 16;
 	const MIN_HOVER_BOX_WIDTH = 100;
 	const HOVER_BOX_PADDING = 8;
 	const WHEEL_Q_STEP = 1.08;
@@ -208,17 +211,8 @@
 		const top = Math.max(plotTop, Math.min(plotTop + plotHeight - POPOVER_HEIGHT, hy - POPOVER_HEIGHT / 2));
 		return { left, top };
 	});
-	/** A path through `values` at just the points in `indices`. */
-	function partialPath(values: number[], indices: number[]): string {
-		const partial = line<number>()
-			.x((index) => x(frequencies[index]))
-			.y((index) => y(Math.max(yDomain[0] - 50, Math.min(yDomain[1] + 50, values[index]))))
-			.defined((index) => Number.isFinite(values[index]))
-			.curve(curveMonotoneX);
-		return partial(indices) ?? '';
-	}
-
-	/** The part of a filter curve near its peak, with a fade that follows its size there. */
+	/** The part of a filter curve near its peak. It's solid at the peak and breaks into shorter
+	 *  dashes, then dots, toward where the filter fades to nothing. */
 	function filterTop(thin: ThinLine, index: number) {
 		const values = thin.values;
 		let peak = 0;
@@ -233,16 +227,46 @@
 		while (start > 0 && share(start - 1) >= FILTER_TOP_SHARE) start--;
 		while (end < values.length - 1 && share(end + 1) >= FILTER_TOP_SHARE) end++;
 		if (end === start) return null;
-		const indices = Array.from({ length: end - start + 1 }, (_, offset) => start + offset);
-		const d = partialPath(values, indices);
-		const left = x(frequencies[start]);
-		const right = x(frequencies[end]);
-		const stops = Array.from({ length: FILTER_TOP_FADE_STOPS + 1 }, (_, step) => {
-			const i = Math.round(start + ((end - start) * step) / FILTER_TOP_FADE_STOPS);
-			const opacity = Math.min(1, Math.max(0, (share(i) - FILTER_TOP_SHARE) / (1 - FILTER_TOP_SHARE)));
-			return { offset: (x(frequencies[i]) - left) / Math.max(right - left, 1), opacity };
-		});
-		return { id: `${clipId}-top-${index}`, d, left, right, stops, highlighted: thin.highlighted ?? false };
+		const points: { x: number; y: number; strength: number }[] = [];
+		for (let i = start; i <= end; i++) {
+			if (!Number.isFinite(values[i])) continue;
+			const strength = Math.min(1, (share(i) - FILTER_TOP_SHARE) / (FILTER_SOLID_SHARE - FILTER_TOP_SHARE));
+			points.push({ x: x(frequencies[i]), y: y(Math.max(yDomain[0] - 50, Math.min(yDomain[1] + 50, values[i]))), strength });
+		}
+		return { id: `${clipId}-top-${index}`, d: dottedPath(points), highlighted: thin.highlighted ?? false };
+	}
+
+	/** Dashes along `points`, each one `strength` of a fixed period long, so full strength is a
+	 *  solid line and low strength leaves dots with wide gaps. */
+	function dottedPath(points: { x: number; y: number; strength: number }[]): string {
+		const lengths = [0];
+		for (let i = 1; i < points.length; i++) lengths.push(lengths[i - 1] + Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y));
+		const total = lengths[lengths.length - 1];
+		/** The point, and its strength, at a distance along the line. */
+		function at(distance: number) {
+			let i = 1;
+			while (i < lengths.length - 1 && lengths[i] < distance) i++;
+			const span = lengths[i] - lengths[i - 1] || 1;
+			const t = Math.min(1, Math.max(0, (distance - lengths[i - 1]) / span));
+			const from = points[i - 1];
+			const to = points[i];
+			return { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t, strength: from.strength + (to.strength - from.strength) * t, index: i };
+		}
+		const parts: string[] = [];
+		let distance = 0;
+		while (distance < total) {
+			const here = at(distance);
+			if (here.strength <= 0) {
+				distance += DOT_PERIOD_PX / 2;
+				continue;
+			}
+			const dashEnd = Math.min(total, distance + DOT_PERIOD_PX * here.strength);
+			const there = at(dashEnd);
+			const between = points.slice(here.index, there.index).filter((_, offset) => lengths[here.index + offset] < dashEnd);
+			parts.push(`M${here.x},${here.y}${between.map((point) => `L${point.x},${point.y}`).join('')}L${there.x},${there.y}`);
+			distance = dashEnd >= total ? total : distance + DOT_PERIOD_PX;
+		}
+		return parts.join('');
 	}
 	const filterTops = $derived(thinLines.map(filterTop).filter((top) => top !== null));
 	const peakLabels = $derived(
@@ -358,7 +382,7 @@
 				{#each bandNames as region, index (region.left)}
 					<rect x={region.left} width={Math.max(region.width - 1, 0)} height={BAND_NAMES_ROW} rx="3" style:fill="var(--grid)" fill-opacity={index % 2 === 0 ? 0.55 : 0.85} />
 					{#if region.name}
-						<text x={region.center} y={BAND_NAMES_ROW / 2} dy="0.35em" text-anchor="middle" style:fill="var(--muted)" font-size="8.5" letter-spacing="0.08em">{region.name.toUpperCase()}</text>
+						<text x={region.center} y={BAND_NAMES_ROW / 2} dy="0.35em" text-anchor="middle" style:fill="var(--muted)" font-size="10" letter-spacing="0.08em">{region.name.toUpperCase()}</text>
 					{/if}
 				{/each}
 			</g>
@@ -367,11 +391,12 @@
 			{#each yTicks as tick (tick)}
 				<line x1="0" x2={plotWidth} y1={y(tick)} y2={y(tick)} style:stroke="var(--grid)" />
 			{/each}
-			{#each FREQUENCY_TICKS as tick (tick)}
-				<line x1={x(tick)} x2={x(tick)} y1="0" y2={plotHeight} style:stroke="var(--grid)" />
+			{#each FREQUENCY_GRID as frequency (frequency)}
+				{@const labeled = FREQUENCY_TICKS.includes(frequency)}
+				<line x1={x(frequency)} x2={x(frequency)} y1="0" y2={plotHeight} style:stroke={labeled ? 'var(--border)' : 'var(--grid)'} />
 			{/each}
 			<rect width={plotWidth} height={plotHeight} fill="none" style:stroke="var(--grid)" />
-			<g class="axis-labels" font-size="9.5" pointer-events="none">
+			<g class="axis-labels" font-size="11" pointer-events="none">
 				{#each levelLabels as label (label.tick)}
 					<text x="4" y={label.y - 3} style:fill="var(--muted)">{label.text}</text>
 				{/each}
@@ -384,13 +409,7 @@
 				<path d={bandPath(band)} style:fill={band.color} fill-opacity={BAND_OPACITY * (band.opacity ?? 1)} />
 			{/each}
 			{#each filterTops as top (top.id)}
-				{@const color = top.highlighted ? 'var(--text)' : 'var(--text-secondary)'}
-				<linearGradient id={top.id} gradientUnits="userSpaceOnUse" x1={top.left} x2={top.right} y1="0" y2="0">
-					{#each top.stops as stop, i (i)}
-						<stop offset={stop.offset} style:stop-color={color} stop-opacity={stop.opacity} />
-					{/each}
-				</linearGradient>
-				<path d={top.d} fill="none" stroke="url(#{top.id})" stroke-width={top.highlighted ? 1.8 : 1.3} stroke-linecap="round" />
+				<path d={top.d} fill="none" style:stroke={top.highlighted ? 'var(--text)' : 'var(--text-secondary)'} stroke-width={top.highlighted ? 2.2 : 1.6} stroke-linecap="round" />
 			{/each}
 			{#each peakLabels as peak, i (i)}
 				{#if handles.length === 0}
@@ -407,8 +426,8 @@
 						fill="none"
 						style:stroke={s.color}
 						stroke-opacity={standsOut ? 1 : (s.opacity ?? 1)}
-						stroke-width={(s.width ?? 1.8) + (standsOut ? PICKED_EXTRA_WIDTH : 0)}
-						stroke-dasharray={s.dashed ? '6 4' : undefined}
+						stroke-width={(s.width ?? 2.6) + (standsOut ? PICKED_EXTRA_WIDTH : 0)}
+						stroke-dasharray={s.dashed ? '8 5' : undefined}
 						stroke-linejoin="round"
 					/>
 				{/if}

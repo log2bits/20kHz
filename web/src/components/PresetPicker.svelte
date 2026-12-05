@@ -33,23 +33,10 @@
 	.preset {
 		display: flex;
 		align-items: center;
-		height: 26px;
-		padding-left: 8px;
-		border: 1px solid var(--grid);
-		border-radius: 7px;
-		background: var(--panel);
+		gap: 6px;
 		color: var(--faint);
 	}
-	.preset:hover {
-		border-color: var(--border);
-	}
 	select {
-		max-width: 16em;
-		height: 100%;
-		border: none;
-		background: transparent;
-		color: var(--text-secondary);
-		padding: 0 4px;
-		cursor: pointer;
+		max-width: 18em;
 	}
 </style>

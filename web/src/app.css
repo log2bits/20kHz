@@ -36,16 +36,21 @@
 	--accent: #cba6f7; /* mauve */
 	--selected: color-mix(in srgb, var(--accent) 14%, transparent);
 	--hover: color-mix(in srgb, var(--text) 6%, transparent);
-	--radius: 6px;
-	--radius-card: 9px;
+	--radius-small: 5px;
+	--radius: 8px;
+	--radius-card: 14px;
+	/* Buttons, dropdowns and text boxes in a row all share this height. */
+	--control-height: 28px;
+	/* The space inside a card's edge, the same on every side. */
+	--card-padding: 8px;
 	/* Every bit of text is Maple Mono, with its ligatures turning -> and :: into single marks.
 	   Without it installed, the next monospace font stands in. */
 	--font-sans: 'Maple Mono NF', 'Maple Mono', 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
 	--font-mono: var(--font-sans);
-	--text-small: 10.5px;
-	--text-detail: 11px;
-	--text-body: 12px;
-	--text-title: 13px;
+	--text-small: 11.5px;
+	--text-detail: 12px;
+	--text-body: 13px;
+	--text-title: 14.5px;
 	font-family: var(--font-sans);
 	font-feature-settings: 'calt' 1, 'liga' 1;
 	font-size: var(--text-body);
@@ -109,7 +114,72 @@ textarea {
 	background: var(--panel);
 	border: 1px solid var(--border);
 	border-radius: var(--radius);
-	padding: 2px 7px;
+	padding: 4px 9px;
+}
+
+/* Every dropdown looks the same, and in browsers that allow it so does its list. */
+select {
+	appearance: base-select;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-height: var(--control-height);
+	padding: 0 8px 0 10px;
+	background: var(--panel);
+	border-color: var(--border);
+	white-space: nowrap;
+	/* A long pick is cut off at the select's edge rather than spilling over its neighbors. */
+	overflow: hidden;
+	cursor: pointer;
+}
+/* A thin chevron rather than the browser's solid triangle. */
+select::picker-icon {
+	content: '';
+	flex: none;
+	width: 6px;
+	height: 6px;
+	margin: 0 2px 3px auto;
+	border-right: 1.5px solid var(--muted);
+	border-bottom: 1.5px solid var(--muted);
+	transform: rotate(45deg);
+}
+select:open::picker-icon {
+	margin-bottom: -3px;
+	transform: rotate(225deg);
+}
+::picker(select) {
+	appearance: base-select;
+	margin-top: 4px;
+	padding: 4px;
+	color: var(--text);
+	background: var(--panel);
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	box-shadow: 0 12px 30px rgb(0 0 0 / 0.45);
+	scrollbar-width: thin;
+}
+option {
+	padding: 4px 8px;
+	border-radius: var(--radius-small);
+	background: var(--panel);
+	color: var(--text);
+}
+option:hover,
+option:focus-visible {
+	background: var(--hover);
+	outline: none;
+}
+option:checked {
+	background: var(--selected);
+	color: var(--accent);
+}
+option::checkmark {
+	display: none;
+}
+optgroup {
+	background: var(--panel);
+	color: var(--faint);
+	font-size: var(--text-small);
 }
 
 a {
@@ -167,8 +237,8 @@ h3 {
 	flex: none;
 	display: grid;
 	place-items: center;
-	width: 22px;
-	height: 22px;
+	width: var(--control-height);
+	height: var(--control-height);
 	padding: 0;
 	color: var(--muted);
 	background: transparent;
@@ -179,8 +249,8 @@ h3 {
 	background: var(--hover);
 }
 .icon-button svg {
-	width: 12px;
-	height: 12px;
+	width: 14px;
+	height: 14px;
 	fill: none;
 	stroke: currentColor;
 	stroke-width: 1.7;
@@ -191,8 +261,8 @@ h3 {
 /* Two or three choices side by side, one of them on. */
 .segmented {
 	display: inline-flex;
-	padding: 2px;
-	gap: 1px;
+	padding: 3px;
+	gap: 2px;
 	border-radius: var(--radius);
 	background: var(--background);
 }
@@ -200,8 +270,8 @@ h3 {
 	border: none;
 	background: transparent;
 	color: var(--muted);
-	padding: 1px 7px;
-	border-radius: 4px;
+	padding: 2px 9px;
+	border-radius: var(--radius-small);
 }
 .segmented button[aria-pressed='true'] {
 	background: var(--border);
@@ -225,8 +295,7 @@ h3 {
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	height: 28px;
-	padding: 0 6px 0 8px;
+	padding: var(--card-padding);
 }
 .card-head h2 {
 	font-size: var(--text-body);
