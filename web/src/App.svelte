@@ -3,6 +3,8 @@
 	import EqPanel from './components/eq/EqPanel.svelte';
 	import GraphPanel from './components/GraphPanel.svelte';
 	import TopBar from './components/top/TopBar.svelte';
+	import Segmented from './ui/Segmented.svelte';
+	import { viewport } from './lib/viewport.svelte';
 	import { builtinCompensations, builtinProfiles, loadCore } from './lib/core';
 	import { loadCatalog } from './lib/catalog';
 	import { Library } from './lib/library.svelte';
@@ -18,6 +20,14 @@
 	let loadFailed = $state('');
 	let draggingFile = $state(false);
 	let eqCollapsed = $state(false);
+
+	/** Phones show the graph, then one panel at a time. */
+	type PhoneTab = 'curves' | 'eq';
+	const PHONE_TABS: { value: PhoneTab; label: string }[] = [
+		{ value: 'curves', label: 'Curves' },
+		{ value: 'eq', label: 'EQ' },
+	];
+	let phoneTab = $state<PhoneTab>('curves');
 
 	loadCore()
 		.then(() => {
@@ -79,19 +89,27 @@
 <div class="app">
 	<TopBar {library} {sources} />
 
-	<main class:eq-collapsed={eqCollapsed}>
-		{#if coreReady}
-			<CurvesPanel {library} {sources} compensations={setup.compensations} />
-		{:else}
-			<p class="loading">{loadFailed ? 'The solver failed to load.' : 'Loading the solver...'}</p>
-		{/if}
+	<main class:eq-collapsed={eqCollapsed && !viewport.isPhone} data-tab={phoneTab}>
+		<div class="slot curves-slot">
+			{#if coreReady}
+				<CurvesPanel {library} {sources} compensations={setup.compensations} />
+			{:else}
+				<p class="loading">{loadFailed ? 'The solver failed to load.' : 'Loading the solver...'}</p>
+			{/if}
+		</div>
 
-		<GraphPanel {studio} {setup} {library} {eqMode} />
+		<div class="slot graph-slot"><GraphPanel {studio} {setup} {library} {eqMode} /></div>
 
-		{#if coreReady}
-			<EqPanel {studio} {setup} {library} {sources} bind:collapsed={eqCollapsed} />
-		{/if}
+		<div class="slot eq-slot">
+			{#if coreReady}
+				<EqPanel {studio} {setup} {library} {sources} collapsible={!viewport.isPhone} bind:collapsed={eqCollapsed} />
+			{/if}
+		</div>
 	</main>
+
+	{#if viewport.isPhone}
+		<nav class="phone-tabs"><Segmented label="Show" stretch choices={PHONE_TABS} value={phoneTab} onchange={(tab) => (phoneTab = tab)} /></nav>
+	{/if}
 
 	<footer>
 		<span class="status" class:error={isError} aria-live="polite" title={statusLine}>
@@ -127,6 +145,10 @@
 	}
 	main.eq-collapsed {
 		--eq-width: var(--row);
+	}
+	/* On a wide window the slots are only there for phones, so their panels sit in the grid. */
+	.slot {
+		display: contents;
 	}
 	.loading {
 		padding: var(--pad);
@@ -199,6 +221,28 @@
 			grid-template-columns: minmax(0, 1fr);
 			grid-template-rows: none;
 			align-content: start;
+		}
+		.slot {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.graph-slot {
+			order: -1;
+		}
+		main[data-tab='eq'] .curves-slot,
+		main[data-tab='curves'] .eq-slot {
+			display: none;
+		}
+		/* The tabs stay at the bottom of the screen while the page scrolls. */
+		.phone-tabs {
+			position: sticky;
+			bottom: 0;
+			z-index: 5;
+			display: grid;
+			padding: var(--pad) var(--space-layout);
+			border-top: 1px solid var(--line);
+			background: var(--background-a);
+			--field: var(--background-b);
 		}
 		.totals {
 			display: none;

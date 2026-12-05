@@ -21,8 +21,9 @@
 		setup,
 		library,
 		sources,
+		collapsible = true,
 		collapsed = $bindable(false),
-	}: { studio: Studio; setup: Setup; library: Library; sources: Sources; collapsed?: boolean } = $props();
+	}: { studio: Studio; setup: Setup; library: Library; sources: Sources; collapsible?: boolean; collapsed?: boolean } = $props();
 
 	let showExport = $state(false);
 	let exportButton = $state<HTMLButtonElement | null>(null);
@@ -53,7 +54,7 @@
 	}
 </script>
 
-{#if collapsed}
+{#if collapsible && collapsed}
 	<button class="strip" onclick={() => (collapsed = false)} aria-label="Show the EQ" title="Show the EQ">
 		<Icon name="expand" />
 		<span class="caps strip-label">EQ</span>
@@ -62,7 +63,7 @@
 	<Panel title="EQ">
 		{#snippet actions()}
 			{#if eqMode}<IconButton icon="cross" label="Close the EQ" title="Close the EQ and go back to comparing" onclick={stopEq} />{/if}
-			<IconButton icon="collapse" label="Hide the EQ" title="Hide the EQ panel" onclick={() => (collapsed = true)} />
+			{#if collapsible}<IconButton icon="collapse" label="Hide the EQ" title="Hide the EQ panel" onclick={() => (collapsed = true)} />{/if}
 		{/snippet}
 
 		{#if eqMode}
