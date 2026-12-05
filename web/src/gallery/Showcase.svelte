@@ -1,15 +1,22 @@
-<script lang="ts" module>
-	export type Alternates = {
-		roundRadius: boolean;
-		circleIcons: boolean;
-	};
-</script>
-
 <script lang="ts">
-	// A docked card and a floating panel built from the picks, so they can be judged together.
-	// Each flag swaps in one alternate.
-	let { alternates }: { alternates: Alternates } = $props();
+	// Every piece the rework uses, in docked and floating panels, with the edge cases that break
+	// layouts: hover, focus, selected, disabled, invalid, long text, overflow, and empty panels.
+	const VISIBLE_ROWS = 5.5;
+	const BADGE_TONES: Record<string, string> = { EQ: 'accent', target: 'muted', hidden: 'faint' };
+	const CURVES = [
+		{ tag: 'c1', name: 'Sennheiser HD 650', color: 1, badges: ['EQ'], look: 'hover' },
+		{ tag: 'c2', name: 'Harman 2018', color: 2, badges: ['target'], look: 'selected' },
+		{ tag: 'c3', name: 'Moondrop Blessing 3', color: 3, badges: [], look: '' },
+		{ tag: 'c4', name: 'Sennheiser HD 800 S (2020 production, foam mod)', color: 4, badges: ['EQ', 'target'], look: '' },
+		{ tag: 'c5', name: 'Etymotic ER2XR', color: 5, badges: ['hidden'], look: 'hidden' },
+		{ tag: 'c6', name: 'Diffuse field', color: 6, badges: [], look: '' },
+		{ tag: 'c10', name: 'Sony MDR-7506', color: 7, badges: [], look: '' },
+	];
 	let lineUp = $state(true);
+	let showRaw = $state(false);
+	let hideCurve = $state(false);
+	let filterType = $state('Low shelf');
+	let display = $state('After EQ');
 </script>
 
 <!-- The ring and the question mark are one drawing, so they stay centered on each other at any
@@ -22,88 +29,165 @@
 {#snippet plus()}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>{/snippet}
 {#snippet dots()}<svg viewBox="0 0 16 16" aria-hidden="true" class="filled"><circle cx="3.5" cy="8" r="1.3" /><circle cx="8" cy="8" r="1.3" /><circle cx="12.5" cy="8" r="1.3" /></svg>{/snippet}
 {#snippet cross()}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>{/snippet}
+{#snippet pin()}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 2.5h5M6.5 2.5v4l-2 2.5h7l-2-2.5v-4M8 9v4.5" /></svg>{/snippet}
+
 <!-- The label sits inside the box, before the value. -->
-{#snippet numberField(label: string, value: string, unit = '')}
-	<label class="inline-field"><span class="inline-label">{label}</span><input {value} />{#if unit}<span class="unit unit-symbol">{unit}</span>{/if}</label>
+{#snippet numberField(label: string, value: string, unit = '', look = '', disabled = false)}
+	<label class="inline-field {look}"><span class="inline-label">{label}</span><input {value} {disabled} />{#if unit}<span class="unit unit-symbol">{unit}</span>{/if}</label>
 {/snippet}
 {#snippet selectField(label: string, choices: string[])}
-	<label class="inline-field"><span class="inline-label">{label}</span><select>{#each choices as choice (choice)}<option>{choice}</option>{/each}</select></label>
+	<label class="inline-field"><span class="inline-label">{label}</span><select><button><selectedcontent></selectedcontent></button>{#each choices as choice (choice)}<option>{choice}</option>{/each}</select></label>
 {/snippet}
 {#snippet title(text: string, help = true)}
 	<span class="title"><span class="caps">{text}</span>{#if help}<button class="help" aria-label="About {text}">{@render question()}</button>{/if}</span>
 {/snippet}
+{#snippet segmented(choices: string[], current: string, choose: (choice: string) => void)}
+	<div class="segmented">
+		{#each choices as choice (choice)}<button aria-pressed={choice === current} onclick={() => choose(choice)}>{choice}</button>{/each}
+	</div>
+{/snippet}
+{#snippet closeButton()}<button aria-label="Close">{@render cross()}</button>{/snippet}
 
-<div class="composite" class:round={alternates.roundRadius} class:circle-icons={alternates.circleIcons}>
-	<section class="surface">
-		<header class="head">
-			{@render title('Curves')}
-			<span class="count">3</span>
-			<div class="icons">
-				<button aria-label="Add">{@render plus()}</button>
-				<button aria-label="More">{@render dots()}</button>
-				<button aria-label="Close">{@render cross()}</button>
-			</div>
-		</header>
-		<div class="body">
-			<ul class="rows">
-				<li class="fake-hover"><span class="swatch" style:--swatch="var(--curve-1)"></span><span class="tag">c1</span><span class="name">Sennheiser HD 650</span><span class="badge accent">EQ</span></li>
-				<li class="selected"><span class="swatch" style:--swatch="var(--curve-2)"></span><span class="tag">c2</span><span class="name">Harman 2018</span><span class="badge">target</span></li>
-				<li><span class="swatch" style:--swatch="var(--curve-3)"></span><span class="tag">c3</span><span class="name">Moondrop Blessing 3</span></li>
-			</ul>
-			<fieldset>
-				<legend>{@render title('Adjust')}</legend>
-				<div class="pair">
-					{@render numberField('Bass', '+2.0', 'dB')}
-					{@render numberField('Treble', '-1.5', 'dB')}
+<div class="showcase">
+	<div class="column">
+		<!-- Docked, with everything: help, count, icons, a list that scrolls, a fieldset, a section and a footer. -->
+		<section class="surface">
+			<header class="head">
+				{@render title('Curves')}
+				<span class="count">{CURVES.length}</span>
+				<div class="icons">
+					<button aria-label="Add">{@render plus()}</button>
+					<button aria-label="More">{@render dots()}</button>
+					{@render closeButton()}
 				</div>
-			</fieldset>
-			<div class="inset">
-				<h4 class="section">{@render title('Display')}</h4>
-				<div class="segmented">
-					<button aria-pressed="true">After EQ</button>
-					<button aria-pressed="false">EQ curve</button>
+			</header>
+			<div class="body">
+				<ul class="rows" style:--visible-rows={VISIBLE_ROWS}>
+					{#each CURVES as curve (curve.tag)}
+						<li class:fake-hover={curve.look === 'hover'} class:selected={curve.look === 'selected'} class:hidden-curve={curve.look === 'hidden'}>
+							<span class="swatch" style:--swatch="var(--curve-{curve.color})"></span>
+							<span class="tag">{curve.tag}</span>
+							<span class="name">{curve.name}</span>
+							{#if curve.badges.length}
+								<span class="badges">{#each curve.badges as badge (badge)}<span class="badge {BADGE_TONES[badge]}">{badge}</span>{/each}</span>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+				<fieldset>
+					<legend>{@render title('Adjust')}</legend>
+					<div class="pair">
+						{@render numberField('Bass', '+2.0', 'dB', 'fake-focus')}
+						{@render numberField('Treble', '-1.5', 'dB')}
+					</div>
+					{@render numberField('Preamp', '-6.0', 'dB')}
+				</fieldset>
+				<div class="inset">
+					<h4 class="section">{@render title('Display')}</h4>
+					{@render segmented(['After EQ', 'EQ curve'], display, (choice) => (display = choice))}
+					{@render selectField('Smoothing', ['Psychoacoustic, 1/3 octave above 5 kHz', '1/6 octave', 'None'])}
+					<div class="toggles">
+						<button class="toggle" aria-pressed={lineUp} onclick={() => (lineUp = !lineUp)}>Line up at 0 <span class="unit-symbol">dB</span></button>
+						<button class="toggle" aria-pressed={showRaw} onclick={() => (showRaw = !showRaw)}>Show raw</button>
+					</div>
 				</div>
-				{@render selectField('Smoothing', ['1/6 octave', '1/3 octave', 'Psychoacoustic'])}
-				<button class="toggle" aria-pressed={lineUp} onclick={() => (lineUp = !lineUp)}>Line up at 0 <span class="unit-symbol">dB</span></button>
 			</div>
-		</div>
-		<footer class="foot">
-			<button>Save</button>
-			<button class="primary">EQ this</button>
-			<button class="danger">Remove</button>
-		</footer>
-	</section>
+			<footer class="foot">
+				<button>Save</button>
+				<button class="primary">EQ this</button>
+				<button class="danger">Remove</button>
+			</footer>
+		</section>
+	</div>
 
-	<section class="surface floating">
-		<header class="head">
-			<span class="panel-name">Filter 3</span>
-			<div class="icons">
-				<button aria-label="Close">{@render cross()}</button>
+	<div class="column">
+		<!-- Floating, pinned, with a three way choice, an invalid value and disabled fields. -->
+		<section class="surface floating">
+			<header class="head">
+				<span class="panel-name">Filter 3</span>
+				<div class="icons">
+					<button aria-label="Pin" aria-pressed="true">{@render pin()}</button>
+					{@render closeButton()}
+				</div>
+			</header>
+			<div class="body">
+				<fieldset>
+					<legend>{@render title('Shape')}</legend>
+					{@render segmented(['Peak', 'Low shelf', 'High shelf'], filterType, (choice) => (filterType = choice))}
+					<div class="pair">
+						{@render numberField('Freq', '105', 'Hz')}
+						{@render numberField('Gain', '+4.5', 'dB')}
+					</div>
+				</fieldset>
+				<fieldset>
+					<legend>{@render title('Limits')}</legend>
+					<div class="pair">
+						{@render numberField('Min', '200', 'Hz')}
+						{@render numberField('Max', '20', 'Hz', 'invalid')}
+					</div>
+					<p class="field-error">Max has to be above min.</p>
+					<div class="pair">
+						{@render numberField('Q min', '0.5', '', '', true)}
+						{@render numberField('Q max', '6', '', '', true)}
+					</div>
+				</fieldset>
 			</div>
-		</header>
-		<div class="body">
-			<fieldset>
-				<legend>{@render title('Limits')}</legend>
-				<div class="pair">
-					{@render numberField('Min', '20', 'Hz')}
-					{@render numberField('Max', '20000', 'Hz')}
+			<footer class="foot">
+				<button disabled>Undo</button>
+				<button>Every filter</button>
+				<button class="danger">Remove</button>
+			</footer>
+		</section>
+
+		<!-- Docked and empty. -->
+		<section class="surface">
+			<header class="head">
+				{@render title('Targets')}
+				<span class="count">0</span>
+				<div class="icons">
+					<button aria-label="Add">{@render plus()}</button>
 				</div>
-				<div class="pair">
-					{@render numberField('Q min', '0.5')}
-					{@render numberField('Q max', '6')}
-				</div>
-			</fieldset>
-		</div>
-		<footer class="foot">
-			<button>Every filter</button>
-			<button class="danger">Remove</button>
-		</footer>
-	</section>
+			</header>
+			<div class="body">
+				<p class="empty">No targets yet. Add one to compare your curves against it.</p>
+				<button class="text-button">Add target</button>
+			</div>
+		</section>
+	</div>
+
+	<div class="column">
+		<!-- Floating, named after something long, with a single field and no footer. -->
+		<section class="surface floating">
+			<header class="head">
+				<span class="panel-name">Sennheiser HD 800 S (2020 production, foam mod)</span>
+				<div class="icons">{@render closeButton()}</div>
+			</header>
+			<div class="body">
+				<fieldset>
+					<legend>{@render title('Offset')}</legend>
+					{@render numberField('Level', '-3.0', 'dB')}
+				</fieldset>
+				<button class="toggle" aria-pressed={hideCurve} onclick={() => (hideCurve = !hideCurve)}>Hide curve</button>
+			</div>
+		</section>
+
+		<!-- Help: a floating panel of prose. -->
+		<section class="surface floating">
+			<header class="head">
+				{@render title('Smoothing', false)}
+				<div class="icons">{@render closeButton()}</div>
+			</header>
+			<div class="body prose">
+				<p>Smoothing averages each point with its neighbors, so narrow peaks from the measurement rig don't drive the EQ.</p>
+				<p>Psychoacoustic smoothing widens the window above 5 kHz, where your ears can't resolve narrow detail anyway.</p>
+			</div>
+		</section>
+	</div>
 </div>
 
 <style>
 	/* Every size and space comes from these, so one change reaches every panel. */
-	.composite {
+	.showcase {
 		/* Space inside a panel's edge. Boxes like rows and fieldsets start here, and text and
 		   controls start one more step in. */
 		--pad: 6px;
@@ -117,12 +201,13 @@
 		--legend-gap: 6px;
 		/* As tall as the help button beside the title. */
 		--legend-height: 16px;
-		--r-small: 5px;
 		--pill-height: 16px;
 		/* The row's height less its two borders, split above and below the pill. */
 		--pill-inset: calc((var(--row) - 2px - var(--pill-height)) / 2);
-		/* A softer accent for outlines, so a selected box doesn't look like it bulges. */
+		/* Softer outlines, so a selected or invalid box doesn't look like it bulges. */
 		--selected-border: color-mix(in srgb, var(--accent) 50%, transparent);
+		--invalid-border: color-mix(in srgb, var(--danger) 50%, transparent);
+		--disabled-opacity: 0.45;
 		--r: 8px;
 		--r-card: 14px;
 		--caps-size: 10.5px;
@@ -143,10 +228,13 @@
 		gap: 16px;
 		font-size: var(--text-detail);
 	}
-	.composite.round {
-		--r-small: 8px;
-		--r: 14px;
-		--r-card: 22px;
+	.column {
+		flex: 1 1 280px;
+		max-width: 340px;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
 	}
 
 	svg {
@@ -172,9 +260,18 @@
 		background: var(--field);
 		color: var(--text);
 	}
-	button:hover,
+	button:hover:not(:disabled),
 	select:hover {
 		background: var(--field-hover);
+	}
+	button:focus-visible {
+		outline: 2px solid var(--selected-border);
+		outline-offset: 1px;
+	}
+	button:disabled,
+	.inline-field:has(:disabled) {
+		opacity: var(--disabled-opacity);
+		cursor: not-allowed;
 	}
 
 	/* Titles */
@@ -196,6 +293,7 @@
 	.segmented button,
 	.foot button,
 	.toggle,
+	.text-button,
 	.badge {
 		font-size: var(--caps-size);
 		letter-spacing: 0.08em;
@@ -215,6 +313,13 @@
 	.head .caps {
 		letter-spacing: 0.06em;
 	}
+	/* A name can be any length, so it gives way to the icons. */
+	.panel-name {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
 	.help {
 		display: grid;
 		width: 16px;
@@ -224,7 +329,7 @@
 		background: transparent;
 		color: var(--muted);
 	}
-	.help:hover {
+	.help:hover:not(:disabled) {
 		background: transparent;
 		color: var(--text);
 	}
@@ -253,8 +358,6 @@
 
 	/* Docked and floating panels share one surface, header, body and footer. */
 	.surface {
-		flex: 1 1 290px;
-		max-width: 320px;
 		display: flex;
 		flex-direction: column;
 		background: var(--background-b);
@@ -264,8 +367,6 @@
 		overflow: hidden;
 	}
 	.surface.floating {
-		flex-basis: 250px;
-		max-width: 280px;
 		box-shadow: 0 12px 30px rgb(0 0 0 / 0.4);
 	}
 	.head,
@@ -294,6 +395,7 @@
 
 	/* Icon buttons */
 	.icons {
+		flex: none;
 		display: flex;
 		gap: 4px;
 		margin-left: auto;
@@ -309,13 +411,10 @@
 	.icons button:hover {
 		color: var(--text);
 	}
-	.circle-icons .icons button {
-		border-radius: 50%;
-		corner-shape: round;
-	}
 
 	/* Rows share columns, so the tag column is as wide as the widest tag and every gap is the
-	   same: swatch, tag, name, then any pill. */
+	   same: swatch, tag, name, then any pills. Past a few rows, the list scrolls, cut mid row so
+	   it's clear there's more. */
 	.rows {
 		list-style: none;
 		margin: 0;
@@ -323,6 +422,9 @@
 		display: grid;
 		grid-template-columns: auto max-content minmax(0, 1fr) auto;
 		row-gap: var(--space-stack);
+		max-height: calc(var(--visible-rows) * var(--row) + (var(--visible-rows) - 1) * var(--space-stack));
+		overflow-y: auto;
+		scrollbar-width: thin;
 	}
 	.rows li {
 		grid-column: 1 / -1;
@@ -340,13 +442,13 @@
 	.rows .fake-hover {
 		background: var(--field-hover);
 	}
+	.hidden-curve .swatch,
+	.hidden-curve .name {
+		opacity: var(--disabled-opacity);
+	}
 	.swatch {
 		width: 12px;
 		border-top: 2.5px solid var(--swatch);
-	}
-	.badge {
-		grid-column: 4;
-		justify-self: end;
 	}
 	.name {
 		min-width: 0;
@@ -355,10 +457,16 @@
 		white-space: nowrap;
 	}
 
-	/* Badges are outlined pills. In a row, the space above, below and to the right of one is the
-	   same, so it sits evenly in the row's corner. */
-	.rows li:has(.badge) {
+	/* Badges are outlined pills. In a row, the space above, below and to the right of them is the
+	   same, so they sit evenly in the row's corner. */
+	.rows li:has(.badges) {
 		padding-right: var(--pill-inset);
+	}
+	.badges {
+		grid-column: 4;
+		justify-self: end;
+		display: flex;
+		gap: 4px;
 	}
 	.badge {
 		--tone: var(--muted);
@@ -375,6 +483,9 @@
 	}
 	.badge.accent {
 		--tone: var(--accent);
+	}
+	.badge.faint {
+		--tone: var(--faint);
 	}
 
 	/* Fieldset. Its radius is the panel's minus the padding around it, so the corners run
@@ -419,6 +530,23 @@
 		flex: 1;
 		border-top: 1px solid var(--line);
 	}
+	.empty,
+	.prose p,
+	.field-error {
+		margin: 0;
+		padding: 0 var(--pad);
+	}
+	.empty {
+		color: var(--faint);
+	}
+	.prose p {
+		color: var(--text-secondary);
+		line-height: 1.5;
+	}
+	.field-error {
+		color: var(--danger);
+		font-size: var(--text-small);
+	}
 
 	/* Two fields side by side. */
 	.pair {
@@ -426,8 +554,12 @@
 		grid-template-columns: 1fr 1fr;
 		gap: var(--space-inline);
 	}
+	.toggles {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-inline);
+	}
 
-	/* Label D: the label sits inside the box, before the value. */
 	/* On the text baseline, since the small caps label is smaller than the value. */
 	.inline-field {
 		display: flex;
@@ -440,8 +572,15 @@
 		border-radius: var(--r);
 		background: var(--field);
 	}
-	.inline-field:focus-within {
+	.inline-field:focus-within,
+	.inline-field.fake-focus {
 		border-color: var(--accent);
+	}
+	.inline-field.invalid {
+		border-color: var(--invalid-border);
+	}
+	.inline-field.invalid input {
+		color: var(--danger);
 	}
 	.inline-label {
 		flex: none;
@@ -458,6 +597,7 @@
 		border-radius: 0;
 		background: transparent;
 		outline: none;
+		text-overflow: ellipsis;
 	}
 	.inline-field input {
 		text-align: right;
@@ -465,9 +605,29 @@
 	.inline-field select:hover {
 		background: transparent;
 	}
+	/* A long pick ends in an ellipsis before the arrow, instead of running under it. */
+	.inline-field select button {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		min-width: 0;
+		width: 100%;
+		height: 100%;
+		padding: 0;
+		border: none;
+		background: transparent;
+	}
+	.inline-field selectedcontent {
+		display: block;
+		min-width: 0;
+		flex: 1;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
 
 	/* Segmented: one field-colored control. Each option is full height, and the picked one's
-	   accent outline sits on the control's own border. */
+	   outline sits on the control's own border. */
 	.segmented {
 		display: inline-flex;
 		align-self: flex-start;
@@ -494,42 +654,42 @@
 	.segmented button:last-child {
 		margin-right: -1px;
 	}
-	.segmented button:hover {
+	.segmented button:hover:not(:disabled) {
 		background: transparent;
 		color: var(--text);
 	}
 	/* Anything picked or on: a soft accent outline with a tinted fill. */
 	.rows .selected,
 	.segmented button[aria-pressed='true'],
-	.toggle[aria-pressed='true'] {
+	.toggle[aria-pressed='true'],
+	.icons button[aria-pressed='true'] {
 		border-color: var(--selected-border);
 		background: var(--selected);
 	}
 	.segmented button[aria-pressed='true'],
-	.toggle[aria-pressed='true'] {
+	.toggle[aria-pressed='true'],
+	.icons button[aria-pressed='true'] {
 		color: var(--accent);
-	}
-
-	/* A toggle is a button that stays on. On, it takes the accent outline, with no fill. */
-	.toggle {
-		align-self: flex-start;
-		color: var(--muted);
 	}
 
 	/* Text buttons */
 	.foot button,
-	.toggle {
+	.toggle,
+	.text-button {
+		align-self: flex-start;
 		height: var(--row);
 		padding: 0 10px;
+		color: var(--text);
+	}
+	.toggle {
+		color: var(--muted);
 	}
 	/* The main action: accent text, with the usual border since nothing is picked. */
-	.primary {
+	.foot .primary {
 		color: var(--accent);
 	}
-	.danger {
-		color: var(--danger);
-	}
 	.foot .danger {
+		color: var(--danger);
 		margin-left: auto;
 	}
 </style>
