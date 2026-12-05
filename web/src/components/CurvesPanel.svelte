@@ -81,7 +81,7 @@
 	{#snippet help()}
 		<Help title="Curves">
 			<p>Everything on the graph. Click a curve's color to make it faint or hide it. Its tag, like c1, is its name in expressions.</p>
-			<p>The mark under the tag says how far to trust its DF. A check is verified for its rig. "AI 92%" is a guess from its shape. A warning means no DF is known, so it's raw.</p>
+			<p>The mark under the tag says how far to trust its DF. A check is verified for its rig. "Guess 92%" means an analysis of its shape picked the DF, and how sure it is. A warning means no DF is known, so it's raw.</p>
 			<p>The cog opens its settings. Clicking a line on the graph picks its curve here.</p>
 			<p>An expression is a curve made with math on the others, like <code>avg(c1..c4)</code>. Bounds are an upper and a lower curve, drawn as one shaded band. The EQ can aim for the middle or keep the headphone's shape inside them.</p>
 		</Help>
@@ -116,7 +116,7 @@
 						<button class="name" class:off={item.display === 'hidden'} popovertarget={settingsPanelId(item.id)} title={item.name}>
 							{item.name}
 						</button>
-						<button class="small remove" onclick={() => library.remove(item.id)} aria-label="Remove {item.name}" title="Remove"><CrossIcon /></button>
+						<button class="icon remove" onclick={() => library.remove(item.id)} aria-label="Remove {item.name}" title="Remove"><CrossIcon /></button>
 					</div>
 					<div class="actions">
 						<span class="df-status">
@@ -304,7 +304,7 @@
 		align-items: center;
 		justify-content: center;
 		width: 26px;
-		height: 24px;
+		height: 26px;
 		padding: 0;
 		color: var(--text-secondary);
 		background: var(--panel);
@@ -326,17 +326,8 @@
 		border-color: var(--after);
 		color: var(--text);
 	}
-	.small {
-		font-size: 12px;
-		padding: 2px 8px;
-		flex: none;
-	}
 	.remove {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
 		color: var(--muted);
-		background: var(--panel);
 	}
 	.add {
 		display: flex;

@@ -58,7 +58,7 @@
 			{#if status}<p>{status.text}</p>{/if}
 			{#if guess}
 				<p>
-					Guesses come from a small network trained on measurements from sites that name their rig. The percentage is how often guesses that sure were right on sites it never saw.
+					Guesses come from an algorithm that learned what each rig's measurements look like, from sites that name their rig. The percentage is how often guesses that sure were right on sites it never saw.
 				</p>
 			{/if}
 			{#if picked?.note}<p><strong>{picked.name}.</strong> {picked.note}</p>{/if}

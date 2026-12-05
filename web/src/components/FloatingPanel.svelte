@@ -145,8 +145,10 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
+		width: 24px;
+		height: 24px;
+		padding: 0;
 		font-size: 12px;
-		padding: 2px 8px;
 		color: var(--muted);
 	}
 	.body {

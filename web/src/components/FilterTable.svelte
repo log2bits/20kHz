@@ -335,11 +335,17 @@
 		font-size: 11px;
 		padding: 1px 6px;
 	}
-	.remove {
+	/* Both row buttons share a height, so the remove button can be square. */
+	.row-actions button {
+		height: 20px;
+		vertical-align: middle;
+	}
+	.row-actions .remove {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		vertical-align: middle;
+		width: 20px;
+		padding: 0;
 	}
 	.row-actions {
 		white-space: nowrap;
