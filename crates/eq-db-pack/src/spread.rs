@@ -49,8 +49,8 @@ pub struct Spread {
 	pub measurements: usize,
 }
 
-/// One spread per category with enough products. `site_dfs` is per site.
-pub fn spreads(measured: &[Measured], product_of: &[u32], site_dfs: &[Option<Vec<f32>>]) -> Vec<Spread> {
+/// One spread per category with enough products. `measurement_dfs` is parallel to `measured`.
+pub fn spreads(measured: &[Measured], product_of: &[u32], measurement_dfs: &[Option<&[f32]>]) -> Vec<Spread> {
 	// A BTreeMap, so products add up in the same order every run.
 	let mut by_product: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
 	for (index, &product) in product_of.iter().enumerate() {
@@ -58,7 +58,7 @@ pub fn spreads(measured: &[Measured], product_of: &[u32], site_dfs: &[Option<Vec
 	}
 	let compensated = |index: usize| -> Option<Vec<f64>> {
 		let entry = &measured[index];
-		let df = site_dfs[entry.site].as_ref()?;
+		let df = measurement_dfs[index]?;
 		Some(entry.curve.iter().zip(df).map(|(value, df)| f64::from(value - df)).collect())
 	};
 	let mut groups: BTreeMap<Category, Vec<Vec<Vec<f64>>>> = BTreeMap::new();
@@ -180,8 +180,8 @@ mod tests {
 		measured.push(Measured { site: 0, category: Category::Iem, curve: &alone });
 		measured.push(Measured { site: 0, category: Category::Iem, curve: &flat });
 		product_of.extend([1000, 1000]);
-		let site_dfs = [Some(flat.clone()), Some(flat.clone())];
-		let found = spreads(&measured, &product_of, &site_dfs);
+		let measurement_dfs = vec![Some(flat.as_slice()); measured.len()];
+		let found = spreads(&measured, &product_of, &measurement_dfs);
 		assert_eq!(found.len(), 1);
 		assert_eq!((found[0].products, found[0].measurements), (MIN_PRODUCTS, 2 * MIN_PRODUCTS));
 		// The two differ only in the treble, so leveling by the steady bass leaves it near 0
@@ -190,6 +190,6 @@ mod tests {
 		let expected = 2.0 * 2f32.sqrt();
 		assert!((found[0].sd_db[GRID_POINTS - 1] - expected).abs() < 0.05, "{}", found[0].sd_db[GRID_POINTS - 1]);
 		assert!(found[0].explained > 0.95, "one shape explains it all");
-		assert!(spreads(&measured[..2], &product_of[..2], &site_dfs).is_empty(), "one product is too few");
+		assert!(spreads(&measured[..2], &product_of[..2], &measurement_dfs[..2]).is_empty(), "one product is too few");
 	}
 }

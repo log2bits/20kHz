@@ -74,7 +74,7 @@ struct Channels {
 	left: Option<Curve>,
 	right: Option<Curve>,
 	average: Option<Curve>,
-	/// The site's Diffuse Field, by index into `diffuse_fields`.
+	/// The measurement's Diffuse Field, by index into `diffuse_fields`.
 	df: Option<u32>,
 	compensation: Compensation,
 }
@@ -127,7 +127,7 @@ impl MeasurementDatabase {
 			.max()
 			.unwrap_or(0);
 		let fields_needed =
-			catalog.sites.iter().filter_map(|site| site.df).chain(catalog.targets.iter().filter_map(|target| target.df)).max();
+			catalog.measurements.df.iter().flatten().copied().chain(catalog.targets.iter().filter_map(|target| target.df)).max();
 		let fields_missing = fields_needed.is_some_and(|needed| needed as usize >= catalog.diffuse_fields.len());
 		if shapes.len() != catalog.products.len() || target_curves.len() < target_curves_needed || fields_missing {
 			return Err(JsError::new("the database files are from different builds"));
@@ -181,7 +181,7 @@ impl MeasurementDatabase {
 					measurement,
 					site: &site.name,
 					site_url: &site.url,
-					compensation: site.compensation,
+					compensation: measurements.compensation[index],
 					measurer: &self.catalog.measurers[measurements.measurer[index] as usize],
 					rig: &self.catalog.rigs[measurements.rig[index] as usize].label,
 					sample: &measurements.sample[index],
@@ -288,8 +288,8 @@ impl MeasurementDatabase {
 		Ok(to_json(&guesser.guess(&resampled.values, category)))
 	}
 
-	/// `{left, right, average, df, compensation}`: each channel a `Curve` or null, and the site's
-	/// Diffuse Field by index with where it came from.
+	/// `{left, right, average, df, compensation}`: each channel a `Curve` or null, and the
+	/// measurement's Diffuse Field by index with where it came from.
 	pub fn curves(&mut self, measurement: usize) -> JsResult<String> {
 		if measurement >= self.catalog.measurement_count() {
 			return Err(JsError::new(&format!("no measurement {measurement}")));
@@ -308,8 +308,7 @@ impl MeasurementDatabase {
 		let left = read(channels & catalog::LEFT != 0)?;
 		let right = read(channels & catalog::RIGHT != 0)?;
 		let average = read(channels & catalog::AVERAGE != 0)?;
-		let site = &self.catalog.sites[self.catalog.measurements.site[measurement] as usize];
-		let (df, compensation) = (site.df, site.compensation);
+		let (df, compensation) = (self.catalog.measurements.df[measurement], self.catalog.measurements.compensation[measurement]);
 		let to_curve = |values: Vec<f32>, channel: Channel| self.to_curve(measurement, values, channel);
 		Ok(to_json(&Channels {
 			left: left.map(|values| to_curve(values, Channel::Left)),

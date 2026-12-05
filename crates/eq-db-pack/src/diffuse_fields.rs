@@ -211,13 +211,6 @@ pub struct DiffuseFields {
 	pub rigs: Vec<Vec<String>>,
 }
 
-impl DiffuseFields {
-	/// Each site's Diffuse Field on the grid, or None when it has none.
-	pub fn site_curves(&self) -> Vec<Option<Vec<f32>>> {
-		self.site_df.iter().map(|field| field.map(|field| self.curves[field as usize].clone())).collect()
-	}
-}
-
 /// The published fields any site uses, each with its name and credit.
 pub fn all(mut published: PublishedFields, sites: &[SiteFacts]) -> DiffuseFields {
 	let mut names: Vec<String> = published.fields.iter().map(|field| base_name(field, sites)).collect();
@@ -287,15 +280,15 @@ pub fn all(mut published: PublishedFields, sites: &[SiteFacts]) -> DiffuseFields
 	result
 }
 
-/// Drops every field no site takes off and no target is drawn on, and counts the
+/// Drops every field no measurement takes off and no target is drawn on, and counts the
 /// measurements that take off each one that's left. A field measurements use gets their
 /// commonest kind, since sites that publish it can measure another. `curves` is parallel to
 /// the fields.
 pub fn drop_unused(catalog: &mut Catalog, curves: &mut Vec<Vec<f32>>) {
 	let mut measurements = vec![0u32; catalog.diffuse_fields.len()];
 	let mut categories: Vec<Vec<Category>> = vec![Vec::new(); catalog.diffuse_fields.len()];
-	for (&site, &product) in catalog.measurements.site.iter().zip(&catalog.measurements.product) {
-		if let Some(df) = catalog.sites[site as usize].df {
+	for (&df, &product) in catalog.measurements.df.iter().zip(&catalog.measurements.product) {
+		if let Some(df) = df {
 			measurements[df as usize] += 1;
 			categories[df as usize].push(catalog.products[product as usize].category);
 		}
@@ -325,7 +318,7 @@ pub fn drop_unused(catalog: &mut Catalog, curves: &mut Vec<Vec<f32>>) {
 	catalog.diffuse_fields = kept_fields;
 	*curves = kept_curves;
 	let remap = |df: &mut Option<u32>| *df = df.and_then(|df| new_index[df as usize]);
-	catalog.sites.iter_mut().for_each(|site| remap(&mut site.df));
+	catalog.measurements.df.iter_mut().for_each(remap);
 	catalog.targets.iter_mut().for_each(|target| remap(&mut target.df));
 	if let Some(guesser) = &mut catalog.df_guesser {
 		for output in &mut guesser.outputs {
@@ -504,7 +497,7 @@ mod tests {
 	}
 
 	fn site(name: &str) -> Site {
-		Site { source: name.into(), name: name.into(), url: String::new(), compensation: eq_db::catalog::Compensation::None, df: None }
+		Site { source: name.into(), name: name.into(), url: String::new() }
 	}
 
 	fn field(curve: f32, sites: &[(usize, &str)]) -> Published {
@@ -673,8 +666,6 @@ mod tests {
 			builtin: None,
 			measurements: 0,
 		};
-		let mut used_site = site("A");
-		used_site.df = Some(2);
 		let target = eq_db::catalog::Target {
 			name: "Target".into(),
 			kind: eq_db::catalog::TargetKind::Curve,
@@ -689,7 +680,7 @@ mod tests {
 		let mut catalog = Catalog {
 			format: eq_db::catalog::CATALOG_FORMAT,
 			rigs: vec![],
-			sites: vec![used_site],
+			sites: vec![site("A")],
 			measurers: vec![],
 			brands: vec![],
 			products: vec![eq_db::catalog::Product {
@@ -699,7 +690,12 @@ mod tests {
 				family: 0,
 				category: Category::Headphones,
 			}],
-			measurements: eq_db::catalog::Measurements { site: vec![0, 0], product: vec![0, 0], ..Default::default() },
+			measurements: eq_db::catalog::Measurements {
+				site: vec![0, 0],
+				product: vec![0, 0],
+				df: vec![Some(2), Some(2)],
+				..Default::default()
+			},
 			targets: vec![target],
 			diffuse_fields: vec![entry("Unused"), entry("Target only"), entry("Measured")],
 			df_guesser: None,
@@ -711,6 +707,6 @@ mod tests {
 		assert_eq!(curves, [vec![1.0], vec![2.0]]);
 		assert_eq!(catalog.diffuse_fields[1].measurements, 2);
 		assert_eq!(catalog.diffuse_fields[1].category, Category::Headphones, "the kind its measurements are");
-		assert_eq!((catalog.sites[0].df, catalog.targets[0].df), (Some(1), Some(0)));
+		assert_eq!((catalog.measurements.df[0], catalog.targets[0].df), (Some(1), Some(0)));
 	}
 }

@@ -67,7 +67,7 @@ export interface DatabaseTarget {
 	dev_only?: boolean;
 }
 
-/** One measurement's channels, and its site's DF id with where that came from. */
+/** One measurement's channels, and its DF id with where that came from. */
 export interface MeasurementCurves {
 	channels: Curve[];
 	df: string | null;

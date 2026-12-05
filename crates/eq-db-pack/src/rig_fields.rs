@@ -211,7 +211,7 @@ mod tests {
 	}
 
 	fn site(name: &str) -> Site {
-		Site { source: name.into(), name: name.into(), url: String::new(), compensation: Compensation::None, df: None }
+		Site { source: name.into(), name: name.into(), url: String::new() }
 	}
 
 	#[test]

@@ -9,6 +9,7 @@ mod error_shapes;
 mod grouping;
 mod input;
 mod matching;
+mod measurement_fields;
 mod naming;
 mod rig_fields;
 mod site_targets;
@@ -171,11 +172,12 @@ fn run() -> Result<(), String> {
 	if let Some(training) = grouped.training.take() {
 		let df_count = training.guesser.outputs.iter().filter(|output| matches!(output, GuessOutput::Df(_))).count();
 		eprintln!(
-			"DF guesser: {df_count} DFs from {} examples, real and made up. On held-out sites it guesses {:.0}% of raw curves right, against {:.0}% for always the commonest. It picked the DF for {} sites that don't state their rig",
+			"DF guesser: {df_count} DFs from {} examples, real and made up. On held-out sites it guesses {:.0}% of raw curves right, against {:.0}% for always the commonest. It picked the DF for {} sites that don't state their rig. {} measurements on sites with more than one rig took their own rig's DF",
 			training.examples,
 			training.held_out_accuracy * 100.0,
 			training.commonest_accuracy * 100.0,
-			grouped.guessed_sites
+			grouped.guessed_sites,
+			grouped.from_own_rig
 		);
 		eprintln!(
 			"  It calls {:.0}% of made-up compensated curves compensated and {:.0}% of made-up curves not a measurement, and {:.1}% of real raw curves one of those",
@@ -196,14 +198,14 @@ fn run() -> Result<(), String> {
 		for &(df, right, sites) in &training.sites_right {
 			eprintln!("  {}: {right} of {sites} sites guessed right", grouped.catalog.diffuse_fields[df as usize].name);
 		}
-		for &(site, guess) in &training.sites_missed {
+		for &(site, own, guess) in &training.sites_missed {
 			let entry = &grouped.catalog.sites[site];
 			let name = |df: Option<u32>| df.map_or("none", |df| grouped.catalog.diffuse_fields[df as usize].name.as_str());
 			eprintln!(
 				"  missed {} {}: takes off {}, guessed {}",
 				entry.name,
 				grouped.site_folders[site],
-				name(entry.df),
+				name(Some(own)),
 				name(Some(guess))
 			);
 		}

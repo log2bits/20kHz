@@ -21,7 +21,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use eq_db::catalog::{Category, Compensation};
+use eq_db::catalog::Category;
 use eq_db::df_guess::{average_probabilities, input_count, inputs, sharpened, softmax, DfGuesser, GuessOutput, Network, NetworkGroup};
 use eq_db::grid::{frequency_at, GRID_POINTS};
 use rayon::prelude::*;
@@ -102,8 +102,8 @@ pub struct Training {
 	/// Per DF, how many of its sites got it back with their measurements' guesses averaged,
 	/// as the guesser fills in a site, and how many sites there were.
 	pub sites_right: Vec<(u32, usize, usize)>,
-	/// Sites whose averaged guess missed, with the DF guessed.
-	pub sites_missed: Vec<(usize, u32)>,
+	/// Sites whose averaged guess missed, with the DF they take off and the DF guessed.
+	pub sites_missed: Vec<(usize, u32, u32)>,
 }
 
 /// One held-out guess.
@@ -115,13 +115,14 @@ struct HeldOut {
 	probabilities: Vec<f32>,
 }
 
-/// Learns from the sites with a DF in `site_df`. `df_curves` are the DFs, as `site_df` indexes
-/// them. None when fewer than two DFs have measurements to learn from.
-pub fn train(measured: &[Measured], site_df: &[Option<u32>], df_curves: &[Vec<f32>]) -> Option<Training> {
+/// Learns from the measurements with a DF in `measurement_df`. `df_curves` are the DFs, as
+/// `measurement_df` indexes them. None when fewer than two DFs have measurements to learn from.
+pub fn train(measured: &[Measured], measurement_df: &[Option<u32>], df_curves: &[Vec<f32>]) -> Option<Training> {
 	let labeled: Vec<(&Measured, u32)> = measured
 		.iter()
-		.filter(|entry| entry.curve.len() == GRID_POINTS && entry.curve.iter().all(|value| value.is_finite()))
-		.filter_map(|entry| Some((entry, site_df[entry.site]?)))
+		.zip(measurement_df)
+		.filter(|(entry, _)| entry.curve.len() == GRID_POINTS && entry.curve.iter().all(|value| value.is_finite()))
+		.filter_map(|(entry, df)| Some((entry, (*df)?)))
 		.collect();
 	let fields: Vec<u32> = labeled.iter().map(|(_, df)| *df).collect::<BTreeSet<u32>>().into_iter().collect();
 	if fields.len() < 2 {
@@ -380,70 +381,68 @@ fn calibration(guesses: &[&HeldOut]) -> Vec<CalibrationBin> {
 /// missed with the DF it got.
 struct SiteResults {
 	right: Vec<(u32, usize, usize)>,
-	missed: Vec<(usize, u32)>,
+	missed: Vec<(usize, u32, u32)>,
 }
 
-/// Each site guessed with its measurements' DF probabilities summed.
+/// Each site guessed with its measurements' DF probabilities summed, once per DF it takes off.
 fn site_results(guesses: &[&HeldOut], fields: &[u32]) -> SiteResults {
-	let mut sums: HashMap<usize, (usize, Vec<f32>)> = HashMap::new();
+	let mut sums: HashMap<(usize, usize), Vec<f32>> = HashMap::new();
 	for guess in guesses {
-		let (_, sum) = sums.entry(guess.site).or_insert_with(|| (guess.class, vec![0.0; fields.len()]));
+		let sum = sums.entry((guess.site, guess.class)).or_insert_with(|| vec![0.0; fields.len()]);
 		sum.iter_mut().zip(&guess.probabilities).for_each(|(total, probability)| *total += probability);
 	}
 	let mut right: Vec<(u32, usize, usize)> = fields.iter().map(|&df| (df, 0, 0)).collect();
 	let mut missed = Vec::new();
-	for (&site, (class, sum)) in &sums {
+	for (&(site, class), sum) in &sums {
 		let guess = highest(sum);
-		right[*class].1 += usize::from(guess == *class);
-		right[*class].2 += 1;
-		if guess != *class {
-			missed.push((site, fields[guess]));
+		right[class].1 += usize::from(guess == class);
+		right[class].2 += 1;
+		if guess != class {
+			missed.push((site, fields[class], fields[guess]));
 		}
 	}
 	missed.sort_unstable();
 	SiteResults { right, missed }
 }
 
-/// Gives each site without a DF the one its curves look most like, with the guesser's DF
-/// probabilities summed over its measurements. Returns how many sites got one, and the sites
-/// whose curves mostly look compensated or not like measurements.
-pub fn guess_sites(
-	guesser: &DfGuesser,
-	measured: &[Measured],
-	site_df: &mut [Option<u32>],
-	compensation: &mut [Compensation],
-) -> (usize, Vec<(usize, GuessOutput)>) {
+pub struct SiteGuesses {
+	/// Per site, the DF its unsettled curves look most like.
+	pub df: Vec<Option<u32>>,
+	/// The sites whose unsettled curves mostly look compensated or not like measurements.
+	pub flagged: Vec<(usize, GuessOutput)>,
+}
+
+/// Per site, the DF its measurements without one look most like, with the guesser's DF
+/// probabilities summed over them.
+pub fn guess_sites(guesser: &DfGuesser, measured: &[Measured], measurement_df: &[Option<u32>], site_count: usize) -> SiteGuesses {
 	let guesses: Vec<(usize, Vec<f32>)> = measured
 		.par_iter()
-		.filter(|entry| compensation[entry.site] == Compensation::None && entry.curve.iter().all(|value| value.is_finite()))
-		.filter_map(|entry| {
+		.zip(measurement_df)
+		.filter(|(entry, df)| df.is_none() && entry.curve.iter().all(|value| value.is_finite()))
+		.filter_map(|(entry, _)| {
 			let group = guesser.groups.iter().find(|group| group.categories.contains(&entry.category))?;
 			Some((entry.site, group.probabilities(&inputs(entry.curve, entry.category))))
 		})
 		.collect();
-	let mut sums: Vec<Vec<f32>> = vec![Vec::new(); site_df.len()];
+	let mut sums: Vec<Vec<f32>> = vec![Vec::new(); site_count];
 	for (site, probabilities) in guesses {
 		let sum = &mut sums[site];
 		sum.resize(probabilities.len(), 0.0);
 		sum.iter_mut().zip(probabilities).for_each(|(total, probability)| *total += probability);
 	}
-	let mut guessed = 0;
-	let mut flagged = Vec::new();
+	let mut result = SiteGuesses { df: vec![None; site_count], flagged: Vec::new() };
 	for (site, sum) in sums.iter().enumerate().filter(|(_, sum)| !sum.is_empty()) {
 		let likeliest = guesser.outputs[highest(sum)];
 		if !matches!(likeliest, GuessOutput::Df(_)) {
-			flagged.push((site, likeliest));
+			result.flagged.push((site, likeliest));
 		}
 		let best_df = guesser.outputs.iter().zip(sum).filter_map(|(output, total)| match output {
 			GuessOutput::Df(df) => Some((*df, *total)),
 			_ => None,
 		});
-		let Some((df, _)) = best_df.max_by(|a, b| a.1.total_cmp(&b.1)) else { continue };
-		site_df[site] = Some(df);
-		compensation[site] = Compensation::Guessed;
-		guessed += 1;
+		result.df[site] = best_df.max_by(|a, b| a.1.total_cmp(&b.1)).map(|(df, _)| df);
 	}
-	(guessed, flagged)
+	result
 }
 
 fn fit(examples: &[&Example], classes: usize, seed: u64) -> Network {
@@ -682,11 +681,8 @@ mod tests {
 		let guesser = DfGuesser { outputs: vec![GuessOutput::Df(10), GuessOutput::Df(20)], groups: vec![group] };
 		let unlabeled: Vec<Vec<f32>> = (0..10).map(|_| rig_curve(8000.0, &mut random)).collect();
 		let measured: Vec<Measured> = unlabeled.iter().map(|curve| Measured { site: 1, category: Category::Iem, curve }).collect();
-		let mut site_df = vec![Some(10), None];
-		let mut compensation = vec![Compensation::Target, Compensation::None];
-		assert_eq!(guess_sites(&guesser, &measured, &mut site_df, &mut compensation).0, 1);
-		assert_eq!(site_df, [Some(10), Some(20)], "the second site's curves are the second rig's");
-		assert_eq!(compensation[1], Compensation::Guessed);
+		let guesses = guess_sites(&guesser, &measured, &vec![None; measured.len()], 2);
+		assert_eq!(guesses.df, [None, Some(20)], "the second site's curves are the second rig's");
 	}
 
 	#[test]

@@ -13,6 +13,7 @@ use crate::compensation::{self, Measured};
 use crate::df_training::{self, Training};
 use crate::diffuse_fields::{self, SiteFacts};
 use crate::input::{Record, Scrape, SiteInfo, TargetRecord};
+use crate::measurement_fields;
 use crate::naming::{self, Brands, ParsedName};
 use crate::rig_fields::{self, Agreement};
 use crate::spread::{self, Spread};
@@ -55,6 +56,8 @@ pub struct Grouped {
 	pub training: Option<Training>,
 	/// Sites whose DF the guesser picked.
 	pub guessed_sites: usize,
+	/// Measurements on sites with more than one rig that took their own rig's DF.
+	pub from_own_rig: usize,
 	/// Sites that don't state a rig whose curves mostly look compensated or not like
 	/// measurements, with which.
 	pub flagged_sites: Vec<(usize, GuessOutput)>,
@@ -73,6 +76,8 @@ pub struct Grouped {
 	/// Per catalog site: its folder on the source, what it measures, and its Diffuse Field.
 	pub site_folders: Vec<String>,
 	pub site_categories: Vec<Category>,
+	/// Per site, how it came by its DF.
+	pub site_compensation: Vec<Compensation>,
 	/// Per site, the DF its targets are drawn on: the one it publishes, or else its own.
 	pub site_target_dfs: Vec<Option<u32>>,
 	/// Each of the catalog's Diffuse Fields as a curve, in its order.
@@ -250,19 +255,38 @@ pub fn group(
 	let published = diffuse_fields::published(&site_facts, targets, scrape);
 	let mut fields = diffuse_fields::all(published, &site_facts);
 	let agreement = rig_fields::agree(&measured, &measurements.product, &site_facts, &mut fields);
-	let training = df_training::train(&measured, &fields.site_df, &fields.curves);
-	let (guessed_sites, flagged_sites) = training.as_ref().map_or((0, Vec::new()), |training| {
-		df_training::guess_sites(&training.guesser, &measured, &mut fields.site_df, &mut fields.site_compensation)
-	});
-	let site_dfs = fields.site_curves();
+	let measurement_rigs: Vec<Option<&str>> =
+		measurements.rig.iter().map(|&rig| Some(rigs[rig as usize].id.as_str()).filter(|&id| id != UNKNOWN_RIG_ID)).collect();
+	let mut settled = measurement_fields::settle(&measured, &measurement_rigs, &site_facts, &fields);
+	let training = df_training::train(&measured, &settled.df, &fields.curves);
+	let mut guessed_sites = 0;
+	let mut flagged_sites = Vec::new();
+	if let Some(training) = &training {
+		let guesses = df_training::guess_sites(&training.guesser, &measured, &settled.df, catalog_sites.len());
+		for (index, entry) in measured.iter().enumerate() {
+			if let (None, Some(guess)) = (settled.df[index], guesses.df[entry.site]) {
+				settled.df[index] = Some(guess);
+				settled.compensation[index] = Compensation::Guessed;
+			}
+		}
+		for (site, guess) in guesses.df.iter().enumerate() {
+			if let (None, Some(guess)) = (fields.site_df[site], guess) {
+				fields.site_df[site] = Some(*guess);
+				fields.site_compensation[site] = Compensation::Guessed;
+			}
+		}
+		guessed_sites = guesses.df.iter().flatten().count();
+		flagged_sites = guesses.flagged;
+	}
+	let measurement_dfs: Vec<Option<&[f32]>> =
+		settled.df.iter().map(|field| field.map(|field| fields.curves[field as usize].as_slice())).collect();
 	let site_target_dfs: Vec<Option<u32>> =
 		fields.site_published.iter().zip(&fields.site_df).map(|(published, own)| published.or(*own)).collect();
-	let compensated = compensation::compensate(&measured, &site_dfs);
-	for (index, site) in catalog_sites.iter_mut().enumerate() {
-		site.compensation = fields.site_compensation[index];
-		site.df = fields.site_df[index];
-	}
-	let spreads = spread::spreads(&measured, &measurements.product, &site_dfs);
+	let compensated = compensation::compensate(&measured, &measurement_dfs);
+	let spreads = spread::spreads(&measured, &measurements.product, &measurement_dfs);
+	let from_own_rig = settled.from_own_rig;
+	measurements.df = settled.df;
+	measurements.compensation = settled.compensation;
 	let shapes = mean_shapes(products.len(), &measurements.product, &compensated);
 	let family_shapes = mean_shapes(family_keys.len(), &products_to_families(&products, &measurements.product), &compensated);
 	let mut family_measurements = vec![0; family_keys.len()];
@@ -298,7 +322,9 @@ pub fn group(
 		spreads,
 		training,
 		guessed_sites,
+		from_own_rig,
 		flagged_sites,
+		site_compensation: fields.site_compensation,
 		agreement,
 	}
 }
@@ -403,7 +429,7 @@ fn site_entry(record: &Record, sites: &[SiteInfo]) -> Site {
 			None => origin_of(&record.url),
 		}
 	};
-	Site { source: record.source.clone(), name: record.measurer.clone(), url, compensation: Compensation::None, df: None }
+	Site { source: record.source.clone(), name: record.measurer.clone(), url }
 }
 
 fn origin_of(url: &str) -> String {

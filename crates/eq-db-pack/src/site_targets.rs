@@ -48,7 +48,7 @@ pub fn collect(records: &[TargetRecord], grouped: &Grouped, scrape: &Scrape, fil
 	}
 	// Sites with their own Diffuse Field go first, so a shared target keeps the surest copy.
 	let mut order: Vec<usize> = (0..sites.len()).collect();
-	order.sort_by_key(|&site| sites[site].compensation != Compensation::Target);
+	order.sort_by_key(|&site| grouped.site_compensation[site] != Compensation::Target);
 
 	let mut targets: Vec<Target> = Vec::new();
 	let mut kept: HashMap<(Category, String), Vec<Kept>> = HashMap::new();
