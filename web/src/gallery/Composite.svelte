@@ -368,9 +368,10 @@
 	}
 
 	/* Label D: the label sits inside the box, before the value. */
+	/* On the text baseline, since the small caps label is smaller than the value. */
 	.inline-field {
 		display: flex;
-		align-items: center;
+		align-items: baseline;
 		gap: var(--space-inline);
 		min-width: 0;
 		height: var(--row);
@@ -382,10 +383,13 @@
 	.inline-field:focus-within {
 		border-color: var(--accent);
 	}
-	/* The same size as the value, so they share a line. Only the color sets it apart. */
+	/* Small caps, like titles. */
 	.inline-label {
 		flex: none;
 		color: var(--faint);
+		font-size: var(--caps-size);
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
 	}
 	.inline-field input,
 	.inline-field select {
