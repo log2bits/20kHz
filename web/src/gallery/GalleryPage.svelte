@@ -34,12 +34,15 @@
 		flex: none;
 		white-space: nowrap;
 	}
+	/* Whole pixel line heights keep everything below on the pixel grid, so borders draw crisp. */
 	h1 {
 		margin: 0;
 		font-size: 20px;
+		line-height: 28px;
 	}
 	p {
 		margin: 4px 0 0;
+		line-height: 18px;
 		color: var(--muted);
 	}
 </style>

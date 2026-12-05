@@ -203,16 +203,22 @@
 		--legend-height: 16px;
 		--pill-height: 16px;
 		--scroll-thumb-inset: 1.5px;
+		--segment-inset: 2px;
 		/* The row's height less its two borders, split above and below the pill. */
 		--pill-inset: calc((var(--row) - 2px - var(--pill-height)) / 2);
 		/* Softer outlines, so a selected or invalid box doesn't look like it bulges. */
 		--selected-border: color-mix(in srgb, var(--accent) 50%, transparent);
 		--invalid-border: color-mix(in srgb, var(--danger) 50%, transparent);
+		--focus-border: var(--selected-border);
 		--disabled-opacity: 0.45;
 		--r: 8px;
 		--r-card: 14px;
 		--caps-size: 10.5px;
 		--title-size: 12.5px;
+		/* Text that wraps gets a whole pixel line height, so what's below it stays on the pixel
+		   grid and its borders draw crisp. */
+		--text-line: 18px;
+		--text-small-line: 16px;
 		/* Every line: panel edges, dividers, fieldsets, section rules and control borders. */
 		--line: var(--border);
 		/* Three backgrounds. A for a panel's header and footer, B for its body, and C for anything
@@ -253,21 +259,28 @@
 	}
 
 	/* One look for every button and field. */
+	/* Plain boxes, not native widgets, so the browser snaps their borders to device pixels like
+	   any other box's. */
 	button,
 	input,
 	select {
+		appearance: none;
 		border: 1px solid var(--line);
 		border-radius: var(--r);
 		background: var(--field);
 		color: var(--text);
 	}
+	/* Hover lightens the fill and leaves the line alone. The app's old global hover grays it. */
 	button:hover:not(:disabled),
 	select:hover {
+		border-color: var(--line);
 		background: var(--field-hover);
 	}
+	/* Focus is the same soft outline as selected, in place of the usual border, so it's never
+	   thicker than any other line. */
 	button:focus-visible {
-		outline: 2px solid var(--selected-border);
-		outline-offset: 1px;
+		outline: none;
+		border-color: var(--focus-border);
 	}
 	button:disabled,
 	.inline-field:has(:disabled) {
@@ -427,12 +440,9 @@
 		/* The scrollbar gets its own lane in the panel's padding, always kept, so the rows stay as
 		   wide as everything else whether the list scrolls or not. */
 		scrollbar-gutter: stable;
-		/* Where rows are hidden above or below, they fade out instead of stopping at a hard edge.
-		   The scrollbar's lane is left out of the fade. */
-		mask-image: linear-gradient(to bottom, transparent, black var(--fade-top), black calc(100% - var(--fade-bottom)), transparent), linear-gradient(black, black);
-		mask-size: calc(100% - var(--pad)) 100%, var(--pad) 100%;
-		mask-position: left, right;
-		mask-repeat: no-repeat;
+		/* Where rows are hidden above or below, the whole list fades out, scrollbar too, instead
+		   of stopping at a hard edge. */
+		mask-image: linear-gradient(to bottom, transparent, black var(--fade-top), black calc(100% - var(--fade-bottom)), transparent);
 		animation: fade-hidden-rows linear both;
 		animation-timeline: scroll(self);
 	}
@@ -595,16 +605,20 @@
 		margin: 0;
 		padding: 0 var(--pad);
 	}
+	.empty,
+	.prose p {
+		line-height: var(--text-line);
+	}
 	.empty {
 		color: var(--faint);
 	}
 	.prose p {
 		color: var(--text-secondary);
-		line-height: 1.5;
 	}
 	.field-error {
 		color: var(--danger);
 		font-size: var(--text-small);
+		line-height: var(--text-small-line);
 	}
 
 	/* Two fields side by side. */
@@ -633,7 +647,7 @@
 	}
 	.inline-field:focus-within,
 	.inline-field.fake-focus {
-		border-color: var(--accent);
+		border-color: var(--focus-border);
 	}
 	.inline-field.invalid {
 		border-color: var(--invalid-border);
@@ -685,35 +699,31 @@
 		white-space: nowrap;
 	}
 
-	/* Segmented: one field-colored control. Each option is full height, and the picked one's
-	   outline sits on the control's own border. */
+	/* Segmented: one control with its own border. The picked option is a rounded box inset inside
+	   it, so its outline never lies on top of the control's and every corner stays round. */
 	.segmented {
 		display: inline-flex;
 		align-self: flex-start;
 		height: var(--row);
 		/* The app's old global .segmented style pads it. The rework removes that. */
-		padding: 0;
+		padding: var(--segment-inset);
 		gap: 0;
 		border: 1px solid var(--line);
 		border-radius: var(--r);
 		background: var(--field);
 	}
 	.segmented button {
-		height: var(--row);
-		margin: -1px 0;
-		padding: 0 10px;
+		height: 100%;
+		padding: 0 calc(10px - var(--segment-inset));
 		border-color: transparent;
+		/* Nested inside the control's border and inset, so the curves run parallel. */
+		border-radius: calc(var(--r) - 1px - var(--segment-inset));
 		background: transparent;
 		color: var(--muted);
 		white-space: nowrap;
 	}
-	.segmented button:first-child {
-		margin-left: -1px;
-	}
-	.segmented button:last-child {
-		margin-right: -1px;
-	}
-	.segmented button:hover:not(:disabled) {
+	.segmented button:hover:not(:disabled, [aria-pressed='true']) {
+		border-color: transparent;
 		background: transparent;
 		color: var(--text);
 	}
