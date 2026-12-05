@@ -14,7 +14,13 @@
 	let lineUp = $state(true);
 </script>
 
-{#snippet question()}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 6.05a2 2 0 1 1 2.9 1.8c-.6.3-.9.8-.9 1.5" /><circle cx="8" cy="11.75" r="0.4" /></svg>{/snippet}
+<!-- The ring and the question mark are one drawing, so they stay centered on each other at any
+     zoom. A CSS border and a separate icon get rounded to pixels differently. -->
+{#snippet question()}<svg viewBox="0 0 16 16" aria-hidden="true"
+		><circle class="ring" cx="8" cy="8" r="7.5" /><g transform="translate(8 8) scale(0.6875) translate(-8 -8)"
+			><path d="M6 6.05a2 2 0 1 1 2.9 1.8c-.6.3-.9.8-.9 1.5" /><circle cx="8" cy="11.75" r="0.4" /></g
+		></svg
+	>{/snippet}
 {#snippet plus()}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>{/snippet}
 {#snippet dots()}<svg viewBox="0 0 16 16" aria-hidden="true" class="filled"><circle cx="3.5" cy="8" r="1.3" /><circle cx="8" cy="8" r="1.3" /><circle cx="12.5" cy="8" r="1.3" /></svg>{/snippet}
 {#snippet cross()}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>{/snippet}
@@ -185,17 +191,28 @@
 	}
 	.help {
 		display: grid;
-		place-items: center;
 		width: 16px;
 		height: 16px;
 		padding: 0;
-		border-radius: 50%;
-		corner-shape: round;
+		border: none;
+		background: transparent;
 		color: var(--muted);
 	}
+	.help:hover {
+		background: transparent;
+		color: var(--text);
+	}
 	.help svg {
-		width: 11px;
-		height: 11px;
+		width: 16px;
+		height: 16px;
+	}
+	.help .ring {
+		fill: var(--field);
+		stroke: var(--line);
+		stroke-width: 1;
+	}
+	.help:hover .ring {
+		fill: var(--field-hover);
 	}
 	.count,
 	.tag,
