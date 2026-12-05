@@ -54,11 +54,12 @@ Sites publish DF files, but a site's file doesn't decide anything. 65 sites ship
 | DF | IEMs on | Headphones and earbuds on | Source |
 | --- | --- | --- | --- |
 | ISO 11904-1 DF | IEC 711, 43AG, 43AC, 45BC, KEMAR | none | The ISO 11904-1 eardrum average. squig.link's stock DF and AutoEQ's "Diffuse field ISO 11904-1" to 0.16 dB. |
-| B&K 5128 DF | 5128 | 5128 | The 5128 community's DF, AutoEQ's "Diffuse field 5128" to 0.28 dB. |
+| B&K 5128 DF | none | 5128 | The 5128 community's DF, AutoEQ's "Diffuse field 5128" to 0.28 dB. |
+| JM-1 DF (5128) | 5128 | none | Crinacle's population-average DF for IEMs on a 5128, by Joel Merrifield. Fox Told Me So's copy matches to 0.16 dB. |
 | KEMAR KB50xx DF | none | KB50xx pinna, 43AG | Headphones.com's calculation from oratory1990's free-field measurements. |
-| KEMAR KB006x DF | none | KB006x pinna | As Gadgetry Tech publishes it. Its source isn't stated. |
+| KEMAR KB006x DF | none | KB006x pinna | As Gadgetry Tech, listener, JaRaBa and Filk publish it, all within 0.05 dB. None of them says who calculated it. |
 
-An IEM goes past the pinna, so IEMs on any 711-type coupler take the eardrum DF whatever head they sit in. I left out B&K's own 5128 curve from its manual, which runs 5 dB above the community one at 15 kHz, AutoEQ's GRAS KEMAR DF, which sits within 0.5 dB of the ISO one and so can't be a head with a pinna, a 4128 DF no 4128 in the data uses, and Bry Audio Reviews' "DF", which is the Etymotic target. The list is `BUILTIN_COMPENSATIONS` in eq-core, and the catalog lists it as `diffuse_fields`.
+An IEM goes past the pinna, so IEMs on any 711-type coupler take the eardrum DF whatever head they sit in. The 5128 has its own ear canal, so its IEMs take JM-1, which weights that canal against the ISO average and lands within 0.4 dB of the ISO curve. That's what Crinacle's 2025 IEF write-up says to use. I checked it on the 202 IEMs Crinacle measured on both a 711 and a 5128. They differ by about 1.9 dB RMS whichever DF comes off, so the pairs can't pick between JM-1 and the community 5128 DF. I left out B&K's own 5128 curve from its manual, which runs 5 dB above the community one at 15 kHz, AutoEQ's GRAS KEMAR DF, which sits within 0.5 dB of the ISO one and so can't be a head with a pinna, a 4128 DF no 4128 in the data uses, and Bry Audio Reviews' "DF", which is the Etymotic target. The list is `BUILTIN_COMPENSATIONS` in eq-core, and the catalog lists it as `diffuse_fields`.
 
 A product's shape is its measurements' average from 20 Hz to 10 kHz in 48 bins, minus its own mean. Similar products are the closest shapes by RMS dB in the same category (IEM, earbuds or headphones), leaving out the product's own variants. The HD 600's nearest are the HD 6XX, HD 650 and HD 580. Over 18,226 products it takes about 1 ms in wasm.
 
