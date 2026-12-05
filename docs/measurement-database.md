@@ -45,7 +45,7 @@ A product is a brand, a model and a variant like tips or pads. Variants of one m
 
 ## Similarity
 
-Each measurement is compensated by its own site's Diffuse Field, from the DF list below. A site's DF is picked by name, skipping deltas, tilts and targets with added bass or treble. A site that publishes no DF gets none. I used to estimate one from the site's own measurements, but that's a guess dressed up as data, so now those curves stay raw. They have no shape, so they're left out of similar products and the measurement spread, and the app asks for a DF when one is added.
+Each measurement is compensated by its own site's Diffuse Field, from the DF list below. A site's DF is picked by name, skipping deltas, tilts and targets with added bass or treble. A site that publishes no DF gets none, and its curves stay raw. I used to estimate one: the site's median measurement minus how far a median measurement sits above DF on the sites that publish one. Tried on the 74 sites that do publish one, each left out of its own estimate, it lands within 0.9 dB RMS (20 Hz to 16 kHz) on the median site, but only because most of them share squig's stock DF. On a site with a different rig it misses by 2 to 4.7 dB RMS and up to 14 dB in the treble: crinacle's 5128 and 711 databases, the KEMAR headphone sites and foxtoldmeso's 5128. A site's median also depends on what it reviews. Those misses fall where an EQ works, so estimates stay off. They have no shape, so they're left out of similar products and the measurement spread, and the app asks for a DF when one is added.
 
 ## Diffuse Fields
 
@@ -53,7 +53,9 @@ Each measurement is compensated by its own site's Diffuse Field, from the DF lis
 
 - Every plain DF any site publishes is compared with the built-ins and with each other, leveled from 200 Hz to 2 kHz. Within 0.5 dB RMS from 20 Hz to 16 kHz is the same curve.
 - One that matches a built-in takes the built-in's name and id. The app lists the built-in once and adds who publishes it to its note. That covers 5128 DF, ISO 11904-1 DF and GRAS KEMAR DF.
-- Others take their most common name that says which rig, like "KEMAR DF (KB50xx)". One only ever called "Diffuse Field" is named for the rig its site measures on, or the site. Two different curves under one name get their first site after it, like the two 4128 DFs.
+- Others take their most common name that says which rig, like "KEMAR DF (KB50xx)". One only ever called "Diffuse Field" is named for the rig its site measures on, or the site.
+- Different versions under one name, like Aquaphobic's and JaRaBa's 4128 DFs (1.0 dB RMS apart), are averaged into one curve with the plain name. Both sites then take the average off.
+- A name gets the rig of the sites that take it off their own curves, by measurement count, unless it already says it. So squig's stock curve is "ISO 11904-1 DF (IEC 711)", and the averaged 4128 is "4128 DF (IEC 711)", since the sites using it measure on 711s. Without that, a measurement from a site that says "clone IEC 711" showed an ISO DF, which looked like a mistake.
 The catalog lists them as `diffuse_fields`, and a site or target points into that list. The app shows the same list in every DF dropdown and in search. The built-in AutoEQ ISO 11904-1 curve was dropped, since the squig one is the same within 0.16 dB.
 
 A product's shape is its measurements' average from 20 Hz to 10 kHz in 48 bins, minus its own mean. Similar products are the closest shapes by RMS dB in the same category (IEM, earbuds or headphones), leaving out the product's own variants. The HD 600's nearest are the HD 6XX, HD 650 and HD 580. Over 18,226 products it takes about 1 ms in wasm.

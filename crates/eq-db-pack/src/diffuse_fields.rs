@@ -52,6 +52,7 @@ pub struct SiteFacts<'a> {
 	pub category: Category,
 	/// The rig most of its measurements were made on, as the site labels it.
 	pub rig_label: &'a str,
+	pub measurements: usize,
 }
 
 pub struct PublishedFields {
@@ -135,9 +136,21 @@ pub struct DiffuseFields {
 }
 
 /// The published fields any site uses, each with its name and credit.
-pub fn all(published: PublishedFields, sites: &[SiteFacts]) -> DiffuseFields {
+pub fn all(mut published: PublishedFields, sites: &[SiteFacts]) -> DiffuseFields {
+	let mut names: Vec<String> = published.fields.iter().map(|field| base_name(field, sites)).collect();
+	average_versions(&mut published, &names);
+	for (index, field) in published.fields.iter().enumerate() {
+		if field.builtin.is_none() {
+			if let Some(rig) = own_rig(&published, index, sites) {
+				if !mentions_rig(&names[index], &rig) {
+					names[index] = format!("{} ({rig})", names[index]);
+				}
+			}
+		}
+	}
+	tell_apart(&published, &mut names, sites);
+
 	let mut result = DiffuseFields { list: Vec::new(), curves: Vec::new(), site_df: vec![None; sites.len()] };
-	let names = published_names(&published, sites);
 	let mut kept: Vec<Option<u32>> = vec![None; published.fields.len()];
 	for (index, field) in published.fields.into_iter().enumerate() {
 		if field.sites.is_empty() {
@@ -161,35 +174,82 @@ pub fn all(published: PublishedFields, sites: &[SiteFacts]) -> DiffuseFields {
 }
 
 /// A built-in keeps its name. Others take the most common name that says which rig, or the
-/// rig the sites measure on. Two fields with one name tell apart by their first site.
-fn published_names(published: &PublishedFields, sites: &[SiteFacts]) -> Vec<String> {
-	let mut names: Vec<String> = published
-		.fields
-		.iter()
-		.map(|field| {
-			if let Some(name) = field.builtin_name {
-				return name.to_string();
-			}
-			let mut counts: HashMap<String, usize> = HashMap::new();
-			for (_, name) in &field.sites {
-				if !GENERIC_NAMES.contains(&name.to_lowercase().as_str()) {
-					*counts.entry(name.trim_start_matches(GENERIC_PREFIX).to_string()).or_default() += 1;
-				}
-			}
-			let best = counts.into_iter().max_by(|(a, a_count), (b, b_count)| a_count.cmp(b_count).then(b.len().cmp(&a.len())));
-			match best {
-				Some((name, _)) => name,
-				None => {
-					let first = &sites[field.sites[0].0];
-					if first.rig_label == UNKNOWN_RIG {
-						format!("{} DF", first.site.name)
-					} else {
-						format!("{} DF", first.rig_label)
-					}
-				}
-			}
-		})
-		.collect();
+/// rig the sites measure on.
+fn base_name(field: &Published, sites: &[SiteFacts]) -> String {
+	if let Some(name) = field.builtin_name {
+		return name.to_string();
+	}
+	let mut counts: HashMap<String, usize> = HashMap::new();
+	for (_, name) in &field.sites {
+		if !GENERIC_NAMES.contains(&name.to_lowercase().as_str()) {
+			*counts.entry(name.trim_start_matches(GENERIC_PREFIX).trim().to_string()).or_default() += 1;
+		}
+	}
+	let best = counts.into_iter().max_by(|(a, a_count), (b, b_count)| a_count.cmp(b_count).then(b.len().cmp(&a.len())));
+	match (best, field.sites.first()) {
+		(Some((name, _)), _) => name,
+		(None, Some((site, _))) if sites[*site].rig_label != UNKNOWN_RIG => format!("{} DF", short_rig(sites[*site].rig_label)),
+		(None, Some((site, _))) => format!("{} DF", sites[*site].site.name),
+		(None, None) => String::new(),
+	}
+}
+
+/// Different versions of one named DF, like two sites' 4128 DFs, become their average under
+/// the plain name. A built-in stays as it is.
+fn average_versions(published: &mut PublishedFields, names: &[String]) {
+	let mut by_name: HashMap<String, Vec<usize>> = HashMap::new();
+	for (index, field) in published.fields.iter().enumerate() {
+		if field.builtin.is_none() && !field.sites.is_empty() {
+			by_name.entry(names[index].to_lowercase()).or_default().push(index);
+		}
+	}
+	for versions in by_name.into_values().filter(|versions| versions.len() > 1) {
+		let keep = versions[0];
+		let count = versions.len() as f32;
+		let average: Vec<f32> = (0..GRID_POINTS)
+			.map(|point| versions.iter().map(|&version| published.fields[version].leveled[point]).sum::<f32>() / count)
+			.collect();
+		for &version in &versions[1..] {
+			let moved = std::mem::take(&mut published.fields[version].sites);
+			published.fields[keep].sites.extend(moved);
+			published.site_field.iter_mut().filter(|field| **field == Some(version)).for_each(|field| *field = Some(keep));
+		}
+		published.fields[keep].sites.sort_by_key(|(site, _)| *site);
+		published.fields[keep].curve = average.clone();
+		published.fields[keep].leveled = average;
+	}
+}
+
+/// The rig of the sites that take this field off their own curves, by measurement count.
+fn own_rig(published: &PublishedFields, field: usize, sites: &[SiteFacts]) -> Option<String> {
+	let mut counts: HashMap<&str, usize> = HashMap::new();
+	for (site, own) in published.site_field.iter().enumerate() {
+		if *own == Some(field) && sites[site].rig_label != UNKNOWN_RIG && !sites[site].rig_label.is_empty() {
+			*counts.entry(sites[site].rig_label).or_default() += sites[site].measurements;
+		}
+	}
+	counts.into_iter().max_by_key(|(label, count)| (*count, std::cmp::Reverse(*label))).map(|(label, _)| short_rig(label))
+}
+
+/// The rig as people say it: "IEC 711" rather than "IEC 60318-4 (711)".
+fn short_rig(label: &str) -> String {
+	if label.contains("(711)") {
+		return "IEC 711".into();
+	}
+	label.trim_end_matches(" pinna").trim_start_matches("HEAD acoustics ").to_string()
+}
+
+/// Whether a name already says the rig, by a model number like 5128 or 711, or KEMAR or HMS.
+fn mentions_rig(name: &str, rig: &str) -> bool {
+	let name = name.to_lowercase();
+	rig.to_lowercase()
+		.split(|character: char| !character.is_ascii_alphanumeric())
+		.filter(|token| token.chars().any(|character| character.is_ascii_digit()) || ["kemar", "hms"].contains(token))
+		.any(|token| name.contains(token))
+}
+
+/// Two different fields with one name tell apart by their first site.
+fn tell_apart(published: &PublishedFields, names: &mut [String], sites: &[SiteFacts]) {
 	let mut seen: HashMap<String, usize> = HashMap::new();
 	for (index, field) in published.fields.iter().enumerate() {
 		if !field.sites.is_empty() {
@@ -201,7 +261,6 @@ fn published_names(published: &PublishedFields, sites: &[SiteFacts]) -> Vec<Stri
 			names[index] = format!("{} ({})", names[index], sites[field.sites[0].0].site.name);
 		}
 	}
-	names
 }
 
 /// Like `Published as "Diffuse Field" by Acho Reviews and 62 more sites`.
@@ -251,38 +310,42 @@ mod tests {
 		Site { source: name.into(), name: name.into(), url: String::new(), compensation: eq_db::catalog::Compensation::None, df: None }
 	}
 
+	fn field(curve: f32, sites: &[(usize, &str)]) -> Published {
+		let values = vec![curve; GRID_POINTS];
+		Published {
+			leveled: values.clone(),
+			curve: values,
+			builtin: None,
+			builtin_name: None,
+			category: None,
+			sites: sites.iter().map(|(site, name)| (*site, name.to_string())).collect(),
+		}
+	}
+
 	#[test]
-	fn copies_share_a_name_that_says_the_rig() {
-		let sites = [site("A"), site("B"), site("C")];
-		let facts: Vec<SiteFacts> =
-			sites.iter().map(|site| SiteFacts { site, folder: "/", category: Category::Headphones, rig_label: "GRAS 43AG" }).collect();
-		let curve = vec![0.0; GRID_POINTS];
+	fn names_say_the_rig_and_versions_are_averaged() {
+		let sites = [site("A"), site("B"), site("C"), site("D")];
+		let rigs = ["KEMAR KB501X pinna", "GRAS 43AG", "IEC 60318-4 (711)", "IEC 60318-4 (711)"];
+		let facts: Vec<SiteFacts> = sites
+			.iter()
+			.zip(rigs)
+			.map(|(site, rig_label)| SiteFacts { site, folder: "/", category: Category::Headphones, rig_label, measurements: 10 })
+			.collect();
 		let published = PublishedFields {
 			fields: vec![
-				Published {
-					leveled: curve.clone(),
-					curve: curve.clone(),
-					builtin: None,
-					builtin_name: None,
-					category: None,
-					sites: vec![(0, "KEMAR DF (KB50xx)".into()), (1, "KEMAR-DF (KB50XX)".into()), (2, "KEMAR DF (KB50xx)".into())],
-				},
-				Published {
-					leveled: curve.clone(),
-					curve: curve.clone(),
-					builtin: None,
-					builtin_name: None,
-					category: None,
-					sites: vec![(1, "Diffuse Field".into())],
-				},
+				field(0.0, &[(0, "KEMAR DF (KB50xx)"), (1, "KEMAR-DF (KB50XX)"), (2, "KEMAR DF (KB50xx)")]),
+				field(0.0, &[(1, "Diffuse Field")]),
+				field(1.0, &[(2, "4128 DF")]),
+				field(3.0, &[(3, "4128 DF ")]),
 			],
-			site_field: vec![Some(0), Some(1), Some(0)],
+			site_field: vec![Some(0), Some(1), Some(2), Some(3)],
 		};
-		let names = published_names(&published, &facts);
-		assert_eq!(names, ["KEMAR DF (KB50xx)", "GRAS 43AG DF"]);
-		assert_eq!(
-			published_credit(&published.fields[0].sites, &facts),
-			"Published as \"KEMAR DF (KB50xx)\" or \"KEMAR-DF (KB50XX)\" by A and 2 more sites"
-		);
+		let credit = published_credit(&published.fields[0].sites, &facts);
+		assert_eq!(credit, "Published as \"KEMAR DF (KB50xx)\" or \"KEMAR-DF (KB50XX)\" by A and 2 more sites");
+		let fields = all(published, &facts);
+		let names: Vec<&str> = fields.list.iter().map(|field| field.name.as_str()).collect();
+		assert_eq!(names, ["KEMAR DF (KB50xx)", "GRAS 43AG DF", "4128 DF (IEC 711)"]);
+		assert!(fields.curves[2].iter().all(|value| (value - 2.0).abs() < 1e-5), "the two 4128 DFs average");
+		assert_eq!(fields.site_df, [Some(0), Some(1), Some(2), Some(2)]);
 	}
 }

@@ -24,10 +24,10 @@ pub const BUILTIN_COMPENSATIONS: &[BuiltinCompensation] = &[
 	},
 	BuiltinCompensation {
 		id: "iem",
-		name: "ISO 11904-1 DF",
+		name: "ISO 11904-1 DF (IEC 711)",
 		rig: Rig::Other,
 		kind: DeviceKind::Iem,
-		note: "squig.link's stock \"Diffuse Field\", which most IEM sites use. It matches AutoEQ's ISO 11904-1 average of real ears within 0.2 dB.",
+		note: "squig.link's stock \"Diffuse Field\", which most IEM sites on IEC 711 couplers take off. A 711 has no head, so this is the ISO 11904-1 average of real eardrums, within 0.2 dB of AutoEQ's copy.",
 		text: include_str!("../assets/compensation/iem.txt"),
 	},
 	BuiltinCompensation {

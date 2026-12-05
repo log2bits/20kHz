@@ -217,6 +217,8 @@ pub fn group(
 			curve: &entry.average,
 		})
 		.collect();
+	let mut site_measurements = vec![0; catalog_sites.len()];
+	measurements.site.iter().for_each(|&site| site_measurements[site as usize] += 1);
 	let site_facts: Vec<SiteFacts> = catalog_sites
 		.iter()
 		.enumerate()
@@ -225,6 +227,7 @@ pub fn group(
 			folder: &site_folders[index],
 			category: site_categories[index],
 			rig_label: &site_rig_labels[index],
+			measurements: site_measurements[index],
 		})
 		.collect();
 	let published = diffuse_fields::published(&site_facts, targets, scrape);
