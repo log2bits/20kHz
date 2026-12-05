@@ -104,12 +104,9 @@
 		   controls start one more step in. */
 		--pad: 6px;
 		--row: 24px;
-		/* Between stacked things in a panel: a list, a fieldset, a section, a field. */
-		--space-stack: 12px;
-		/* Between rows of a list. */
-		--space-list: 4px;
-		/* Between a label and its control. */
-		--space-label: 4px;
+		/* Between anything stacked: rows of a list, a fieldset, a section, a field. Also the space
+		   at the top and bottom of a panel's body. */
+		--space-stack: 8px;
 		/* Between things side by side. */
 		--space-inline: 8px;
 		--fieldset-pad: 12px;
@@ -270,7 +267,7 @@
 		padding: 0;
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-list);
+		gap: var(--space-stack);
 	}
 	.rows li {
 		display: flex;
@@ -285,9 +282,6 @@
 	}
 	.rows .fake-hover {
 		background: var(--field-hover);
-	}
-	.rows .selected {
-		border-color: var(--accent);
 	}
 	.swatch {
 		flex: none;
@@ -461,8 +455,15 @@
 		background: transparent;
 		color: var(--text);
 	}
-	.segmented button[aria-pressed='true'] {
+	/* Anything picked or on: an accent outline with a tinted fill. */
+	.rows .selected,
+	.segmented button[aria-pressed='true'],
+	.toggle[aria-pressed='true'] {
 		border-color: var(--accent);
+		background: var(--selected);
+	}
+	.segmented button[aria-pressed='true'],
+	.toggle[aria-pressed='true'] {
 		color: var(--accent);
 	}
 
@@ -470,10 +471,6 @@
 	.toggle {
 		align-self: flex-start;
 		color: var(--muted);
-	}
-	.toggle[aria-pressed='true'] {
-		border-color: var(--accent);
-		color: var(--accent);
 	}
 
 	/* Text buttons */
@@ -485,8 +482,8 @@
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
 	}
+	/* The main action: accent text, with the usual border since nothing is picked. */
 	.primary {
-		border-color: var(--accent);
 		color: var(--accent);
 	}
 	.danger {
