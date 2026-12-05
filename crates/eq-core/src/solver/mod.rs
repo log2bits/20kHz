@@ -154,6 +154,9 @@ pub struct SolveOptions {
 	/// Soft cap on Q above a frequency, so filters don't chase narrow treble detail.
 	pub treble_q_cap: Option<TrebleQCap>,
 	pub regularization: Option<Regularization>,
+	/// Scales how much landing on the goal counts against keeping the EQ small and simple.
+	/// 1 is the default balance. Higher chases the goal harder, with more and sharper filters.
+	pub band_weight: f64,
 	/// What the fit lets free filters do, inside what the device allows.
 	pub fit_limits: FitLimits,
 	/// When set, and the profile has `type_choices`, the solver picks each filter's type itself,
@@ -231,6 +234,7 @@ impl Default for SolveOptions {
 			boost_penalty: None,
 			treble_q_cap: None,
 			regularization: None,
+			band_weight: 1.0,
 			fit_limits: FitLimits::default(),
 			free_types: None,
 		}

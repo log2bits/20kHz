@@ -129,7 +129,7 @@ fn eq_terms(problem: &Problem, eq: &[f64], offset: f64, out: &mut Vec<f64>, mut 
 
 	match problem.band_cost {
 		BandCost::Power { exponent } => {
-			let (scale, half_exponent) = (reg.band.sqrt(), exponent / 2.0);
+			let (scale, half_exponent) = ((reg.band * problem.band_weight).sqrt(), exponent / 2.0);
 			for (i, (value, weight)) in eq.iter().zip(&problem.point_weights).enumerate() {
 				let z = problem.z(i, *value, offset);
 				let size = z.abs();
@@ -146,7 +146,7 @@ fn eq_terms(problem: &Problem, eq: &[f64], offset: f64, out: &mut Vec<f64>, mut 
 			}
 		}
 		BandCost::KeepShape => {
-			let outside_scale = KEEP_SHAPE_OUTSIDE_WEIGHT.sqrt();
+			let outside_scale = (KEEP_SHAPE_OUTSIDE_WEIGHT * problem.band_weight).sqrt();
 			for (i, (value, weight)) in eq.iter().zip(&problem.point_weights).enumerate() {
 				let z = problem.z(i, *value, offset);
 				let past = z.abs() - reg.keep_shape_margin;

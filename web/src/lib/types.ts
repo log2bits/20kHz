@@ -121,6 +121,7 @@ export interface SolveOptions {
 	seed?: number;
 	fit_range?: [number, number];
 	volume?: Volume;
+	band_weight?: number;
 }
 
 export interface SolveRequest {

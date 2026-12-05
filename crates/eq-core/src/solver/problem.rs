@@ -48,6 +48,8 @@ pub struct Problem {
 	pub(crate) erb_weights: Vec<f64>,
 	pub(crate) band_cost: BandCost,
 	pub(crate) regularization: Regularization,
+	/// Multiplies the band cost, from `SolveOptions::band_weight`.
+	pub(crate) band_weight: f64,
 	pub(crate) zero_mean: bool,
 	pub(crate) volume: Volume,
 	pub(crate) boost_penalty: f64,
@@ -191,6 +193,7 @@ impl Problem {
 			point_weights,
 			band_cost,
 			regularization: options.regularization.unwrap_or_else(|| Regularization::for_goal(&request.goal)),
+			band_weight: options.band_weight.max(0.0),
 			// With a preamp the preamp keeps the volume, so the filters are free.
 			zero_mean: keep_volume && !profile.preamp,
 			volume: options.volume,

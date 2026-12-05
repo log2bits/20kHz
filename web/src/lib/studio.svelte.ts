@@ -62,6 +62,7 @@ export function initialInputs(): Inputs {
 		target: null,
 		goalDf: null,
 		profile: null,
+		goalWeight: 1,
 		fitMinHz: 20,
 		fitMaxHz: 20000,
 		volume: 'avoid_clipping',
@@ -448,6 +449,14 @@ export class Studio {
 		const start: Progress = { stage: 'done', cost: 0, filters: placement.filters, offset_db: this.shown?.offset_db ?? 0 };
 		this.update({ profile: placement.profile }, { start, locks: placement.locks, settle: true });
 		return placement.warnings;
+	}
+
+	/** Sets the goal weight. While a slider moves it only settles the EQ on screen, which is
+	 *  quick. Let go, it searches again from there. */
+	setGoalWeight(weight: number, released: boolean): void {
+		const start = this.session && this.shown ? ($state.snapshot(this.shown) as Progress) : null;
+		const carry = start ? { start, locks: $state.snapshot(this.locks) as Lock[], settle: !released } : undefined;
+		this.update({ goalWeight: weight }, carry);
 	}
 
 	unlock(slot: number): void {
