@@ -2,7 +2,7 @@
 	import CurvesPanel from './components/curves/CurvesPanel.svelte';
 	import EqPanel from './components/eq/EqPanel.svelte';
 	import GraphPanel from './components/GraphPanel.svelte';
-	import TopBar from './components/TopBar.svelte';
+	import TopBar from './components/top/TopBar.svelte';
 	import { builtinCompensations, builtinProfiles, loadCore } from './lib/core';
 	import { loadCatalog } from './lib/catalog';
 	import { Library } from './lib/library.svelte';
@@ -77,7 +77,7 @@
 <svelte:window ondragover={dragOver} ondragleave={(event) => event.relatedTarget === null && (draggingFile = false)} ondrop={drop} />
 
 <div class="app">
-	<TopBar {library} {sources} {setup} {studio} {eqMode} />
+	<TopBar {library} {sources} />
 
 	<main class:eq-collapsed={eqCollapsed}>
 		<div class="curves-column">

@@ -2,7 +2,7 @@
 	// Database products whose response is closest to one curve on the graph, any curve.
 	import Panel from '../../ui/Panel.svelte';
 	import Segmented from '../../ui/Segmented.svelte';
-	import ProductView from '../ProductView.svelte';
+	import ProductView from '../top/ProductView.svelte';
 	import { DISPLAY_GRID } from '../../lib/curveMath';
 	import { CATEGORY_LABELS, productName, type ProductCategory } from '../../lib/database.svelte';
 	import { isLine, type Library, type LibraryItem } from '../../lib/library.svelte';
