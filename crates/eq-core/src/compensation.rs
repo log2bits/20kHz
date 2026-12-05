@@ -8,43 +8,57 @@ pub struct BuiltinCompensation {
 	pub name: &'static str,
 	pub rig: Rig,
 	pub kind: DeviceKind,
-	/// Which rig or use it's for, shown next to the choice.
+	/// Where it comes from and which rig it's for, shown next to the choice.
 	pub note: &'static str,
+	/// The scraper's ids of the rigs whose IEM measurements take it off.
+	pub iem_rigs: &'static [&'static str],
+	/// The same for headphones and earbuds, which sit on the pinna.
+	pub headphone_rigs: &'static [&'static str],
 	text: &'static str,
 }
 
+/// One DF per rig, each from the best source found. An IEM goes past the pinna, so IEMs on
+/// any 711-type coupler take the eardrum DF, whatever head and pinna the coupler sits in.
 pub const BUILTIN_COMPENSATIONS: &[BuiltinCompensation] = &[
 	BuiltinCompensation {
-		id: "5128",
-		name: "5128 DF",
-		rig: Rig::Bk5128,
-		kind: DeviceKind::OverEar,
-		note: "Bruel & Kjaer 5128 head.",
-		text: include_str!("../assets/compensation/5128_over_ear.txt"),
-	},
-	BuiltinCompensation {
-		id: "5128-bk",
-		name: "5128 DF (B&K manual)",
-		rig: Rig::Bk5128,
-		kind: DeviceKind::OverEar,
-		note: "Bruel & Kjaer's typical DF for the 5128, read from the vector curve in its user manual (BE 1909, Fig. 3.6).",
-		text: include_str!("../assets/compensation/5128_bk_manual.txt"),
-	},
-	BuiltinCompensation {
 		id: "iem",
-		name: "ISO 11904-1 DF (IEC 711)",
-		rig: Rig::Other,
+		name: "ISO 11904-1 DF",
+		rig: Rig::Iec711,
 		kind: DeviceKind::Iem,
-		note: "squig.link's stock \"Diffuse Field\", which most IEM sites on IEC 711 couplers take off. A 711 has no head, so this is the ISO 11904-1 average of real eardrums, within 0.2 dB of AutoEQ's copy.",
+		note: "The ISO 11904-1 average of real eardrums, for IEMs on an IEC 711 coupler. squig.link's stock \"Diffuse Field\" and AutoEQ's \"Diffuse field ISO 11904-1\".",
+		iem_rigs: &["iec-60318-4", "gras-43ag", "gras-43ac", "gras-45bc", "kemar-kb006x", "kemar-kb501x"],
+		headphone_rigs: &[],
 		text: include_str!("../assets/compensation/iem.txt"),
 	},
 	BuiltinCompensation {
-		id: "kemar",
-		name: "GRAS KEMAR DF",
+		id: "5128",
+		name: "B&K 5128 DF",
+		rig: Rig::Bk5128,
+		kind: DeviceKind::OverEar,
+		note: "The Bruel & Kjaer 5128 head's DF as the 5128 community uses it, Crinacle and AutoEQ included.",
+		iem_rigs: &["bk-5128"],
+		headphone_rigs: &["bk-5128"],
+		text: include_str!("../assets/compensation/5128_over_ear.txt"),
+	},
+	BuiltinCompensation {
+		id: "kemar-kb50xx",
+		name: "KEMAR KB50xx DF",
+		rig: Rig::Gras43ag,
+		kind: DeviceKind::OverEar,
+		note: "KEMAR with KB5000 pinnae, as on the GRAS 43AG. Calculated by Headphones.com from oratory1990's free-field measurements.",
+		iem_rigs: &[],
+		headphone_rigs: &["kemar-kb501x", "gras-43ag"],
+		text: include_str!("../assets/compensation/kemar_kb50xx.csv"),
+	},
+	BuiltinCompensation {
+		id: "kemar-kb006x",
+		name: "KEMAR KB006x DF",
 		rig: Rig::Other,
 		kind: DeviceKind::OverEar,
-		note: "GRAS KEMAR head, from AutoEQ.",
-		text: include_str!("../assets/compensation/gras_kemar.csv"),
+		note: "KEMAR with the older KB006x pinnae, as Gadgetry Tech publishes it. Its original source isn't stated.",
+		iem_rigs: &[],
+		headphone_rigs: &["kemar-kb006x"],
+		text: include_str!("../assets/compensation/kemar_kb006x.csv"),
 	},
 ];
 

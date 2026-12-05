@@ -30,9 +30,6 @@ pub struct SiteInfo {
 	pub folder: String,
 	pub base: Option<String>,
 	pub category: Option<String>,
-	/// The DF file the site's graph tool takes off by default, when its config names one.
-	#[serde(default, rename = "dfName")]
-	pub df_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

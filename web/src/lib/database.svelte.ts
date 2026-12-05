@@ -15,7 +15,7 @@ export type ProductCategory = 'iem' | 'earbuds' | 'headphones';
 /** How a site came by its DF. Target: it states its rig and publishes that rig's DF. Rig: it
  *  states its rig but not a DF for it, so it gets the DF other sites on that rig take off.
  *  Guessed: it doesn't state its rig, so the DF guesser picked one from its curves. None: raw. */
-export type Compensation = 'target' | 'rig' | 'guessed' | 'none';
+export type Compensation = 'rig' | 'guessed' | 'none';
 
 export interface ProductSummary {
 	product: number;
@@ -116,10 +116,8 @@ export interface DfStatus {
 export function dfStatus(info: MeasurementInfo): DfStatus {
 	const rig = info.rig === 'Unknown' ? 'its rig' : `the ${info.rig}`;
 	switch (info.compensation) {
-		case 'target':
-			return { kind: 'verified', label: 'Verified', text: `Verified DF. ${info.site} says it measures on ${rig} and publishes that rig's DF.` };
 		case 'rig':
-			return { kind: 'verified', label: 'Verified', text: `Verified DF. ${info.site} says it measures on ${rig}, and this is the DF other sites on that rig take off.` };
+			return { kind: 'verified', label: 'Verified', text: `Verified DF. ${info.site} says it measures on ${rig}, and this is that rig's DF.` };
 		case 'guessed':
 			return {
 				kind: 'guessed',

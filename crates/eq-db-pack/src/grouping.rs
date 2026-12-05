@@ -11,11 +11,9 @@ use serde::Deserialize;
 
 use crate::compensation::{self, Measured};
 use crate::df_training::{self, Training};
-use crate::diffuse_fields::{self, SiteFacts};
-use crate::input::{Record, Scrape, SiteInfo, TargetRecord};
-use crate::measurement_fields;
+use crate::diffuse_fields;
+use crate::input::{Record, SiteInfo};
 use crate::naming::{self, Brands, ParsedName};
-use crate::rig_fields::{self, Agreement};
 use crate::spread::{self, Spread};
 use eq_db::df_guess::GuessOutput;
 
@@ -54,13 +52,9 @@ pub struct Grouped {
 	/// The DF guesser, learned from sites that state their rig. None when too few DFs had
 	/// measurements to learn from.
 	pub training: Option<Training>,
-	/// Measurements on sites with more than one rig that took their own rig's DF.
-	pub from_own_rig: usize,
 	/// Sites that don't state a rig whose curves mostly look compensated or not like
 	/// measurements, with which.
 	pub flagged_sites: Vec<(usize, GuessOutput)>,
-	/// Which DF each headphone rig ended up with, picked by how well rigs agree.
-	pub agreement: Option<Agreement>,
 	/// Every curve in blob order, left before right.
 	pub curves: Vec<Vec<f32>>,
 	/// One per product.
@@ -93,14 +87,7 @@ struct Entry {
 	average: Vec<f32>,
 }
 
-pub fn group(
-	records: &[Record],
-	curves: &[[Option<Vec<f32>>; 3]],
-	sites: &[SiteInfo],
-	targets: &[TargetRecord],
-	scrape: &Scrape,
-	aliases: &Aliases,
-) -> Grouped {
+pub fn group(records: &[Record], curves: &[[Option<Vec<f32>>; 3]], sites: &[SiteInfo], aliases: &Aliases) -> Grouped {
 	let site_info: HashMap<(&str, &str), &SiteInfo> =
 		sites.iter().map(|site| ((site.source.as_str(), site.folder.as_str()), site)).collect();
 	let brands =
@@ -222,8 +209,6 @@ pub fn group(
 		.zip(&site_folders)
 		.map(|(site, folder)| site_category(&site.source, site_info.get(&(site.source.as_str(), folder.as_str())).copied()))
 		.collect();
-	let site_rig_labels = most_common_rig_labels(catalog_sites.len(), &measurements, &rigs);
-	let site_only_rigs = only_rigs(catalog_sites.len(), &measurements, &rigs);
 	let measured: Vec<Measured> = entries
 		.iter()
 		.enumerate()
@@ -233,54 +218,35 @@ pub fn group(
 			curve: &entry.average,
 		})
 		.collect();
-	let mut site_measurements = vec![0; catalog_sites.len()];
-	measurements.site.iter().for_each(|&site| site_measurements[site as usize] += 1);
-	let site_facts: Vec<SiteFacts> = catalog_sites
+	let fields = diffuse_fields::builtin();
+	let mut measurement_df: Vec<Option<u32>> = measured
 		.iter()
-		.enumerate()
-		.map(|(index, site)| SiteFacts {
-			site,
-			folder: &site_folders[index],
-			category: site_categories[index],
-			rig_label: &site_rig_labels[index],
-			only_rig: site_only_rigs[index],
-			measurements: site_measurements[index],
-			default_df: site_info.get(&(site.source.as_str(), site_folders[index].as_str())).and_then(|info| info.df_name.as_deref()),
-		})
+		.zip(&measurements.rig)
+		.map(|(entry, &rig)| diffuse_fields::for_rig(&rigs[rig as usize].id, entry.category))
 		.collect();
-	let published = diffuse_fields::published(&site_facts, targets, scrape);
-	let mut fields = diffuse_fields::all(published, &site_facts);
-	let agreement = rig_fields::agree(&measured, &measurements.product, &site_facts, &mut fields);
-	let measurement_rigs: Vec<Option<&str>> =
-		measurements.rig.iter().map(|&rig| Some(rigs[rig as usize].id.as_str()).filter(|&id| id != UNKNOWN_RIG_ID)).collect();
-	let mut settled = measurement_fields::settle(&measured, &measurement_rigs, &site_facts, &fields);
-	let training = df_training::train(&measured, &settled.df, &fields.curves);
-	let site_verified_df: Vec<Option<u32>> = fields
-		.site_df
-		.iter()
-		.zip(&fields.site_compensation)
-		.map(|(&df, &how)| df.filter(|_| matches!(how, Compensation::Target | Compensation::Rig)))
-		.collect();
+	let mut measurement_compensation: Vec<Compensation> =
+		measurement_df.iter().map(|df| if df.is_some() { Compensation::Rig } else { Compensation::None }).collect();
+	let site_verified_df = site_dfs(catalog_sites.len(), &measurements.site, &measurement_df);
+	let training = df_training::train(&measured, &measurement_df, &fields.curves);
 	let mut flagged_sites = Vec::new();
 	let mut guess_sureness = vec![0u8; measured.len()];
 	if let Some(training) = &training {
-		flagged_sites = df_training::flag_sites(&training.guesser, &measured, &settled.df, catalog_sites.len());
-		let curve_guesses = df_training::guess_measurements(&training.guesser, &measured, &settled.df);
+		flagged_sites = df_training::flag_sites(&training.guesser, &measured, &measurement_df, catalog_sites.len());
+		let curve_guesses = df_training::guess_measurements(&training.guesser, &measured, &measurement_df);
 		for (index, guess) in curve_guesses.into_iter().enumerate() {
 			if let Some((df, sureness)) = guess {
-				settled.df[index] = Some(df);
-				settled.compensation[index] = Compensation::Guessed;
+				measurement_df[index] = Some(df);
+				measurement_compensation[index] = Compensation::Guessed;
 				guess_sureness[index] = df_training::shown_sureness(sureness);
 			}
 		}
 	}
 	let measurement_dfs: Vec<Option<&[f32]>> =
-		settled.df.iter().map(|field| field.map(|field| fields.curves[field as usize].as_slice())).collect();
+		measurement_df.iter().map(|field| field.map(|field| fields.curves[field as usize].as_slice())).collect();
 	let compensated = compensation::compensate(&measured, &measurement_dfs);
 	let spreads = spread::spreads(&measured, &measurements.product, &measurement_dfs);
-	let from_own_rig = settled.from_own_rig;
-	measurements.df = settled.df;
-	measurements.compensation = settled.compensation;
+	measurements.df = measurement_df;
+	measurements.compensation = measurement_compensation;
 	measurements.guess_sureness = guess_sureness;
 	let shapes = mean_shapes(products.len(), &measurements.product, &compensated);
 	let family_shapes = mean_shapes(family_keys.len(), &products_to_families(&products, &measurements.product), &compensated);
@@ -315,10 +281,8 @@ pub fn group(
 		diffuse_field_curves: fields.curves,
 		spreads,
 		training,
-		from_own_rig,
 		flagged_sites,
 		site_verified_df,
-		agreement,
 	}
 }
 
@@ -489,38 +453,19 @@ fn best_spellings<'a>(spellings: impl Iterator<Item = (String, String, &'a Recor
 		.collect()
 }
 
-/// The rig id the scraper gives a measurement whose rig the site doesn't say.
-const UNKNOWN_RIG_ID: &str = "unknown";
-
-/// Per site, the rig id when every one of its measurements is on that one known rig.
-fn only_rigs<'a>(site_count: usize, measurements: &Measurements, rigs: &'a [Rig]) -> Vec<Option<&'a str>> {
-	let mut site_rig: Vec<Option<Option<u8>>> = vec![None; site_count];
-	for (&site, &rig) in measurements.site.iter().zip(&measurements.rig) {
-		let seen = &mut site_rig[site as usize];
+/// Per site, the DF its measurements take off when every one of them has the same DF from
+/// its stated rig, so its targets are likely drawn on that rig.
+fn site_dfs(site_count: usize, measurement_sites: &[u16], measurement_df: &[Option<u32>]) -> Vec<Option<u32>> {
+	let mut site_df: Vec<Option<Option<u32>>> = vec![None; site_count];
+	for (&site, &df) in measurement_sites.iter().zip(measurement_df) {
+		let seen = &mut site_df[site as usize];
 		*seen = match *seen {
-			None => Some(Some(rig)),
-			Some(Some(only)) if only == rig => Some(Some(rig)),
+			None => Some(df),
+			Some(only) if only == df => Some(df),
 			_ => Some(None),
 		};
 	}
-	site_rig.into_iter().map(|rig| rig.flatten().map(|rig| rigs[rig as usize].id.as_str()).filter(|&rig| rig != UNKNOWN_RIG_ID)).collect()
-}
-
-/// Per site, the rig label most of its measurements carry.
-fn most_common_rig_labels(site_count: usize, measurements: &Measurements, rigs: &[Rig]) -> Vec<String> {
-	let mut counts: Vec<HashMap<u8, usize>> = vec![HashMap::new(); site_count];
-	for (&site, &rig) in measurements.site.iter().zip(&measurements.rig) {
-		*counts[site as usize].entry(rig).or_default() += 1;
-	}
-	counts
-		.into_iter()
-		.map(|by_rig| {
-			by_rig
-				.into_iter()
-				.max_by_key(|(rig, count)| (*count, *rig))
-				.map_or_else(String::new, |(rig, _)| rigs[rig as usize].label.clone())
-		})
-		.collect()
+	site_df.into_iter().map(Option::flatten).collect()
 }
 
 /// Each group's shape: the average of its members' shapes, when any have one.

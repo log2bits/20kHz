@@ -9,9 +9,7 @@ mod error_shapes;
 mod grouping;
 mod input;
 mod matching;
-mod measurement_fields;
 mod naming;
-mod rig_fields;
 mod site_targets;
 mod spread;
 mod targets;
@@ -114,7 +112,7 @@ fn run() -> Result<(), String> {
 		Some(path) if path.exists() => grouping::Aliases::load(path)?,
 		_ => grouping::Aliases::default(),
 	};
-	let mut grouped = grouping::group(&records, &curves, &sites, &targets, &scrape, &aliases);
+	let mut grouped = grouping::group(&records, &curves, &sites, &aliases);
 	let mut target_curves = TargetCurves::default();
 	let listed = targets::load(&options.targets, Path::new("."), options.include_dev_only, &mut target_curves)?;
 	let from_sites = site_targets::collect(&targets, &grouped, &scrape, &mut target_curves);
@@ -170,24 +168,15 @@ fn run() -> Result<(), String> {
 		})
 		.collect();
 	grouped.catalog.targets = listed.targets.into_iter().chain(from_sites.targets).chain(spreads).collect();
-	if let Some(agreement) = &grouped.agreement {
-		eprintln!(
-			"Headphone rig DFs picked by how well the same headphone agrees across rigs: average gap {:.2} dB before, {:.2} dB after",
-			agreement.gap_before_db, agreement.gap_after_db
-		);
-		let name = |df: Option<u32>| df.map_or("none", |df| grouped.catalog.diffuse_fields[df as usize].name.as_str());
-		for choice in &agreement.choices {
-			eprintln!("  {} ({} sites): {} -> {}", choice.rig, choice.sites, name(choice.before), name(Some(choice.after)));
-		}
-	}
+	let from_rig = grouped.catalog.measurements.compensation.iter().filter(|&&how| how == Compensation::Rig).count();
+	eprintln!("{from_rig} measurements take off the DF on the list for the rig their site states");
 	if let Some(training) = grouped.training.take() {
 		let df_count = training.guesser.outputs.iter().filter(|output| matches!(output, GuessOutput::Df(_))).count();
 		eprintln!(
-			"DF guesser: {df_count} DFs from {} examples, real and made up. On held-out sites it guesses {:.0}% of raw curves right, against {:.0}% for always the commonest. {} measurements on sites with more than one rig took their own rig's DF",
+			"DF guesser: {df_count} DFs from {} examples, real and made up. On held-out sites it guesses {:.0}% of raw curves right, against {:.0}% for always the commonest.",
 			training.examples,
 			training.held_out_accuracy * 100.0,
-			training.commonest_accuracy * 100.0,
-			grouped.from_own_rig
+			training.commonest_accuracy * 100.0
 		);
 		eprintln!(
 			"  It calls {:.0}% of made-up compensated curves compensated and {:.0}% of made-up curves not a measurement, and {:.1}% of real raw curves one of those",

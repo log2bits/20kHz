@@ -172,7 +172,7 @@ export class Sources {
 		const dfName = this.database.diffuseFields.find((field) => databaseDfId(field) === df)?.name;
 		const rigNote =
 			compensation === 'rig' && dfName
-				? `. ${info.site} publishes no DF for its rig, so this uses the ${dfName}, which sites on the ${info.rig} take off`
+				? `. ${info.site} measures on the ${info.rig}, so this uses the ${dfName}`
 				: compensation === 'guessed' && dfName
 					? `. No DF is verified for it, so this uses the ${dfName}, which the guesser picked from this curve at ${info.guess_sureness}% sure`
 					: '';

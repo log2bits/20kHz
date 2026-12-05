@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::df_guess::DfGuesser;
 use crate::DbError;
 
-pub const CATALOG_FORMAT: u32 = 13;
+pub const CATALOG_FORMAT: u32 = 14;
 /// How many measurement error shapes a spread carries.
 pub const ERROR_SHAPES: usize = 10;
 
@@ -53,16 +53,13 @@ pub struct DiffuseField {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Compensation {
-	/// The site states the measurement's rig and publishes a DF for that rig.
-	Target,
-	/// The site states the measurement's rig but publishes no DF for it, so it gets the DF
-	/// other sites on that rig take off.
+	/// The site states the measurement's rig, and the DF is the one on the list for it.
 	Rig,
-	/// The site doesn't state the rig, or no DF is known for it, so the DF is the one the
-	/// guesser picks from the curve itself. A DF the site publishes doesn't count, since
+	/// The site doesn't state the rig, or the list has no DF for it, so the guesser picked
+	/// one from the curve itself. A DF file the site publishes doesn't count, since
 	/// squig.link sites keep the stock one whatever they measure on.
 	Guessed,
-	/// No DF the site states, and the guesser isn't sure enough to pick one.
+	/// No DF from the rig, and the guesser isn't sure enough to pick one.
 	None,
 }
 

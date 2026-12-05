@@ -58,8 +58,8 @@ IEM_CLASSES = {'iec-60318-4': '711-type', 'gras-43ag': '711-type', 'gras-43ac': 
 HEADPHONE_CLASSES = {'bk-5128': '5128', 'gras-43ag': '43AG', 'kemar-kb006x': 'clone 711 + KB006x', 'kemar-kb501x': 'clone 711 + KB50xx'}
 CLASSES = {'IEM': ['711-type', '5128'], 'HP': ['clone 711 + KB50xx', 'clone 711 + KB006x', '43AG', '5128']}
 # The DF each class takes off in the pack. The 43AG and clone KB50xx share one.
-CLASS_DFS = {'711-type': 'ISO 11904-1 DF (IEC 711)', '5128': '5128 DF', 'clone 711 + KB50xx': 'KEMAR DF (KB50xx)',
-             '43AG': 'KEMAR DF (KB50xx)', 'clone 711 + KB006x': 'KEMAR DF (KB006x)'}
+CLASS_DFS = {'711-type': 'ISO 11904-1 DF', '5128': 'B&K 5128 DF', 'clone 711 + KB50xx': 'KEMAR KB50xx DF',
+             '43AG': 'KEMAR KB50xx DF', 'clone 711 + KB006x': 'KEMAR KB006x DF'}
 
 label = np.array([None] * len(site), dtype=object)
 for index in np.where(finite)[0]:
