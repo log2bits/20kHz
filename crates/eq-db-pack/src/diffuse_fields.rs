@@ -122,11 +122,12 @@ pub fn published(sites: &[SiteFacts], targets: &[TargetRecord], scrape: &Scrape)
 	PublishedFields { fields, site_field }
 }
 
-/// Gives each site that publishes no DF the one its rig's sites take off: among sites on the
-/// same rig that use a DF from that rig's home, the one with the most measurements. A rig no
-/// such site uses gets nothing. Runs after naming, so these sites don't change what a field
-/// is called.
-fn add_rig_fields(published: &mut PublishedFields, sites: &[SiteFacts]) -> Vec<Compensation> {
+/// Settles each site's DF from what it states. A site that names its rig and publishes a DF
+/// for that rig keeps it. A site that names its rig but publishes none for it gets the DF its
+/// rig's sites take off: among sites on the same rig that use a DF from that rig's home, the
+/// one with the most measurements. Any other site is left for the guesser, even one that
+/// publishes a DF. Runs after naming, so these choices don't change what a field is called.
+fn trusted_fields(published: &mut PublishedFields, sites: &[SiteFacts]) -> Vec<Compensation> {
 	let homes = home_rigs(published, sites);
 	let mut rig_votes: HashMap<&str, HashMap<usize, usize>> = HashMap::new();
 	for (site, facts) in sites.iter().enumerate() {
@@ -144,23 +145,26 @@ fn add_rig_fields(published: &mut PublishedFields, sites: &[SiteFacts]) -> Vec<C
 		.collect();
 	let mut site_compensation = Vec::with_capacity(sites.len());
 	for (site, facts) in sites.iter().enumerate() {
-		let rig_field = facts.only_rig.and_then(|rig| rig_fields.get(rig).copied());
-		let compensation = if published.site_field[site].is_some() {
-			Compensation::Target
-		} else if let Some(field) = rig_field {
-			published.site_field[site] = Some(field);
-			Compensation::Rig
-		} else {
-			Compensation::None
+		let published_field = published.site_field[site];
+		let compensation = match facts.only_rig {
+			Some(rig) if published_field.is_some_and(|field| homes.get(&field) == Some(&rig)) => Compensation::Target,
+			Some(rig) if rig_fields.contains_key(rig) => {
+				published.site_field[site] = Some(rig_fields[rig]);
+				Compensation::Rig
+			}
+			_ => {
+				published.site_field[site] = None;
+				Compensation::None
+			}
 		};
 		site_compensation.push(compensation);
 	}
 	site_compensation
 }
 
-/// Each field's home rig: the rig most of the sites that take it off measure on. Squig's
-/// stock DF is kept by sites on every rig, but most of them are on a 711, so it only speaks
-/// for the 711.
+/// Each field's home rig: the rig most of the sites that take it off and state their rig
+/// measure on. Squig's stock DF is kept by sites on every rig, but most of them are on a 711,
+/// so it only speaks for the 711.
 fn home_rigs<'a>(published: &PublishedFields, sites: &[SiteFacts<'a>]) -> HashMap<usize, &'a str> {
 	let mut users: HashMap<usize, HashMap<&str, usize>> = HashMap::new();
 	for (site, facts) in sites.iter().enumerate() {
@@ -206,7 +210,7 @@ pub fn all(mut published: PublishedFields, sites: &[SiteFacts]) -> DiffuseFields
 		}
 	}
 	tell_apart(&published, &mut names, sites);
-	let site_compensation = add_rig_fields(&mut published, sites);
+	let site_compensation = trusted_fields(&mut published, sites);
 
 	let mut result = DiffuseFields { list: Vec::new(), curves: Vec::new(), site_df: vec![None; sites.len()], site_compensation };
 	let mut kept: Vec<Option<u32>> = vec![None; published.fields.len()];
@@ -417,7 +421,7 @@ mod tests {
 				folder: "/",
 				category: Category::Headphones,
 				rig_label,
-				only_rig: None,
+				only_rig: Some(rig_label),
 				measurements: 10,
 			})
 			.collect();
@@ -475,6 +479,31 @@ mod tests {
 		let published = PublishedFields { fields: vec![stock, kemar], site_field: vec![Some(0), Some(0), Some(0), Some(1), None] };
 		let result = all(published, &facts);
 		assert_eq!(result.site_df[4], Some(1), "the stock DF's home is the 711, so the KEMAR site with fewer measurements wins");
+		assert_eq!(result.site_df[2], Some(1), "a KEMAR site that keeps the stock DF takes its rig's DF instead");
+		assert_eq!(result.site_compensation[2], Compensation::Rig);
+	}
+
+	#[test]
+	fn a_site_that_doesnt_state_its_rig_is_left_for_the_guesser() {
+		let sites = [site("A"), site("B")];
+		let rigs = [Some("iec-60318-4"), None];
+		let facts: Vec<SiteFacts> = sites
+			.iter()
+			.zip(rigs)
+			.map(|(site, only_rig)| SiteFacts {
+				site,
+				folder: "/",
+				category: Category::Iem,
+				rig_label: only_rig.unwrap_or(UNKNOWN_RIG),
+				only_rig,
+				measurements: 10,
+			})
+			.collect();
+		let stock = field(0.0, &[(0, "Diffuse Field"), (1, "Diffuse Field")]);
+		let result = all(PublishedFields { fields: vec![stock], site_field: vec![Some(0), Some(0)] }, &facts);
+		assert_eq!(result.site_df, [Some(0), None]);
+		assert_eq!(result.site_compensation, [Compensation::Target, Compensation::None]);
+		assert_eq!(result.list.len(), 1, "the DF it publishes stays listed");
 	}
 
 	#[test]

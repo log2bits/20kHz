@@ -10,7 +10,6 @@ mod grouping;
 mod input;
 mod matching;
 mod naming;
-mod rig_check;
 mod site_targets;
 mod spread;
 mod targets;
@@ -113,18 +112,6 @@ fn run() -> Result<(), String> {
 		_ => grouping::Aliases::default(),
 	};
 	let mut grouped = grouping::group(&records, &curves, &sites, &targets, &scrape, &aliases);
-	for moved in &grouped.rig_moves {
-		let site = &grouped.catalog.sites[moved.site];
-		let name = |df: u32| grouped.catalog.diffuse_fields[df as usize].name.as_str();
-		eprintln!(
-			"{} {}: curves match {} sites at {:.2} dB, so it takes that off instead of {}",
-			site.name,
-			grouped.site_folders[moved.site],
-			name(moved.to),
-			moved.distance_db,
-			name(moved.from)
-		);
-	}
 	let mut target_curves = TargetCurves::default();
 	for (field, curve) in grouped.catalog.diffuse_fields.iter_mut().zip(&grouped.diffuse_field_curves) {
 		field.curve = target_curves.push(curve.clone());
@@ -172,16 +159,29 @@ fn run() -> Result<(), String> {
 		})
 		.collect();
 	grouped.catalog.targets = listed.targets.into_iter().chain(from_sites.targets).chain(spreads).collect();
-	let training_started = Instant::now();
-	if let Some(training) = df_training::train(&grouped.catalog, &grouped.curves) {
+	if let Some(training) = grouped.training.take() {
 		eprintln!(
-			"DF guesser: {} DFs from {} measurements in {:.1}s. On held-out sites it guesses {:.0}% right, against {:.0}% for always the commonest",
+			"DF guesser: {} DFs from {} measurements on sites that state their rig. On held-out sites it guesses {:.0}% right, against {:.0}% for always the commonest. It picked the DF for {} sites that don't state their rig",
 			training.guesser.fields.len(),
 			training.examples,
-			training_started.elapsed().as_secs_f64(),
 			training.held_out_accuracy * 100.0,
-			training.commonest_accuracy * 100.0
+			training.commonest_accuracy * 100.0,
+			grouped.guessed_sites
 		);
+		for &(df, right, sites) in &training.sites_right {
+			eprintln!("  {}: {right} of {sites} sites guessed right", grouped.catalog.diffuse_fields[df as usize].name);
+		}
+		for &(site, guess) in &training.sites_missed {
+			let entry = &grouped.catalog.sites[site];
+			let name = |df: Option<u32>| df.map_or("none", |df| grouped.catalog.diffuse_fields[df as usize].name.as_str());
+			eprintln!(
+				"  missed {} {}: takes off {}, guessed {}",
+				entry.name,
+				grouped.site_folders[site],
+				name(entry.df),
+				name(Some(guess))
+			);
+		}
 		grouped.catalog.df_guesser = Some(training.guesser);
 	}
 	eprintln!(

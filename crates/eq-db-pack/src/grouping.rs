@@ -10,10 +10,10 @@ use eq_db::similar;
 use serde::Deserialize;
 
 use crate::compensation::{self, Measured};
+use crate::df_training::{self, Training};
 use crate::diffuse_fields::{self, SiteFacts};
 use crate::input::{Record, Scrape, SiteInfo, TargetRecord};
 use crate::naming::{self, Brands, ParsedName};
-use crate::rig_check::{self, Move, SiteLabels};
 use crate::spread::{self, Spread};
 
 const PEQDB: &str = "peqdb";
@@ -48,8 +48,11 @@ impl Aliases {
 
 pub struct Grouped {
 	pub catalog: Catalog,
-	/// Sites moved off the DF their rig gave them, because their curves match another's.
-	pub rig_moves: Vec<Move>,
+	/// The DF guesser, learned from sites that state their rig. None when too few DFs had
+	/// measurements to learn from.
+	pub training: Option<Training>,
+	/// Sites whose DF the guesser picked.
+	pub guessed_sites: usize,
 	/// Every curve in blob order, left before right.
 	pub curves: Vec<Vec<f32>>,
 	/// One per product.
@@ -237,12 +240,10 @@ pub fn group(
 		.collect();
 	let published = diffuse_fields::published(&site_facts, targets, scrape);
 	let mut fields = diffuse_fields::all(published, &site_facts);
-	let measurers: Vec<String> = catalog_sites.iter().map(|site| site.name.clone()).collect();
-	let rig_moves = rig_check::check_inferred(
-		SiteLabels { measurers: &measurers, site_df: &mut fields.site_df, compensation: &fields.site_compensation },
-		&measured,
-		&measurements.product,
-	);
+	let training = df_training::train(&measured, &fields.site_df);
+	let guessed_sites = training
+		.as_ref()
+		.map_or(0, |training| df_training::guess_sites(&training.guesser, &measured, &mut fields.site_df, &mut fields.site_compensation));
 	let site_dfs = fields.site_curves();
 	let compensated = compensation::compensate(&measured, &site_dfs);
 	for (index, site) in catalog_sites.iter_mut().enumerate() {
@@ -283,7 +284,8 @@ pub fn group(
 		site_dfs,
 		diffuse_field_curves: fields.curves,
 		spreads,
-		rig_moves,
+		training,
+		guessed_sites,
 	}
 }
 

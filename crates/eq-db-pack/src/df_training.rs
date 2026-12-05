@@ -1,7 +1,8 @@
-//! Trains the DF guesser on every measurement whose site names its Diffuse Field, either by
-//! publishing it or by measuring on one known rig. Big sites would drown out small ones, so
-//! each site counts the same in total. That's also how it's checked: trained without a fifth
-//! of the sites, it guesses theirs, which is what a curve from somewhere new looks like.
+//! Trains the DF guesser on every measurement from a site that states its rig, with the DF
+//! for that rig, then guesses a DF for each site that doesn't. Big sites would drown out small ones, so
+//! each site counts the same in total. That's also how it's checked: each fifth of the sites
+//! is guessed by networks trained on the rest, which is what a curve from somewhere new looks
+//! like.
 //!
 //! Tried and dropped, scored that way: taking each DF off and picking the one that leaves the
 //! most typical headphone, or the closest match to another measurement (14% to 58% right, as
@@ -12,9 +13,11 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use eq_db::catalog::{Catalog, Category, Compensation, AVERAGE, LEFT, RIGHT};
+use eq_db::catalog::{Category, Compensation};
 use eq_db::df_guess::{average_probabilities, input_count, inputs, softmax, DfGuesser, Network, NetworkGroup};
 use rayon::prelude::*;
+
+use crate::compensation::Measured;
 
 const HIDDEN: usize = 32;
 const EPOCHS: usize = 20;
@@ -25,8 +28,9 @@ const WEIGHT_DECAY: f32 = 0.01;
 const ADAM_MOMENTUM: f32 = 0.9;
 const ADAM_SCALE_MEMORY: f32 = 0.999;
 const ADAM_EPSILON: f32 = 1e-8;
-/// One site in this many is held out for the check.
-const HELD_OUT_EVERY: usize = 5;
+/// The check splits sites into this many folds and guesses each with networks trained on
+/// the others.
+const FOLDS: usize = 5;
 const SEED: u64 = 0x005e_eddf;
 /// Networks per group, each from its own random start.
 const NETWORKS: u64 = 5;
@@ -47,15 +51,22 @@ struct Example {
 pub struct Training {
 	pub guesser: DfGuesser,
 	pub examples: usize,
-	/// On held-out sites, the share of measurements guessed right, averaging sites equally.
+	/// Each site guessed by networks trained without its fold: the share of its measurements
+	/// guessed right, averaging sites equally.
 	pub held_out_accuracy: f64,
 	/// The same for always guessing the commonest DF.
 	pub commonest_accuracy: f64,
+	/// Per DF, how many of its sites got it back with their measurements' guesses averaged,
+	/// as the guesser fills in a site, and how many sites there were.
+	pub sites_right: Vec<(u32, usize, usize)>,
+	/// Sites whose averaged guess missed, with the DF guessed.
+	pub sites_missed: Vec<(usize, u32)>,
 }
 
-/// None when fewer than two DFs have labeled measurements.
-pub fn train(catalog: &Catalog, curves: &[Vec<f32>]) -> Option<Training> {
-	let examples = examples(catalog, curves);
+/// Learns from the sites with a DF in `site_df`. None when fewer than two DFs have
+/// measurements to learn from.
+pub fn train(measured: &[Measured], site_df: &[Option<u32>]) -> Option<Training> {
+	let examples = examples(measured, site_df);
 	let fields: Vec<u32> = examples.iter().map(|example| example.2).collect::<BTreeSet<u32>>().into_iter().collect();
 	if fields.len() < 2 {
 		return None;
@@ -74,17 +85,47 @@ pub fn train(catalog: &Catalog, curves: &[Vec<f32>]) -> Option<Training> {
 		})
 		.collect();
 
-	let held_out = |example: &Example| example.site.is_multiple_of(HELD_OUT_EVERY);
-	let training: Vec<&Example> = examples.iter().filter(|example| !held_out(example)).collect();
-	let checking: Vec<&Example> = examples.iter().filter(|example| held_out(example)).collect();
-	let trial = DfGuesser { fields: fields.clone(), groups: fit_groups(&training, fields.len()) };
-	let held_out_accuracy = site_accuracy(&checking, |example| predicted_class(&trial, example));
-	let commonest = commonest_class(&training);
-	let commonest_accuracy = site_accuracy(&checking, |_| commonest);
+	let mut held_out_accuracy = 0.0;
+	let mut commonest_accuracy = 0.0;
+	let mut site_sums: HashMap<usize, (usize, Vec<f32>)> = HashMap::new();
+	for fold in 0..FOLDS {
+		let in_fold = |example: &&Example| example.site % FOLDS == fold;
+		let training: Vec<&Example> = examples.iter().filter(|example| !in_fold(example)).collect();
+		let checking: Vec<&Example> = examples.iter().filter(in_fold).collect();
+		let trial = DfGuesser { fields: fields.clone(), groups: fit_groups(&training, fields.len()) };
+		let guessed: Vec<Vec<f32>> = checking.par_iter().map(|example| probabilities(&trial, example)).collect();
+		let share = checking.iter().map(|example| example.site).collect::<BTreeSet<usize>>().len() as f64;
+		held_out_accuracy += share * site_accuracy(&checking, |index| highest(&guessed[index]));
+		let commonest = commonest_class(&training);
+		commonest_accuracy += share * site_accuracy(&checking, |_| commonest);
+		for (example, probabilities) in checking.iter().zip(guessed) {
+			let (_, sum) = site_sums.entry(example.site).or_insert_with(|| (example.class, vec![0.0; fields.len()]));
+			sum.iter_mut().zip(probabilities).for_each(|(total, probability)| *total += probability);
+		}
+	}
+	let site_count = site_sums.len() as f64;
+	let mut sites_right: Vec<(u32, usize, usize)> = fields.iter().map(|&df| (df, 0, 0)).collect();
+	let mut sites_missed = Vec::new();
+	for (&site, (class, sum)) in &site_sums {
+		let guess = highest(sum);
+		sites_right[*class].1 += usize::from(guess == *class);
+		sites_right[*class].2 += 1;
+		if guess != *class {
+			sites_missed.push((site, fields[guess]));
+		}
+	}
+	sites_missed.sort_unstable();
 
 	let all: Vec<&Example> = examples.iter().collect();
 	let groups = fit_groups(&all, fields.len());
-	Some(Training { guesser: DfGuesser { fields, groups }, examples: examples.len(), held_out_accuracy, commonest_accuracy })
+	Some(Training {
+		guesser: DfGuesser { fields, groups },
+		examples: examples.len(),
+		held_out_accuracy: held_out_accuracy / site_count,
+		commonest_accuracy: commonest_accuracy / site_count,
+		sites_right,
+		sites_missed,
+	})
 }
 
 fn fit_groups(examples: &[&Example], classes: usize) -> Vec<NetworkGroup> {
@@ -101,27 +142,40 @@ fn fit_groups(examples: &[&Example], classes: usize) -> Vec<NetworkGroup> {
 		.collect()
 }
 
-/// Inputs, kind, DF and site for every labeled measurement, with its channels averaged.
-fn examples(catalog: &Catalog, curves: &[Vec<f32>]) -> Vec<(Vec<f32>, Category, u32, usize)> {
-	let first_curves = catalog.first_curves();
-	let measurements = &catalog.measurements;
-	(0..catalog.measurement_count())
-		.filter_map(|measurement| {
-			let site = measurements.site[measurement] as usize;
-			let site_entry = &catalog.sites[site];
-			let df = site_entry.df.filter(|_| site_entry.compensation != Compensation::None)?;
-			let channel_count = [LEFT, RIGHT, AVERAGE].iter().filter(|&&bit| measurements.channels[measurement] & bit != 0).count();
-			let first = first_curves[measurement] as usize;
-			let channels = &curves[first..first + channel_count];
-			let averaged: Vec<f32> =
-				(0..channels[0].len()).map(|point| channels.iter().map(|curve| curve[point]).sum::<f32>() / channel_count as f32).collect();
-			if averaged.iter().any(|value| !value.is_finite()) {
-				return None;
-			}
-			let category = catalog.products[measurements.product[measurement] as usize].category;
-			Some((inputs(&averaged, category), category, df, site))
-		})
+/// Inputs, kind, DF and site for every measurement whose site has a DF.
+fn examples(measured: &[Measured], site_df: &[Option<u32>]) -> Vec<(Vec<f32>, Category, u32, usize)> {
+	measured
+		.iter()
+		.filter(|entry| entry.curve.iter().all(|value| value.is_finite()))
+		.filter_map(|entry| Some((inputs(entry.curve, entry.category), entry.category, site_df[entry.site]?, entry.site)))
 		.collect()
+}
+
+/// Gives each site without a DF the one its curves look most like, with the guesser's
+/// probabilities averaged over its measurements. Returns how many sites got one.
+pub fn guess_sites(guesser: &DfGuesser, measured: &[Measured], site_df: &mut [Option<u32>], compensation: &mut [Compensation]) -> usize {
+	let guesses: Vec<(usize, Vec<f32>)> = measured
+		.par_iter()
+		.filter(|entry| compensation[entry.site] == Compensation::None && entry.curve.iter().all(|value| value.is_finite()))
+		.filter_map(|entry| {
+			let group = guesser.groups.iter().find(|group| group.categories.contains(&entry.category))?;
+			Some((entry.site, average_probabilities(&group.networks, &inputs(entry.curve, entry.category))))
+		})
+		.collect();
+	let mut sums: Vec<Vec<f32>> = vec![Vec::new(); site_df.len()];
+	for (site, probabilities) in guesses {
+		let sum = &mut sums[site];
+		sum.resize(probabilities.len(), 0.0);
+		sum.iter_mut().zip(probabilities).for_each(|(total, probability)| *total += probability);
+	}
+	let mut guessed = 0;
+	for (site, sum) in sums.iter().enumerate().filter(|(_, sum)| !sum.is_empty()) {
+		let Some(class) = (0..sum.len()).max_by(|&a, &b| sum[a].total_cmp(&sum[b])) else { continue };
+		site_df[site] = Some(guesser.fields[class]);
+		compensation[site] = Compensation::Guessed;
+		guessed += 1;
+	}
+	guessed
 }
 
 fn fit(examples: &[&Example], classes: usize, seed: u64) -> Network {
@@ -268,10 +322,15 @@ impl Adam {
 	}
 }
 
-fn predicted_class(guesser: &DfGuesser, example: &Example) -> usize {
-	let Some(group) = guesser.groups.iter().find(|group| group.categories.contains(&example.category)) else { return 0 };
-	let probabilities = average_probabilities(&group.networks, &example.inputs);
-	(0..probabilities.len()).max_by(|&a, &b| probabilities[a].total_cmp(&probabilities[b])).unwrap_or(0)
+fn probabilities(guesser: &DfGuesser, example: &Example) -> Vec<f32> {
+	let Some(group) = guesser.groups.iter().find(|group| group.categories.contains(&example.category)) else {
+		return vec![0.0; guesser.fields.len()];
+	};
+	average_probabilities(&group.networks, &example.inputs)
+}
+
+fn highest(values: &[f32]) -> usize {
+	(0..values.len()).max_by(|&a, &b| values[a].total_cmp(&values[b])).unwrap_or(0)
 }
 
 fn commonest_class(examples: &[&Example]) -> usize {
@@ -280,12 +339,12 @@ fn commonest_class(examples: &[&Example]) -> usize {
 	totals.into_iter().max_by(|a, b| a.1.total_cmp(&b.1).then(b.0.cmp(&a.0))).map_or(0, |(class, _)| class)
 }
 
-/// The share guessed right per site, averaged over sites.
-fn site_accuracy(examples: &[&Example], guess: impl Fn(&Example) -> usize + Sync) -> f64 {
+/// The share guessed right per site, averaged over sites. `guess` gets each example's index.
+fn site_accuracy(examples: &[&Example], guess: impl Fn(usize) -> usize) -> f64 {
 	let mut per_site: HashMap<usize, (usize, usize)> = HashMap::new();
-	for example in examples {
+	for (index, example) in examples.iter().enumerate() {
 		let entry = per_site.entry(example.site).or_default();
-		entry.0 += usize::from(guess(example) == example.class);
+		entry.0 += usize::from(guess(index) == example.class);
 		entry.1 += 1;
 	}
 	if per_site.is_empty() {
@@ -353,7 +412,15 @@ mod tests {
 		let guesser =
 			DfGuesser { fields: vec![10, 20], groups: vec![NetworkGroup { categories: vec![Category::Iem], networks: vec![network] }] };
 		let checks: Vec<Example> = (0..100).map(|index| example(index % 2, &mut random)).collect();
-		let right = checks.iter().filter(|check| predicted_class(&guesser, check) == check.class).count();
+		let right = checks.iter().filter(|check| highest(&probabilities(&guesser, check)) == check.class).count();
 		assert!(right >= 95, "{right} of 100");
+
+		let unlabeled: Vec<Vec<f32>> = (0..10).map(|_| curve(8000.0, &mut random)).collect();
+		let measured: Vec<Measured> = unlabeled.iter().map(|curve| Measured { site: 1, category: Category::Iem, curve }).collect();
+		let mut site_df = vec![Some(10), None];
+		let mut compensation = vec![Compensation::Target, Compensation::None];
+		assert_eq!(guess_sites(&guesser, &measured, &mut site_df, &mut compensation), 1);
+		assert_eq!(site_df, [Some(10), Some(20)], "the second site's curves are the second rig's");
+		assert_eq!(compensation[1], Compensation::Guessed);
 	}
 }

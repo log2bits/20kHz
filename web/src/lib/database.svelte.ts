@@ -12,10 +12,10 @@ const TARGETS_FILE = 'targets.bin';
 const CURVES_FILE = 'curves.bin';
 
 export type ProductCategory = 'iem' | 'earbuds' | 'headphones';
-/** How a site's curves were compensated for similarity. */
-/** 'target' when the site publishes a DF, 'none' when its curves stay raw. */
-/** Target: the site's own DF. Rig: it publishes none, so the DF sites on its rig take off. None: raw. */
-export type Compensation = 'target' | 'rig' | 'none';
+/** How a site came by its DF. Target: it states its rig and publishes that rig's DF. Rig: it
+ *  states its rig but not a DF for it, so it gets the DF other sites on that rig take off.
+ *  Guessed: it doesn't state its rig, so the DF guesser picked one from its curves. None: raw. */
+export type Compensation = 'target' | 'rig' | 'guessed' | 'none';
 
 export interface ProductSummary {
 	product: number;
@@ -97,9 +97,10 @@ export function databaseDfId(df: DatabaseDf): string {
 	return df.builtin ?? `db-df-${df.index}`;
 }
 
-/** What to know when a site publishes no DF, or null when it does. */
+/** What to know about a site's DF, or null when the site states it. */
 export function compensationWarning(compensation: Compensation, site: string): string | null {
 	if (compensation === 'none') return `${site} doesn't publish a DF, so this is raw. Pick its rig's DF in its settings.`;
+	if (compensation === 'guessed') return `${site} doesn't say what rig it measures on, so its DF is a guess from its curves. Check it in its settings.`;
 	return null;
 }
 
