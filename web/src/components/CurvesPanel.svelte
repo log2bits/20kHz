@@ -4,7 +4,9 @@
 	import Panel from './Panel.svelte';
 	import SimilarPanel from './SimilarPanel.svelte';
 	import WarningIcon from './WarningIcon.svelte';
+	import { curveText } from '../lib/curveExport';
 	import { tagList } from '../lib/expression';
+	import { saveText } from '../lib/imageExport';
 	import { DISPLAY_CYCLE, DISPLAY_LABELS, type Library, type LibraryItem } from '../lib/library.svelte';
 	import type { Sources } from '../lib/sources.svelte';
 	import type { NamedCurve } from '../lib/types';
@@ -13,6 +15,12 @@
 
 	function nextDisplay(item: LibraryItem): string {
 		return DISPLAY_LABELS[DISPLAY_CYCLE[(DISPLAY_CYCLE.indexOf(item.display) + 1) % DISPLAY_CYCLE.length]].toLowerCase();
+	}
+
+	/** Saves the curve as drawn: DF off, smoothed, lined up, and worked out for an expression. */
+	function saveCurve(item: LibraryItem) {
+		const drawn = library.drawn.get(item.id);
+		if (drawn && !drawn.error) saveText(curveText(item.name, drawn), item.name);
 	}
 
 	/** Starts an expression averaging the curves already in the list. */
@@ -110,6 +118,15 @@
 							title="Find headphones that sound like this"
 						>
 							<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2" /><path d="M10.2 10.2 14 14" /></svg>
+						</button>
+						<button
+							class="icon"
+							onclick={() => saveCurve(item)}
+							disabled={!!library.drawn.get(item.id)?.error}
+							aria-label="Save {item.name} as text"
+							title="Save as a frequency and dB text file, as drawn"
+						>
+							<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5" /><path d="M3 13h10" /></svg>
 						</button>
 						<button
 							class="icon"
