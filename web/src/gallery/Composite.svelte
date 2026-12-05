@@ -3,7 +3,6 @@
 		shadedFooter: boolean;
 		roundRadius: boolean;
 		circleIcons: boolean;
-		fullHeightCheckbox: boolean;
 		normalCaseButtons: boolean;
 	};
 </script>
@@ -12,6 +11,7 @@
 	// A docked card and a floating panel built from the picks, so they can be judged together.
 	// Each flag swaps in one alternate.
 	let { alternates }: { alternates: Alternates } = $props();
+	let lineUp = $state(true);
 </script>
 
 {#snippet question()}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 5.7a2 2 0 1 1 2.9 1.8c-.6.3-.9.8-.9 1.5" /><circle cx="8" cy="11.4" r="0.4" /></svg>{/snippet}
@@ -29,7 +29,7 @@
 	<span class="title"><span class="caps">{text}</span>{#if help}<button class="help" aria-label="About {text}">{@render question()}</button>{/if}</span>
 {/snippet}
 
-<div class="composite" class:shaded-footer={alternates.shadedFooter} class:round={alternates.roundRadius} class:circle-icons={alternates.circleIcons} class:full-checkbox={alternates.fullHeightCheckbox} class:normal-case={alternates.normalCaseButtons}>
+<div class="composite" class:shaded-footer={alternates.shadedFooter} class:round={alternates.roundRadius} class:circle-icons={alternates.circleIcons} class:normal-case={alternates.normalCaseButtons}>
 	<section class="surface">
 		<header class="head">
 			{@render title('Curves')}
@@ -60,7 +60,7 @@
 					<button aria-pressed="false">EQ curve</button>
 				</div>
 				{@render selectField('Smoothing', ['1/6 octave', '1/3 octave', 'Psychoacoustic'])}
-				<label class="check"><input type="checkbox" checked /> Line up at 0 dB</label>
+				<button class="toggle" aria-pressed={lineUp} onclick={() => (lineUp = !lineUp)}>Line up at 0 dB</button>
 			</div>
 		</div>
 		<footer class="foot">
@@ -114,6 +114,8 @@
 		--space-inline: 8px;
 		--fieldset-pad: 12px;
 		--legend-gap: 6px;
+		/* As tall as the help button beside the title. */
+		--legend-height: 16px;
 		--r-small: 5px;
 		--r: 8px;
 		--r-card: 14px;
@@ -231,11 +233,12 @@
 	.shaded-footer .foot {
 		background: var(--header-shade);
 	}
+	/* Above and below, the body keeps the same space as between the things stacked in it. */
 	.body {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-stack);
-		padding: var(--pad);
+		padding: var(--space-stack) var(--pad);
 	}
 
 	/* Icon buttons */
@@ -329,13 +332,17 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-stack);
-		padding: 2px var(--fieldset-pad) var(--fieldset-pad);
+		/* The top line runs through the legend's middle, so the space under the line matches the
+		   padding on the other sides. */
+		padding: calc(var(--fieldset-pad) - var(--legend-height) / 2) var(--fieldset-pad) var(--fieldset-pad);
 		border: 1px solid var(--border);
 		border-radius: max(var(--r), calc(var(--r-card) - var(--pad)));
 	}
 	/* Like a panel's title, the legend's text lines up with the text inside the boxes below it. */
 	legend {
+		height: var(--legend-height);
 		padding: 0 var(--legend-gap);
+		line-height: var(--legend-height);
 	}
 
 	.inset {
@@ -412,6 +419,7 @@
 
 	/* Plain case for text buttons and segments, leaving small caps to titles. */
 	.normal-case .foot button,
+	.normal-case .toggle,
 	.normal-case .segmented button {
 		font-size: var(--text-detail);
 		letter-spacing: normal;
@@ -458,51 +466,19 @@
 		color: var(--accent);
 	}
 
-	/* Checkbox */
-	.check {
-		display: flex;
-		align-items: center;
-		gap: var(--space-inline);
-		cursor: pointer;
+	/* A toggle is a button that stays on. On, it takes the accent outline, with no fill. */
+	.toggle {
+		align-self: flex-start;
+		color: var(--muted);
 	}
-	.check input {
-		appearance: none;
-		position: relative;
-		width: 16px;
-		height: 16px;
-		margin: 0;
-		border-radius: var(--r-small);
-		cursor: pointer;
-	}
-	.full-checkbox .check input {
-		width: var(--row);
-		height: var(--row);
-		border-radius: var(--r);
-	}
-	.full-checkbox .check input:checked::after {
-		left: 8.5px;
-		top: 4.5px;
-		width: 5px;
-		height: 10px;
-	}
-	.check input:checked {
-		background: var(--accent);
+	.toggle[aria-pressed='true'] {
 		border-color: var(--accent);
-	}
-	.check input:checked::after {
-		content: '';
-		position: absolute;
-		left: 4.5px;
-		top: 1.5px;
-		width: 4px;
-		height: 8px;
-		border-right: 2px solid var(--on-accent);
-		border-bottom: 2px solid var(--on-accent);
-		transform: rotate(45deg);
+		color: var(--accent);
 	}
 
 	/* Text buttons */
-	.foot button {
+	.foot button,
+	.toggle {
 		height: var(--row);
 		padding: 0 10px;
 		font-size: var(--caps-size);
