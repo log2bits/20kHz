@@ -174,7 +174,10 @@
 		align-items: center;
 		gap: 6px;
 	}
+	/* Trimmed to the capitals, so centering lines up the letters themselves with the help
+	   button, not the room kept below for descenders. */
 	.caps {
+		text-box: trim-both cap alphabetic;
 		font-size: var(--caps-size);
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
@@ -199,6 +202,10 @@
 	.unit {
 		color: var(--faint);
 		font-size: var(--text-small);
+	}
+	/* Digits are as tall as capitals, so the count centers like the title beside it. */
+	.count {
+		text-box: trim-both cap alphabetic;
 	}
 
 	/* Docked and floating panels share one surface, header, body and footer. */
