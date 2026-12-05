@@ -123,7 +123,6 @@
 			.map((filter, slot): Handle => ({ slot, label: String(slot + 1), frequency: filter.frequency, gain: filter.gain, locked: studio.isLocked(slot) }))
 			.filter((handle) => byHand || !isIdle(shownFilters[handle.slot]) || handle.slot === studio.selectedSlot),
 	);
-	const idleCount = $derived(shownFilters.filter(isIdle).length);
 	/** The range that fits every curve, filter and handle on the main graph, with room to spare. */
 	const fittedMainDomain = $derived.by((): [number, number] => {
 		let low = -MIN_RANGE_DB;
@@ -165,12 +164,7 @@
 			if (shownFilters.length === 0) return 'Click a name below the graph to hide or show it. Pick a measurement and a target under the graph to fit an EQ.';
 			return byHand ? 'No target yet, so filters only move by hand. Drag a number to move one, scroll on it to change Q.' : '';
 		}
-		const parts = [compare(report.before_stats, report.after_stats)];
-		parts.push(`max EQ ${report.max_eq_db >= 0 ? '+' : ''}${report.max_eq_db.toFixed(1)} dB`);
-		if (studio.inputs.profile?.preamp) parts.push(`preamp ${report.preamp.toFixed(1)} dB`);
-		parts.push(`volume ${report.volume_change_db >= 0 ? '+' : ''}${report.volume_change_db.toFixed(1)} dB`);
-		if (idleCount > 0) parts.push(`${idleCount} unused`);
-		return `${parts.join(', ')}. Drag a number to pin a filter there, scroll on it to change Q.`;
+		return `${compare(report.before_stats, report.after_stats)}. Drag a number to pin a filter there, scroll on it to change Q.`;
 	});
 
 	function creditFor(meta: CurveMeta): string {

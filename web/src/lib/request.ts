@@ -13,12 +13,17 @@ export const VOLUME_LABELS: Record<AppVolume, string> = {
 	keep_volume: 'Keep the volume the same',
 };
 
-/** Common mixes of filter types, for devices that let any filter be any type. */
-export const FILTER_MIXES = [
-	{ label: 'Any mix', limits: { peak: null, low_shelf: null, high_shelf: null } },
-	{ label: 'Peaks, up to 1 shelf each', limits: { peak: null, low_shelf: 1, high_shelf: 1 } },
-	{ label: 'Peaks only', limits: { peak: null, low_shelf: 0, high_shelf: 0 } },
-] satisfies { label: string; limits: Required<TypeLimits> }[];
+/** What each volume mode does, with and without a preamp. */
+export const VOLUME_HINTS: Record<AppVolume, { preamp: string; none: string }> = {
+	avoid_clipping: {
+		preamp: "The preamp takes the EQ's highest point down to 0 dB.",
+		none: 'No preamp, so the filters only cut.',
+	},
+	keep_volume: {
+		preamp: 'The preamp makes up what the filters add or take away.',
+		none: 'No preamp, so the filters are fitted to average 0 dB.',
+	},
+};
 
 export const GOAL_LABELS: Record<GoalMode, string> = {
 	bounds_center: 'Bounds, pull to center',

@@ -1,7 +1,7 @@
 // Hand edits to a device profile. Every edit works on the expanded slot list, and the result
 // is always a per-slot profile.
 
-import type { DeviceProfile, Filter, Slot, SlotType, ValueRange } from './types';
+import type { DeviceProfile, Filter, Slot, SlotType, TypeLimits, ValueRange } from './types';
 
 export const SLOT_TYPE_LABELS: Record<SlotType, string> = { peak: 'Peak', low_shelf: 'Low shelf', high_shelf: 'High shelf' };
 export const SLOT_TYPES = Object.keys(SLOT_TYPE_LABELS) as SlotType[];
@@ -107,4 +107,22 @@ export function filterForNewSlot(slot: Slot, filters: Filter[], type: SlotType):
 	}
 	const frequency = clampTo(slot.fc, Math.exp((edges[widest] + edges[widest + 1]) / 2));
 	return { type, frequency, gain: 0, q: clampTo(slot.q, type === 'peak' ? PEAK_Q : SHELF_Q) };
+}
+
+/** A preset ready to use. Any filter can be any type, since the solver picks types within
+ *  the type limits, and the table can switch one by hand. */
+export function editableProfile(profile: DeviceProfile): DeviceProfile {
+	return { ...profile, type_choices: [...SLOT_TYPES] };
+}
+
+/** The shelf limits a preset starts with. An app that lets any filter be any type and lists
+ *  only peaks starts with no limits. Otherwise its own layout sets them, like no shelves for
+ *  Logitech G Hub or one of each for a 2-shelf layout. Peaks are never limited, so raising
+ *  the most filters adds peaks. */
+export function presetTypeLimits(profile: DeviceProfile): Required<TypeLimits> {
+	const slots = slotsOf(profile);
+	const allPeaks = slots.every((slot) => slot.type === 'peak');
+	if ((profile.type_choices?.length ?? 0) > 0 && allPeaks) return { peak: null, low_shelf: null, high_shelf: null };
+	const count = (type: SlotType) => slots.filter((slot) => slot.type === type).length;
+	return { peak: null, low_shelf: count('low_shelf'), high_shelf: count('high_shelf') };
 }

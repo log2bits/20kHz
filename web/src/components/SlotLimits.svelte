@@ -1,20 +1,11 @@
 <script lang="ts">
 	import RangeInput from './RangeInput.svelte';
-	import { SLOT_TYPE_LABELS, SLOT_TYPES } from '../lib/profileEdit';
-	import type { Slot, SlotType } from '../lib/types';
+	import type { Slot } from '../lib/types';
 
 	let { limits, onchange }: { limits: Slot; onchange: (next: Slot) => void } = $props();
 </script>
 
 <div class="limits">
-	<label class="type">
-		<span>Type</span>
-		<select value={limits.type} onchange={(event) => onchange({ ...limits, type: event.currentTarget.value as SlotType })}>
-			{#each SLOT_TYPES as type (type)}
-				<option value={type}>{SLOT_TYPE_LABELS[type]}</option>
-			{/each}
-		</select>
-	</label>
 	<div class="columns" aria-hidden="true"><span></span><span></span><span>min</span><span>max</span><span>step</span></div>
 	<RangeInput label="Hz" range={limits.fc} onchange={(fc) => onchange({ ...limits, fc })} />
 	<RangeInput label="dB" range={limits.gain} onchange={(gain) => onchange({ ...limits, gain })} />
@@ -27,18 +18,6 @@
 		flex-direction: column;
 		gap: 4px;
 		font-size: 12px;
-	}
-	.type {
-		display: grid;
-		grid-template-columns: 2.6em minmax(0, 12em);
-		gap: 4px;
-		align-items: center;
-		color: var(--text-secondary);
-	}
-	.type select {
-		font: inherit;
-		padding: 3px 4px;
-		height: 26px;
 	}
 	/* Same columns as RangeInput, so the headings sit over the inputs. */
 	.columns {

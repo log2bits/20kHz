@@ -1,24 +1,36 @@
 <script lang="ts">
-	import DeviceBar from './DeviceBar.svelte';
-	import DeviceEditor from './DeviceEditor.svelte';
-	import FitOptions from './FitOptions.svelte';
 	import FloatingPanel from './FloatingPanel.svelte';
 	import FilterTable from './FilterTable.svelte';
+	import ParametersPanel from './ParametersPanel.svelte';
+	import StatsPanel from './StatsPanel.svelte';
 	import type { BoundsMode, Library } from '../lib/library.svelte';
-	import type { Setup } from '../lib/setup.svelte';
+	import { slotsOf } from '../lib/profileEdit';
+	import { VOLUME_HINTS, VOLUME_LABELS, type AppVolume } from '../lib/request';
+	import { CUSTOM_PROFILE, type Setup } from '../lib/setup.svelte';
 	import type { Studio } from '../lib/studio.svelte';
+	import type { DeviceProfile } from '../lib/types';
 
-	/** The EQ under the graph: which curve to move toward which, the device, and its filters. */
+	/** The EQ under the graph: which curve to move toward which, the preset it fills in, and its filters. */
 	let { studio, setup, library }: { studio: Studio; setup: Setup; library: Library } = $props();
 
-	const DEVICE_PANEL_ID = 'device-settings';
-	const FIT_PANEL_ID = 'fit-options';
-	let showDevice = $state(false);
-	let showFit = $state(false);
+	const PARAMETERS_PANEL_ID = 'eq-parameters';
+	const STATS_PANEL_ID = 'eq-stats';
+	let showParameters = $state(false);
+	let showStats = $state(false);
+
+	/** A graphic EQ's every band has one frequency it can't leave. */
+	const isFixedBands = (candidate: DeviceProfile) => slotsOf(candidate).every((slot) => !Array.isArray(slot.fc) && slot.fc.values.length === 1);
+	const PRESET_GROUPS = [
+		{ label: 'Parametric', matches: (candidate: DeviceProfile) => !isFixedBands(candidate) },
+		{ label: 'Fixed bands (graphic EQ)', matches: isFixedBands },
+	];
 
 	const curves = $derived(library.items.filter((item) => item.kind === 'curve'));
 	const target = $derived(library.target);
 	const canAdd = $derived(studio.curves !== null && library.measurement !== undefined && target !== undefined);
+	const profile = $derived(setup.profile);
+	const volume = $derived(studio.inputs.volume);
+	const volumeHint = $derived(profile ? VOLUME_HINTS[volume][profile.preamp ? 'preamp' : 'none'] : '');
 </script>
 
 <section class="eq-panel" aria-label="EQ">
@@ -52,20 +64,41 @@
 					</select>
 				</label>
 			{/if}
+			<label class="field">
+				<span>Preset</span>
+				<select value={setup.profileName} onchange={(event) => setup.chooseProfile(event.currentTarget.value)} title="Fills in the parameters for a device or app. All of them stay editable.">
+					<option value="" disabled>Pick a device or app</option>
+					{#each PRESET_GROUPS as group (group.label)}
+						<optgroup label={group.label}>
+							{#each setup.allProfiles.filter(group.matches) as option (option.name)}
+								<option value={option.name}>{option.name}</option>
+							{/each}
+						</optgroup>
+					{/each}
+					<option value={CUSTOM_PROFILE}>{profile && setup.profileName === CUSTOM_PROFILE ? 'Custom' : 'Custom, start blank'}</option>
+				</select>
+			</label>
+			<label class="field">
+				<span>Volume</span>
+				<select class="volume" value={volume} title={volumeHint} onchange={(event) => studio.update({ volume: event.currentTarget.value as AppVolume })}>
+					{#each Object.entries(VOLUME_LABELS) as [mode, label] (mode)}
+						<option value={mode}>{label}</option>
+					{/each}
+				</select>
+			</label>
 			<div class="buttons">
-				<button class:on={showFit} popovertarget={FIT_PANEL_ID} aria-expanded={showFit}>Fit options</button>
+				<button class:on={showParameters} popovertarget={PARAMETERS_PANEL_ID} aria-expanded={showParameters}>Parameters</button>
+				<button class:on={showStats} popovertarget={STATS_PANEL_ID} aria-expanded={showStats}>Stats</button>
 				<button onclick={() => library.addFromEq('after')} disabled={!canAdd} title="Add the measurement after this EQ to the curve list">Add result</button>
 				<button onclick={() => library.addFromEq('eq')} disabled={!canAdd} title="Add the EQ's own curve to the curve list">Add EQ</button>
-				<button class:on={showDevice} popovertarget={DEVICE_PANEL_ID} aria-expanded={showDevice}>Device settings</button>
 			</div>
-			<FloatingPanel id={FIT_PANEL_ID} title="Fit options" width={460} bind:open={showFit}>
-				<FitOptions {studio} />
+			<FloatingPanel id={PARAMETERS_PANEL_ID} title="Parameters" width={560} bind:open={showParameters}>
+				<ParametersPanel {studio} {setup} />
 			</FloatingPanel>
-			<FloatingPanel id={DEVICE_PANEL_ID} title="Device settings" width={680} bind:open={showDevice}>
-				<DeviceEditor {setup} />
+			<FloatingPanel id={STATS_PANEL_ID} title="Stats" width={380} bind:open={showStats}>
+				<StatsPanel {studio} />
 			</FloatingPanel>
 		</div>
-		<DeviceBar {studio} {setup} />
 	</header>
 	<div class="table-scroll">
 		{#if setup.profile}
@@ -87,9 +120,6 @@
 		border-radius: var(--radius);
 	}
 	header {
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
 		padding: 10px 14px;
 		border-bottom: 1px solid var(--grid);
 	}
@@ -114,9 +144,12 @@
 	select {
 		height: 30px;
 		box-sizing: border-box;
-		width: 16em;
+		width: 13em;
 		max-width: 100%;
 		font-size: 13px;
+	}
+	.volume {
+		width: auto;
 	}
 	/* The buttons sit at the far right of the row when there's room. */
 	.buttons {

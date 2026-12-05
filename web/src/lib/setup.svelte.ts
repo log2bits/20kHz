@@ -3,8 +3,8 @@
 
 import { checkProfile } from './core';
 import type { Studio } from './studio.svelte';
-import { blankProfile, filterForNewSlot, moveItem, slotLike, slotsOf, withSlots } from './profileEdit';
-import type { DeviceProfile, Filter, NamedCurve, Slot } from './types';
+import { blankProfile, editableProfile, filterForNewSlot, moveItem, presetTypeLimits, slotLike, slotsOf, withSlots } from './profileEdit';
+import type { DeviceProfile, Filter, NamedCurve, Slot, ValueRange } from './types';
 
 /** The device menu's entry for a profile built or changed by hand. */
 export const CUSTOM_PROFILE = 'custom';
@@ -41,7 +41,12 @@ export class Setup {
 	chooseProfile(name: string): void {
 		this.profileName = name;
 		const chosen = name === CUSTOM_PROFILE ? blankProfile() : this.allProfiles.find((profile) => profile.name === name);
-		this.studio.update({ profile: chosen ? structuredClone($state.snapshot(chosen)) : null });
+		if (!chosen) {
+			this.studio.update({ profile: null });
+			return;
+		}
+		const profile = structuredClone($state.snapshot(chosen)) as DeviceProfile;
+		this.studio.update({ profile: editableProfile(profile), typeLimits: presetTypeLimits(profile) });
 	}
 
 	/** Applies a hand edit. `sources[i]` is the old slot new slot i came from, or null. */
@@ -65,6 +70,11 @@ export class Setup {
 		const slots = this.slots;
 		slots[index] = slot;
 		this.edit(withSlots(this.profile, slots), this.unchangedSlots());
+	}
+
+	/** Sets one of the limits, Hz, dB or Q, to the same range on every filter. */
+	setEveryRange(field: 'fc' | 'gain' | 'q', range: ValueRange): void {
+		if (this.profile) this.edit(withSlots(this.profile, this.slots.map((slot) => ({ ...slot, [field]: structuredClone(range) }))), this.unchangedSlots());
 	}
 
 	setEverySlot(slot: Slot): void {

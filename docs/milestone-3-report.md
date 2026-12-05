@@ -278,3 +278,23 @@ Now an EQ already solved for the same device carries over. Its pins stay, the ne
 Carrying the EQ over turned up a core bug. A warm start kept its filters' types even past the limits, so switching to Peaks only kept the old low shelves. Their fit was good enough to win. A warm start now keeps types biggest filter first while each type has room, and parks the rest. A new regression test warm-starts a peaks-only solve from an any-mix answer and checks that no shelves come back.
 
 Checked in headless Chromium by sampling every frame through a Volume change. The rows and gains hold still until the one swap at the end. The filter mix, flat reference and example tests all pass with no console errors, and so do all the Rust tests.
+
+## One Parameters panel, one Stats panel
+
+Settings were spread over the device row, Device settings and Fit options, with some in two places. A preset also hid settings it didn't fill in, like the filter types on Logitech G Hub. Now the EQ panel's row is Measurement, Target, Preset, Volume, then four buttons: Parameters, Stats, Add result and Add EQ. Parameters and Stats open floating panels.
+
+**Parameters** holds everything a preset fills in, and all of it shows for every preset:
+
+- Most filters, and the most peaks, low shelves and high shelves. Empty is no limit. The filter types menu is gone, so these four boxes are always there.
+- Sample rate and Has a preamp.
+- Every filter's Hz, dB and Q range, with min, max and step. When a preset gives its filters different ranges, like Nothing X's bands, these show the span of them all and a note says a change sets every filter. A filter's Limits button still sets just that one.
+- The fit settings: fit up to, where shelves split, the Q ranges the solver gives peaks and shelves, and the seed.
+- Upload and save a preset JSON.
+
+**Stats** shows the volume change, the preamp when there is one, the EQ's highest point and average, filters in use, the share outside the bounds or tolerance before and after, the error SD before and after, and the solve time. The volume mode's one-line explanation sits under them. The graph's stats line keeps only the before and after fit.
+
+A preset now pre-fills values and never hides one. Picking a preset lets every filter be any type, since the solver picks types and the table can switch one. The preset's own layout fills in the shelf limits instead. Logitech G Hub and Nothing X start at 0 of each shelf, a 2-shelf layout starts at 1 of each, and an open app like Equalizer APO starts with no limits. Peaks are never limited by a preset, so raising Most filters adds peaks. Equalizer APO and Peace take as many filters as you like, so both now start at 20. Peace was 1 shelf, 8 peaks and 1 shelf, which was only AutoEQ's layout, so it's now 20 filters like Equalizer APO.
+
+Removed: the filter types menu, max boost, the "types a filter can switch to" checkboxes, the "limits for every filter" section in Device settings, the type menu in a filter's Limits panel, and List by frequency. Filters are always listed by frequency, and dragging a row still keeps the order you give it.
+
+Checked in headless Chromium. On the Logitech bounds example, Parameters shows 10 filters with no shelves, 48 kHz, no preamp, -6 to +6 dB and Q 0.2 to 6. Allowing 1 low shelf there re-solves with one, and the panel stays open. Equalizer APO shows 20 filters and no type limits. Nothing X shows its span note. Stats lists its rows. No sideways scroll at 1500 or 390 px and no console errors. All the Rust tests pass.

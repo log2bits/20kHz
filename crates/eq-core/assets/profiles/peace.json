@@ -7,17 +7,6 @@
 		"low_shelf",
 		"high_shelf"
 	],
-	"notes": "Peace is a front end for Equalizer APO, so it has the same open limits. AutoEQ uses 2 shelves and 8 peaks.",
-	"slots": [
-		{"type": "low_shelf", "fc": [20, 20000], "gain": [-30, 30], "q": [0.05, 20]},
-		{"type": "peak", "fc": [20, 20000], "gain": [-30, 30], "q": [0.05, 20]},
-		{"type": "peak", "fc": [20, 20000], "gain": [-30, 30], "q": [0.05, 20]},
-		{"type": "peak", "fc": [20, 20000], "gain": [-30, 30], "q": [0.05, 20]},
-		{"type": "peak", "fc": [20, 20000], "gain": [-30, 30], "q": [0.05, 20]},
-		{"type": "peak", "fc": [20, 20000], "gain": [-30, 30], "q": [0.05, 20]},
-		{"type": "peak", "fc": [20, 20000], "gain": [-30, 30], "q": [0.05, 20]},
-		{"type": "peak", "fc": [20, 20000], "gain": [-30, 30], "q": [0.05, 20]},
-		{"type": "peak", "fc": [20, 20000], "gain": [-30, 30], "q": [0.05, 20]},
-		{"type": "high_shelf", "fc": [20, 20000], "gain": [-30, 30], "q": [0.05, 20]}
-	]
+	"notes": "Peace is a front end for Equalizer APO, so it has the same open limits and takes as many filters as you like.",
+	"slots": {"count": 20, "type": "peak", "fc": [20, 20000], "gain": [-30, 30], "q": [0.05, 20]}
 }

@@ -321,7 +321,7 @@ mod tests {
 		let apo = builtin_profile("equalizer apo").unwrap();
 		let switched = apo.with_slot_type(0, SlotType::LowShelf).unwrap();
 		let slots = switched.slots();
-		assert_eq!(slots.len(), 10);
+		assert_eq!(slots.len(), 20);
 		assert_eq!(slots[0].slot_type, SlotType::LowShelf);
 		assert_eq!(slots[0].q, apo.slots()[0].q);
 		assert_eq!(slots[1], apo.slots()[1]);

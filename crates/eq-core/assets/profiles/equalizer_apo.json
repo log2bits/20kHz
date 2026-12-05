@@ -8,5 +8,5 @@
 		"high_shelf"
 	],
 	"notes": "Equalizer APO has no limits on frequency, gain or Q, so these only keep filters inside 20 Hz to 20 kHz, +-30 dB and Q 0.05 to 20.",
-	"slots": {"count": 10, "type": "peak", "fc": [20, 20000], "gain": [-30, 30], "q": [0.05, 20]}
+	"slots": {"count": 20, "type": "peak", "fc": [20, 20000], "gain": [-30, 30], "q": [0.05, 20]}
 }
