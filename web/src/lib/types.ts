@@ -114,6 +114,13 @@ export interface TypeLimits {
 	high_shelf?: number | null;
 }
 
+/** How measurements of one headphone disagree, in dB: the spread the error shapes leave
+ *  over, and the shapes themselves, each one typical error of its kind. */
+export interface MeasurementError {
+	leftover: Curve;
+	shapes: Curve[];
+}
+
 export interface SolveOptions {
 	fit_limits?: FitLimits;
 	/** Lets the solver pick each filter's type, for a profile with type choices. */
@@ -122,6 +129,8 @@ export interface SolveOptions {
 	fit_range?: [number, number];
 	volume?: Volume;
 	band_weight?: number;
+	/** Lets the fit ignore misses that look like measurement error. */
+	measurement_error?: MeasurementError;
 }
 
 export interface SolveRequest {

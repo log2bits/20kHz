@@ -3,7 +3,7 @@
 // the first time someone adds a measurement.
 
 import { MeasurementDatabase } from '../wasm/eq_wasm.js';
-import type { Curve } from './types';
+import type { Curve, MeasurementError } from './types';
 
 const DATABASE_URL = `${import.meta.env.BASE_URL}db/`;
 const CATALOG_FILE = 'catalog.json.zst';
@@ -129,13 +129,20 @@ async function fetchBytes(name: string): Promise<Uint8Array | null> {
 	return new Uint8Array(await response.arrayBuffer());
 }
 
+/** How measurements of one headphone disagree. `total` is the whole spread per frequency, in
+ *  dB, for drawing. `error` is the same spread split into shapes, for the solver. */
+export interface MeasurementSpread {
+	total: Curve;
+	error: MeasurementError;
+}
+
 export class MeasurementDb {
 	status = $state<Status>('loading');
 	totals = $state<Totals | null>(null);
 	/** Targets and bounds. Dev-only ones, which can't ship yet, only show on the dev server. */
 	targets = $state.raw<DatabaseTarget[]>([]);
-	/** How far measurements of one headphone typically sit apart, per category, in dB. */
-	spreads = $state.raw<Partial<Record<ProductCategory, Curve>>>({});
+	/** How measurements of one headphone disagree, per category. */
+	spreads = $state.raw<Partial<Record<ProductCategory, MeasurementSpread>>>({});
 	/** Every DF the sites publish, each distinct curve once. */
 	diffuseFields = $state.raw<DatabaseDf[]>([]);
 	error = $state('');
@@ -156,8 +163,11 @@ export class MeasurementDb {
 			const targets: DatabaseTarget[] = JSON.parse(this.database.targets());
 			const shipped = targets.filter((target) => import.meta.env.DEV || !target.dev_only);
 			this.targets = shipped.filter((target) => target.kind !== 'spread');
-			const spreads: Partial<Record<ProductCategory, Curve>> = {};
-			for (const target of shipped.filter((target) => target.kind === 'spread')) spreads[target.category] = this.targetCurves(target.target).curves[0];
+			const spreads: Partial<Record<ProductCategory, MeasurementSpread>> = {};
+			for (const target of shipped.filter((target) => target.kind === 'spread')) {
+				const [total, leftover, ...shapes] = this.targetCurves(target.target).curves;
+				spreads[target.category] = { total, error: { leftover, shapes } };
+			}
 			this.spreads = spreads;
 			this.status = 'ready';
 		} catch (error) {

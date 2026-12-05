@@ -10,6 +10,7 @@ import { adjustmentCurve, hasAdjustments, NO_ADJUSTMENTS, type Adjustments } fro
 import type { Inputs } from './request';
 import type { Setup } from './setup.svelte';
 import type { Studio } from './studio.svelte';
+import type { MeasurementSpread } from './database.svelte';
 import type { Curve, CurveMeta } from './types';
 
 export const NO_COMPENSATION = 'none';
@@ -83,8 +84,8 @@ export interface EqChoice {
 	measurementId: string | null;
 	/** A curve to match, or bounds to land inside. */
 	targetId: string | null;
-	/** Fit a target curve only as closely as measurements of one headphone agree, instead of
-	 *  exactly. */
+	/** Let the fit ignore misses that look like measurement error, instead of fitting the
+	 *  target or bounds exactly. */
 	withinError: boolean;
 }
 
@@ -101,8 +102,8 @@ export function isLine(item: LibraryItem | undefined): item is LineItem {
 export class Library {
 	items = $state<LibraryItem[]>([]);
 	eq = $state<EqChoice>({ measurementId: null, targetId: null, withinError: true });
-	/** How far measurements of one headphone sit apart, per category, from the database. */
-	spreads = $state.raw<Partial<Record<SpreadCategory, Curve>>>({});
+	/** How measurements of one headphone disagree, per category, from the database. */
+	spreads = $state.raw<Partial<Record<SpreadCategory, MeasurementSpread>>>({});
 	/** The curve drawn as 0 dB, with every other curve shown relative to it. */
 	flatId = $state<string | null>(null);
 	/** The item whose settings are open, if any. */
@@ -117,7 +118,7 @@ export class Library {
 		const lines = this.items.filter((item) => item.kind !== 'bounds').map((item) => ({ id: item.id, values: this.drawn.get(item.id)?.values ?? NO_VALUES }));
 		return colorsByStart(lines);
 	});
-	/** The bounds a target curve becomes, as drawn, when it's fit within the spread. */
+	/** The target plus or minus the measurement spread, as drawn, when it's fit within error. */
 	readonly goalBand = $derived.by((): { upper: number[]; lower: number[] } | null => {
 		const goal = this.target;
 		if (!isLine(goal)) return null;
@@ -349,15 +350,19 @@ export class Library {
 		this.flatId = this.flatId === id ? null : id;
 	}
 
-	/** The spread either side of a target, at `frequencies`, or null when it's fit exactly.
-	 *  It's the measurement's kind of headphone that counts, then the target's. */
-	private spreadAt(frequencies: number[], targetKind: string): number[] | null {
+	/** The measurement spread to fit within, or null when it's fit exactly. It's the
+	 *  measurement's kind of headphone that counts, then the goal's. */
+	private spreadFor(goalKind: string): MeasurementSpread | null {
 		if (!this.eq.withinError) return null;
 		const measurement = this.measurement;
-		const kind = measurement ? this.curveOf(measurement).meta.kind : targetKind;
-		const spread = this.spreads[kind === 'iem' ? 'iem' : 'headphones'];
-		if (!spread) return null;
-		return resample(spread.frequencies, spread.values, frequencies);
+		const kind = measurement ? this.curveOf(measurement).meta.kind : goalKind;
+		return this.spreads[kind === 'iem' ? 'iem' : 'headphones'] ?? null;
+	}
+
+	/** The whole spread either side of a target, at `frequencies`, or null when it's fit exactly. */
+	private spreadAt(frequencies: number[], targetKind: string): number[] | null {
+		const total = this.spreadFor(targetKind)?.total;
+		return total ? resample(total.frequencies, total.values, frequencies) : null;
 	}
 
 	/** Hands the EQ's picks to the solver. */
@@ -372,20 +377,17 @@ export class Library {
 			lower: null,
 			target: null,
 			goalDf: goal ? snapshot(this.dfCurve(goal)) : null,
+			measurementError: null,
 		};
 		if (goal?.kind === 'bounds') {
-			Object.assign(change, { goalMode: BOUNDS_GOAL, upper: snapshot(goal.upper.curve), lower: snapshot(goal.lower.curve) });
+			const upper = snapshot(goal.upper.curve)!;
+			const lower = snapshot(goal.lower.curve)!;
+			Object.assign(change, { goalMode: BOUNDS_GOAL, upper, lower, measurementError: this.spreadFor(upper.meta.kind)?.error ?? null });
 		} else if (goal) {
 			const target = snapshot(this.curveOf(goal))!;
-			const spread = this.spreadAt(target.frequencies, target.meta.kind);
-			if (spread) {
-				const shifted = (sign: number): Curve => ({ ...target, values: target.values.map((value, index) => value + sign * spread[index]) });
-				Object.assign(change, { goalMode: BOUNDS_GOAL, upper: shifted(1), lower: shifted(-1) });
-			} else {
-				// Match smooths the target like the measurement, so two measured headphones compare
-				// fairly. A target curve is already smooth, so it hardly changes.
-				Object.assign(change, { goalMode: 'match', target });
-			}
+			// Match smooths the target like the measurement, so two measured headphones compare
+			// fairly. A target curve is already smooth, so it hardly changes.
+			Object.assign(change, { goalMode: 'match', target, measurementError: this.spreadFor(target.meta.kind)?.error ?? null });
 		}
 		this.studio.update(change);
 	}

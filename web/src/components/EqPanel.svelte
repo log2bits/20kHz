@@ -55,12 +55,12 @@
 					{/each}
 				</select>
 			</label>
-			{#if isLine(target)}
+			{#if target}
 				<label
 					class="field"
-					title="Measurements of the same headphone disagree by unit, seal and rig, mostly in the treble. Within measurement error, the EQ doesn't chase differences smaller than that."
+					title="Measurements of the same headphone disagree by unit, seal and rig, mostly in the treble and in a few typical shapes. Within measurement error, the EQ doesn't chase misses that look like that."
 				>
-					<span>Fit the target</span>
+					<span>{isLine(target) ? 'Fit the target' : 'Fit the bounds'}</span>
 					<select class="fit" value={library.eq.withinError ? 'within' : 'exact'} onchange={(event) => library.setEq({ withinError: event.currentTarget.value === 'within' })}>
 						<option value="exact">Exactly</option>
 						<option value="within">Within measurement error</option>
