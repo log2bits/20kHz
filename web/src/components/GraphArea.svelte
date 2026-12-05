@@ -83,11 +83,19 @@
 		})),
 	);
 
-	const mainBands = $derived(
-		drawnItems.flatMap(({ item, upper, lower }): Band[] =>
+	const GOAL_BAND_ID = 'goal-spread';
+	const mainBands = $derived.by((): Band[] => {
+		const bands = drawnItems.flatMap(({ item, upper, lower }): Band[] =>
 			upper && lower ? [{ id: item.id, upper, lower, color: library.colorOf(item), hidden: item.display === 'hidden', opacity: opacityOf(item.display) }] : [],
-		),
-	);
+		);
+		const goal = library.target;
+		const spread = library.goalBand;
+		if (goal && spread) {
+			const color = library.colorOf(goal);
+			bands.push({ id: GOAL_BAND_ID, upper: relative(spread.upper), lower: relative(spread.lower), color, hidden: goal.display === 'hidden', opacity: opacityOf(goal.display) });
+		}
+		return bands;
+	});
 
 	const mainSeries = $derived.by((): Series[] => {
 		const series: Series[] = drawnItems.map(({ item, values }) => {

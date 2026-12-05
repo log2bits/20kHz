@@ -3,7 +3,7 @@
 	import FilterTable from './FilterTable.svelte';
 	import ParametersPanel from './ParametersPanel.svelte';
 	import StatsPanel from './StatsPanel.svelte';
-	import { isLine, type BoundsMode, type Library } from '../lib/library.svelte';
+	import { isLine, SPREAD_WIDTHS, type BoundsMode, type Library } from '../lib/library.svelte';
 	import { slotsOf } from '../lib/profileEdit';
 	import { VOLUME_HINTS, VOLUME_LABELS, type AppVolume } from '../lib/request';
 	import { CUSTOM_PROFILE, type Setup } from '../lib/setup.svelte';
@@ -57,7 +57,17 @@
 					{/each}
 				</select>
 			</label>
-			{#if target?.kind === 'bounds'}
+			{#if isLine(target)}
+				<label class="field" title="How much the many measurements of one headphone disagree at each frequency. Fitting within it leaves alone what nobody can pin down, mostly treble.">
+					<span>Fit the target</span>
+					<select value={library.eq.spreadWidth} onchange={(event) => library.setEq({ spreadWidth: Number(event.currentTarget.value) })}>
+						{#each SPREAD_WIDTHS as [width, label] (width)}
+							<option value={width}>{label}</option>
+						{/each}
+					</select>
+				</label>
+			{/if}
+			{#if target?.kind === 'bounds' || (isLine(target) && library.goalBand)}
 				<label class="field">
 					<span>Inside the bounds</span>
 					<select value={library.eq.boundsMode} onchange={(event) => library.setEq({ boundsMode: event.currentTarget.value as BoundsMode })}>

@@ -109,12 +109,15 @@ fn is_one(count: &u32) -> bool {
 pub enum TargetKind {
 	Curve,
 	Bounds,
+	/// How far apart measurements of one headphone typically sit at each frequency, in dB.
+	/// Added either side of a target curve, it makes bounds.
+	Spread,
 }
 
 impl TargetKind {
 	pub fn curve_count(self) -> usize {
 		match self {
-			TargetKind::Curve => 1,
+			TargetKind::Curve | TargetKind::Spread => 1,
 			TargetKind::Bounds => 2,
 		}
 	}

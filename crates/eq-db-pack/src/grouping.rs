@@ -13,6 +13,7 @@ use serde::Deserialize;
 use crate::compensation::{self, Measured};
 use crate::input::{Record, Scrape, SiteInfo, TargetRecord};
 use crate::naming::{self, Brands, ParsedName};
+use crate::spread::{self, Spread};
 
 const PEQDB: &str = "peqdb";
 const PEQDB_URL: &str = "https://peqdb.com/studio/";
@@ -56,6 +57,8 @@ pub struct Grouped {
 	pub site_folders: Vec<String>,
 	pub site_categories: Vec<Category>,
 	pub site_dfs: Vec<Option<Vec<f32>>>,
+	/// How much measurements of one product disagree, per category.
+	pub spreads: Vec<Spread>,
 }
 
 /// One kept measurement, before it gets its place in the catalog.
@@ -215,6 +218,7 @@ pub fn group(
 		.zip(&site_folders)
 		.map(|(site, folder)| site_category(&site.source, sites.iter().find(|info| info.source == site.source && &info.folder == folder)))
 		.collect();
+	let spreads = spread::spreads(&measured, &measurements.product, &compensated.site_dfs);
 	let shapes = mean_shapes(products.len(), &measurements.product, &compensated.shapes);
 	let family_shapes = mean_shapes(family_keys.len(), &products_to_families(&products, &measurements.product), &compensated.shapes);
 	let mut family_measurements = vec![0; family_keys.len()];
@@ -244,6 +248,7 @@ pub fn group(
 		site_folders,
 		site_categories,
 		site_dfs: compensated.site_dfs,
+		spreads,
 	}
 }
 

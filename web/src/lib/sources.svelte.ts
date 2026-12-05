@@ -42,6 +42,14 @@ export class Sources {
 		private setup: Setup,
 	) {}
 
+	/** Loads the database and hands its measurement spreads to the library. */
+	async loadDatabase(): Promise<void> {
+		await this.database.load();
+		const { iem, headphones } = this.database.spreads;
+		this.library.spreads = { iem, headphones };
+		this.library.sync();
+	}
+
 	/** Runs `work` with `id` marked as loading. A failure goes to the library's error line. */
 	private async fetching<T>(id: string, label: string, work: () => Promise<T>): Promise<T | undefined> {
 		if (this.loading.includes(id)) return undefined;

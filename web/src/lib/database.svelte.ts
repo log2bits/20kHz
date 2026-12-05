@@ -56,7 +56,7 @@ export interface DatabaseTarget {
 	/** How many sites publish it. */
 	sites?: number;
 	name: string;
-	kind: 'curve' | 'bounds';
+	kind: 'curve' | 'bounds' | 'spread';
 	category: ProductCategory;
 	credit: string;
 	url?: string;
@@ -115,6 +115,8 @@ export class MeasurementDb {
 	totals = $state<Totals | null>(null);
 	/** Targets and bounds. Dev-only ones, which can't ship yet, only show on the dev server. */
 	targets = $state.raw<DatabaseTarget[]>([]);
+	/** How far measurements of one headphone typically sit apart, per category, in dB. */
+	spreads = $state.raw<Partial<Record<ProductCategory, Curve>>>({});
 	error = $state('');
 	private database: MeasurementDatabase | null = null;
 	private curvesLoading: Promise<void> | null = null;
@@ -130,7 +132,11 @@ export class MeasurementDb {
 			this.database = new MeasurementDatabase(catalog, shapes, targetFile);
 			this.totals = JSON.parse(this.database.totals());
 			const targets: DatabaseTarget[] = JSON.parse(this.database.targets());
-			this.targets = targets.filter((target) => import.meta.env.DEV || !target.dev_only);
+			const shipped = targets.filter((target) => import.meta.env.DEV || !target.dev_only);
+			this.targets = shipped.filter((target) => target.kind !== 'spread');
+			const spreads: Partial<Record<ProductCategory, Curve>> = {};
+			for (const target of shipped.filter((target) => target.kind === 'spread')) spreads[target.category] = this.targetCurves(target.target).curves[0];
+			this.spreads = spreads;
 			this.status = 'ready';
 		} catch (error) {
 			this.error = String(error);

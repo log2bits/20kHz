@@ -7,6 +7,7 @@ mod grouping;
 mod input;
 mod naming;
 mod site_targets;
+mod spread;
 mod targets;
 
 use std::fs;
@@ -20,6 +21,7 @@ use eq_db::grid::GRID_POINTS;
 use eq_db::similar;
 use rayon::prelude::*;
 
+use eq_db::catalog::{Target, TargetKind};
 use input::Scrape;
 use targets::TargetCurves;
 
@@ -34,6 +36,7 @@ pub const TARGETS_FILE: &str = "targets.bin";
 /// into stairs.
 const TARGET_STEP_DB: f32 = 0.02;
 const TARGETS_PER_BLOCK: usize = 64;
+const SPREAD_REPORT_HZ: [f64; 8] = [30.0, 100.0, 500.0, 1000.0, 3000.0, 6000.0, 10000.0, 16000.0];
 
 struct Options {
 	scrape: PathBuf,
@@ -118,7 +121,33 @@ fn run() -> Result<(), String> {
 		from_sites.targets.len(),
 		from_sites.copies_merged
 	);
-	grouped.catalog.targets = listed.targets.into_iter().chain(from_sites.targets).collect();
+	let spreads: Vec<Target> = grouped
+		.spreads
+		.iter()
+		.map(|spread| {
+			let at = |hz: f64| format!("{:.1}", spread.sd_db[eq_db::grid::index_below(hz)]);
+			let report: Vec<String> = SPREAD_REPORT_HZ.iter().map(|&hz| format!("{hz} Hz {}", at(hz))).collect();
+			eprintln!(
+				"{:?} spread from {} products, {} measurements, SD in dB: {}",
+				spread.category,
+				spread.products,
+				spread.measurements,
+				report.join(", ")
+			);
+			Target {
+				name: format!("{:?} measurement spread", spread.category),
+				kind: TargetKind::Spread,
+				category: spread.category,
+				credit: format!("{} products measured on two or more sites", spread.products),
+				url: String::new(),
+				first_curve: target_curves.push(spread.sd_db.clone()),
+				df: None,
+				sites: 1,
+				dev_only: false,
+			}
+		})
+		.collect();
+	grouped.catalog.targets = listed.targets.into_iter().chain(from_sites.targets).chain(spreads).collect();
 	eprintln!(
 		"{} measurements in {} products ({} models), {} peqDB copies of other sources dropped",
 		grouped.catalog.measurement_count(),

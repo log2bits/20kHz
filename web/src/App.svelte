@@ -35,7 +35,7 @@
 			setup.compensations = builtinCompensations();
 			setup.chooseProfile(CUSTOM_PROFILE);
 			coreReady = true;
-			void sources.database.load();
+			void sources.loadDatabase();
 			return loadCatalog().then((entries) => (sources.catalog = entries));
 		})
 		.catch((error) => (loadFailed = String(error)));
