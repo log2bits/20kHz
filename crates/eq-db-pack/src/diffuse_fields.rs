@@ -123,13 +123,17 @@ pub fn published(sites: &[SiteFacts], targets: &[TargetRecord], scrape: &Scrape)
 }
 
 /// Gives each site that publishes no DF the one its rig's sites take off: among sites on the
-/// same rig that publish a DF, the one with the most measurements. A rig no such site uses
-/// gets nothing. Runs after naming, so these sites don't change what a field is called.
+/// same rig that use a DF from that rig's home, the one with the most measurements. A rig no
+/// such site uses gets nothing. Runs after naming, so these sites don't change what a field
+/// is called.
 fn add_rig_fields(published: &mut PublishedFields, sites: &[SiteFacts]) -> Vec<Compensation> {
+	let homes = home_rigs(published, sites);
 	let mut rig_votes: HashMap<&str, HashMap<usize, usize>> = HashMap::new();
 	for (site, facts) in sites.iter().enumerate() {
 		if let (Some(rig), Some(field)) = (facts.only_rig, published.site_field[site]) {
-			*rig_votes.entry(rig).or_default().entry(field).or_default() += facts.measurements;
+			if homes.get(&field) == Some(&rig) {
+				*rig_votes.entry(rig).or_default().entry(field).or_default() += facts.measurements;
+			}
 		}
 	}
 	let rig_fields: HashMap<&str, usize> = rig_votes
@@ -152,6 +156,24 @@ fn add_rig_fields(published: &mut PublishedFields, sites: &[SiteFacts]) -> Vec<C
 		site_compensation.push(compensation);
 	}
 	site_compensation
+}
+
+/// Each field's home rig: the rig most of the sites that take it off measure on. Squig's
+/// stock DF is kept by sites on every rig, but most of them are on a 711, so it only speaks
+/// for the 711.
+fn home_rigs<'a>(published: &PublishedFields, sites: &[SiteFacts<'a>]) -> HashMap<usize, &'a str> {
+	let mut users: HashMap<usize, HashMap<&str, usize>> = HashMap::new();
+	for (site, facts) in sites.iter().enumerate() {
+		if let (Some(rig), Some(field)) = (facts.only_rig, published.site_field[site]) {
+			*users.entry(field).or_default().entry(rig).or_default() += 1;
+		}
+	}
+	users
+		.into_iter()
+		.filter_map(|(field, rigs)| {
+			rigs.into_iter().max_by_key(|&(rig, count)| (count, std::cmp::Reverse(rig))).map(|(rig, _)| (field, rig))
+		})
+		.collect()
 }
 
 pub struct DiffuseFields {
@@ -390,6 +412,29 @@ mod tests {
 		assert_eq!(names, ["KEMAR DF (KB50xx)", "GRAS 43AG DF", "4128 DF (IEC 711)"]);
 		assert!(fields.curves[2].iter().all(|value| (value - 2.0).abs() < 1e-5), "the two 4128 DFs average");
 		assert_eq!(fields.site_df, [Some(0), Some(1), Some(2), Some(2)]);
+	}
+
+	#[test]
+	fn a_df_only_counts_on_its_home_rig() {
+		let sites = [site("A"), site("B"), site("C"), site("D"), site("E")];
+		let rigs = [("iec-60318-4", 10), ("iec-60318-4", 10), ("kemar-kb501x", 187), ("kemar-kb501x", 54), ("kemar-kb501x", 30)];
+		let facts: Vec<SiteFacts> = sites
+			.iter()
+			.zip(rigs)
+			.map(|(site, (rig, measurements))| SiteFacts {
+				site,
+				folder: "/",
+				category: Category::Headphones,
+				rig_label: rig,
+				only_rig: Some(rig),
+				measurements,
+			})
+			.collect();
+		let stock = field(0.0, &[(0, "Diffuse Field"), (1, "Diffuse Field"), (2, "Diffuse Field")]);
+		let kemar = field(1.0, &[(3, "GRAS KEMAR DF")]);
+		let published = PublishedFields { fields: vec![stock, kemar], site_field: vec![Some(0), Some(0), Some(0), Some(1), None] };
+		let result = all(published, &facts);
+		assert_eq!(result.site_df[4], Some(1), "the stock DF's home is the 711, so the KEMAR site with fewer measurements wins");
 	}
 
 	#[test]
