@@ -1,12 +1,13 @@
 :root {
-	/* Catppuccin Mocha. The names after each value are Catppuccin's. */
-	--background: #1e1e2e; /* base */
+	/* Catppuccin Mocha, from its darkest shades for more contrast. The names after each value
+	   are Catppuccin's. */
+	--background: #11111b; /* crust */
 	--panel: #181825; /* mantle */
 	--raised: #313244; /* surface0 */
 	--text: #cdd6f4; /* text */
 	--text-secondary: #bac2de; /* subtext1 */
-	--muted: #7f849c; /* overlay1 */
-	--faint: #6c7086; /* overlay0 */
+	--muted: #a6adc8; /* subtext0 */
+	--faint: #7f849c; /* overlay1 */
 	--grid: #313244; /* surface0 */
 	--border: #45475a; /* surface1 */
 	--before: #fab387; /* peach */
