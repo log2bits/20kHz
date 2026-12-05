@@ -67,6 +67,7 @@ fn orthonormalize(vectors: &mut [Vec<f64>]) {
 }
 
 /// Cyclic Jacobi: eigenvalues, and eigenvectors as columns (`vectors[row][column]`).
+#[allow(clippy::needless_range_loop)] // Index loops read like the textbook algorithm.
 fn symmetric_eigen(mut matrix: Vec<Vec<f64>>) -> (Vec<f64>, Vec<Vec<f64>>) {
 	let size = matrix.len();
 	let mut vectors: Vec<Vec<f64>> = (0..size).map(|i| (0..size).map(|j| if i == j { 1.0 } else { 0.0 }).collect()).collect();
