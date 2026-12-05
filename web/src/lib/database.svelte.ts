@@ -108,8 +108,8 @@ export function databaseDfId(df: DatabaseDf): string {
 /** How far to trust a measurement's DF: the site states it, the guesser picked it, or no one knows. */
 export interface DfStatus {
 	kind: 'verified' | 'guessed' | 'unknown';
-	/** A short label, like "Guess 92%". */
-	label: string;
+	/** For a guess, how sure it is, in percent. */
+	sureness?: number;
 	text: string;
 }
 
@@ -117,17 +117,16 @@ export function dfStatus(info: MeasurementInfo): DfStatus {
 	const rig = info.rig === 'Unknown' ? 'its rig' : `the ${info.rig}`;
 	switch (info.compensation) {
 		case 'rig':
-			return { kind: 'verified', label: 'Verified', text: `Verified DF. ${info.site} says it measures on ${rig}, and this is that rig's DF.` };
+			return { kind: 'verified', text: `Verified DF. ${info.site} says it measures on ${rig}, and this is that rig's DF.` };
 		case 'guessed':
 			return {
 				kind: 'guessed',
-				label: `Guess ${info.guess_sureness}%`,
+				sureness: info.guess_sureness,
 				text: `Guessed DF, ${info.guess_sureness}% sure. No DF is verified for this curve, so an analysis of its shape picked one. Check it in its settings.`,
 			};
 		case 'none':
 			return {
 				kind: 'unknown',
-				label: 'No DF',
 				text: `No DF. None is verified for this curve and the analysis of its shape isn't sure enough to pick one, so it's raw. Pick its rig's DF in its settings.`,
 			};
 	}
@@ -137,19 +136,18 @@ export function targetDfStatus(target: DatabaseTarget): DfStatus {
 	const sureness = target.guess_sureness ?? 0;
 	switch (target.df_source ?? 'compensated') {
 		case 'exact':
-			return { kind: 'verified', label: 'Verified', text: "Verified DF. The target is this DF plus a smooth tilt, so it's drawn on that DF's rig." };
+			return { kind: 'verified', text: "Verified DF. The target is this DF plus a smooth tilt, so it's drawn on that DF's rig." };
 		case 'sites':
-			return { kind: 'verified', label: 'Verified', text: 'Verified DF. The sites that carry this target say what rig they measure on, and they agree.' };
+			return { kind: 'verified', text: 'Verified DF. The sites that carry this target say what rig they measure on, and they agree.' };
 		case 'guessed':
 			return target.df === undefined
-				? { kind: 'guessed', label: `Guess ${sureness}%`, text: `Guessed, ${sureness}% sure. An analysis of its shape says this target is already compensated. Check it in its settings.` }
-				: { kind: 'guessed', label: `Guess ${sureness}%`, text: `Guessed DF, ${sureness}% sure. No DF is verified for this target, so an analysis of its shape picked one. Check it in its settings.` };
+				? { kind: 'guessed', sureness, text: `Guessed, ${sureness}% sure. An analysis of its shape says this target is already compensated. Check it in its settings.` }
+				: { kind: 'guessed', sureness, text: `Guessed DF, ${sureness}% sure. No DF is verified for this target, so an analysis of its shape picked one. Check it in its settings.` };
 		case 'compensated':
-			return { kind: 'verified', label: 'Verified', text: 'Already compensated, so it has no DF to take off.' };
+			return { kind: 'verified', text: 'Already compensated, so it has no DF to take off.' };
 		case 'unknown':
 			return {
 				kind: 'unknown',
-				label: 'No DF',
 				text: "No DF. It's drawn on some rig, but no one says which and the analysis of its shape isn't sure enough to pick one. Pick its rig's DF in its settings.",
 			};
 	}

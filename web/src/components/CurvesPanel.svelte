@@ -81,7 +81,7 @@
 	{#snippet help()}
 		<Help title="Curves">
 			<p>Everything on the graph. Click a curve's color to make it faint or hide it. Its tag, like c1, is its name in expressions.</p>
-			<p>The mark under the tag says how far to trust its DF. A check is verified for its rig. "Guess 92%" means an analysis of its shape picked the DF, and how sure it is. A warning means no DF is known, so it's raw.</p>
+			<p>The mark under the tag says how far to trust its DF. A check is verified for its rig. No mark means an analysis of its shape guessed the DF, and its settings say how sure it is. A warning means no DF is known, so it's raw.</p>
 			<p>The cog opens its settings. Clicking a line on the graph picks its curve here.</p>
 			<p>An expression is a curve made with math on the others, like <code>avg(c1..c4)</code>. Bounds are an upper and a lower curve, drawn as one shaded band. The EQ can aim for the middle or keep the headphone's shape inside them.</p>
 		</Help>
@@ -224,7 +224,7 @@
 	li {
 		border: 1px solid var(--border);
 		border-radius: var(--radius);
-		padding: 4px 8px 6px 4px;
+		padding: 6px 6px 6px 4px;
 	}
 	li.selected {
 		border-color: var(--after);

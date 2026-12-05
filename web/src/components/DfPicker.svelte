@@ -32,10 +32,10 @@
 
 	const picked = $derived(compensations.find((compensation) => compensation.id === value));
 	const sureness = $derived(guess ? `${Math.round(guess.probability * 100)}%` : '');
-	const STATUS_LINES: Record<DfStatus['kind'], string> = {
-		verified: 'Verified for its rig',
-		guessed: 'Guessed from its shape',
-		unknown: "No DF known, so it's raw",
+	const STATUS_LINES: Record<DfStatus['kind'], (status: DfStatus) => string> = {
+		verified: () => 'Verified for its rig',
+		guessed: (status) => `Guessed from its shape, ${status.sureness}% sure`,
+		unknown: () => "No DF known, so it's raw",
 	};
 	const selectId = $props.id();
 
@@ -74,7 +74,7 @@
 	</select>
 </div>
 {#if status}
-	<p class="status"><DfStatusIcon {status} /><span>{STATUS_LINES[status.kind]}</span></p>
+	<p class="status"><DfStatusIcon {status} /><span>{STATUS_LINES[status.kind](status)}</span></p>
 {/if}
 {#if guess?.looks === 'raw' && guess.id !== value}
 	<p class="note">

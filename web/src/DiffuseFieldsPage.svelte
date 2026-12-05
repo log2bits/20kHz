@@ -108,8 +108,8 @@
 		guessing the most common DF. Its biggest mix-up is JM-1 against ISO 11904-1, which costs 0.4 dB at most since the two curves are that close.
 	</p>
 	<p>
-		A guess only counts when the network is at least 70% sure. That gives a DF to 82% of the raw curves, and 97% of those are right. In the app those show a chip with the
-		sureness, like Guess 92%. The rest, about 2,750 curves, show a warning and no DF, so you can pick one yourself instead of trusting a coin flip.
+		A guess only counts when the network is at least 70% sure. That gives a DF to 82% of the raw curves, and 97% of those are right. In the app those show no mark, and their settings say how
+		sure the guess is. The rest, about 2,750 curves, show a warning and no DF, so you can pick one yourself instead of trusting a coin flip.
 	</p>
 	<p>
 		Before landing on the network I tried simpler ideas. Taking each DF off and picking the one that left the most typical headphone, or the closest match to another
