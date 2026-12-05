@@ -26,6 +26,13 @@ pub fn diffuse_field_name<'a>(names: impl IntoIterator<Item = &'a str>) -> Optio
 	candidates.first().copied()
 }
 
+/// The DF a site takes off: the one its config makes the default, or else one picked by name.
+/// Many sites default to a delta like "∆ JM-1 DF", which isn't a plain DF, so that says nothing.
+pub fn own_diffuse_field<'a>(default_df: Option<&str>, names: &[&'a str]) -> Option<&'a str> {
+	let default_df = default_df.filter(|name| is_plain_diffuse_field(name));
+	names.iter().copied().find(|&name| Some(name) == default_df).or_else(|| diffuse_field_name(names.iter().copied()))
+}
+
 pub fn is_plain_diffuse_field(name: &str) -> bool {
 	let lower = name.to_lowercase();
 	let says_df = lower.contains("diffuse")
@@ -56,6 +63,8 @@ pub struct SiteFacts<'a> {
 	/// The rig id when every one of its measurements is on that rig.
 	pub only_rig: Option<&'a str>,
 	pub measurements: usize,
+	/// The DF file its graph tool takes off by default, when its config names one.
+	pub default_df: Option<&'a str>,
 }
 
 pub struct PublishedFields {
@@ -95,7 +104,8 @@ pub fn published(sites: &[SiteFacts], targets: &[TargetRecord], scrape: &Scrape)
 	let mut site_field = vec![None; sites.len()];
 	for (site, facts) in sites.iter().enumerate() {
 		let Some(records) = by_site.get(&(facts.site.source.as_str(), facts.folder)) else { continue };
-		let own = diffuse_field_name(records.iter().map(|record| record.name.as_str()));
+		let names: Vec<&str> = records.iter().map(|record| record.name.as_str()).collect();
+		let own = own_diffuse_field(facts.default_df, &names);
 		for record in records.iter().filter(|record| is_plain_diffuse_field(&record.name)) {
 			let Some(curve) = scrape.target(record).map(|curve| curve.values).filter(|values| values.len() == GRID_POINTS) else {
 				continue;
@@ -214,7 +224,9 @@ pub fn all(mut published: PublishedFields, sites: &[SiteFacts]) -> DiffuseFields
 	for (index, field) in published.fields.iter().enumerate() {
 		if field.builtin.is_none() {
 			if let Some(rig) = own_rig(&published, index, sites) {
-				if !mentions_rig(&names[index], &rig) {
+				let says_a_rig =
+					sites.iter().any(|facts| facts.rig_label != UNKNOWN_RIG && mentions_rig(&names[index], &short_rig(facts.rig_label)));
+				if !says_a_rig {
 					names[index] = format!("{} ({rig})", names[index]);
 				}
 			}
@@ -252,7 +264,8 @@ pub fn all(mut published: PublishedFields, sites: &[SiteFacts]) -> DiffuseFields
 		rigs.dedup();
 		result.rigs.push(rigs);
 		result.for_headphones.push(
-			field.category == Some(Category::Headphones) || field.sites.iter().any(|(site, _)| sites[*site].category == Category::Headphones),
+			field.category == Some(Category::Headphones)
+				|| field.sites.iter().any(|(site, _)| sites[*site].category == Category::Headphones),
 		);
 		kept[index] = Some(result.list.len() as u32);
 		let category = field.category.unwrap_or_else(|| most_common(field.sites.iter().map(|(site, _)| sites[*site].category)));
@@ -476,6 +489,15 @@ mod tests {
 		assert_eq!(diffuse_field_name(["ISO 11904-2 DF"]), Some("ISO 11904-2 DF"));
 	}
 
+	#[test]
+	fn a_site_takes_off_the_df_its_config_makes_the_default() {
+		let names = ["KEMAR-DF (KB50XX)", "Diffuse Field", "Harman AE OE 2018"];
+		assert_eq!(own_diffuse_field(Some("KEMAR-DF (KB50XX)"), &names), Some("KEMAR-DF (KB50XX)"));
+		assert_eq!(own_diffuse_field(None, &names), Some("Diffuse Field"));
+		assert_eq!(own_diffuse_field(Some("Missing DF"), &names), Some("Diffuse Field"), "a default it doesn't publish says nothing");
+		assert_eq!(own_diffuse_field(Some("∆ JM-1 DF"), &["∆ JM-1 DF", "Diffuse Field"]), Some("Diffuse Field"), "a delta isn't a DF");
+	}
+
 	fn site(name: &str) -> Site {
 		Site { source: name.into(), name: name.into(), url: String::new(), compensation: eq_db::catalog::Compensation::None, df: None }
 	}
@@ -501,6 +523,7 @@ mod tests {
 			.iter()
 			.zip(rigs)
 			.map(|(site, rig_label)| SiteFacts {
+				default_df: None,
 				site,
 				folder: "/",
 				category: Category::Headphones,
@@ -532,7 +555,15 @@ mod tests {
 		let sites = [site("JaRaBa"), site("rtings")];
 		let facts: Vec<SiteFacts> = sites
 			.iter()
-			.map(|site| SiteFacts { site, folder: "/", category: Category::Iem, rig_label: UNKNOWN_RIG, only_rig: None, measurements: 10 })
+			.map(|site| SiteFacts {
+				default_df: None,
+				site,
+				folder: "/",
+				category: Category::Iem,
+				rig_label: UNKNOWN_RIG,
+				only_rig: None,
+				measurements: 10,
+			})
 			.collect();
 		let hms = field(0.0, &[(0, "HMSii.3 DF (RTINGS)")]);
 		assert_eq!(base_name(&hms, &facts), "HMSii.3 DF");
@@ -550,6 +581,7 @@ mod tests {
 			.iter()
 			.zip(rigs)
 			.map(|(site, (rig, measurements))| SiteFacts {
+				default_df: None,
 				site,
 				folder: "/",
 				category: Category::Headphones,
@@ -575,6 +607,7 @@ mod tests {
 			.iter()
 			.zip(rigs)
 			.map(|(site, only_rig)| SiteFacts {
+				default_df: None,
 				site,
 				folder: "/",
 				category: Category::Iem,
@@ -604,6 +637,7 @@ mod tests {
 			.iter()
 			.zip(rigs)
 			.map(|(site, (rig, category, measurements))| SiteFacts {
+				default_df: None,
 				site,
 				folder: "/",
 				category,

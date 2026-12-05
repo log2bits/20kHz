@@ -12,9 +12,9 @@ use serde::Deserialize;
 use crate::compensation::{self, Measured};
 use crate::df_training::{self, Training};
 use crate::diffuse_fields::{self, SiteFacts};
-use crate::rig_fields::{self, Agreement};
 use crate::input::{Record, Scrape, SiteInfo, TargetRecord};
 use crate::naming::{self, Brands, ParsedName};
+use crate::rig_fields::{self, Agreement};
 use crate::spread::{self, Spread};
 
 const PEQDB: &str = "peqdb";
@@ -240,6 +240,7 @@ pub fn group(
 			rig_label: &site_rig_labels[index],
 			only_rig: site_only_rigs[index],
 			measurements: site_measurements[index],
+			default_df: site_info.get(&(site.source.as_str(), site_folders[index].as_str())).and_then(|info| info.df_name.as_deref()),
 		})
 		.collect();
 	let published = diffuse_fields::published(&site_facts, targets, scrape);

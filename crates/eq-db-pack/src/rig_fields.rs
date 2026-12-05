@@ -125,7 +125,8 @@ pub fn agree(measured: &[Measured], products: &[u32], sites: &[SiteFacts], field
 		let mut moved = 0;
 		for site in (0..sites.len()).filter(|&site| trusted[site] == Some(name)) {
 			fields.site_df[site] = Some(field);
-			fields.site_compensation[site] = if fields.site_published[site] == Some(field) { Compensation::Target } else { Compensation::Rig };
+			fields.site_compensation[site] =
+				if fields.site_published[site] == Some(field) { Compensation::Target } else { Compensation::Rig };
 			moved += 1;
 		}
 		choices.push(RigChoice { rig: name.to_string(), before: current[rig], after: field, sites: moved });
@@ -138,7 +139,8 @@ fn rig_product_curves(measured: &[Measured], products: &[u32], trusted: &[Option
 	let mut sums: Vec<HashMap<u32, (Vec<f32>, f32)>> = vec![HashMap::new(); rigs.len()];
 	for (entry, &product) in measured.iter().zip(products) {
 		let Some(rig) = trusted[entry.site] else { continue };
-		if entry.category != Category::Headphones || entry.curve.len() != GRID_POINTS || entry.curve.iter().any(|value| !value.is_finite()) {
+		if entry.category != Category::Headphones || entry.curve.len() != GRID_POINTS || entry.curve.iter().any(|value| !value.is_finite())
+		{
 			continue;
 		}
 		let rig = rigs.binary_search(&rig).expect("every trusted rig is listed");
@@ -147,7 +149,9 @@ fn rig_product_curves(measured: &[Measured], products: &[u32], trusted: &[Option
 		*count += 1.0;
 	}
 	sums.into_iter()
-		.map(|products| products.into_iter().map(|(product, (sum, count))| (product, sum.iter().map(|total| total / count).collect())).collect())
+		.map(|products| {
+			products.into_iter().map(|(product, (sum, count))| (product, sum.iter().map(|total| total / count).collect())).collect()
+		})
 		.collect()
 }
 
@@ -213,7 +217,8 @@ mod tests {
 	#[test]
 	fn a_rig_takes_the_published_df_that_matches_how_it_differs() {
 		let flat = vec![0.0; GRID_POINTS];
-		let treble: Vec<f32> = (0..GRID_POINTS).map(|index| if grid::frequency_at(index) > TREBLE_FROM_HZ { TREBLE_BOOST_DB } else { 0.0 }).collect();
+		let treble: Vec<f32> =
+			(0..GRID_POINTS).map(|index| if grid::frequency_at(index) > TREBLE_FROM_HZ { TREBLE_BOOST_DB } else { 0.0 }).collect();
 		let mut fields = DiffuseFields {
 			list: vec![field("Flat DF"), field("Treble DF")],
 			curves: vec![flat, treble.clone()],
@@ -227,7 +232,15 @@ mod tests {
 		let facts: Vec<SiteFacts> = sites
 			.iter()
 			.zip(["a", "b"])
-			.map(|(site, rig)| SiteFacts { site, folder: "/", category: Category::Headphones, rig_label: rig, only_rig: Some(rig), measurements: 25 })
+			.map(|(site, rig)| SiteFacts {
+				default_df: None,
+				site,
+				folder: "/",
+				category: Category::Headphones,
+				rig_label: rig,
+				only_rig: Some(rig),
+				measurements: 25,
+			})
 			.collect();
 		// Rig b hears every headphone with the treble its DF says it adds.
 		let mut curves = Vec::new();
@@ -238,11 +251,8 @@ mod tests {
 			curves.push(headphone.iter().zip(&treble).map(|(value, boost)| value + boost).collect::<Vec<f32>>());
 			products.extend([product, product]);
 		}
-		let measured: Vec<Measured> = curves
-			.iter()
-			.enumerate()
-			.map(|(index, curve)| Measured { site: index % 2, category: Category::Headphones, curve })
-			.collect();
+		let measured: Vec<Measured> =
+			curves.iter().enumerate().map(|(index, curve)| Measured { site: index % 2, category: Category::Headphones, curve }).collect();
 
 		let agreement = agree(&measured, &products, &facts, &mut fields).expect("two rigs share enough headphones");
 		assert!(agreement.gap_after_db < 0.01 && agreement.gap_before_db > 1.0);

@@ -31,7 +31,7 @@ export function matchRig(text) {
 
 // A config string field's value. Reads to the matching close quote, so an apostrophe inside a
 // double-quoted string (world's) doesn't cut the value short. Template literals span lines.
-function configField(configJs, name) {
+export function configField(configJs, name) {
   const m = configJs.match(new RegExp(String.raw`\b${name}\s*=\s*(["'` + "`" + String.raw`])((?:\\[\s\S]|(?!\1)[\s\S])*)\1`, "i"));
   return m ? m[2] : "";
 }

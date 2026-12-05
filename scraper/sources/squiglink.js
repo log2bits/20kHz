@@ -9,7 +9,7 @@ import { getText, getJson, request } from "../lib/http.js";
 import { parseCurve, curveToText, parseHeader, averageCurves } from "../lib/parse.js";
 import { decryptAesJson, randomKey } from "../lib/aesjson.js";
 import { writeCurve, writeTarget, Sites, OUT_DIR } from "../lib/store.js";
-import { classifyRig, rigForName } from "../lib/rig.js";
+import { classifyRig, configField, rigForName } from "../lib/rig.js";
 import { pMap } from "../lib/concurrency.js";
 
 const REGISTRY_URL = "https://squig.link/squigsites.json";
@@ -53,6 +53,20 @@ async function loadConfig(base, folder) {
     if (text) return text;
   }
   return "";
+}
+
+// The DF file the graph tool takes off by default, when the config names one. `default_DF_name`
+// is a display name, which `customTargetDispNames` maps from the file name, like Hangout.Audio's
+// "Diffuse Field (KEMAR-KB50XX)" for "KEMAR-DF (KB50XX)". Null when the config doesn't say.
+export function defaultDfFile(configJs) {
+  const shown = configField(configJs, "default_DF_name");
+  if (!shown) return null;
+  const start = configJs.search(/customTargetDispNames\s*=\s*\{/);
+  const block = start < 0 ? "" : configJs.slice(start, configJs.indexOf("}", start));
+  for (const [, , file, , display] of block.matchAll(/(["'])(.*?)\1\s*:\s*(["'])(.*?)\3/g)) {
+    if (display === shown) return file;
+  }
+  return shown;
 }
 
 // The site's target and reference curves (DF, Harman, etc.), which matter for
@@ -151,6 +165,7 @@ async function scrapeDatabase(site, db, { manifest, sites, limitPhones, progress
     rigRaw,
     convertsTo,
     rigMarker,
+    dfName: defaultDfFile(configJs),
     targets: extractTargets(configJs),
   });
 
@@ -315,6 +330,7 @@ export async function indexSites({ concurrency = 12 } = {}) {
     const record = {
       source: site.username, measurer: site.name, base: site.base, folder,
       category: db.type, deltaReady, rig, rigLabel, rigSource, rigConfidence, rigGuess, rigGuessLabel, rigRaw, convertsTo, rigMarker,
+      dfName: defaultDfFile(configJs),
       targets: extractTargets(configJs),
     };
     sites.set(record);
