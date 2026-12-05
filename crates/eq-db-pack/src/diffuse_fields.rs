@@ -365,12 +365,14 @@ fn published_credit(publishers: &[(usize, String)], sites: &[SiteFacts]) -> Stri
 	format!("Published as {} by {by}", quoted.join(" or "))
 }
 
-fn most_common(categories: impl Iterator<Item = Category>) -> Category {
+/// The most common category. A tie goes to the first in the enum's order, IEM first, so every
+/// pack comes out the same.
+pub fn most_common(categories: impl Iterator<Item = Category>) -> Category {
 	let mut counts: HashMap<Category, usize> = HashMap::new();
 	categories.for_each(|category| *counts.entry(category).or_default() += 1);
 	counts
 		.into_iter()
-		.max_by_key(|(category, count)| (*count, *category == Category::Iem))
+		.max_by_key(|&(category, count)| (count, std::cmp::Reverse(category as u8)))
 		.map(|(category, _)| category)
 		.unwrap_or(Category::Iem)
 }

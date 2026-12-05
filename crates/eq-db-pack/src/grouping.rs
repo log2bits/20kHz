@@ -199,7 +199,7 @@ pub fn group(
 		measurements.url.push(record.url.clone());
 	}
 	for (product, categories) in products.iter_mut().zip(&product_categories) {
-		product.category = most_common(categories);
+		product.category = diffuse_fields::most_common(categories.iter().copied());
 	}
 
 	let site_categories: Vec<Category> = catalog_sites
@@ -441,16 +441,6 @@ fn best_spellings<'a>(spellings: impl Iterator<Item = (String, String, &'a Recor
 			(key, best)
 		})
 		.collect()
-}
-
-fn most_common(categories: &[Category]) -> Category {
-	let mut counts: HashMap<Category, usize> = HashMap::new();
-	categories.iter().for_each(|category| *counts.entry(*category).or_default() += 1);
-	counts
-		.into_iter()
-		.max_by_key(|(category, count)| (*count, *category == Category::Iem))
-		.map(|(category, _)| category)
-		.unwrap_or(Category::Iem)
 }
 
 /// The rig id the scraper gives a measurement whose rig the site doesn't say.
