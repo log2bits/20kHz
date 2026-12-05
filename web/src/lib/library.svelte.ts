@@ -83,18 +83,11 @@ export interface EqChoice {
 	measurementId: string | null;
 	/** A curve to match, or bounds to land inside. */
 	targetId: string | null;
-	/** A target curve becomes bounds this many measurement spreads either side. 0 fits it exactly. */
-	spreadWidth: number;
+	/** Fit a target curve only as closely as measurements of one headphone agree, instead of
+	 *  exactly. */
+	withinError: boolean;
 }
 
-/** How wide a target curve's bounds can be, in measurement spreads. 0 fits it exactly. */
-export const SPREAD_WIDTHS: [number, string][] = [
-	[0, 'Exactly'],
-	[0.5, 'Within half the measurement spread'],
-	[1, 'Within the measurement spread'],
-	[2, 'Within twice the spread'],
-];
-const DEFAULT_SPREAD_WIDTH = 1;
 type SpreadCategory = 'iem' | 'headphones';
 
 const BOUNDS_COLOR = 'var(--center)';
@@ -107,7 +100,7 @@ export function isLine(item: LibraryItem | undefined): item is LineItem {
 
 export class Library {
 	items = $state<LibraryItem[]>([]);
-	eq = $state<EqChoice>({ measurementId: null, targetId: null, spreadWidth: DEFAULT_SPREAD_WIDTH });
+	eq = $state<EqChoice>({ measurementId: null, targetId: null, withinError: true });
 	/** How far measurements of one headphone sit apart, per category, from the database. */
 	spreads = $state.raw<Partial<Record<SpreadCategory, Curve>>>({});
 	/** The curve drawn as 0 dB, with every other curve shown relative to it. */
@@ -274,7 +267,7 @@ export class Library {
 		this.similarId = null;
 		this.flatId = null;
 		const added = items.map((fields) => this.add(fields));
-		this.eq = { measurementId: null, targetId: null, spreadWidth: this.eq.spreadWidth, ...eq };
+		this.eq = { measurementId: null, targetId: null, withinError: this.eq.withinError, ...eq };
 		this.sync();
 		return added;
 	}
@@ -359,12 +352,12 @@ export class Library {
 	/** The spread either side of a target, at `frequencies`, or null when it's fit exactly.
 	 *  It's the measurement's kind of headphone that counts, then the target's. */
 	private spreadAt(frequencies: number[], targetKind: string): number[] | null {
-		if (this.eq.spreadWidth <= 0) return null;
+		if (!this.eq.withinError) return null;
 		const measurement = this.measurement;
 		const kind = measurement ? this.curveOf(measurement).meta.kind : targetKind;
 		const spread = this.spreads[kind === 'iem' ? 'iem' : 'headphones'];
 		if (!spread) return null;
-		return resample(spread.frequencies, spread.values, frequencies).map((value) => value * this.eq.spreadWidth);
+		return resample(spread.frequencies, spread.values, frequencies);
 	}
 
 	/** Hands the EQ's picks to the solver. */

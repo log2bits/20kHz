@@ -3,7 +3,7 @@
 	import FilterTable from './FilterTable.svelte';
 	import ParametersPanel from './ParametersPanel.svelte';
 	import StatsPanel from './StatsPanel.svelte';
-	import { isLine, SPREAD_WIDTHS, type Library } from '../lib/library.svelte';
+	import { isLine, type Library } from '../lib/library.svelte';
 	import { slotsOf } from '../lib/profileEdit';
 	import { VOLUME_HINTS, VOLUME_LABELS, type AppVolume } from '../lib/request';
 	import { CUSTOM_PROFILE, type Setup } from '../lib/setup.svelte';
@@ -58,12 +58,14 @@
 				</select>
 			</label>
 			{#if isLine(target)}
-				<label class="field" title="How much the many measurements of one headphone disagree at each frequency. Fitting within it leaves alone what nobody can pin down, mostly treble.">
+				<label
+					class="field"
+					title="Measurements of the same headphone disagree by unit, seal and rig, mostly in the treble. Within measurement error, the EQ doesn't chase differences smaller than that."
+				>
 					<span>Fit the target</span>
-					<select value={library.eq.spreadWidth} onchange={(event) => library.setEq({ spreadWidth: Number(event.currentTarget.value) })}>
-						{#each SPREAD_WIDTHS as [width, label] (width)}
-							<option value={width}>{label}</option>
-						{/each}
+					<select class="fit" value={library.eq.withinError ? 'within' : 'exact'} onchange={(event) => library.setEq({ withinError: event.currentTarget.value === 'within' })}>
+						<option value="exact">Exactly</option>
+						<option value="within">Within measurement error</option>
 					</select>
 				</label>
 			{/if}
@@ -171,7 +173,8 @@
 		max-width: 100%;
 		font-size: 13px;
 	}
-	.volume {
+	.volume,
+	.fit {
 		width: auto;
 	}
 	/* The buttons sit at the far right of the row when there's room. */
