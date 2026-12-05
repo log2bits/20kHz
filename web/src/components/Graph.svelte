@@ -178,6 +178,7 @@
 		line<number>()
 			.x((_, i) => x(frequencies[i]))
 			.y((value) => y(Math.max(yDomain[0] - 50, Math.min(yDomain[1] + 50, value))))
+			.defined((value) => Number.isFinite(value))
 			.curve(curveMonotoneX),
 	);
 	function bandPath(band: Band): string {
@@ -212,6 +213,7 @@
 		const partial = line<number>()
 			.x((index) => x(frequencies[index]))
 			.y((index) => y(Math.max(yDomain[0] - 50, Math.min(yDomain[1] + 50, values[index]))))
+			.defined((index) => Number.isFinite(values[index]))
 			.curve(curveMonotoneX);
 		return partial(indices) ?? '';
 	}
@@ -347,7 +349,7 @@
 		onpointerdown={pointerDown}
 		style:font-family="var(--font-sans)"
 	>
-		<rect {width} height={svgHeight} style:fill="var(--background)" />
+		<rect {width} height={svgHeight} style:fill="var(--card)" />
 		<defs>
 			<clipPath id={clipId}><rect x="0" y="0" width={plotWidth} height={plotHeight} /></clipPath>
 		</defs>

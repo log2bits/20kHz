@@ -21,6 +21,7 @@ export function saveText(text: string, filename: string): void {
 const THEME_VARIABLES = [
 	'--background',
 	'--panel',
+	'--card',
 	'--text',
 	'--text-secondary',
 	'--muted',

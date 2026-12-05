@@ -372,6 +372,11 @@
 	.push {
 		margin-left: auto;
 	}
+	@media (max-width: 800px) {
+		.hint {
+			display: none;
+		}
+	}
 	.hint,
 	.readout {
 		color: var(--faint);

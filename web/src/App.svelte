@@ -201,8 +201,10 @@
 		}
 		main,
 		main.eq-mode {
+			flex: 1 0 auto;
 			grid-template-columns: minmax(0, 1fr);
-			grid-template-rows: auto;
+			grid-template-rows: none;
+			align-content: start;
 		}
 		.curves-column {
 			order: 2;
