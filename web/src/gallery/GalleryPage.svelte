@@ -2,6 +2,7 @@
 	// Variants of every UI piece, side by side, to pick the look the rework uses everywhere. They
 	// all follow the picked titled group: small caps titles with a help button beside them.
 	import Choice from './Choice.svelte';
+	import Composite, { type Alternates } from './Composite.svelte';
 	import { picks } from './picks.svelte';
 	import { theme } from '../lib/theme.svelte';
 
@@ -38,6 +39,16 @@
 		copied = true;
 		setTimeout(() => (copied = false), COPIED_MS);
 	}
+
+	const ALTERNATE_LABELS: Record<keyof Alternates, string> = {
+		shadedDividers: 'Dividers D: shaded header and footer',
+		compactRoomyFieldsets: 'Spacing A, with roomier fieldsets',
+		roundRadius: 'Radius D: 8, 14, 22',
+		circleIcons: 'Icon buttons A, as circles',
+		shadedPanelHeader: 'Panel chrome C: shaded header bar',
+	};
+	const NONE: Alternates = { shadedDividers: false, compactRoomyFieldsets: false, roundRadius: false, circleIcons: false, shadedPanelHeader: false };
+	let alternates = $state<Alternates>({ ...NONE });
 
 	const groupOf = (id: string) => GROUPS.find((group) => group.id === id)!;
 	const lower = (letter: string) => letter.toLowerCase();
@@ -104,6 +115,28 @@
 		</div>
 		<button onclick={() => theme.toggle()}>{theme.current === 'dark' ? 'Light' : 'Dark'} theme</button>
 	</header>
+
+	<section>
+		<div class="group-head">
+			<h2>Your picks together</h2>
+			<p>Left is exactly your picks. Right is the same, with the alternates you switch on.</p>
+		</div>
+		<div class="together">
+			<div class="together-column">
+				<h3>Picks</h3>
+				<Composite alternates={NONE} />
+			</div>
+			<div class="together-column">
+				<h3>With alternates</h3>
+				<div class="switches">
+					{#each Object.entries(ALTERNATE_LABELS) as [key, label] (key)}
+						<label><input type="checkbox" bind:checked={alternates[key as keyof Alternates]} /> {label}</label>
+					{/each}
+				</div>
+				<Composite {alternates} />
+			</div>
+		</div>
+	</section>
 
 	<section>
 		{@render heading('fieldset')}
@@ -442,6 +475,34 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 		color: var(--text);
+	}
+
+	/* Picks together */
+	.together {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(560px, 1fr));
+		gap: 24px;
+	}
+	.together-column {
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+		min-width: 0;
+	}
+	.together-column h3 {
+		font-size: var(--text-body);
+		color: var(--text-secondary);
+	}
+	.switches {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+	}
+	.switches label {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		cursor: pointer;
 	}
 
 	/* Shared bits */
