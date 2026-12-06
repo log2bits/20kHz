@@ -14,6 +14,7 @@ use crate::df_training::{self, Training};
 use crate::diffuse_fields;
 use crate::input::{Record, SiteInfo};
 use crate::naming::{self, Brands, ParsedName};
+use crate::rig_conversion::{self, Conversion};
 use crate::spread::{self, Spread};
 use eq_db::df_guess::GuessOutput;
 
@@ -74,6 +75,8 @@ pub struct Grouped {
 	pub diffuse_field_curves: Vec<Vec<f32>>,
 	/// How much measurements of one product disagree, per category.
 	pub spreads: Vec<Spread>,
+	/// Conversions to the 5128, by index into the DFs before unused ones are dropped.
+	pub conversions: Vec<Conversion>,
 }
 
 /// One kept measurement, before it gets its place in the catalog.
@@ -241,8 +244,31 @@ pub fn group(records: &[Record], curves: &[[Option<Vec<f32>>; 3]], sites: &[Site
 			}
 		}
 	}
-	let measurement_dfs: Vec<Option<&[f32]>> =
-		measurement_df.iter().map(|field| field.map(|field| fields.curves[field as usize].as_slice())).collect();
+	let family_of: Vec<u32> = measurements.product.iter().map(|&product| products[product as usize].family).collect();
+	let columns = rig_conversion::Measurements {
+		measured: &measured,
+		family: &family_of,
+		df: &measurement_df,
+		compensation: &measurement_compensation,
+	};
+	let conversions = rig_conversion::conversions(&columns, &fields.list, &fields.curves);
+	// Shapes and the spread compare curves as the app draws them, converted to the 5128.
+	let converted_dfs: Vec<(Category, u32, Vec<f32>)> = conversions
+		.iter()
+		.map(|conversion| {
+			let df = &fields.curves[conversion.from as usize];
+			(conversion.category, conversion.from, df.iter().zip(&conversion.gain).map(|(df, gain)| df - gain).collect())
+		})
+		.collect();
+	let measurement_dfs: Vec<Option<&[f32]>> = measured
+		.iter()
+		.zip(&measurement_df)
+		.map(|(entry, field)| {
+			let field = (*field)?;
+			let converted = converted_dfs.iter().find(|(category, from, _)| *category == entry.category && *from == field);
+			Some(converted.map_or(fields.curves[field as usize].as_slice(), |(_, _, curve)| curve.as_slice()))
+		})
+		.collect();
 	let compensated = compensation::compensate(&measured, &measurement_dfs);
 	let spreads = spread::spreads(&measured, &measurements.product, &measurement_dfs);
 	measurements.df = measurement_df;
@@ -264,6 +290,7 @@ pub fn group(records: &[Record], curves: &[[Option<Vec<f32>>; 3]], sites: &[Site
 		measurements,
 		targets: Vec::new(),
 		diffuse_fields: fields.list,
+		rig_conversions: Vec::new(),
 		df_guesser: None,
 	};
 	Grouped {
@@ -280,6 +307,7 @@ pub fn group(records: &[Record], curves: &[[Option<Vec<f32>>; 3]], sites: &[Site
 		site_categories,
 		diffuse_field_curves: fields.curves,
 		spreads,
+		conversions,
 		training,
 		flagged_sites,
 		site_verified_df,

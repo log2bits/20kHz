@@ -1,11 +1,11 @@
 // The device: built-in and uploaded profiles, and hand edits to the filter slots. Also holds
-// the built-in DF curves for the curve settings.
+// the DF curves for the curve settings, and the conversions to the 5128 that go with them.
 
 import { checkProfile } from './core';
 import type { Studio } from './studio.svelte';
 import { blankProfile, editableProfile, filterForNewSlot, moveItem, presetTypeLimits, slotLike, slotsOf, withSlots } from './profileEdit';
 import { DEFAULT_VOLUME, type AppVolume } from './request';
-import type { DeviceProfile, Filter, NamedCurve, Slot, ValueRange } from './types';
+import type { DeviceProfile, Filter, NamedCurve, RigConversion, Slot, ValueRange } from './types';
 
 /** The device menu's entry for a profile built or changed by hand. */
 export const CUSTOM_PROFILE = 'custom';
@@ -23,6 +23,8 @@ function errorText(error: unknown): string {
 export class Setup {
 	profiles = $state<DeviceProfile[]>([]);
 	compensations = $state<NamedCurve[]>([]);
+	/** From the database: what to add after each DF to read like a 5128. */
+	conversions = $state.raw<RigConversion[]>([]);
 	/** The device menu's choice. `CUSTOM_PROFILE` once anything was changed by hand. */
 	profileName = $state('');
 	customProfiles = $state<DeviceProfile[]>([]);

@@ -104,6 +104,15 @@ export interface DatabaseDf {
 	points: Curve;
 }
 
+/** A conversion to the 5128, with its DFs as indexes into the database's DF list. */
+export interface DatabaseRigConversion {
+	category: 'iem' | 'headphones';
+	from: number;
+	to: number;
+	products: number;
+	points: Curve;
+}
+
 /** A database DF's id in the DF list. One that matches a built-in is the built-in. */
 export function databaseDfId(df: DatabaseDf): string {
 	return df.builtin ?? `db-df-${df.index}`;
@@ -210,6 +219,8 @@ export class MeasurementDb {
 	spreads = $state.raw<Partial<Record<ProductCategory, MeasurementSpread>>>({});
 	/** Every DF the sites publish, each distinct curve once. */
 	diffuseFields = $state.raw<DatabaseDf[]>([]);
+	/** What to add after each DF to read like a 5128, per category. */
+	rigConversions = $state.raw<DatabaseRigConversion[]>([]);
 	error = $state('');
 	private database: MeasurementDatabase | null = null;
 	private curvesLoading: Promise<void> | null = null;
@@ -225,6 +236,7 @@ export class MeasurementDb {
 			this.database = new MeasurementDatabase(catalog, shapes, targetFile);
 			this.totals = JSON.parse(this.database.totals());
 			this.diffuseFields = JSON.parse(this.database.diffuse_fields());
+			this.rigConversions = JSON.parse(this.database.rig_conversions());
 			const targets: DatabaseTarget[] = JSON.parse(this.database.targets());
 			const shipped = targets.filter((target) => import.meta.env.DEV || !target.dev_only);
 			this.targets = shipped.filter((target) => target.kind !== 'spread');

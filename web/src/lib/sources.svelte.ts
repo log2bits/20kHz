@@ -18,7 +18,7 @@ import { plural } from './numberText';
 import { NO_COMPENSATION, type Library, type LibraryItem, type NewItem } from './library.svelte';
 import { curveFromFiles, fetchCurve, fetchExampleCurve, type Example, type LoadedCurve } from './loading';
 import type { Setup } from './setup.svelte';
-import type { Curve, CurveMeta, NamedCurve } from './types';
+import type { Curve, CurveMeta, NamedCurve, RigConversion } from './types';
 
 /** The search id of a database measurement, so the list knows it's on the graph. */
 export function databaseEntryId(measurement: number): string {
@@ -61,6 +61,7 @@ export class Sources {
 	async loadDatabase(): Promise<void> {
 		await this.database.load();
 		this.addDatabaseDfs();
+		this.addRigConversions();
 		const { iem, headphones } = this.database.spreads;
 		this.library.spreads = { iem, headphones };
 		this.library.sync();
@@ -80,6 +81,14 @@ export class Sources {
 			added.push({ id: databaseDfId(df), name: df.name, note: `${df.credit}.`, measurements: df.measurements, curve });
 		}
 		this.setup.compensations = [...this.setup.compensations, ...added];
+	}
+
+	private addRigConversions(): void {
+		this.setup.conversions = this.database.rigConversions.flatMap((conversion): RigConversion[] => {
+			const from = this.database.dfId(conversion.from);
+			const to = this.database.dfId(conversion.to);
+			return from && to ? [{ category: conversion.category, from, to, products: conversion.products, curve: conversion.points }] : [];
+		});
 	}
 
 	/** Runs `work` with `id` marked as loading. A failure goes to the library's error line. */
@@ -196,27 +205,31 @@ export class Sources {
 	}
 
 	/** A product's measurements as one band: their average in the middle, one standard deviation
-	 *  either side. Each comes off by its own DF and is leveled first, so rigs and loudness line up. */
+	 *  either side. Each comes off by its own DF, converted to the 5128 when that's on, and is
+	 *  leveled first, so rigs and loudness line up. */
 	async addAverage(product: ProductSummary, measurements: MeasurementInfo[]): Promise<void> {
 		const name = productName(product);
 		await this.fetching(`average-${product.product}`, name, async () => {
 			const used = averageable(measurements);
 			const curves = await Promise.all(used.map((info) => this.measurementCurve(info, name)));
-			const { average, spread } = averageAndSpread(curves.map(({ curve, df }) => this.leveledWithoutDf(curve, df)));
+			const convert = this.library.convertToReference;
+			const { average, spread } = averageAndSpread(curves.map(({ curve, df }) => this.leveledWithoutDf(curve, df, convert)));
+			const converted = curves.filter(({ curve, df }) => convert && df && this.library.conversionAfter(df, curve.meta.kind)).length;
 			const meta: CurveMeta = { ...curves[0].curve.meta, rig: 'other', domain: 'compensated', channel: 'average', source: '', measurer: '', date: '' };
-			const note = `The average of ${plural(used.length, 'measurement')}, each with its own DF off, plus and minus one standard deviation`;
+			const convertedNote = converted ? `, ${converted} of them converted to the B&K 5128` : '';
+			const note = `The average of ${plural(used.length, 'measurement')}, each with its own DF off${convertedNote}, plus and minus one standard deviation`;
 			const side = (sign: number): LoadedCurve => ({
 				curve: { frequencies: [...DISPLAY_GRID], values: average.map((value, index) => value + sign * spread[index]), meta, history: [] },
 				note,
 				warnings: [],
 			});
-			this.library.add({ kind: 'bounds', name: `${name}, ${plural(used.length, 'measurement')}`, upper: side(1), lower: side(-1), df: NO_COMPENSATION });
+			this.library.add({ kind: 'bounds', name: `${name}, ${plural(used.length, 'measurement')}`, upper: side(1), lower: side(-1), df: NO_COMPENSATION, convertedWhenMade: converted });
 		});
 	}
 
 	/** A curve on the display grid with its DF off, leveled from 200 Hz to 2 kHz. */
-	private leveledWithoutDf(curve: Curve, df: string | null): number[] {
-		const field = this.setup.compensations.find((compensation) => compensation.id === df)?.curve;
+	private leveledWithoutDf(curve: Curve, df: string | null, convert: boolean): number[] {
+		const field = df ? this.library.compensationCurve(df, curve.meta.kind, convert) : null;
 		const values = resample(curve.frequencies, curve.values);
 		const compensated = field ? subtract(values, resample(field.frequencies, field.values)) : values;
 		return shift(compensated, -levelOf(compensated));

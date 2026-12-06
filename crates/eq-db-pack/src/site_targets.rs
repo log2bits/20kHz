@@ -132,7 +132,9 @@ pub fn collect(records: &[TargetRecord], grouped: &Grouped, scrape: &Scrape, reg
 		let kept: Vec<Settled> = slots.into_iter().flatten().collect();
 		// A copy left under a listed target's name is drawn differently, so it never takes
 		// the plain name from the listed one.
-		let listed_name = kept.first().is_some_and(|entry| registry.entries.iter().any(|listed| listed.category == category && listed.has_alias(&entry.copy.name)));
+		let listed_name = kept
+			.first()
+			.is_some_and(|entry| registry.entries.iter().any(|listed| listed.category == category && listed.has_alias(&entry.copy.name)));
 		let most_common = kept.iter().map(|entry| entry.copy.sites.len()).max().unwrap_or(0);
 		let plain = if listed_name { None } else { kept.iter().position(|entry| entry.copy.sites.len() == most_common) };
 		for (index, mut entry) in kept.into_iter().enumerate() {
@@ -191,7 +193,11 @@ fn claim(entry: &Entry, groups: &mut [(Category, Vec<Option<Settled>>)]) -> Vec<
 		.filter_map(|(group, index)| {
 			let slot = &mut groups[group].1[index];
 			let same = slot.as_ref().is_some_and(|settled| rms_difference(&settled.copy.raw, &reference_raw) < SAME_CURVE_RMS_DB);
-			if same { slot.take() } else { None }
+			if same {
+				slot.take()
+			} else {
+				None
+			}
 		})
 		.collect()
 }

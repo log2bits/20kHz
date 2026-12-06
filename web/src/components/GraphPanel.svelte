@@ -185,6 +185,8 @@
 		return count === 1 ? library.items[0].name : `Comparing ${count} curves`;
 	});
 	const flatItem = $derived(library.find(library.flatId));
+	/** Some curve on the graph has a conversion to the 5128, so the switch for them shows. */
+	const convertible = $derived(library.items.some((item) => library.conversionOf(item) !== null));
 	const subtitle = $derived.by(() => {
 		if (eqMode && measurementItem) return creditFor(library.curveOf(measurementItem).meta);
 		return flatItem ? `relative to c${flatItem.tag}` : '';
@@ -197,8 +199,15 @@
 
 <Panel {title} name flush>
 	{#snippet actions()}
-		{#if eqMode || flatItem}
+		{#if eqMode || flatItem || convertible}
 			<div class="view-toggles">
+				{#if convertible}
+					<Toggle
+						pressed={library.convertToReference}
+						title={library.convertToReference ? 'Curves from other rigs are converted to read like a B&K 5128. Click to draw them as measured.' : 'Click to convert curves from other rigs to read like a B&K 5128'}
+						onchange={(on) => library.setConvertToReference(on)}>As 5128</Toggle
+					>
+				{/if}
 				{#if eqMode}
 					<Toggle pressed={!hiddenOverlays.has(AFTER_ID)} title="The measurement with the EQ on" onchange={() => toggleOverlay(AFTER_ID)}>After EQ</Toggle>
 					<Toggle pressed={!hiddenOverlays.has(EQ_ID)} title="The EQ's own curve" onchange={() => toggleOverlay(EQ_ID)}>EQ curve</Toggle>

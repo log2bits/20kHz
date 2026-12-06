@@ -45,6 +45,7 @@ export const HELP = {
 			'Every ear boosts sound around 3 kHz by 10 dB or more, and measurement rigs copy that. A diffuse field (DF) curve is what one rig\'s ear does on its own. Taking it off leaves what the headphone does, so curves from different rigs line up.',
 			'Pick the rig the curve was measured on. If it has no big bump around 3 kHz, it is already compensated, so pick None.',
 			'Guesses come from an algorithm that learned what each rig\'s measurements look like, from sites that name their rig. The percentage is how often guesses that sure were right on sites it never saw.',
+			'Even with their DFs off, rigs still disagree. An IEM on a 711 coupler reads about 3 dB louder in the bass than on a B&K 5128. So curves from other rigs are converted to read like a 5128, and get an As 5128 pill. The gap comes from hundreds of headphones measured on both. Switch it off for one curve here, or for all of them above the graph.',
 			'[How the app picks DFs](./diffuse-fields.html)',
 		],
 	},

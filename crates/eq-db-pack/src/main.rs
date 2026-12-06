@@ -10,6 +10,7 @@ mod grouping;
 mod input;
 mod matching;
 mod naming;
+mod rig_conversion;
 mod site_targets;
 mod spread;
 mod target_registry;
@@ -26,7 +27,7 @@ use eq_db::grid::GRID_POINTS;
 use eq_db::similar;
 use rayon::prelude::*;
 
-use eq_db::catalog::{Compensation, Target, TargetDf, TargetKind};
+use eq_db::catalog::{Compensation, RigConversion, Target, TargetDf, TargetKind};
 use eq_db::df_guess::GuessOutput;
 use input::Scrape;
 use targets::TargetCurves;
@@ -238,11 +239,27 @@ fn run() -> Result<(), String> {
 		grouped.catalog.df_guesser = Some(training.guesser);
 	}
 	let field_count = grouped.catalog.diffuse_fields.len();
-	diffuse_fields::drop_unused(&mut grouped.catalog, &mut grouped.diffuse_field_curves);
+	let new_df_index = diffuse_fields::drop_unused(&mut grouped.catalog, &mut grouped.diffuse_field_curves);
 	eprintln!("{} of {field_count} DFs are used. Measurements per DF:", grouped.catalog.diffuse_fields.len());
 	for (field, curve) in grouped.catalog.diffuse_fields.iter_mut().zip(&grouped.diffuse_field_curves) {
 		field.curve = target_curves.push(curve.clone());
 		eprintln!("  {}: {}", field.name, field.measurements);
+	}
+	for conversion in &grouped.conversions {
+		let (Some(from), Some(to)) = (new_df_index[conversion.from as usize], new_df_index[conversion.to as usize]) else { continue };
+		let name = |df: u32| grouped.catalog.diffuse_fields[df as usize].name.clone();
+		let report: Vec<String> =
+			SPREAD_REPORT_HZ.iter().map(|&hz| format!("{hz} Hz {:+.1}", conversion.gain[eq_db::grid::index_below(hz)])).collect();
+		let basis = if conversion.products == 0 { "the same rig".to_string() } else { format!("{} products", conversion.products) };
+		eprintln!("{:?} {} to {} from {basis}, in dB: {}", conversion.category, name(from), name(to), report.join(", "));
+		let curve = target_curves.push(conversion.gain.clone());
+		grouped.catalog.rig_conversions.push(RigConversion {
+			category: conversion.category,
+			from,
+			to,
+			curve,
+			products: conversion.products,
+		});
 	}
 	eprintln!(
 		"{} measurements in {} products ({} models), {} peqDB and AutoEQ copies of other sources dropped",

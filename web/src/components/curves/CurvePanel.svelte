@@ -147,6 +147,14 @@
 				onchoose={(id) => library.chooseDf(item.id, id)}
 				onupload={(files) => sources.uploadDf(item.id, files)}
 			/>
+			{#if library.conversionOf(item)}
+				<Toggle
+					pressed={item.convert}
+					disabled={!library.convertToReference}
+					title={library.convertToReference ? 'Add the gap between its rig and a 5128, so it lines up with curves from any rig' : 'Converting is off for every curve, above the graph'}
+					onchange={() => library.change(item.id, { convert: !item.convert })}>Convert to the B&K 5128</Toggle
+				>
+			{/if}
 		{/if}
 		<SelectField
 			label="Smoothing"

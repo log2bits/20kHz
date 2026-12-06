@@ -1,5 +1,6 @@
 // The curves on the graph. Any curve can be shown solid, faint or hidden, DF compensated,
-// smoothed, or made the flat reference the others are drawn against. Expression curves do
+// converted to read like a B&K 5128, smoothed, or made the flat reference the others are
+// drawn against. Expression curves do
 // math on the others. The EQ picks one as its measurement and another as its target.
 
 import { colorsByStart } from './curveColors';
@@ -11,7 +12,7 @@ import type { Inputs } from './request';
 import type { Setup } from './setup.svelte';
 import type { Studio } from './studio.svelte';
 import type { DfStatus, MeasurementSpread } from './database.svelte';
-import type { Curve, CurveMeta } from './types';
+import type { Curve, CurveMeta, DeviceKind, RigConversion } from './types';
 
 export const NO_COMPENSATION = 'none';
 export const CUSTOM_COMPENSATION = 'custom';
@@ -36,6 +37,12 @@ interface ItemCommon {
 	/** NO_COMPENSATION, a DF's id in the list, or CUSTOM_COMPENSATION. */
 	df: string;
 	customDf: LoadedCurve | null;
+	/** Converted to read like a B&K 5128 when its DF has a conversion, so curves from every rig
+	 *  compare and EQ toward each other. */
+	convert: boolean;
+	/** For a curve made from others, like a product's average, how many of them were converted
+	 *  to the 5128 when it was made. */
+	convertedWhenMade: number;
 	smoothing: Smoothing;
 	/** Shifted so it averages 0 dB from 200 Hz to 2 kHz, to line up with the others. */
 	leveled: boolean;
@@ -71,7 +78,7 @@ export interface ExpressionItem extends ItemCommon {
 export type LibraryItem = CurveItem | BoundsItem | ExpressionItem;
 /** Anything that can be a measurement or a target curve. */
 export type LineItem = CurveItem | ExpressionItem;
-export type ItemSettings = Partial<Pick<ItemCommon, 'name' | 'display' | 'smoothing' | 'leveled' | 'adjust'>> & { expression?: string };
+export type ItemSettings = Partial<Pick<ItemCommon, 'name' | 'display' | 'convert' | 'smoothing' | 'leveled' | 'adjust'>> & { expression?: string };
 
 type KindFields = Omit<CurveItem, keyof ItemCommon> | Omit<BoundsItem, keyof ItemCommon> | Omit<ExpressionItem, keyof ItemCommon>;
 /** What a new item needs. The rest gets defaults. */
@@ -98,6 +105,17 @@ export interface EqChoice {
 
 type SpreadCategory = 'iem' | 'headphones';
 
+/** Spreads and rig conversions come per IEMs or everything that sits on the pinna. */
+function categoryOf(kind: DeviceKind): SpreadCategory {
+	return kind === 'iem' ? 'iem' : 'headphones';
+}
+
+/** A DF with a conversion taken back off it, so taking the result off a curve also converts it. */
+function convertedDf(df: Curve, conversion: RigConversion): Curve {
+	const gain = resample(conversion.curve.frequencies, conversion.curve.values, df.frequencies);
+	return { ...df, values: df.values.map((value, index) => value - gain[index]) };
+}
+
 const BOUNDS_COLOR = 'var(--center)';
 const MADE_BY_EQ = 'Made from the EQ in this app';
 const NO_VALUES = DISPLAY_GRID.map(() => NaN);
@@ -117,6 +135,8 @@ export class Library {
 	openId = $state<string | null>(null);
 	/** The item picked on the graph, marked in the list. */
 	selectedId = $state<string | null>(null);
+	/** Converts every curve that can be to the 5128. Each curve can also opt out on its own. */
+	convertToReference = $state(true);
 	error = $state('');
 	/** Every item as drawn, by id. Expressions read the items they name from here. */
 	readonly drawn = $derived.by(() => this.drawAll());
@@ -158,11 +178,43 @@ export class Library {
 		return this.find(this.eq.targetId);
 	}
 
-	/** The DF curve an item is taken off by, or null when it's already compensated. */
+	/** The DF curve an item is taken off by, with its conversion to the 5128 folded in, or null
+	 *  when it's already compensated. */
 	dfCurve(item: LibraryItem): Curve | null {
 		if (item.kind === 'expression') return null;
 		if (item.df === CUSTOM_COMPENSATION) return item.customDf?.curve ?? null;
-		return this.setup.compensations.find((compensation) => compensation.id === item.df)?.curve ?? null;
+		return this.compensationCurve(item.df, this.kindOf(item), this.convertToReference && item.convert);
+	}
+
+	/** A DF from the list by id, converting to the 5128 when asked and it has a conversion. */
+	compensationCurve(df: string, kind: DeviceKind, convert: boolean): Curve | null {
+		const curve = this.setup.compensations.find((compensation) => compensation.id === df)?.curve ?? null;
+		const conversion = convert ? this.conversionAfter(df, kind) : null;
+		return curve && conversion ? convertedDf(curve, conversion) : curve;
+	}
+
+	/** The conversion to the 5128 that goes with a DF, for this kind of headphone. */
+	conversionAfter(df: string, kind: DeviceKind): RigConversion | null {
+		return this.setup.conversions.find((conversion) => conversion.from === df && conversion.category === categoryOf(kind)) ?? null;
+	}
+
+	/** The item's conversion to the 5128, whether or not it's switched on. */
+	conversionOf(item: LibraryItem): RigConversion | null {
+		return item.kind === 'expression' ? null : this.conversionAfter(item.df, this.kindOf(item));
+	}
+
+	/** Whether the item is drawn converted to the 5128 right now. */
+	isConverted(item: LibraryItem): boolean {
+		return this.convertToReference && item.convert && this.conversionOf(item) !== null;
+	}
+
+	setConvertToReference(on: boolean): void {
+		this.convertToReference = on;
+		this.sync();
+	}
+
+	private kindOf(item: CurveItem | BoundsItem): DeviceKind {
+		return (item.kind === 'curve' ? item.source : item.upper).curve.meta.kind;
 	}
 
 	/** A line as one curve for the solver. An expression is its drawn values, compensated. */
@@ -254,6 +306,8 @@ export class Library {
 			display: 'solid',
 			df: NO_COMPENSATION,
 			customDf: null,
+			convert: true,
+			convertedWhenMade: 0,
 			smoothing: fields.kind === 'expression' ? 0 : DEFAULT_SMOOTHING,
 			leveled: true,
 			adjust: { ...NO_ADJUSTMENTS },
@@ -360,15 +414,15 @@ export class Library {
 
 	/** The measurement spread to fit within, or null when it's fit exactly. It's the
 	 *  measurement's kind of headphone that counts, then the goal's. */
-	private spreadFor(goalKind: string): MeasurementSpread | null {
+	private spreadFor(goalKind: DeviceKind): MeasurementSpread | null {
 		if (!this.eq.withinError) return null;
 		const measurement = this.measurement;
 		const kind = measurement ? this.curveOf(measurement).meta.kind : goalKind;
-		return this.spreads[kind === 'iem' ? 'iem' : 'headphones'] ?? null;
+		return this.spreads[categoryOf(kind)] ?? null;
 	}
 
 	/** The whole spread either side of a target, at `frequencies`, or null when it's fit exactly. */
-	private spreadAt(frequencies: number[], targetKind: string): number[] | null {
+	private spreadAt(frequencies: number[], targetKind: DeviceKind): number[] | null {
 		const total = this.spreadFor(targetKind)?.total;
 		return total ? resample(total.frequencies, total.values, frequencies) : null;
 	}

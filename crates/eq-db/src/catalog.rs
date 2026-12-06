@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::df_guess::DfGuesser;
 use crate::DbError;
 
-pub const CATALOG_FORMAT: u32 = 15;
+pub const CATALOG_FORMAT: u32 = 16;
 /// How many measurement error shapes a spread carries.
 pub const ERROR_SHAPES: usize = 10;
 
@@ -48,6 +48,21 @@ pub struct DiffuseField {
 	/// How many measurements take it off. Zero for one only site targets are drawn on.
 	#[serde(default)]
 	pub measurements: u32,
+}
+
+/// What to add to a curve with one DF off so it reads like the same headphone on the
+/// category's reference rig, the B&K 5128, with that rig's DF off.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RigConversion {
+	pub category: Category,
+	/// The DF it applies after, and the reference DF, as indexes into `diffuse_fields`.
+	pub from: u32,
+	pub to: u32,
+	/// Its curve in the targets file, in dB to add.
+	pub curve: u32,
+	/// Products measured both ways it comes from. Zero when both DFs are for one rig, so it's
+	/// exactly the gap between them.
+	pub products: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -206,6 +221,9 @@ pub struct Catalog {
 	pub targets: Vec<Target>,
 	#[serde(default)]
 	pub diffuse_fields: Vec<DiffuseField>,
+	/// Conversions to the 5128, one per category and DF that has one.
+	#[serde(default)]
+	pub rig_conversions: Vec<RigConversion>,
 	/// Guesses a raw curve's DF. None when too few DFs had labeled measurements to learn.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub df_guesser: Option<DfGuesser>,
@@ -299,6 +317,7 @@ mod tests {
 				rank: None,
 			}],
 			diffuse_fields: vec![],
+			rig_conversions: vec![],
 			df_guesser: None,
 		};
 		assert_eq!(catalog.curve_count(), 4);

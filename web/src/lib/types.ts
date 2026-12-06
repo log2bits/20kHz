@@ -236,6 +236,18 @@ export interface Preview {
 	filters: number[][];
 }
 
+/** What to add to a curve with one DF off so it reads like the same headphone on the B&K
+ *  5128 with the 5128's DF off. */
+export interface RigConversion {
+	category: 'iem' | 'headphones';
+	/** The DF it applies after and the 5128's DF, by id in the DF list. */
+	from: string;
+	to: string;
+	/** Products measured both ways it comes from. Zero when both DFs are for the 5128. */
+	products: number;
+	curve: Curve;
+}
+
 export interface NamedCurve {
 	id: string;
 	name: string;

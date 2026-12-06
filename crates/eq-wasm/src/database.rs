@@ -5,7 +5,7 @@
 use eq_core::curve::{Channel, CurveMeta, DeviceKind, Domain, Rig};
 use eq_core::Curve;
 use eq_db::blob::CurveBlob;
-use eq_db::catalog::{self, Catalog, Category, Compensation, DiffuseField, Target, TargetDf};
+use eq_db::catalog::{self, Catalog, Category, Compensation, DiffuseField, RigConversion, Target, TargetDf};
 use eq_db::df_guess::DfGuess;
 use eq_db::grid;
 use eq_db::search::SearchIndex;
@@ -95,6 +95,14 @@ struct DiffuseFieldCurve<'a> {
 	#[serde(flatten)]
 	entry: &'a DiffuseField,
 	/// The curve itself. `curve` is its place in the targets file.
+	points: Curve,
+}
+
+#[derive(Serialize)]
+struct RigConversionCurve<'a> {
+	#[serde(flatten)]
+	entry: &'a RigConversion,
+	/// The dB to add. `curve` is its place in the targets file.
 	points: Curve,
 }
 
@@ -200,6 +208,20 @@ impl MeasurementDatabase {
 			})
 			.collect();
 		Ok(to_json(&ProductDetail { product: self.summary(product), measurement_list }))
+	}
+
+	/// `[RigConversion + points]`: what to add to a curve with one DF off so it reads like the
+	/// same headphone on a 5128.
+	pub fn rig_conversions(&mut self) -> JsResult<String> {
+		let conversions = self.catalog.rig_conversions.clone();
+		let all = conversions
+			.iter()
+			.map(|entry| {
+				let meta = CurveMeta { name: "Conversion to the B&K 5128".into(), domain: Domain::Compensated, ..Default::default() };
+				Ok(RigConversionCurve { entry, points: self.target_curve(entry.curve, meta)? })
+			})
+			.collect::<JsResult<Vec<_>>>()?;
+		Ok(to_json(&all))
 	}
 
 	/// `[ProductSummary + distance_db]`: products of the same kind that sound most alike.

@@ -29,7 +29,19 @@
 		const error = item.kind === 'expression' ? library.drawn.get(item.id)?.error : undefined;
 		if (error) badges.push({ text: 'Error', tone: 'danger', title: error });
 		if (item.dfStatus?.kind === 'unknown' && item.dfStatus.df === item.df) badges.push({ text: 'Raw', tone: 'warning', title: item.dfStatus.text });
+		const converted = convertedTitle(item);
+		if (converted) badges.push({ text: 'As 5128', tone: 'muted', title: converted });
 		return badges;
+	}
+
+	/** Why the curve reads like a 5128, when it's been converted to one. */
+	function convertedTitle(item: LibraryItem): string | null {
+		if (item.convertedWhenMade > 0) return `${item.convertedWhenMade} of the curves it was made from were converted to read like a B&K 5128`;
+		const conversion = library.conversionOf(item);
+		if (!conversion || !library.isConverted(item)) return null;
+		const from = compensations.find((compensation) => compensation.id === conversion.from)?.name ?? conversion.from;
+		const basis = conversion.products ? `from ${conversion.products} headphones measured both ways` : 'by the gap between two DFs for the 5128';
+		return `Converted after the ${from} to read like a B&K 5128, ${basis}. Turn it off in its settings or above the graph.`;
 	}
 
 	/** The DF taken off the curve. Expressions are worked out from other curves, so they have none. */

@@ -62,8 +62,8 @@ pub fn is_plain_diffuse_field(name: &str) -> bool {
 /// Drops every field no measurement takes off and no target is drawn on, and counts the
 /// measurements that take off each one that's left. A field measurements use gets their
 /// commonest kind, since sites that publish it can measure another. `curves` is parallel to
-/// the fields.
-pub fn drop_unused(catalog: &mut Catalog, curves: &mut Vec<Vec<f32>>) {
+/// the fields. Returns each old field's new index, or None when it was dropped.
+pub fn drop_unused(catalog: &mut Catalog, curves: &mut Vec<Vec<f32>>) -> Vec<Option<u32>> {
 	let mut measurements = vec![0u32; catalog.diffuse_fields.len()];
 	let mut categories: Vec<Vec<Category>> = vec![Vec::new(); catalog.diffuse_fields.len()];
 	for (&df, &product) in catalog.measurements.df.iter().zip(&catalog.measurements.product) {
@@ -106,6 +106,7 @@ pub fn drop_unused(catalog: &mut Catalog, curves: &mut Vec<Vec<f32>>) {
 			}
 		}
 	}
+	new_index
 }
 
 pub fn most_common(categories: impl Iterator<Item = Category>) -> Category {
@@ -189,6 +190,7 @@ mod tests {
 			},
 			targets: vec![target],
 			diffuse_fields: vec![entry("Unused"), entry("Target only"), entry("Measured")],
+			rig_conversions: vec![],
 			df_guesser: None,
 		};
 		let mut curves = vec![vec![0.0], vec![1.0], vec![2.0]];
