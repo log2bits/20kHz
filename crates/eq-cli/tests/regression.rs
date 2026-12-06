@@ -34,6 +34,10 @@ struct Expected {
 	max_eq_difference_db: Option<f64>,
 }
 
+/// Equalizer APO with a low shelf, 8 peaks and a high shelf in fixed slots. A test layout,
+/// since the app's Equalizer APO lets any slot be a shelf.
+const SHELVES_PROFILE: &str = "apo_shelves_profile.json";
+
 fn fixtures_dir() -> PathBuf {
 	Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures")
 }
@@ -217,7 +221,7 @@ fn a_different_seed_still_solves() {
 #[test]
 fn shelves_solve_and_stay_in_their_slots() {
 	let (mut job, _) = load("logitech_bounds");
-	job.profile = "Equalizer APO with shelves".into();
+	job.profile = fixtures_dir().join(SHELVES_PROFILE).to_string_lossy().into_owned();
 	let solution = solver::solve(&job.request().unwrap()).unwrap();
 	println!("shelves: cost {:.5}, outside {:.1}%", solution.cost, solution.report.after_stats.outside_percent);
 	assert!(solution.report.after_stats.outside_percent <= 1.0);
@@ -284,7 +288,7 @@ fn a_graphic_eq_export_scores_like_the_parametric_preset() {
 /// Solves the Logitech bounds with `volume`, on a profile with or without a preamp.
 fn solve_with_volume(volume: Volume, preamp: bool) -> Solution {
 	let (mut job, _) = load("logitech_bounds");
-	job.profile = "Equalizer APO with shelves".into();
+	job.profile = fixtures_dir().join(SHELVES_PROFILE).to_string_lossy().into_owned();
 	let mut request = job.request().unwrap();
 	request.profile.preamp = preamp;
 	request.options.volume = volume;
@@ -374,7 +378,7 @@ fn picking_types_stays_inside_the_limits() {
 #[test]
 fn picking_types_fits_about_as_well_as_fixed_shelves() {
 	let (mut job, _) = load("logitech_bounds");
-	job.profile = "Equalizer APO with shelves".into();
+	job.profile = fixtures_dir().join(SHELVES_PROFILE).to_string_lossy().into_owned();
 	let fixed = solver::solve(&job.request().unwrap()).unwrap();
 	let (picked, _) = solve_with_free_types("logitech_bounds", ONE_SHELF_EACH);
 	println!("fixed shelves cost {:.5}, picked {:.5}", fixed.cost, picked.cost);

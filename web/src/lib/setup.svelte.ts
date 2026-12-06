@@ -8,7 +8,6 @@ import type { DeviceProfile, Filter, NamedCurve, Slot, ValueRange } from './type
 
 /** The device menu's entry for a profile built or changed by hand. */
 export const CUSTOM_PROFILE = 'custom';
-/** Two shelves and ten peaks, the layout most people start from by hand. */
 const EDITED_SUFFIX = ' (edited)';
 
 function errorText(error: unknown): string {

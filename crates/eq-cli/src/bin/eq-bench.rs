@@ -62,7 +62,7 @@ fn cases() -> Vec<(&'static str, SolveRequest)> {
 		("Ear (3), IEM bounds, Nothing X", request(&fixture("nothing_ear3_iem_bounds"))),
 		("Ear (3) L only, Nothing X", swap_measurement("nothing_ear3_iem_bounds", "Nothing Ear (3) L.txt")),
 		("Logitech to FT1, G Hub", request(&fixture("logitech_to_ft1"))),
-		("Logitech, bounds, APO shelves", with_profile("logitech_bounds", "Equalizer APO with shelves")),
+		("Logitech, bounds, APO shelves", with_profile("logitech_bounds", &fixtures_dir().join("apo_shelves_profile.json").to_string_lossy())),
 		("Synthetic V, bounds, G Hub", swap_measurement("logitech_bounds", "synthetic_vshape.txt")),
 		("FT1, bounds, APO (preamp)", request(&fixture("ft1_oratory1990"))),
 		("Logitech, keep shape, G Hub", keep_shape),

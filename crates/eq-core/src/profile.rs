@@ -252,12 +252,10 @@ impl DeviceProfile {
 	}
 }
 
-/// Equalizer APO first, so a search for "equalizer apo" finds the plain one. Most of the rest
+/// Equalizer APO first, so a search for "equalizer apo" finds it before Peace. Most of the rest
 /// follow AutoEQ's list of EQ apps, and each says in `notes` where its limits came from.
 const BUILTIN_PROFILES: &[&str] = &[
 	include_str!("../assets/profiles/equalizer_apo.json"),
-	include_str!("../assets/profiles/equalizer_apo_shelves.json"),
-	include_str!("../assets/profiles/equalizer_apo_12.json"),
 	include_str!("../assets/profiles/peace.json"),
 	include_str!("../assets/profiles/nothing_x.json"),
 	include_str!("../assets/profiles/logitech_g_hub.json"),
@@ -311,7 +309,6 @@ mod tests {
 		assert_eq!(slots[0].gain, ValueRange::Stepped { min: -6.0, max: 6.0, step: 0.5 });
 		assert_eq!(builtin_profile("logitech").unwrap().slots().len(), 10);
 		assert_eq!(builtin_profile("equalizer apo").unwrap().name, "Equalizer APO");
-		assert_eq!(builtin_profile("equalizer apo 2 shelves").unwrap().slots().len(), 12);
 	}
 
 	#[test]

@@ -32,7 +32,8 @@ fn lock_at(frequency: f64, gain: f64, q: f64) -> Lock {
 
 #[test]
 fn a_locked_filter_stays_put_through_every_stage() {
-	let request = request("logitech_bounds", Some("Equalizer APO with shelves"));
+	let shelves = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/apo_shelves_profile.json");
+	let request = request("logitech_bounds", Some(&shelves.to_string_lossy()));
 	let lock = lock_at(1000.0, 3.0, 1.0);
 	let (solver, reports) = run(Solver::new(&request, &[lock], None).unwrap());
 	let (done, steps) = reports.split_last().unwrap();

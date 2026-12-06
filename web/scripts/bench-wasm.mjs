@@ -49,7 +49,7 @@ const cases = {
 		measurement: curve('measurement_5128_LR_average.txt', 'raw'),
 		compensation: curve('df_5128.json', 'raw'),
 		goal: { mode: 'bounds_center', upper: curve('bound_upper.txt', 'compensated'), lower: curve('bound_lower.txt', 'compensated') },
-		profile: profile('Equalizer APO with shelves'),
+		profile: JSON.parse(readFileSync(join(DATA, '..', 'apo_shelves_profile.json'), 'utf8')),
 		options: {},
 	},
 };

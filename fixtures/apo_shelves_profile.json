@@ -1,5 +1,5 @@
 {
-	"name": "Equalizer APO, 2 shelves and 10 peaks",
+	"name": "Equalizer APO with fixed shelves, for tests",
 	"sample_rate": 48000,
 	"preamp": true,
 	"type_choices": [
@@ -10,8 +10,6 @@
 	"notes": "Equalizer APO has no limits on frequency, gain or Q, so these only keep filters inside 20 Hz to 20 kHz, +-30 dB and Q 0.05 to 20.",
 	"slots": [
 		{"type": "low_shelf", "fc": [20, 20000], "gain": [-30, 30], "q": [0.05, 20]},
-		{"type": "peak", "fc": [20, 20000], "gain": [-30, 30], "q": [0.05, 20]},
-		{"type": "peak", "fc": [20, 20000], "gain": [-30, 30], "q": [0.05, 20]},
 		{"type": "peak", "fc": [20, 20000], "gain": [-30, 30], "q": [0.05, 20]},
 		{"type": "peak", "fc": [20, 20000], "gain": [-30, 30], "q": [0.05, 20]},
 		{"type": "peak", "fc": [20, 20000], "gain": [-30, 30], "q": [0.05, 20]},
