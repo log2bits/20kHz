@@ -39,6 +39,7 @@
 	const picked = $derived(compensations.find((compensation) => compensation.id === value));
 	const STATUS_LINES: Record<DfStatus['kind'], (status: DfStatus) => string> = {
 		verified: () => 'Verified for its rig.',
+		stand_in: () => "Its rig has no DF of its own, so this is the closest fit.",
 		guessed: (status) => `Guessed from its shape, ${status.sureness}% sure.`,
 		unknown: () => "No DF known, so it's drawn raw.",
 	};

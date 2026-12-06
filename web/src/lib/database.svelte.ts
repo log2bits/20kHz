@@ -11,11 +11,11 @@ const SHAPES_FILE = 'shapes.bin.zst';
 const TARGETS_FILE = 'targets.bin';
 const CURVES_FILE = 'curves.bin';
 
-export type ProductCategory = 'iem' | 'earbuds' | 'headphones';
+export type ProductCategory = 'iem' | 'headphones';
 /** How a site came by its DF. Target: it states its rig and publishes that rig's DF. Rig: it
  *  states its rig but not a DF for it, so it gets the DF other sites on that rig take off.
  *  Guessed: it doesn't state its rig, so the DF guesser picked one from its curves. None: raw. */
-export type Compensation = 'rig' | 'guessed' | 'none';
+export type Compensation = 'rig' | 'stand_in' | 'guessed' | 'none';
 
 export interface ProductSummary {
 	product: number;
@@ -120,7 +120,7 @@ export function databaseDfId(df: DatabaseDf): string {
 
 /** How far to trust a measurement's DF: the site states it, the guesser picked it, or no one knows. */
 export interface DfStatus {
-	kind: 'verified' | 'guessed' | 'unknown';
+	kind: 'verified' | 'stand_in' | 'guessed' | 'unknown';
 	/** For a guess, how sure it is, in percent. */
 	sureness?: number;
 	text: string;
@@ -131,6 +131,11 @@ export function dfStatus(info: MeasurementInfo): DfStatus {
 	switch (info.compensation) {
 		case 'rig':
 			return { kind: 'verified', text: `Verified DF. ${info.site} says it measures on ${rig}, and this is that rig's DF.` };
+		case 'stand_in':
+			return {
+				kind: 'stand_in',
+				text: `Stand-in DF. ${info.site} says it measures on ${rig}, which has no published DF that fits. This is the one on the list that lines its curves up best with other sites.`,
+			};
 		case 'guessed':
 			return {
 				kind: 'guessed',
@@ -179,7 +184,6 @@ export interface Totals {
 
 export const CATEGORY_LABELS: Record<ProductCategory, string> = {
 	iem: 'IEM',
-	earbuds: 'Earbuds',
 	headphones: 'Headphones',
 };
 

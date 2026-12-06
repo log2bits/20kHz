@@ -7,15 +7,19 @@ mod df_training;
 mod diffuse_fields;
 mod grouping;
 mod input;
+mod label_trust;
 mod matching;
+mod measured_at;
 mod naming;
 mod population;
 mod rig_conversion;
+mod segments;
 mod site_targets;
 mod spread;
 mod target_registry;
 mod targets;
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -178,8 +182,13 @@ fn run() -> Result<(), String> {
 		})
 		.collect();
 	grouped.catalog.targets = listed.targets.into_iter().chain(from_sites.targets).chain(spreads).chain(populations).collect();
-	let from_rig = grouped.catalog.measurements.compensation.iter().filter(|&&how| how == Compensation::Rig).count();
-	eprintln!("{from_rig} measurements take off the DF on the list for the rig their site states");
+	let count = |kind: Compensation| grouped.catalog.measurements.compensation.iter().filter(|&&how| how == kind).count();
+	eprintln!(
+		"{} measurements take off the DF on the list for the rig their site states, and {} the stand-in for a rig without one",
+		count(Compensation::Rig),
+		count(Compensation::StandIn)
+	);
+	print_label_checks(&grouped);
 	if let Some(training) = grouped.training.take() {
 		let df_count = training.guesser.outputs.iter().filter(|output| matches!(output, GuessOutput::Df(_))).count();
 		eprintln!(
@@ -355,3 +364,72 @@ fn main() -> ExitCode {
 		}
 	}
 }
+
+fn span_text(span: Option<(f64, f64)>) -> String {
+	span.map_or("undated".into(), |(first, last)| measured_at::describe_span(first, last))
+}
+
+/// Which stated DFs the guesser learned from and which it didn't, and why.
+fn print_label_checks(grouped: &grouping::Grouped) {
+	let catalog = &grouped.catalog;
+	let df_name = |df: u32| catalog.diffuse_fields[df as usize].name.as_str();
+	let output_name = |output: GuessOutput| match output {
+		GuessOutput::Df(df) => df_name(df).to_string(),
+		other => format!("{other:?}"),
+	};
+	let site_name = |site: usize| format!("{} {}", catalog.sites[site].name, grouped.site_folders[site]);
+	if let (Some(trust), Some(accuracy)) = (&grouped.trust, grouped.stated_accuracy) {
+		let left_out: Vec<&label_trust::Check> = trust.checks.iter().filter(|check| !check.trusted).collect();
+		let curves = |checks: &[&label_trust::Check]| checks.iter().map(|check| check.segment.members.len()).sum::<usize>();
+		let all: Vec<&label_trust::Check> = trust.checks.iter().collect();
+		eprintln!(
+			"Stated DFs, checked before the guesser learns from them: networks trained on all of them guess {:.0}% of raw curves right on sites they never saw. {} runs of {} curves, {} runs of {} curves left out, and {} more curves that held out surely look like something else",
+			accuracy * 100.0,
+			all.len(),
+			curves(&all),
+			left_out.len(),
+			curves(&left_out),
+			trust.dissenting
+		);
+		for check in left_out {
+			let segment = &check.segment;
+			let fit = check.fit.as_ref().map_or(String::new(), |fit| {
+				format!(
+					", on {} curves of products other sites measured its DF is {:.2} dB from them and {} {:.2} dB",
+					fit.shared_curves,
+					fit.own_db,
+					df_name(fit.best_df),
+					fit.best_db
+				)
+			});
+			eprintln!(
+				"  left out {} ({}, {} curves), states {}: held out it looks {} and gives its own DF {:.0}%{fit}",
+				site_name(segment.site),
+				span_text(segment.span),
+				segment.members.len(),
+				df_name(segment.stated_df.unwrap_or_default()),
+				output_name(check.looks_like),
+				check.agreement * 100.0
+			);
+		}
+		let mut changes: BTreeMap<(usize, u32), usize> = BTreeMap::new();
+		for &(member, df, _) in &trust.rig_changes {
+			*changes.entry((catalog.measurements.site[member] as usize, df)).or_default() += 1;
+		}
+		for ((site, df), count) in changes {
+			eprintln!("  rig change: {count} curves of {} take {} instead of the DF its site states", site_name(site), df_name(df));
+		}
+	}
+	for run in &grouped.split_runs {
+		eprintln!(
+			"  {} splits by date: {} ({} curves) looks {} at {:.0}%",
+			site_name(run.site),
+			span_text(run.span),
+			run.curves,
+			output_name(run.looks_like),
+			run.share * 100.0
+		);
+	}
+	eprintln!("{} curves without a sure guess of their own took their run's", grouped.run_fallbacks);
+}
+

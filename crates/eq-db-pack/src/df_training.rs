@@ -27,6 +27,7 @@ use eq_db::grid::{frequency_at, GRID_POINTS};
 use rayon::prelude::*;
 
 use crate::compensation::Measured;
+use crate::diffuse_fields;
 
 const HIDDEN: usize = 32;
 const EPOCHS: usize = 20;
@@ -45,9 +46,8 @@ const SEED: u64 = 0x005e_eddf;
 const NETWORKS: u64 = 5;
 /// Significant digits kept in each stored weight.
 const STORED_DIGITS: i32 = 4;
-/// Kinds of headphone that share networks. Earbuds are too few for their own and sit in an
-/// ear like an IEM.
-const CATEGORY_GROUPS: [&[Category]; 2] = [&[Category::Iem, Category::Earbuds], &[Category::Headphones]];
+/// Kinds of headphone that share networks.
+const CATEGORY_GROUPS: [&[Category]; 2] = [&[Category::Iem], &[Category::Headphones]];
 
 /// One real curve in this many also becomes an already compensated example.
 const COMPENSATED_EVERY: usize = 3;
@@ -80,6 +80,8 @@ struct Example {
 	category: Category,
 	class: usize,
 	site: usize,
+	/// The measurement a real raw curve is.
+	measurement: Option<usize>,
 	weight: f32,
 }
 
@@ -134,20 +136,34 @@ struct HeldOut {
 	group: usize,
 	class: usize,
 	site: usize,
+	measurement: Option<usize>,
 	weight: f32,
 	probabilities: Vec<f32>,
 }
 
-/// Learns from the measurements with a DF in `measurement_df`. `df_curves` are the DFs, as
-/// `measurement_df` indexes them. None when fewer than two DFs have measurements to learn from.
-pub fn train(measured: &[Measured], measurement_df: &[Option<u32>], df_curves: &[Vec<f32>]) -> Option<Training> {
-	let labeled: Vec<(&Measured, u32)> = measured
+/// Real curves with their DF and the class the guesser learns for it, the made-up ones, and
+/// what the networks output.
+struct Prepared {
+	fields: Vec<u32>,
+	outputs: Vec<GuessOutput>,
+	examples: Vec<Example>,
+}
+
+/// The measurements with a DF in `measurement_df`, as training examples. Each class is the DF
+/// the guesser names for that DF, so DFs that look the same on a curve share one. None when
+/// fewer than two classes have measurements.
+fn prepare(measured: &[Measured], measurement_df: &[Option<u32>], df_curves: &[Vec<f32>]) -> Option<Prepared> {
+	let labeled: Vec<Labeled> = measured
 		.iter()
 		.zip(measurement_df)
-		.filter(|(entry, _)| entry.curve.len() == GRID_POINTS && entry.curve.iter().all(|value| value.is_finite()))
-		.filter_map(|(entry, df)| Some((entry, (*df)?)))
+		.enumerate()
+		.filter(|(_, (entry, _))| entry.curve.len() == GRID_POINTS && entry.curve.iter().all(|value| value.is_finite()))
+		.filter_map(|(measurement, (entry, df))| {
+			let df = (*df)?;
+			Some(Labeled { measurement, entry, df, class_df: diffuse_fields::guess_class(df) })
+		})
 		.collect();
-	let fields: Vec<u32> = labeled.iter().map(|(_, df)| *df).collect::<BTreeSet<u32>>().into_iter().collect();
+	let fields: Vec<u32> = labeled.iter().map(|label| label.class_df).collect::<BTreeSet<u32>>().into_iter().collect();
 	if fields.len() < 2 {
 		return None;
 	}
@@ -155,13 +171,25 @@ pub fn train(measured: &[Measured], measurement_df: &[Option<u32>], df_curves: &
 		fields.iter().map(|&df| GuessOutput::Df(df)).chain([GuessOutput::Compensated, GuessOutput::NotMeasurement]).collect();
 	let mut examples = examples(&labeled, &fields, df_curves);
 	set_weights(&mut examples, fields.len());
+	Some(Prepared { fields, outputs, examples })
+}
 
+struct Labeled<'a> {
+	measurement: usize,
+	entry: &'a Measured<'a>,
+	df: u32,
+	class_df: u32,
+}
+
+/// Guesses every example with networks trained on the other folds of sites, calibrated, and
+/// the sharpness each category group got.
+fn cross_validate(prepared: &Prepared) -> (Vec<HeldOut>, Vec<f32>) {
 	let mut held_out: Vec<HeldOut> = Vec::new();
 	for fold in 0..FOLDS {
 		let in_fold = |example: &&Example| example.site % FOLDS == fold;
-		let training: Vec<&Example> = examples.iter().filter(|example| !in_fold(example)).collect();
-		let checking: Vec<&Example> = examples.iter().filter(in_fold).collect();
-		let groups = fit_groups(&training, outputs.len());
+		let training: Vec<&Example> = prepared.examples.iter().filter(|example| !in_fold(example)).collect();
+		let checking: Vec<&Example> = prepared.examples.iter().filter(in_fold).collect();
+		let groups = fit_groups(&training, prepared.outputs.len());
 		held_out.par_extend(checking.par_iter().filter_map(|example| {
 			let group = group_of(example.category)?;
 			let networks = &groups.iter().find(|fitted| fitted.categories.contains(&example.category))?.networks;
@@ -169,6 +197,7 @@ pub fn train(measured: &[Measured], measurement_df: &[Option<u32>], df_curves: &
 				group,
 				class: example.class,
 				site: example.site,
+				measurement: example.measurement,
 				weight: example.weight,
 				probabilities: average_probabilities(networks, &example.inputs),
 			})
@@ -177,6 +206,40 @@ pub fn train(measured: &[Measured], measurement_df: &[Option<u32>], df_curves: &
 	let sharpness: Vec<f32> =
 		(0..CATEGORY_GROUPS.len()).map(|group| fitted_sharpness(held_out.iter().filter(|guess| guess.group == group))).collect();
 	held_out.iter_mut().for_each(|guess| guess.probabilities = sharpened(&guess.probabilities, sharpness[guess.group]));
+	(held_out, sharpness)
+}
+
+/// What networks that never saw a measurement's site make of it, for every measurement with a
+/// DF in `measurement_df`, to check those DFs against.
+pub struct HeldOutGuesses {
+	pub outputs: Vec<GuessOutput>,
+	/// Per measurement, calibrated probabilities of each output.
+	pub probabilities: Vec<Option<Vec<f32>>>,
+	/// The share of raw curves guessed right, each site counting the same.
+	pub accuracy: f64,
+}
+
+pub fn held_out_guesses(measured: &[Measured], measurement_df: &[Option<u32>], df_curves: &[Vec<f32>]) -> Option<HeldOutGuesses> {
+	let prepared = prepare(measured, measurement_df, df_curves)?;
+	let (held_out, _) = cross_validate(&prepared);
+	let mut probabilities = vec![None; measured.len()];
+	let mut real_guesses = Vec::new();
+	for guess in &held_out {
+		if let Some(measurement) = guess.measurement {
+			probabilities[measurement] = Some(guess.probabilities.clone());
+			real_guesses.push(guess);
+		}
+	}
+	let accuracy = site_accuracy(&real_guesses, |guess| highest(&guess.probabilities));
+	Some(HeldOutGuesses { outputs: prepared.outputs, probabilities, accuracy })
+}
+
+/// Learns from the measurements with a DF in `measurement_df`. `df_curves` are the DFs, as
+/// `measurement_df` indexes them. None when fewer than two DFs have measurements to learn from.
+pub fn train(measured: &[Measured], measurement_df: &[Option<u32>], df_curves: &[Vec<f32>]) -> Option<Training> {
+	let prepared = prepare(measured, measurement_df, df_curves)?;
+	let (held_out, sharpness) = cross_validate(&prepared);
+	let Prepared { fields, outputs, examples } = prepared;
 
 	let real = |guess: &&HeldOut| guess.class < fields.len();
 	let found = |class: usize| share_right(held_out.iter().filter(|guess| guess.class == class));
@@ -210,31 +273,34 @@ pub fn train(measured: &[Measured], measurement_df: &[Option<u32>], df_curves: &
 	})
 }
 
-/// Real curves with their DF's class, plus the made-up ones. Each real site keeps its fold:
-/// its compensated copies sit at the same place in the next block of site numbers.
-fn examples(labeled: &[(&Measured, u32)], fields: &[u32], df_curves: &[Vec<f32>]) -> Vec<Example> {
+/// Real curves with their class, plus the made-up ones. Each real site keeps its fold: its
+/// compensated copies sit at the same place in the next block of site numbers, and take off
+/// the curve's own DF.
+fn examples(labeled: &[Labeled], fields: &[u32], df_curves: &[Vec<f32>]) -> Vec<Example> {
 	let class_of: HashMap<u32, usize> = fields.iter().enumerate().map(|(class, &df)| (df, class)).collect();
 	let (compensated_class, not_measurement_class) = (fields.len(), fields.len() + 1);
-	let site_block = labeled.iter().map(|(entry, _)| entry.site).max().unwrap_or(0).div_ceil(FOLDS) * FOLDS + FOLDS;
+	let site_block = labeled.iter().map(|label| label.entry.site).max().unwrap_or(0).div_ceil(FOLDS) * FOLDS + FOLDS;
 	let mut random = Random(SEED ^ 0xfab1_ca7e);
 	let mut examples = Vec::new();
-	for (index, &(entry, df)) in labeled.iter().enumerate() {
-		let example = |curve: &[f32], class: usize, site: usize| Example {
+	for (index, label) in labeled.iter().enumerate() {
+		let entry = label.entry;
+		let example = |curve: &[f32], class: usize, site: usize, measurement: Option<usize>| Example {
 			inputs: inputs(curve, entry.category),
 			category: entry.category,
 			class,
 			site,
+			measurement,
 			weight: 0.0,
 		};
-		examples.push(example(entry.curve, class_of[&df], entry.site));
+		examples.push(example(entry.curve, class_of[&label.class_df], entry.site, Some(label.measurement)));
 		if index % COMPENSATED_EVERY == 0 {
-			let curve = compensated(entry.curve, &df_curves[df as usize], &mut random);
-			examples.push(example(&curve, compensated_class, entry.site + site_block));
+			let curve = compensated(entry.curve, &df_curves[label.df as usize], &mut random);
+			examples.push(example(&curve, compensated_class, entry.site + site_block, None));
 		}
 	}
 	for categories in CATEGORY_GROUPS {
 		let members: Vec<&Measured> =
-			labeled.iter().map(|(entry, _)| *entry).filter(|entry| categories.contains(&entry.category)).collect();
+			labeled.iter().map(|label| label.entry).filter(|entry| categories.contains(&entry.category)).collect();
 		if members.is_empty() {
 			continue;
 		}
@@ -245,6 +311,7 @@ fn examples(labeled: &[(&Measured, u32)], fields: &[u32], df_curves: &[Vec<f32>]
 				category: real.category,
 				class: not_measurement_class,
 				site: 2 * site_block + count / NOT_MEASUREMENTS_PER_SITE,
+				measurement: None,
 				weight: 0.0,
 			});
 		}
@@ -463,9 +530,8 @@ fn site_results(guesses: &[&HeldOut], fields: &[u32]) -> SiteResults {
 	SiteResults { right, missed }
 }
 
-/// Per measurement without a DF, the DF its own curve looks like and how sure the guesser is,
-/// when its likeliest output is a DF at `MIN_GUESS_SURENESS` or more.
-pub fn guess_measurements(guesser: &DfGuesser, measured: &[Measured], measurement_df: &[Option<u32>]) -> Vec<Option<(u32, f32)>> {
+/// Per measurement without a DF, the guesser's calibrated probabilities of each output.
+pub fn probabilities(guesser: &DfGuesser, measured: &[Measured], measurement_df: &[Option<u32>]) -> Vec<Option<Vec<f32>>> {
 	measured
 		.par_iter()
 		.zip(measurement_df)
@@ -474,14 +540,19 @@ pub fn guess_measurements(guesser: &DfGuesser, measured: &[Measured], measuremen
 				return None;
 			}
 			let group = guesser.groups.iter().find(|group| group.categories.contains(&entry.category))?;
-			let probabilities = group.probabilities(&inputs(entry.curve, entry.category));
-			let best = highest(&probabilities);
-			match guesser.outputs[best] {
-				GuessOutput::Df(df) if probabilities[best] >= MIN_GUESS_SURENESS => Some((df, probabilities[best])),
-				_ => None,
-			}
+			Some(group.probabilities(&inputs(entry.curve, entry.category)))
 		})
 		.collect()
+}
+
+/// The DF these probabilities name and how sure they are, when the likeliest output is a DF
+/// at `MIN_GUESS_SURENESS` or more.
+pub fn sure_df(outputs: &[GuessOutput], probabilities: &[f32]) -> Option<(u32, f32)> {
+	let best = highest(probabilities);
+	match outputs[best] {
+		GuessOutput::Df(df) if probabilities[best] >= MIN_GUESS_SURENESS => Some((df, probabilities[best])),
+		_ => None,
+	}
 }
 
 /// The sites whose measurements without a DF mostly look compensated or not like
@@ -739,6 +810,7 @@ mod tests {
 			category: Category::Iem,
 			class,
 			site: class,
+			measurement: None,
 			weight: 1.0,
 		};
 		let training: Vec<Example> = (0..400).map(|index| example(index % 2, &mut random)).collect();
@@ -751,7 +823,9 @@ mod tests {
 		let guesser = DfGuesser { outputs: vec![GuessOutput::Df(10), GuessOutput::Df(20)], groups: vec![group] };
 		let unlabeled: Vec<Vec<f32>> = (0..10).map(|_| rig_curve(8000.0, &mut random)).collect();
 		let measured: Vec<Measured> = unlabeled.iter().map(|curve| Measured { site: 1, category: Category::Iem, curve }).collect();
-		let guesses = guess_measurements(&guesser, &measured, &vec![None; measured.len()]);
+		let probabilities = probabilities(&guesser, &measured, &vec![None; measured.len()]);
+		let guesses: Vec<Option<(u32, f32)>> =
+			probabilities.iter().map(|each| each.as_deref().and_then(|each| sure_df(&guesser.outputs, each))).collect();
 		assert!(guesses.iter().all(|guess| guess.is_some_and(|(df, _)| df == 20)), "these curves are the second rig's");
 	}
 
@@ -772,7 +846,7 @@ mod tests {
 	fn sharpness_makes_overconfident_guesses_humbler() {
 		// Says 90% every time but is right only 70% of the time.
 		let guesses: Vec<HeldOut> = (0..100)
-			.map(|index| HeldOut { group: 0, class: usize::from(index % 10 >= 7), site: 0, weight: 1.0, probabilities: vec![0.9, 0.1] })
+			.map(|index| HeldOut { group: 0, class: usize::from(index % 10 >= 7), site: 0, measurement: None, weight: 1.0, probabilities: vec![0.9, 0.1] })
 			.collect();
 		let sharpness = fitted_sharpness(guesses.iter());
 		let said = sharpened(&[0.9, 0.1], sharpness)[0];

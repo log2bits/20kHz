@@ -22,6 +22,21 @@ pub struct Record {
 	pub url: String,
 	/// peqDB's own split, "IE" or "OE".
 	pub category: Option<String>,
+	/// What the curve file's own header says, when it has one.
+	#[serde(default)]
+	pub header: Option<CurveHeader>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct CurveHeader {
+	/// When it was measured, as the measuring software wrote it.
+	pub date: Option<String>,
+}
+
+impl Record {
+	pub fn date(&self) -> Option<&str> {
+		self.header.as_ref()?.date.as_deref()
+	}
 }
 
 #[derive(Debug, Clone, Deserialize)]

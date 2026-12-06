@@ -42,7 +42,7 @@
 			{#each fields as field, index (field.id)}
 				<li>
 					<h3><span class="swatch" style="background: var(--curve-{index + 1})"></span>{field.name}</h3>
-					{#each [{ label: 'IEMs on', rigs: field.iem_rigs }, { label: 'Headphones and earbuds on', rigs: field.headphone_rigs }] as use (use.label)}
+					{#each [{ label: 'IEMs and earbuds on', rigs: field.iem_rigs }, { label: 'Headphones on', rigs: field.headphone_rigs }, { label: 'Stands in for headphones on', rigs: field.headphone_stand_ins.map((stand_in) => stand_in.rig) }] as use (use.label)}
 						{#if use.rigs.length}
 							<p class="rigs">
 								<span class="muted">{use.label}</span>
@@ -60,7 +60,7 @@
 
 	<p>
 		An IEM goes past the outer ear, so IEMs on any 711-type coupler take the ISO 11904-1 eardrum DF, whatever head the coupler sits in. Headphones sit on the outer ear, so each
-		pinna gets its own DF.
+		pinna gets its own DF. Earbuds count as IEMs. Few sites file them apart, and the same earbud often lands on both lists.
 	</p>
 
 	<h2>How I checked each one</h2>
@@ -79,9 +79,22 @@
 		</li>
 		<li>
 			<strong>KEMAR KB006x.</strong> Gadgetry Tech, listener, JaRaBa and Filk all publish the same curve, within 0.05 dB of each other. None of them says who calculated it, and I
-			couldn't find out. It's the weakest entry on the list.
+			couldn't find out. It's still on the list so you can pick it, but the database doesn't use it. See the next section.
 		</li>
 	</ul>
+
+	<h2>Two rigs without a DF that fits</h2>
+	<p>
+		For each site that states its rig, I tried every DF on the list and checked which one brings its curves closest to other sites' measurements of the same headphones. On every site
+		that names a KB006x pinna, the KB006x DF lost. ISO 11904-1 won on Gadgetry Tech, Filk and Super Review, and KB50xx won on listener and Kuulokenurkka. Most of those rigs are a
+		711 clone behind a KB006x-style pinna with no head around it, so headphones on them take ISO 11904-1 as a stand-in.
+	</p>
+	<p>
+		RTINGS measured for years on a HEAD acoustics HMS II.3, and no DF for that head is published as numbers. The analysis used to split its curves across four DFs and leave 174
+		headphones raw. ISO 11904-1 brought them closer to other sites than that in every group, so it stands in there too. A DF learned from the data did a little better, but it would
+		come from RTINGS alone and take on how they seat headphones. A file called "HMSii.3 DF (RTINGS)" on one site has no known source and did worse than ISO 11904-1.
+	</p>
+	<p>The app marks these as stand-ins rather than verified, since the DF isn't the rig's own.</p>
 
 	<h2>What I left out</h2>
 	<ul>
@@ -100,16 +113,24 @@
 
 	<h2>Curves whose rig nobody states</h2>
 	<p>
-		About 13,900 measurements come from sites that say their rig, so their DF is certain. Those get a check mark in the app. Most of the rest come from sites that don't say.
+		About 13,500 measurements come from sites that say their rig, so their DF is certain, and 1,200 more take a stand-in. The certain ones get a check mark in the app. Most of the rest come from sites that don't say.
 		For those, the database packer trains a small neural network on the stated ones to guess the DF from the raw curve's shape.
 	</p>
 	<p>
-		I score it the honest way, by holding out whole sites, since a curve from a new site is what it really faces. It gets 86% of held-out curves right, against 60% for always
-		guessing the most common DF. Its biggest mix-up is JM-1 against ISO 11904-1, which costs 0.4 dB at most since the two curves are that close.
+		I score it the honest way, by holding out whole sites, since a curve from a new site is what it really faces. On headphones it gets 95% of KB50xx curves right, 91% of the
+		ISO 11904-1 stand-in rigs and 83% of 5128 curves. It can't tell JM-1 from ISO 11904-1 on an IEM. It called half of JM-1 curves ISO, and taking one off instead of the other
+		changes how well 5128 IEM curves agree with other sites by under 0.1 dB. So it treats them as one and names ISO 11904-1.
 	</p>
 	<p>
-		A guess only counts when the network is at least 70% sure. That gives a DF to 82% of the raw curves, and 97% of those are right. In the app those show no mark, and their settings say how
-		sure the guess is. The rest, about 2,750 curves, show a warning and no DF, so you can pick one yourself instead of trusting a coin flip.
+		It only learns from labels that hold up. A site's stated rig can be wrong, like a site that names its new rig over years of curves from its old one. So each site's curves are
+		put in the order they were measured, using the date in their files, and cut where they start to look like another rig. Each run has to look like its stated DF to networks
+		that never saw that site, and no other DF may line it up better with other sites. Out of 14,647 stated curves, 80 didn't pass. Headphone Database splits right where it moved
+		from a 711 clone to a 5128.
+	</p>
+	<p>
+		A guess only counts when the network is at least 70% sure. That gives a DF to 95% of raw curves, and 99% of those are right. A curve that isn't sure can take its run's guess
+		when that one is. In the app those show no mark, and their settings say how sure the guess is. The rest, about 450 curves, show a warning and no DF, so you can pick one
+		yourself instead of trusting a coin flip.
 	</p>
 	<p>
 		Before landing on the network I tried simpler ideas. Taking each DF off and picking the one that left the most typical headphone, or the closest match to another
@@ -134,7 +155,7 @@
 
 	<h2>Still open</h2>
 	<ul>
-		<li>Where the KB006x curve came from. The best lead is to calculate one from MIT's public KEMAR HRTF set, whose pinna is close to the KB006x family, and see if it matches.</li>
+		<li>A real DF for the HMS II.3, and for KB006x pinnae on a real KEMAR, where KB50xx fits better than the stand-in.</li>
 		<li>The 711 against 5128 gap above. It's real and it's not a DF, so it needs its own fix if the app is ever going to compare IEMs across those rigs closely.</li>
 		<li>Training isn't fully repeatable. Two packs from the same data gave guessed counts about 500 apart.</li>
 	</ul>

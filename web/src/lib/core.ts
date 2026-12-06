@@ -35,7 +35,7 @@ export function builtinCompensations(): NamedCurve[] {
 }
 
 /** A built-in DF with the rigs it's taken off for, as scraper rig ids. */
-export type BuiltinDiffuseField = NamedCurve & { iem_rigs: string[]; headphone_rigs: string[] };
+export type BuiltinDiffuseField = NamedCurve & { iem_rigs: string[]; headphone_rigs: string[]; headphone_stand_ins: { rig: string; teaches_guesser: boolean }[] };
 
 export function builtinDiffuseFields(): BuiltinDiffuseField[] {
 	return JSON.parse(wasm.builtin_compensations());

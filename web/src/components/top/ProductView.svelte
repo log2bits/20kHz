@@ -16,6 +16,7 @@
 	const toAverage = $derived(detail ? averageable(detail.measurement_list) : []);
 	const DF_BADGES: Record<DfStatus['kind'], { text: string; tone: 'muted' | 'faint' | 'warning' } | null> = {
 		verified: { text: 'DF', tone: 'muted' },
+		stand_in: null,
 		guessed: null,
 		unknown: { text: 'Raw', tone: 'warning' },
 	};

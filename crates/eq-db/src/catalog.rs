@@ -6,13 +6,14 @@ use serde::{Deserialize, Serialize};
 use crate::df_guess::DfGuesser;
 use crate::DbError;
 
-pub const CATALOG_FORMAT: u32 = 19;
+pub const CATALOG_FORMAT: u32 = 20;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+/// Earbuds count as IEMs. Few sites file them apart, the same earbud lands on both lists, and
+/// they sit in the ear and take an IEM's DF either way.
 pub enum Category {
 	Iem,
-	Earbuds,
 	Headphones,
 }
 
@@ -68,6 +69,9 @@ pub struct RigConversion {
 pub enum Compensation {
 	/// The site states the measurement's rig, and the DF is the one on the list for it.
 	Rig,
+	/// The site states the rig, which has no published DF that fits, so it takes the one on
+	/// the list that lines its curves up best with other sites.
+	StandIn,
 	/// The site doesn't state the rig, or the list has no DF for it, so the guesser picked
 	/// one from the curve itself. A DF file the site publishes doesn't count, since
 	/// squig.link sites keep the stock one whatever they measure on.

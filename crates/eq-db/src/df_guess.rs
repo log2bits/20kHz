@@ -20,7 +20,7 @@ use crate::grid::GRID_POINTS;
 const SMOOTHING_REACH: usize = 2;
 /// Every this many grid points is one input, about 1/28 octave apart.
 const FEATURE_STEP: usize = 2;
-const CATEGORIES: [Category; 3] = [Category::Iem, Category::Headphones, Category::Earbuds];
+const CATEGORIES: [Category; 2] = [Category::Iem, Category::Headphones];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DfGuesser {

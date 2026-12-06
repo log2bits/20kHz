@@ -101,7 +101,7 @@ fn measured_gap(category: Category, from: u32, to: u32, measurements: &Measureme
 	// A BTreeMap, so runs come out the same.
 	let mut by_family: BTreeMap<u32, Sides> = BTreeMap::new();
 	for (index, entry) in measurements.measured.iter().enumerate() {
-		if entry.category != category || measurements.compensation[index] != Compensation::Rig {
+		if entry.category != category || !matches!(measurements.compensation[index], Compensation::Rig | Compensation::StandIn) {
 			continue;
 		}
 		let Some(df) = measurements.df[index] else { continue };

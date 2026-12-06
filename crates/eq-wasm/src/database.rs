@@ -119,7 +119,7 @@ struct TargetSummary<'a> {
 #[derive(Serialize)]
 struct Totals {
 	products: usize,
-	/// Products by how they're worn, `iem` (earbuds too) and `over_ear`.
+	/// Products by how they're worn, `iem` and `over_ear`.
 	products_by_kind: ProductsByKind,
 	measurements: usize,
 	sites: usize,
@@ -132,7 +132,6 @@ struct ProductsByKind {
 	over_ear: usize,
 }
 
-/// Earbuds sit in the ear like IEMs and are measured on the same couplers.
 fn device_kind_of(category: Category) -> DeviceKind {
 	if category == Category::Headphones {
 		DeviceKind::OverEar
@@ -308,7 +307,7 @@ impl MeasurementDatabase {
 		Ok(to_json(&all))
 	}
 
-	/// `[ProductSummary + distance_db]`: products of `category` ("iem", "earbuds" or
+	/// `[ProductSummary + distance_db]`: products of `category` ("iem" or
 	/// "headphones") closest to any compensated curve, like one drawn in the app. A
 	/// `skip_measurement` of a database curve leaves out its own model.
 	pub fn similar_to_curve(
@@ -337,7 +336,7 @@ impl MeasurementDatabase {
 	}
 
 	/// `[DfGuess]`: which Diffuse Field a raw curve was likely measured with, likeliest first,
-	/// for a curve of `category` ("iem", "earbuds" or "headphones"). Empty when the database
+	/// for a curve of `category` ("iem" or "headphones"). Empty when the database
 	/// has no guesser.
 	pub fn guess_df(&self, frequencies: &[f64], values: &[f64], category: &str) -> JsResult<String> {
 		let category: Category = serde_json::from_value(serde_json::Value::String(category.into()))

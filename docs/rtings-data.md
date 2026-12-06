@@ -14,7 +14,7 @@ Their headphone graph tool lists 939 products on test bench 2.3. In-ears and ear
 
 The 7 with nothing anywhere are mostly bone conduction, like the Shokz OpenRun Air 2, which RTINGS doesn't graph. The 2 old-bench ones missing from AutoEQ, the Fairphone Fairbuds XL 2023 and HyperX Cloud II Wireless 2020, are left out for now.
 
-A current-bench file holds the left and right channels, every reseat (5 for over-ears, 3 for in-ears), four targets and RTINGS' own DF. The sound profile's Left is identical to their raw left test, so it's the raw curve. On the old bench the sound profile is drawn against their target. Their raw old-bench tests match AutoEQ's files to 0.01 dB, so the AutoEQ source keeps covering those.
+A current-bench file holds the left and right channels, every reseat (5 for over-ears, 3 for in-ears), four targets and RTINGS' own DF. The sound profile's Left is identical to their raw left test, so it's the raw curve. On the old bench the sound profile is drawn against their target. Their raw old-bench tests match AutoEQ's files to 0.01 dB, so the AutoEQ source keeps covering those. No DF for the HMS II.3 is published as numbers, so its curves take ISO 11904-1 as a stand-in, which lines them up with other sites better than the four DFs the guesser used to split them across. They don't teach the guesser. The measurement database doc has the numbers.
 
 ## How it gets in
 
@@ -53,4 +53,3 @@ RTINGS lists two of them, "Life Q20 Wireless" (2019) and "Life Q20 2024". The cu
 
 - Decide whether RTINGS' treble offset should be taken out, for example by a per-site correction learned from shared products.
 - The AirPods Max 2 and Dan Clark Audio Aeon 2 Noire are filed as IEMs, since more sites list them under IEMs than headphones. That came before RTINGS, but it puts two RTINGS over-ears on the IEM DF. A product's category could weigh sites that state the form, like RTINGS, over a site's catch-all list.
-- The DF trainer's held-out check guesses RTINGS' in-ear folders as ISO 11904-1 rather than JM-1, the same miss it makes on HypetheSonics' 5128 in-ears.

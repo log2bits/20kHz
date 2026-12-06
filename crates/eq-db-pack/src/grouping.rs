@@ -13,9 +13,12 @@ use crate::compensation::{self, Measured};
 use crate::df_training::{self, Training};
 use crate::diffuse_fields;
 use crate::input::{Record, SiteInfo};
+use crate::label_trust::{self, Trust};
+use crate::measured_at;
 use crate::naming::{self, Brands, ParsedName};
 use crate::population::{self, Population};
 use crate::rig_conversion::{self, Conversion};
+use crate::segments;
 use crate::spread::{self, Spread};
 use eq_db::df_guess::GuessOutput;
 
@@ -59,6 +62,14 @@ pub struct Grouped {
 	/// Sites that don't state a rig whose curves mostly look compensated or not like
 	/// measurements, with which.
 	pub flagged_sites: Vec<(usize, GuessOutput)>,
+	/// How sites' stated DFs held up before the guesser learned from them, and what networks
+	/// trained on every stated DF got right on sites they never saw.
+	pub trust: Option<Trust>,
+	pub stated_accuracy: Option<f64>,
+	/// Measurements whose own guess wasn't sure but their run's was, so they took the run's.
+	pub run_fallbacks: usize,
+	/// Runs of sites without a stated rig whose dated curves split into more than one.
+	pub split_runs: Vec<RunSummary>,
 	/// Every curve in blob order, left before right.
 	pub curves: Vec<Vec<f32>>,
 	/// One per product.
@@ -229,26 +240,85 @@ pub fn group(records: &[Record], curves: &[[Option<Vec<f32>>; 3]], sites: &[Site
 		})
 		.collect();
 	let fields = diffuse_fields::builtin();
-	let mut measurement_df: Vec<Option<u32>> = measured
+	let stated_df: Vec<Option<u32>> = measured
 		.iter()
 		.zip(&measurements.rig)
 		.map(|(entry, &rig)| diffuse_fields::for_rig(&rigs[rig as usize].id, entry.category))
 		.collect();
-	let mut measurement_compensation: Vec<Compensation> =
-		measurement_df.iter().map(|df| if df.is_some() { Compensation::Rig } else { Compensation::None }).collect();
+	let mut measurement_df = stated_df.clone();
+	let mut measurement_compensation: Vec<Compensation> = measured
+		.iter()
+		.zip(&measurements.rig)
+		.zip(&measurement_df)
+		.map(|((entry, &rig), df)| match df {
+			None => Compensation::None,
+			Some(_) if diffuse_fields::is_stand_in(&rigs[rig as usize].id, entry.category) => Compensation::StandIn,
+			Some(_) => Compensation::Rig,
+		})
+		.collect();
 	let site_verified_df = site_dfs(catalog_sites.len(), &measurements.site, &measurement_df);
-	let training = df_training::train(&measured, &measurement_df, &fields.curves);
+	let record_order = measured_at::order_keys(records);
+	let order: Vec<Option<f64>> = entries.iter().map(|entry| record_order[entry.record]).collect();
+	let held_out = df_training::held_out_guesses(&measured, &stated_df, &fields.curves);
+	let trust = held_out
+		.as_ref()
+		.map(|held_out| label_trust::check(&measured, &measurements.product, &order, &stated_df, &fields.curves, held_out));
+	let mut training_df = trust.as_ref().map_or(stated_df.clone(), |trust| trust.training_df.clone());
+	for ((df, &rig), entry) in training_df.iter_mut().zip(&measurements.rig).zip(&measured) {
+		if !diffuse_fields::teaches_guesser(&rigs[rig as usize].id, entry.category) {
+			*df = None;
+		}
+	}
+	let training = df_training::train(&measured, &training_df, &fields.curves);
 	let mut flagged_sites = Vec::new();
 	let mut guess_sureness = vec![0u8; measured.len()];
+	let mut run_fallbacks = 0;
+	let mut split_runs = Vec::new();
 	if let Some(training) = &training {
 		flagged_sites = df_training::flag_sites(&training.guesser, &measured, &measurement_df, catalog_sites.len());
-		let curve_guesses = df_training::guess_measurements(&training.guesser, &measured, &measurement_df);
-		for (index, guess) in curve_guesses.into_iter().enumerate() {
-			if let Some((df, sureness)) = guess {
-				measurement_df[index] = Some(df);
-				measurement_compensation[index] = Compensation::Guessed;
-				guess_sureness[index] = df_training::shown_sureness(sureness);
+		let outputs = &training.guesser.outputs;
+		let probabilities = df_training::probabilities(&training.guesser, &measured, &measurement_df);
+		let members: Vec<segments::Member> = measured
+			.iter()
+			.enumerate()
+			.map(|(index, entry)| segments::Member {
+				site: entry.site,
+				category: entry.category,
+				stated_df: None,
+				order: order[index],
+				probabilities: probabilities[index].as_deref(),
+			})
+			.collect();
+		let runs = segments::find(&members);
+		let mut runs_per_site: HashMap<(usize, Category), usize> = HashMap::new();
+		runs.iter().filter(|run| run.span.is_some()).for_each(|run| *runs_per_site.entry((run.site, run.category)).or_default() += 1);
+		split_runs = runs
+			.iter()
+			.filter(|run| runs_per_site.get(&(run.site, run.category)).is_some_and(|&count| count > 1) && run.span.is_some())
+			.map(|run| {
+				let likeliest = segments::likeliest(&run.vote);
+				RunSummary { site: run.site, span: run.span, curves: run.members.len(), looks_like: outputs[likeliest], share: run.vote[likeliest] }
+			})
+			.collect();
+		// A curve's own guess when it's sure, or else its run's when that's sure.
+		for run in runs {
+			let run_guess = df_training::sure_df(outputs, &run.vote);
+			for &member in &run.members {
+				let own_guess = probabilities[member].as_deref().and_then(|own| df_training::sure_df(outputs, own));
+				run_fallbacks += usize::from(own_guess.is_none() && run_guess.is_some());
+				if let Some((df, sureness)) = own_guess.or(run_guess) {
+					measurement_df[member] = Some(df);
+					measurement_compensation[member] = Compensation::Guessed;
+					guess_sureness[member] = df_training::shown_sureness(sureness);
+				}
 			}
+		}
+	}
+	if let Some(trust) = &trust {
+		for &(member, df, sureness) in &trust.rig_changes {
+			measurement_df[member] = Some(df);
+			measurement_compensation[member] = Compensation::Guessed;
+			guess_sureness[member] = df_training::shown_sureness(sureness);
 		}
 	}
 	let family_of: Vec<u32> = measurements.product.iter().map(|&product| products[product as usize].family).collect();
@@ -334,15 +404,27 @@ pub fn group(records: &[Record], curves: &[[Option<Vec<f32>>; 3]], sites: &[Site
 		conversions,
 		training,
 		flagged_sites,
+		stated_accuracy: held_out.as_ref().map(|held_out| held_out.accuracy),
+		trust,
+		run_fallbacks,
+		split_runs,
 		site_verified_df,
 	}
+}
+
+/// One run of a site's curves without a stated rig, for the log.
+pub struct RunSummary {
+	pub site: usize,
+	pub span: Option<(f64, f64)>,
+	pub curves: usize,
+	pub looks_like: GuessOutput,
+	pub share: f32,
 }
 
 /// What a site measures, for its targets. Sites name it, except headphonedatabase.com.
 fn site_category(source: &str, info: Option<&SiteInfo>) -> Category {
 	match info.and_then(|site| site.category.as_deref()) {
 		Some("Headphones") => Category::Headphones,
-		Some("Earbuds") => Category::Earbuds,
 		Some(_) => Category::Iem,
 		None if source == "headphonedatabase" => Category::Headphones,
 		None => Category::Iem,
@@ -421,7 +503,6 @@ fn average_of(channels: &[Option<Vec<f32>>; 3]) -> Option<Vec<f32>> {
 fn category_of(record: &Record, site: Option<&SiteInfo>) -> Category {
 	match (site.and_then(|site| site.category.as_deref()), record.category.as_deref()) {
 		(Some("Headphones"), _) | (_, Some("OE")) => Category::Headphones,
-		(Some("Earbuds"), _) => Category::Earbuds,
 		(Some(_), _) | (_, Some("IE")) => Category::Iem,
 		_ if record.source == "headphonedatabase" => Category::Headphones,
 		_ => Category::Iem,
@@ -674,6 +755,7 @@ mod tests {
 			channels: BTreeMap::new(),
 			url: String::new(),
 			category: None,
+			header: None,
 		}
 	}
 
