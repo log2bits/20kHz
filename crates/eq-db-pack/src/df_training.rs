@@ -118,6 +118,15 @@ pub struct Training {
 	pub sites_right: Vec<(u32, usize, usize)>,
 	/// Sites whose averaged guess missed, with the DF they take off and the DF guessed.
 	pub sites_missed: Vec<(usize, u32, u32)>,
+	/// Per category group, held out: for each DF taken off, the share of its curves given
+	/// each output, each site counting the same. Rows are DFs in `guesser.outputs` order.
+	pub confusion: Vec<Confusion>,
+}
+
+pub struct Confusion {
+	pub categories: &'static [Category],
+	pub rows: Vec<Vec<f64>>,
+	pub curves: Vec<usize>,
 }
 
 /// One held-out guess.
@@ -177,6 +186,7 @@ pub fn train(measured: &[Measured], measurement_df: &[Option<u32>], df_curves: &
 	let commonest = commonest_class(&examples.iter().filter(|example| example.class < fields.len()).collect::<Vec<_>>());
 	let SiteResults { right: sites_right, missed: sites_missed } = site_results(&real_guesses, &fields);
 	let (sure_enough, sure_enough_right) = sure_enough(&real_guesses, fields.len());
+	let confusion = (0..CATEGORY_GROUPS.len()).map(|group| confusion(&real_guesses, group, fields.len(), outputs.len())).collect();
 
 	let all: Vec<&Example> = examples.iter().collect();
 	let mut groups = fit_groups(&all, outputs.len());
@@ -196,6 +206,7 @@ pub fn train(measured: &[Measured], measurement_df: &[Option<u32>], df_curves: &
 		sure_enough_right,
 		sites_right,
 		sites_missed,
+		confusion,
 	})
 }
 
@@ -408,6 +419,20 @@ fn sure_enough(guesses: &[&HeldOut], df_count: usize) -> (f64, f64) {
 		}
 	}
 	(sure / total.max(f64::MIN_POSITIVE), right / sure.max(f64::MIN_POSITIVE))
+}
+
+fn confusion(guesses: &[&HeldOut], group: usize, df_count: usize, output_count: usize) -> Confusion {
+	let mut rows = vec![vec![0.0; output_count]; df_count];
+	let mut curves = vec![0; df_count];
+	for guess in guesses.iter().filter(|guess| guess.group == group) {
+		rows[guess.class][highest(&guess.probabilities)] += f64::from(guess.weight);
+		curves[guess.class] += 1;
+	}
+	for row in &mut rows {
+		let total: f64 = row.iter().sum();
+		row.iter_mut().for_each(|share| *share /= total.max(f64::MIN_POSITIVE));
+	}
+	Confusion { categories: CATEGORY_GROUPS[group], rows, curves }
 }
 
 /// Per DF, how many of its sites were guessed right and how many there were, and each site

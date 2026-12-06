@@ -226,6 +226,25 @@ fn run() -> Result<(), String> {
 				name(Some(guess))
 			);
 		}
+		let output_name = |output: &GuessOutput| match output {
+			GuessOutput::Df(df) => grouped.catalog.diffuse_fields[*df as usize].name.clone(),
+			other => format!("{other:?}"),
+		};
+		for confusion in &training.confusion {
+			eprintln!("  Held out, what {:?} curves taking off each DF get guessed as, each site counting the same:", confusion.categories);
+			for (df, (row, curves)) in confusion.rows.iter().zip(&confusion.curves).enumerate() {
+				if *curves == 0 {
+					continue;
+				}
+				let shares: Vec<String> = row
+					.iter()
+					.zip(&training.guesser.outputs)
+					.filter(|(share, _)| **share >= 0.005)
+					.map(|(share, output)| format!("{} {:.0}%", output_name(output), share * 100.0))
+					.collect();
+				eprintln!("    {} ({curves} curves): {}", output_name(&training.guesser.outputs[df]), shares.join(", "));
+			}
+		}
 		for &(site, looks) in &grouped.flagged_sites {
 			eprintln!(
 				"  {} {} doesn't state its rig and its curves mostly look {looks:?}",
