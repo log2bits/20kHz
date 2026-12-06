@@ -1,7 +1,7 @@
 <script lang="ts">
 	// The side panel's Curves tab: everything on the graph, one two-line row each. The first
-	// line has its line, its tag, its name and buttons for its settings and to remove it. The
-	// second has the DF it's drawn without and what it's for.
+	// line has its color, its name and a button to remove it. The second has its tag, the DF
+	// it's drawn without, what it's for and a button for its settings.
 	import Icon from '../../ui/Icon.svelte';
 	import Badge from '../../ui/Badge.svelte';
 	import CurvePanel from './CurvePanel.svelte';
@@ -72,8 +72,10 @@
 					>
 						<span class="swatch {item.display}" class:dashed={item.id === library.eq.targetId} class:band={item.kind === 'bounds'} style:--swatch={library.colorOf(item)}></span>
 					</button>
-					<span class="tag" title="Its name in expressions">c{item.tag}</span>
 					<span class="row-name" title={item.name}>{item.name}</span>
+					<button class="row-button remove" onclick={() => library.remove(item.id)} aria-label="Remove {item.name}" title="Remove">
+						<Icon name="cross" size={12} />
+					</button>
 					<button
 						bind:this={settingsButtons[item.id]}
 						class="row-button settings"
@@ -84,10 +86,8 @@
 					>
 						<Icon name="sliders" size={12} />
 					</button>
-					<button class="row-button remove" onclick={() => library.remove(item.id)} aria-label="Remove {item.name}" title="Remove">
-						<Icon name="cross" size={12} />
-					</button>
 					<span class="details">
+						<Badge text="c{item.tag}" tone="faint" title="Its name in expressions" name />
 						{#if dfOf(item)}{@const df = dfOf(item)!}<Badge text={df.text} tone="faint" title={df.title} />{/if}
 						{#each badgesOf(item) as badge (badge.text)}<Badge {...badge} />{/each}
 					</span>
@@ -105,7 +105,7 @@
 
 <style>
 	.curve-rows {
-		--row-columns: auto minmax(0, 1fr) auto auto;
+		--row-columns: auto minmax(0, 1fr) auto;
 		flex: 0 1 auto;
 		min-height: 0;
 	}
@@ -127,31 +127,32 @@
 	.swatch-button:hover:not(:disabled) {
 		background: none;
 	}
+	/* A dot in the curve's color. The target is a dashed ring, and bounds a filled ring like
+	   their band on the graph. */
 	.swatch {
-		width: 12px;
-		border-top: 2.5px solid var(--swatch);
+		box-sizing: border-box;
+		width: 10px;
+		height: 10px;
+		border: 2px solid var(--swatch);
+		border-radius: 50%;
+		corner-shape: round;
+		background: var(--swatch);
 	}
 	.swatch.dashed {
-		border-top-style: dashed;
+		border-style: dashed;
+		background: none;
 	}
 	.swatch.band {
-		height: 8px;
-		border: 1px solid var(--swatch);
-		border-radius: 2px;
+		border-width: 1px;
 		background: color-mix(in srgb, var(--swatch) 30%, transparent);
 	}
 	.swatch.faint {
 		opacity: 0.35;
 	}
-	.tag {
-		color: var(--faint);
-		font-size: var(--text-small);
-	}
 	.remove:hover:not(:disabled) {
 		color: var(--danger);
 	}
-	/* Two lines. The color and the name on top, the tag and the details under them. The buttons
-	   sit centered across both. */
+	/* Two lines. The color, the name and remove on top. The tags and settings under them. */
 	.curve-rows > li {
 		height: auto;
 		grid-template-rows: var(--pill-height) var(--pill-height);
@@ -159,18 +160,14 @@
 		padding-block: var(--curve-row-padding);
 		--curve-row-padding: 5px;
 	}
-	.tag {
-		grid-area: 2 / 1;
-		justify-self: center;
-	}
 	.curve-rows .row-name {
 		grid-area: 1 / 2;
 	}
-	.settings {
-		grid-area: 1 / 3 / span 2;
-	}
 	.remove {
-		grid-area: 1 / 4 / span 2;
+		grid-area: 1 / 3;
+	}
+	.settings {
+		grid-area: 2 / 3;
 	}
 	.details {
 		grid-area: 2 / 2;

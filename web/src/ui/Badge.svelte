@@ -1,9 +1,20 @@
 <script lang="ts">
 	// A small outlined pill, like EQ or TARGET on a curve.
-	let { text, tone = 'muted', title }: { text: string; tone?: 'accent' | 'muted' | 'faint' | 'warning' | 'danger'; title?: string } = $props();
+	let {
+		text,
+		tone = 'muted',
+		title,
+		name = false,
+	}: {
+		text: string;
+		tone?: 'accent' | 'muted' | 'faint' | 'warning' | 'danger';
+		title?: string;
+		/** The text is a name, like a curve's c1, so it keeps its case. */
+		name?: boolean;
+	} = $props();
 </script>
 
-<span class="badge caps {tone}" {title}>{text}</span>
+<span class="badge {tone}" class:caps={!name} {title}>{text}</span>
 
 <style>
 	.badge {
