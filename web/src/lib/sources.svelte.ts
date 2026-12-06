@@ -228,7 +228,7 @@ export class Sources {
 			const convertedNote = convertedDfs.length ? `, ${convertedDfs.length} of them converted to the B&K 5128` : '';
 			const note = `The average of ${plural(used.length, 'measurement')}, each with its own DF off${convertedNote}`;
 			const source: LoadedCurve = { curve: { frequencies: [...DISPLAY_GRID], values: average, meta, history: [] }, note, warnings: [] };
-			this.library.add({ kind: 'curve', name: `${name}, ${plural(used.length, 'measurement')}`, source, df: NO_COMPENSATION, average: { measurements: used.length, converted, inReference } });
+			this.library.add({ kind: 'curve', name: `${name}, ${plural(used.length, 'measurement')}`, source, df: NO_COMPENSATION, average: { measurements: used.length, sites: new Set(used.map((info) => info.site)).size, converted, inReference } });
 		});
 	}
 

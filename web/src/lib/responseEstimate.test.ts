@@ -3,23 +3,23 @@ import assert from 'node:assert/strict';
 import { believedShare, estimatedResponse, type ResponseModel } from './responseEstimate.ts';
 
 const close = (actual: number, expected: number, tolerance = 0.01) => assert.ok(Math.abs(actual - expected) < tolerance, `${actual} vs ${expected}`);
-/** Products differ by 3 dB everywhere. Measurements of one agree in the first two points and
+/** Products differ by 3 dB everywhere. Sites measuring one agree in the first two points and
  *  disagree by 3 dB in the last two, like a steady bass and a treble that depends on the seat. */
 const model: ResponseModel = { mean: [0, 0, 0, 0], betweenSd: [3, 3, 3, 3], withinSd: [0, 0, 3, 3] };
 
-test('where measurements agree, the estimate is the measurement', () => {
+test('where sites agree, the estimate is the measurement', () => {
 	const estimate = estimatedResponse([4, -4, 0, 0], model, 1);
 	close(estimate[0], 4, 0.05);
 	close(estimate[1], -4, 0.05);
 });
 
-test('where measurements disagree as much as products do, half of a bump is believed', () => {
+test('where sites disagree as much as products do, half of a bump is believed', () => {
 	const estimate = estimatedResponse([0, 0, 4, -4], model, 1);
 	close(estimate[2], 2);
 	close(estimate[3], -2);
 });
 
-test('averaging more measurements believes more of a bump', () => {
+test('a consensus of more sites believes more of a bump', () => {
 	// 9 / (9 + 9 / 3) of it.
 	close(believedShare(model, 3)[2], 0.75);
 	close(estimatedResponse([0, 0, 4, -4], model, 3)[2], 3);

@@ -78,8 +78,8 @@ It holds four kinds of curve:
 - **Well-known targets.** `crates/eq-db-pack/target_registry.json` lists the targets people use most, like Harman IE 2019, IEF Preference 2025 and Harman OE 2018, each with who made it, the rig it was drawn on, that rig's DF, a source for the rig, a rank and the names sites give it. A target's shape can't say its rig, since a preference tilt hides the gap between DFs (ISO 11904-1 and JM-1 differ by 0.3 dB once a smooth curve is off), so for these the list decides. Site copies under one of an entry's names that match the most widely carried of them within 0.5 dB merge into one target with the entry's name, and it lists ahead of every other target in rank order. A copy under one of those names that's drawn differently stays separate, with its site's name after it. 15 entries cover 56 copies.
 - **Conversions to the 5128.** Rigs still disagree after their DFs come off. An IEM on a 711 coupler reads 3 to 4 dB louder from 60 to 250 Hz than the same IEM on a B&K 5128 with JM-1 off. So the packer measures, per category, what to add after each DF to read like a 5128 with its DF off: JM-1 for IEMs and the 5128 DF for headphones. Products measured both ways, on sites that state their rig, each give the gap between their average curves, set to 0 dB at 800 to 1250 Hz, and the median across products is the conversion, smoothed over about 1/6 octave. Above 6 kHz the gap turns on insertion depth and pad seal more than the rig, so it fades out by 10 kHz. Two DFs for the 5128 convert exactly, by the gap between their curves. IEMs on ISO 11904-1 come from 674 products, headphones on KEMAR KB50xx from 161 and on KB006x from 117. The app folds a conversion into the DF it takes off, so the graph and the EQ both see it, and similar headphones are worked out on converted curves.
 - **Listed targets.** `crates/eq-db-pack/targets.json` lists targets and bounds by hand. Each names its files, upper then lower for bounds, in any format the app reads. The two preference bounds there are traced from a Headphones.com article, which has said yes. An entry marked `dev_only` is left out unless the packer gets `--include-dev-only`.
-- **Measurement spreads.** How far one measurement of a headphone sits from the truth, per category. Each product measured on two or more sites under the same DF gives each measurement's difference from the group's average. Curves under different DFs are kept apart, since the gap between rigs is the conversion's to fix. Each curve is leveled by its mean, weighted by how steady each frequency is, and the pooled differences give a variance at each frequency, smoothed over about 1/6 octave and shipped as an SD. IEMs come from 3,286 products and headphones from 823. Earbuds have too few.
-- **Populations.** What a product of each category typically measures like, and how real products differ from it. Each product's measurements that are on its category's reference rig, or converted to it, are leveled and averaged. The average of those is the typical product. Their variance around it at each frequency, less the measurement spread each average still carries (the spread's variance over how many measurements went in), is how products differ. It ships as two curves, the typical product and that SD. IEMs come from 13,692 products and headphones from 4,599, each needing at least 100.
+- **Measurement spreads.** How far one site's view of a headphone sits from the product, per category. Every curve on its category's reference rig or converted to it is grouped by product and site. A site's curves of one product are averaged first, since one measurer's units, seating and rig agree with each other more than with other measurers. Each product seen by two or more sites gives each site's difference from the product's average. Each curve is leveled by its mean, weighted by how steady each frequency is, and the pooled differences give a variance at each frequency, smoothed over about 1/6 octave and shipped as an SD. That counts the rig conversion as spread, which is what the app faces, since most curves are converted. Curves measured on the reference rig scatter about as much as converted ones, 4.0 dB against 3.4 dB at 10 kHz for headphones, so one spread serves both. IEMs come from 3,357 products and headphones from 787. Earbuds have too few.
+- **Populations.** What a product of each category typically measures like, and how real products differ from it. Each product's site averages are averaged into its consensus. The average of those is the typical product. Their variance around it at each frequency, less the site spread each consensus still carries (the spread's variance over how many sites went in), is how products differ. It ships as two curves, the typical product and that SD. IEMs come from 13,824 products and headphones from 4,593, each needing at least 100.
 
 | Hz | 30 | 100 | 500 | 1k | 3k | 6k | 10k | 16k |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -98,20 +98,44 @@ The catalog, shapes and targets load with the app. The curve file only loads on 
 
 ## Trusting a measurement
 
-A measurement is the product plus measurement spread from the unit, the rig and the seat. I don't want the EQ chasing the spread, and I don't want a hand-picked frequency where it starts backing off either. So with Estimated on, the EQ fits the product's likeliest response instead of the measurement. That's the typical product plus the share of the measurement's difference from it that's product. At each frequency the share is between^2 / (between^2 + within^2 / n), with between the population's SD, within the spread's, and n how many measurements were averaged. A level offset is matched first, weighted by how sure each point is, since a measurement's level is arbitrary.
+One site's measurement is the product plus that site's spread, from its units, rig, seating and the conversion to the reference rig. I don't want the EQ chasing the spread, and I don't want a hand-picked frequency where it starts backing off either.
 
-Per frequency, that share comes out like this for one measurement, from the spread and population SDs:
+The solver minimizes squared error against the target. The listener hears some response `H` we can't know exactly, so the EQ that minimizes the expected squared miss is the one that fits `E[H]`, the likeliest response. Uncertainty never weakens the EQ by itself. It only changes the best guess of what's there. So with Estimated on, the EQ fits that guess instead of the measurement.
+
+The guess is the typical product plus the share of the measurement's difference from it that's product. At each frequency the share is between^2 / (between^2 + within^2 / n), with between the population's SD, within the spread's, and n how many sites measured it. It depends only on the frequency and n, never on the curve, so a measurement that lands near the typical product by chance isn't trusted more. Its estimate just has less distance to move. A level offset is matched first, weighted by how sure each point is, since a measurement's level is arbitrary. Any curve on its kind's reference rig or converted to it works, uploads included.
+
+For one site, the share comes out like this:
 
 | | 100 Hz | 1 kHz | 3 kHz | 6 kHz | 10 kHz | 16 kHz |
 | --- | --- | --- | --- | --- | --- | --- |
-| IEM | 0.88 | 0.88 | 0.89 | 0.81 | 0.64 | 0.64 |
-| Headphones | 0.85 | 0.86 | 0.81 | 0.77 | 0.54 | 0.59 |
+| IEM | 0.86 | 0.88 | 0.88 | 0.81 | 0.64 | 0.66 |
+| Headphones | 0.84 | 0.85 | 0.78 | 0.71 | 0.35 | 0.43 |
 
-In EQ mode a strip under the graph draws that share as "Measurement believed", and hovering reads it out at that frequency. The Estimate toggle draws the curve the EQ actually fits, dashed, so you can see where it parts from the measurement.
+In EQ mode a strip under the graph draws that share as "Measurement believed", and hovering reads it out at that frequency. The Estimate toggle draws the curve the EQ actually fits, dashed.
 
-I first used the whole covariances, with the top 10 shapes the spread comes in. That way a bump shaped like a common measurement error, like a seal leak, would be believed less. It went wrong. Anything a real product did outside those 10 shapes counted as measurement spread, so a bass-heavy Logitech headset had its bass pulled down 1.6 to 2.2 dB and its mids up 1.5 dB, and the EQ looked weak everywhere. The share also jumped around, 0.21 at 60 Hz and 1.11 at 100 Hz for a 1/3 octave bump. Per frequency, the same headset's estimate sits within 0.8 dB of the measurement below 2 kHz and backs off about 2 dB at 16 kHz.
+### Which estimate
 
-Averaging many measurements cuts the within part, so a product's average is trusted nearly all the way. A measured target is estimated the same way. A curve that isn't on its kind's reference rig or converted to it stays as measured, since the populations live there. The solve runs on the estimate, and After EQ is drawn on the measurement, so the bumps the EQ left alone show.
+I tried several, and scored each on products held out of the statistics. For each held-out product seen by two or more sites, one site's curve is the input and the average of the other sites' curves is the answer. The numbers are RMS dB from the answer, which carries its own spread too, so none can reach 0.
 
-The spread is how far measurements of one headphone disagree, from rigs, units and seating, not how far real ears differ. No coupler database can show that part. It wouldn't change the best EQ anyway: a listener's own difference averages out to nothing, so under squared error the best EQ is still the one for the product's likeliest response.
+| | 20 Hz+ | 200 Hz+ | 2 kHz+ | 6 kHz+ | 10 kHz+ | all |
+| --- | --- | --- | --- | --- | --- | --- |
+| IEM, as measured | 1.06 | 0.77 | 1.22 | 2.54 | 3.77 | 1.67 |
+| IEM, typical product | 1.89 | 1.47 | 2.16 | 2.73 | 4.50 | 2.30 |
+| IEM, 1/3 octave smoothing past 6 kHz | 1.06 | 0.77 | 1.22 | 2.14 | 3.33 | 1.52 |
+| IEM, per frequency | 0.98 | 0.72 | 1.14 | 2.07 | 3.15 | 1.43 |
+| IEM, per frequency and bandwidth | 0.98 | 0.72 | 1.13 | 2.01 | 3.05 | 1.40 |
+| IEM, full covariance | 0.96 | 0.71 | 1.12 | 1.92 | 2.99 | 1.37 |
+| Headphones, as measured | 1.81 | 1.15 | 1.85 | 3.17 | 4.70 | 2.26 |
+| Headphones, typical product | 2.94 | 1.85 | 2.76 | 3.59 | 4.32 | 2.85 |
+| Headphones, 1/3 octave smoothing past 6 kHz | 1.81 | 1.15 | 1.85 | 2.74 | 3.81 | 2.03 |
+| Headphones, per frequency | 1.67 | 1.05 | 1.68 | 2.62 | 3.59 | 1.89 |
+| Headphones, per frequency and bandwidth | 1.66 | 1.04 | 1.68 | 2.58 | 3.55 | 1.88 |
+| Headphones, full covariance | 1.71 | 1.06 | 1.68 | 2.55 | 3.53 | 1.89 |
 
+Every estimate from the database beats the usual hand-tuned treble smoothing, and I tried four of those. For headphones above 10 kHz, the typical product is closer than the measurement itself. Per frequency and bandwidth splits each curve into dyadic bands so narrow treble peaks, which move with seating, can be doubted more than broad tilts. Full covariance is the exact Gaussian answer, with correlations shrunk by an amount worked out from the data. Both gain 0.03 to 0.06 dB on IEMs and nothing on headphones, where they do worse in the bass. Full covariance would also ship two 384 by 384 matrices per kind. So the app uses per frequency.
+
+An earlier full covariance kept only the top 10 shapes the spread comes in. Anything a real product did outside them counted as spread, so a bass-heavy Logitech headset had its bass pulled down 1.6 to 2.2 dB and the EQ looked weak everywhere.
+
+An average counts sites, not measurements, since one site's curves share its rig and seating. Ten measurements from two sites are believed like two views of the product. A measured target is estimated the same way. A curve that isn't on its kind's reference rig or converted to it stays as measured, since the populations live there. After EQ is drawn on the measurement, so the bumps the EQ left alone show.
+
+The spread is how far sites disagree about one headphone, not how far real ears differ. No coupler database can show that part. It wouldn't change the best EQ anyway, since under squared error a listener's own difference adds the same miss whatever the EQ does.

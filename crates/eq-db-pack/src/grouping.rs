@@ -254,7 +254,6 @@ pub fn group(records: &[Record], curves: &[[Option<Vec<f32>>; 3]], sites: &[Site
 		df: &measurement_df,
 		compensation: &measurement_compensation,
 	};
-	let spreads = spread::spreads(&measured, &measurements.product, &measurement_df, &fields.curves);
 	let conversions = rig_conversion::conversions(&columns, &fields.list, &fields.curves);
 	// Shapes compare curves as the app draws them, converted to the 5128.
 	let converted_dfs: Vec<(Category, u32, Vec<f32>)> = conversions
@@ -287,7 +286,9 @@ pub fn group(records: &[Record], curves: &[[Option<Vec<f32>>; 3]], sites: &[Site
 			in_reference(entry.category, df).then(|| entry.curve.iter().zip(field).map(|(value, df)| f64::from(value - df)).collect())
 		})
 		.collect();
-	let populations = population::populations(&measured, &measurements.product, &reference_curves, &spreads);
+	let by_product = spread::product_sites(&measured, &measurements.product, &reference_curves);
+	let spreads = spread::spreads(&by_product);
+	let populations = population::populations(&by_product, &spreads);
 	measurements.df = measurement_df;
 	measurements.compensation = measurement_compensation;
 	measurements.guess_sureness = guess_sureness;

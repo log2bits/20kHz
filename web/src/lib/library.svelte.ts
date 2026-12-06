@@ -60,6 +60,9 @@ interface ItemCommon {
 /** What a product's average was made from. */
 export interface AverageOf {
 	measurements: number;
+	/** How many sites measured them. A site's curves agree with each other more than with
+	 *  other sites', so the estimate counts sites. */
+	sites: number;
 	/** How many of the measurements were converted to the 5128 after each DF. */
 	converted: { df: string; count: number }[];
 	/** Every one read like its kind's reference rig, on it or converted to it. */
@@ -269,7 +272,7 @@ export class Library {
 	 *  1, or null when it isn't estimated. */
 	believedShareOf(item: LineItem): number[] | null {
 		const estimating = item.kind === 'curve' ? this.estimatingWith(item) : null;
-		return estimating && believedShare(estimating.model, estimating.measurementCount);
+		return estimating && believedShare(estimating.model, estimating.siteCount);
 	}
 
 	/** The item's likeliest response with its DF back on, on the display grid, or null when not
@@ -279,16 +282,16 @@ export class Library {
 		if (!estimating) return null;
 		const df = this.dfOnGrid(item) ?? DISPLAY_GRID.map(() => 0);
 		const compensated = subtract(onDisplayGrid(item.source.curve), df);
-		const estimate = estimatedResponse(compensated, estimating.model, estimating.measurementCount);
+		const estimate = estimatedResponse(compensated, estimating.model, estimating.siteCount);
 		return estimate.map((value, point) => value + df[point]);
 	}
 
-	/** The model the item is estimated with and how many measurements it averages, or null when
-	 *  it's used as measured. */
-	private estimatingWith(item: CurveItem): { model: ResponseModel; measurementCount: number } | null {
+	/** The model the item is estimated with and how many sites it averages, or null when it's
+	 *  used as measured. */
+	private estimatingWith(item: CurveItem): { model: ResponseModel; siteCount: number } | null {
 		const kind = this.kindOf(item);
 		const model = kind && this.eq.estimate && this.inReferenceDomain(item) ? this.responseModels[categoryOf(kind)] : undefined;
-		return model ? { model, measurementCount: item.average?.measurements ?? 1 } : null;
+		return model ? { model, siteCount: item.average?.sites ?? 1 } : null;
 	}
 
 	setConvertToReference(on: boolean): void {

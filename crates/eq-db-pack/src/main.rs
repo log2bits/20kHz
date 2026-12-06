@@ -149,14 +149,14 @@ fn run() -> Result<(), String> {
 		.iter()
 		.map(|spread| {
 			eprintln!(
-				"{:?} spread from {} products, {} measurements, under one DF each. {}",
+				"{:?} spread from {} products, {} site averages, in the reference domain. {}",
 				spread.category,
 				spread.products,
-				spread.measurements,
+				spread.sites,
 				sd_report(&spread::sd_of(&spread.variance))
 			);
 			let first_curve = target_curves.push(spread::sd_of(&spread.variance));
-			let credit = format!("{} products measured on two or more sites under one DF", spread.products);
+			let credit = format!("{} products measured on two or more sites", spread.products);
 			model_target(format!("{:?} measurement spread", spread.category), TargetKind::Spread, spread.category, credit, first_curve)
 		})
 		.collect();

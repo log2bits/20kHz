@@ -5,18 +5,18 @@
 //! one product disagree about as much as products do, like in an IEM's treble, it's mostly
 //! measurement, and the app trusts it less there.
 //!
-//! Each product's measurements are averaged in its category's reference domain, the one the
-//! app converts to, so products measured on different rigs line up. The averages still carry
-//! some measurement spread, the within-product variance over how many were averaged. That
-//! part is taken back off, leaving how products themselves differ.
+//! Each product's curves are put in its category's reference domain, the one the app converts
+//! to, so products measured on different rigs line up. Each site's curves are averaged, then
+//! the sites, so the product is the measurers' consensus. That still carries some spread, the
+//! site variance over how many sites went in. That part is taken back off, leaving how
+//! products themselves differ.
 
 use std::collections::BTreeMap;
 
 use eq_db::catalog::Category;
 use eq_db::grid::GRID_POINTS;
 
-use crate::compensation::Measured;
-use crate::spread::{is_outlier, leveled, mean_square, sd_of, steadiness, Spread};
+use crate::spread::{is_outlier, mean_of, mean_square, sd_of, steadiness, ProductSites, Spread};
 
 /// Fewer products than this make too rough a population to ship.
 const MIN_PRODUCTS: usize = 100;
@@ -27,62 +27,55 @@ pub struct Population {
 	pub category: Category,
 	/// The average product, in dB in the reference domain, leveled.
 	pub mean: Vec<f32>,
-	/// How much products differ from the average at each frequency, without the measurement
+	/// How much products differ from the average at each frequency, without the site
 	/// spread, as an SD in dB.
 	pub sd_db: Vec<f32>,
 	pub products: usize,
 	pub measurements: usize,
 }
 
-/// One per category that has a spread and enough products. `reference_curves` is parallel to
-/// `measured`: each measurement compensated in its category's reference domain, or None when it
-/// can't be put there.
-pub fn populations(
-	measured: &[Measured],
-	product_of: &[u32],
-	reference_curves: &[Option<Vec<f64>>],
-	spreads: &[Spread],
-) -> Vec<Population> {
-	spreads.iter().filter_map(|spread| population_of(spread, measured, product_of, reference_curves)).collect()
+/// One per category that has a spread and enough products.
+pub fn populations(products: &[ProductSites], spreads: &[Spread]) -> Vec<Population> {
+	let mut by_category: BTreeMap<Category, Vec<&ProductSites>> = BTreeMap::new();
+	products.iter().for_each(|product| by_category.entry(product.category).or_default().push(product));
+	spreads.iter().filter_map(|spread| population_of(spread, by_category.get(&spread.category)?)).collect()
 }
 
-fn population_of(spread: &Spread, measured: &[Measured], product_of: &[u32], reference_curves: &[Option<Vec<f64>>]) -> Option<Population> {
+/// A product's consensus, with how many sites and measurements it rests on.
+struct Consensus {
+	curve: Vec<f64>,
+	sites: usize,
+	measurements: usize,
+}
+
+fn population_of(spread: &Spread, products: &[&ProductSites]) -> Option<Population> {
 	let weights = steadiness(&spread.variance);
-	// A BTreeMap, so products add up in the same order every run.
-	let mut by_product: BTreeMap<u32, Vec<Vec<f64>>> = BTreeMap::new();
-	for ((entry, &product), curve) in measured.iter().zip(product_of).zip(reference_curves) {
-		if let (true, Some(curve)) = (entry.category == spread.category, curve) {
-			by_product.entry(product).or_default().push(leveled(curve, &weights));
-		}
-	}
-	let mut averages: Vec<(Vec<f64>, usize)> = by_product.into_values().map(|curves| (mean_of(&curves), curves.len())).collect();
+	let mut consensus: Vec<Consensus> = products
+		.iter()
+		.map(|product| Consensus { curve: mean_of(&product.site_averages(&weights)), sites: product.sites.len(), measurements: product.measurements() })
+		.collect();
 	let mut mean = vec![0.0; GRID_POINTS];
 	for _ in 0..OUTLIER_ROUNDS {
-		mean = mean_of(&averages.iter().map(|(average, _)| average.clone()).collect::<Vec<_>>());
-		let deviations: Vec<Vec<f64>> = averages.iter().map(|(average, _)| difference(average, &mean)).collect();
+		mean = mean_of(&consensus.iter().map(|product| product.curve.clone()).collect::<Vec<_>>());
+		let deviations: Vec<Vec<f64>> = consensus.iter().map(|product| difference(&product.curve, &mean)).collect();
 		let variance = mean_square(&deviations);
-		averages.retain(|(average, _)| !is_outlier(&difference(average, &mean), &variance));
+		consensus.retain(|product| !is_outlier(&difference(&product.curve, &mean), &variance));
 	}
-	if averages.len() < MIN_PRODUCTS {
+	if consensus.len() < MIN_PRODUCTS {
 		return None;
 	}
-	let deviations: Vec<Vec<f64>> = averages.iter().map(|(average, _)| difference(average, &mean)).collect();
-	// An average of n measurements carries 1/n of the measurement variance.
-	let noise_share = averages.iter().map(|&(_, count)| 1.0 / count as f64).sum::<f64>() / averages.len() as f64;
+	let deviations: Vec<Vec<f64>> = consensus.iter().map(|product| difference(&product.curve, &mean)).collect();
+	// A consensus of n sites carries 1/n of the site variance.
+	let noise_share = consensus.iter().map(|product| 1.0 / product.sites as f64).sum::<f64>() / consensus.len() as f64;
 	let between: Vec<f64> =
 		mean_square(&deviations).iter().zip(&spread.variance).map(|(total, within)| (total - noise_share * within).max(0.0)).collect();
 	Some(Population {
 		category: spread.category,
 		mean: mean.iter().map(|&value| value as f32).collect(),
 		sd_db: sd_of(&between),
-		products: averages.len(),
-		measurements: averages.iter().map(|&(_, count)| count).sum(),
+		products: consensus.len(),
+		measurements: consensus.iter().map(|product| product.measurements).sum(),
 	})
-}
-
-fn mean_of(curves: &[Vec<f64>]) -> Vec<f64> {
-	let count = curves.len().max(1) as f64;
-	(0..GRID_POINTS).map(|point| curves.iter().map(|curve| curve[point]).sum::<f64>() / count).collect()
 }
 
 fn difference(curve: &[f64], from: &[f64]) -> Vec<f64> {
@@ -92,7 +85,8 @@ fn difference(curve: &[f64], from: &[f64]) -> Vec<f64> {
 #[cfg(test)]
 mod tests {
 	use super::*;
-	use crate::spread::spreads;
+	use crate::compensation::Measured;
+	use crate::spread::{product_sites, spreads};
 
 	/// Products that differ only in the bass, each measured twice on two sites that differ
 	/// only in the treble.
@@ -120,11 +114,10 @@ mod tests {
 		let measured: Vec<Measured> =
 			curves.iter().enumerate().map(|(index, curve)| Measured { site: index % 2, category: Category::Iem, curve }).collect();
 		let product_of: Vec<u32> = (0..product_count).flat_map(|product| [product, product]).collect();
-		let flat = vec![0.0f32; GRID_POINTS];
-		let spread = spreads(&measured, &product_of, &vec![Some(0); measured.len()], &[flat]);
 		let reference_curves: Vec<Option<Vec<f64>>> =
 			curves.iter().map(|curve| Some(curve.iter().map(|&value| f64::from(value)).collect())).collect();
-		let found = populations(&measured, &product_of, &reference_curves, &spread);
+		let products = product_sites(&measured, &product_of, &reference_curves);
+		let found = populations(&products, &spreads(&products));
 		assert_eq!(found.len(), 1);
 		let population = &found[0];
 		assert_eq!(population.products, product_count as usize);
