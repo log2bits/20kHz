@@ -105,7 +105,7 @@
 
 <style>
 	.curve-rows {
-		--row-columns: auto auto minmax(0, 1fr) auto auto;
+		--row-columns: auto minmax(0, 1fr) auto auto;
 		flex: 0 1 auto;
 		min-height: 0;
 	}
@@ -115,6 +115,7 @@
 	}
 	.swatch-button {
 		grid-area: 1 / 1;
+		justify-self: center;
 		display: grid;
 		place-items: center;
 		width: 14px;
@@ -149,7 +150,8 @@
 	.remove:hover:not(:disabled) {
 		color: var(--danger);
 	}
-	/* Two lines: the name, then the details under it. The buttons sit centered across both. */
+	/* Two lines. The color and the name on top, the tag and the details under them. The buttons
+	   sit centered across both. */
 	.curve-rows > li {
 		height: auto;
 		grid-template-rows: var(--pill-height) var(--pill-height);
@@ -158,24 +160,24 @@
 		--curve-row-padding: 5px;
 	}
 	.tag {
-		grid-area: 1 / 2;
+		grid-area: 2 / 1;
+		justify-self: center;
 	}
 	.curve-rows .row-name {
-		grid-area: 1 / 3;
+		grid-area: 1 / 2;
 	}
 	.settings {
-		grid-area: 1 / 4 / span 2;
+		grid-area: 1 / 3 / span 2;
 	}
 	.remove {
-		grid-area: 1 / 5 / span 2;
+		grid-area: 1 / 4 / span 2;
 	}
 	.details {
-		grid-area: 2 / 2 / auto / 4;
+		grid-area: 2 / 2;
 		display: flex;
 		align-items: center;
 		gap: 4px;
 		min-width: 0;
 		overflow: hidden;
 	}
-
 </style>
