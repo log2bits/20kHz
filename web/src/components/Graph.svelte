@@ -105,9 +105,10 @@
 	const AXIS_INSET = 8;
 	/** Level lines fade out over this many pixels at each side, so they don't run into the card's border. */
 	const EDGE_FADE_PX = 24;
-	const POPOVER_WIDTH = 248;
-	/** Roughly the filter popover's height, to keep it inside the plot. */
-	const POPOVER_HEIGHT = 143;
+	/** The filter popover is at least this wide, and wider if its content needs it. Until it's
+	 *  drawn and measured, its size is taken as this. */
+	const POPOVER_MIN_WIDTH = 248;
+	const POPOVER_HEIGHT_GUESS = 143;
 	/** Space between a handle and its popover. */
 	const POPOVER_GAP = 18;
 	/** Axis numbers closer than this to the plot's edge are left out rather than cut off. */
@@ -247,17 +248,19 @@
 	 *  when a filter is picked, a drag ends or the graph resizes, and stays put while knobs turn
 	 *  the filter, so it doesn't slide out from under the pointer. */
 	let popoverPosition = $state<{ left: number; top: number } | null>(null);
+	let popoverWidth = $state(POPOVER_MIN_WIDTH);
+	let popoverHeight = $state(POPOVER_HEIGHT_GUESS);
 	$effect(() => {
-		void [selectedSlot, dragMoved, width, svgHeight];
+		void [selectedSlot, dragMoved, width, svgHeight, popoverWidth, popoverHeight];
 		popoverPosition = untrack(placePopover);
 	});
 	function placePopover(): { left: number; top: number } | null {
 		if (!selectedHandle) return null;
 		const hx = MARGIN.left + x(selectedHandle.frequency);
 		const hy = plotTop + y(Math.max(yDomain[0], Math.min(yDomain[1], selectedHandle.gain)));
-		const fitsRight = hx + POPOVER_GAP + POPOVER_WIDTH <= width - MARGIN.right;
-		const left = fitsRight ? hx + POPOVER_GAP : Math.max(MARGIN.left, hx - POPOVER_GAP - POPOVER_WIDTH);
-		const top = Math.max(plotTop, Math.min(plotTop + plotHeight - POPOVER_HEIGHT, hy - POPOVER_HEIGHT / 2));
+		const fitsRight = hx + POPOVER_GAP + popoverWidth <= width - MARGIN.right;
+		const left = fitsRight ? hx + POPOVER_GAP : Math.max(MARGIN.left, hx - POPOVER_GAP - popoverWidth);
+		const top = Math.max(plotTop, Math.min(plotTop + plotHeight - popoverHeight, hy - popoverHeight / 2));
 		return { left, top };
 	}
 	/** A filter's own curve as a shape filled down to 0 dB, like a hill or a dip. It's cut to
@@ -526,7 +529,14 @@
 		</g>
 	</svg>
 	{#if handlePopover && selectedHandle && popoverPosition && !dragMoved}
-		<div class="handle-popover" style:left="{popoverPosition.left}px" style:top="{popoverPosition.top}px" style:width="{POPOVER_WIDTH}px">
+		<div
+			class="handle-popover"
+			style:left="{popoverPosition.left}px"
+			style:top="{popoverPosition.top}px"
+			style:min-width="{POPOVER_MIN_WIDTH}px"
+			bind:offsetWidth={popoverWidth}
+			bind:offsetHeight={popoverHeight}
+		>
 			{@render handlePopover(selectedHandle.slot)}
 		</div>
 	{/if}
@@ -584,10 +594,13 @@
 		cursor: grabbing;
 	}
 	/* Drawn like a floating panel, placed by the graph beside the picked handle. */
+	/* As wide as its content needs, so nothing in it is ever cut off. Clip rather than hidden,
+	   so focusing a field can't scroll the content sideways. */
 	.handle-popover {
 		position: absolute;
 		z-index: 2;
-		overflow: hidden;
+		width: max-content;
+		overflow: clip;
 		border: 1px solid var(--line);
 		border-radius: var(--r-card);
 		background: var(--background-b);

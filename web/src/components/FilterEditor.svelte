@@ -69,7 +69,12 @@
 		gap: 4px;
 		margin-left: auto;
 	}
+	/* The fields fill the popover's width but don't set it, since an input asks for room for
+	   about 20 letters. The header sets the width. */
 	.knobs {
+		width: 0;
+		min-width: 100%;
+		box-sizing: border-box;
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-stack);
