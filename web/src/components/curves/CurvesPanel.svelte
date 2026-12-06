@@ -1,6 +1,7 @@
 <script lang="ts">
-	// Everything on the graph, one row each: its line, its tag, its name, what it's for, and
-	// buttons for its settings and to remove it.
+	// Everything on the graph, one two-line row each. The first line has its line, its tag, its
+	// name and buttons for its settings and to remove it. The second has the DF it's drawn
+	// without and what it's for.
 	import Panel from '../../ui/Panel.svelte';
 	import IconButton from '../../ui/IconButton.svelte';
 	import Icon from '../../ui/Icon.svelte';
@@ -8,7 +9,7 @@
 	import CurvePanel from './CurvePanel.svelte';
 	import { focusSearch } from '../top/searchBox';
 	import { measureScrollbar } from '../../ui/scroll';
-	import { DISPLAY_CYCLE, DISPLAY_LABELS, type Library, type LibraryItem } from '../../lib/library.svelte';
+	import { CUSTOM_COMPENSATION, DISPLAY_CYCLE, DISPLAY_LABELS, NO_COMPENSATION, type Library, type LibraryItem } from '../../lib/library.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
 	import type { NamedCurve } from '../../lib/types';
 
@@ -30,6 +31,15 @@
 		if (error) badges.push({ text: 'Error', tone: 'danger', title: error });
 		if (item.dfStatus?.kind === 'unknown' && item.dfStatus.df === item.df) badges.push({ text: 'Raw', tone: 'warning', title: item.dfStatus.text });
 		return badges;
+	}
+
+	/** The DF taken off the curve. Expressions are worked out from other curves, so they have none. */
+	function dfOf(item: LibraryItem): { text: string; title: string } | null {
+		if (item.kind === 'expression') return null;
+		if (item.df === NO_COMPENSATION) return { text: 'No DF', title: 'Drawn as loaded, with no DF taken off' };
+		if (item.df === CUSTOM_COMPENSATION) return { text: 'Custom DF', title: item.customDf?.note ?? 'An uploaded DF curve' };
+		const df = compensations.find((compensation) => compensation.id === item.df);
+		return { text: df?.name ?? item.df, title: df?.note ?? 'The DF taken off this curve' };
 	}
 
 	function pick(id: string) {
@@ -71,12 +81,9 @@
 					</button>
 					<span class="tag" title="Its name in expressions">c{item.tag}</span>
 					<span class="row-name" title={item.name}>{item.name}</span>
-					<span class="badges">
-						{#each badgesOf(item) as badge (badge.text)}<Badge {...badge} />{/each}
-					</span>
 					<button
 						bind:this={settingsButtons[item.id]}
-						class="row-button"
+						class="row-button settings"
 						onclick={() => toggleSettings(item.id)}
 						aria-pressed={library.openId === item.id}
 						aria-label="Settings for {item.name}"
@@ -87,6 +94,10 @@
 					<button class="row-button remove" onclick={() => library.remove(item.id)} aria-label="Remove {item.name}" title="Remove">
 						<Icon name="cross" size={12} />
 					</button>
+					<span class="details">
+						{#if dfOf(item)}{@const df = dfOf(item)!}<Badge text={df.text} tone="faint" title={df.title} />{/if}
+						{#each badgesOf(item) as badge (badge.text)}<Badge {...badge} />{/each}
+					</span>
 				</li>
 			{/each}
 		</ul>
@@ -102,7 +113,7 @@
 
 <style>
 	.curve-rows {
-		--row-columns: auto auto minmax(0, 1fr) auto auto auto;
+		--row-columns: auto auto minmax(0, 1fr) auto auto;
 		flex: 0 1 auto;
 		min-height: 0;
 	}
@@ -111,6 +122,7 @@
 		opacity: var(--disabled-opacity);
 	}
 	.swatch-button {
+		grid-area: 1 / 1;
 		display: grid;
 		place-items: center;
 		width: 14px;
@@ -145,8 +157,33 @@
 	.remove:hover:not(:disabled) {
 		color: var(--danger);
 	}
-	.badges {
-		display: flex;
-		gap: 4px;
+	/* Two lines: the name, then the details under it. The buttons sit centered across both. */
+	.curve-rows > li {
+		height: auto;
+		grid-template-rows: var(--pill-height) var(--pill-height);
+		row-gap: 2px;
+		padding-block: var(--curve-row-padding);
+		--curve-row-padding: 5px;
 	}
+	.tag {
+		grid-area: 1 / 2;
+	}
+	.curve-rows .row-name {
+		grid-area: 1 / 3;
+	}
+	.settings {
+		grid-area: 1 / 4 / span 2;
+	}
+	.remove {
+		grid-area: 1 / 5 / span 2;
+	}
+	.details {
+		grid-area: 2 / 2 / auto / 4;
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		min-width: 0;
+		overflow: hidden;
+	}
+
 </style>
