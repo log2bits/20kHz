@@ -57,11 +57,14 @@ impl ProductSites<'_> {
 	}
 }
 
+/// One product's category and its curves by site, while they're gathered.
+type Gathered<'a> = (Category, BTreeMap<usize, Vec<&'a [f64]>>);
+
 /// Every product with a curve in the reference domain. `reference_curves` is parallel to
 /// `measured`, None where a measurement can't be put there.
 pub fn product_sites<'a>(measured: &[Measured], product_of: &[u32], reference_curves: &'a [Option<Vec<f64>>]) -> Vec<ProductSites<'a>> {
 	// BTreeMaps, so products and sites add up in the same order every run.
-	let mut by_product: BTreeMap<u32, (Category, BTreeMap<usize, Vec<&[f64]>>)> = BTreeMap::new();
+	let mut by_product: BTreeMap<u32, Gathered> = BTreeMap::new();
 	for ((entry, &product), curve) in measured.iter().zip(product_of).zip(reference_curves) {
 		if let Some(curve) = curve {
 			let (_, sites) = by_product.entry(product).or_insert_with(|| (entry.category, BTreeMap::new()));

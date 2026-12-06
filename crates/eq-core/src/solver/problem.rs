@@ -156,7 +156,7 @@ impl Problem {
 			center,
 			half_width,
 			point_weights,
-			regularization: options.regularization.unwrap_or_else(|| Regularization::default()),
+			regularization: options.regularization.unwrap_or_default(),
 			band_weight: options.band_weight.max(0.0),
 			// With a preamp the preamp keeps the volume, so the filters are free.
 			zero_mean: keep_volume && !profile.preamp,
