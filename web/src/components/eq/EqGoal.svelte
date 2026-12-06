@@ -19,14 +19,25 @@
 	];
 	const NO_TARGET = '';
 
-	const choiceOf = (item: LibraryItem, disabledId: string | null): Choice => ({ value: item.id, label: `c${item.tag} ${item.name}`, disabled: item.id === disabledId });
-	const measurementChoices = $derived(library.items.filter(isLine).map((item) => choiceOf(item, library.eq.targetId)));
-	const targetChoices = $derived([{ value: NO_TARGET, label: 'Pick a target', disabled: true }, ...library.items.filter(isLine).map((item) => choiceOf(item, library.eq.measurementId))]);
+	const choiceOf = (item: LibraryItem): Choice => ({ value: item.id, label: `c${item.tag} ${item.name}` });
+	const lineChoices = $derived(library.items.filter(isLine).map(choiceOf));
+	const targetChoices = $derived([{ value: NO_TARGET, label: 'Pick a target', disabled: true }, ...lineChoices]);
+
+	/** Picking the curve the other side has swaps the two. */
+	function pickMeasurement(id: string) {
+		const { measurementId, targetId } = library.eq;
+		library.setEq(id === targetId ? { measurementId: id, targetId: measurementId } : { measurementId: id });
+	}
+
+	function pickTarget(id: string) {
+		const { measurementId, targetId } = library.eq;
+		library.setEq(id === measurementId ? { targetId: id, measurementId: targetId } : { targetId: id || null });
+	}
 </script>
 
 <Section title="Goal" help="goal">
-	<SelectField label="EQ" value={library.eq.measurementId ?? ''} choices={measurementChoices} onchange={(id) => library.setEq({ measurementId: id })} />
-	<SelectField label="To" value={library.eq.targetId ?? NO_TARGET} choices={targetChoices} onchange={(id) => library.setEq({ targetId: id || null })} />
+	<SelectField label="EQ" value={library.eq.measurementId ?? ''} choices={lineChoices} onchange={pickMeasurement} />
+	<SelectField label="To" value={library.eq.targetId ?? NO_TARGET} choices={targetChoices} onchange={pickTarget} />
 	<Segmented
 		label="Measurement"
 		stretch
