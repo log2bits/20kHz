@@ -19,14 +19,6 @@ pub const PARAMS_PER_FILTER: usize = 3;
 const OFFSET_SEARCH_DB: f64 = 30.0;
 const DEFAULT_BOOST_PENALTY: f64 = 0.1;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum BandCost {
-	/// weight * z^2, for targets and bounds alike.
-	Squared,
-	/// max(|z| - margin, 0)^2 plus a small cost on the EQ itself.
-	KeepShape,
-}
-
 #[derive(Clone)]
 pub struct Problem {
 	pub(crate) frequencies: Vec<f64>,
@@ -42,7 +34,6 @@ pub struct Problem {
 	/// 1 / sqrt(points), for terms that cover the whole range.
 	pub(crate) uniform_weight: f64,
 	pub(crate) erb_weights: Vec<f64>,
-	pub(crate) band_cost: BandCost,
 	pub(crate) regularization: Regularization,
 	/// Multiplies the band cost, from `SolveOptions::band_weight`.
 	pub(crate) band_weight: f64,
@@ -76,8 +67,6 @@ pub struct Problem {
 	pub(crate) locked: Vec<bool>,
 	pub(crate) initial_offset: f64,
 	pub(crate) seed: u64,
-	/// Whether the goal is a band (bounds) rather than a target with a tolerance. Only changes labels.
-	pub(crate) is_bounds: bool,
 }
 
 impl Problem {
@@ -117,28 +106,11 @@ impl Problem {
 		let response = compensate(measurement, smooth_onto(measurement, options.smoothing, &frequencies));
 		let response_unsmoothed = compensate(measurement, smooth_onto(measurement, Smoothing::None, &frequencies));
 
-		let (center, half_width, band_cost, is_bounds): (Vec<f64>, Vec<f64>, BandCost, bool) = match &request.goal {
-			Goal::Target { target, tolerance } | Goal::Match { target, tolerance } => {
-				check_curve(target, "target")?;
-				let smoothing = if matches!(request.goal, Goal::Match { .. }) { options.smoothing } else { Smoothing::None };
-				let center = compensate_goal(target, smooth_onto(target, smoothing, &frequencies));
-				let half = frequencies.iter().map(|&f| tolerance.at(f)).collect();
-				(center, half, BandCost::Squared, false)
-			}
-			Goal::BoundsCenter { upper, lower } | Goal::KeepShape { upper, lower } => {
-				check_curve(upper, "upper bound")?;
-				check_curve(lower, "lower bound")?;
-				let upper_values = compensate_goal(upper, interp_log(&frequencies, &upper.frequencies, &upper.values));
-				let lower_values = compensate_goal(lower, interp_log(&frequencies, &lower.frequencies, &lower.values));
-				if upper_values.iter().zip(&lower_values).any(|(u, l)| u <= l) {
-					return Err(SolveError("the upper bound has to sit above the lower bound everywhere".into()));
-				}
-				let center = upper_values.iter().zip(&lower_values).map(|(u, l)| (u + l) / 2.0).collect();
-				let half = upper_values.iter().zip(&lower_values).map(|(u, l)| (u - l) / 2.0).collect();
-				let cost = if matches!(request.goal, Goal::KeepShape { .. }) { BandCost::KeepShape } else { BandCost::Squared };
-				(center, half, cost, true)
-			}
-		};
+		let (Goal::Target { target, tolerance } | Goal::Match { target, tolerance }) = &request.goal;
+		check_curve(target, "target")?;
+		let smoothing = if matches!(request.goal, Goal::Match { .. }) { options.smoothing } else { Smoothing::None };
+		let center = compensate_goal(target, smooth_onto(target, smoothing, &frequencies));
+		let half_width = frequencies.iter().map(|&f| tolerance.at(f)).collect();
 
 		let weighting = options.weighting.as_ref().map(|w| interp_log(&frequencies, &w.frequencies, &w.values));
 		let raw_weights: Vec<f64> = frequencies
@@ -184,8 +156,7 @@ impl Problem {
 			center,
 			half_width,
 			point_weights,
-			band_cost,
-			regularization: options.regularization.unwrap_or_else(|| Regularization::for_goal(&request.goal)),
+			regularization: options.regularization.unwrap_or_else(|| Regularization::default()),
 			band_weight: options.band_weight.max(0.0),
 			// With a preamp the preamp keeps the volume, so the filters are free.
 			zero_mean: keep_volume && !profile.preamp,
@@ -209,7 +180,6 @@ impl Problem {
 			device_upper: device_upper.clone(),
 			initial_offset,
 			seed: options.seed,
-			is_bounds,
 		})
 	}
 

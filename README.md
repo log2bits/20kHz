@@ -1,6 +1,6 @@
 # EQ Studio
 
-A browser app for headphone EQ work: fitting to a target, to preference bounds, or to another headphone, under the limits of a real EQ app. `APP_SPEC.md` has the full plan. Milestones 1 and 2 are done: the Rust core, a native CLI, the wasm bindings and a first web app.
+A browser app for headphone EQ work: fitting to a target or to another headphone, under the limits of a real EQ app. `APP_SPEC.md` has the full plan. Milestones 1 and 2 are done: the Rust core, a native CLI, the wasm bindings and a first web app.
 
 ## Layout
 
@@ -21,7 +21,7 @@ cargo build --release
 ```
 
 ```bash
-./target/release/eq run fixtures/nothing_ear3_iem_bounds.json --out /tmp/ear3
+./target/release/eq run fixtures/nothing_ear3_to_iem_bounds_center.json --out /tmp/ear3
 ```
 
 ```bash
@@ -64,14 +64,14 @@ That times the wasm build under Node (the same V8 as Chrome) on 4 fixtures, incl
 
 ## Results against the prototype
 
-| Fixture | Prototype cost | eq-core cost | Outside bounds | Time, one thread |
+| Fixture | Prototype cost | eq-core cost | Fit | Time, all threads |
 |---|---|---|---|---|
-| Logitech to bounds (G Hub) | 0.0041 | 0.00384 | 57% to 0% | 70 ms |
-| Nothing Ear (3) to IEM bounds (Nothing X) | 0.00884 | 0.00848 | 51% to 0% | 50 ms |
-| Logitech to FT1 (G Hub) | 0.0179 | 0.0173 | error SD 2.14 to 0.57 dB | 80 ms |
-| oratory1990 FT1 preset | apply only | apply only | 35% to 1% | |
+| Logitech to the middle of the bounds (G Hub) | none | 0.0133 | 76% to 0.3% outside tolerance | 39 ms |
+| Nothing Ear (3) to the middle of the IEM bounds (Nothing X) | none | 0.0432 | 78% to 11% outside tolerance | 20 ms |
+| Logitech to FT1 (G Hub) | 0.0179 | 0.0173 | error SD 2.14 to 0.57 dB | 34 ms |
+| oratory1990 FT1 preset to the middle of the bounds | apply only | apply only | 62% to 28% outside tolerance | |
 
-The tests fail if a cost goes more than 3% over the prototype's or the summed EQ's shape drifts more than 0.5 dB SD from the prototype's over 50 Hz to 10 kHz.
+The tests fail if a cost goes more than 3% over the fixture's or the summed EQ's shape drifts more than 0.5 dB SD from the prototype's over 50 Hz to 10 kHz, where the prototype saved one. The two bounds fixtures used to fit inside the preference bounds. Bounds are only for comparing curves now, so they fit the middle of the bounds as a plain target, and their costs are eq-core's own.
 
 ## How the solver works
 
@@ -95,6 +95,6 @@ Dragging uses two more pieces. A `Lock` pins a slot where the user put it, snapp
 - **Every random draw comes from (seed, try index).** Spreading the hop's tries over threads gives exactly the same answer as running them on one, which a test checks. Ties go to the lower index.
 - **Boost penalty follows the profile.** It defaults to 0.1 with a preamp and 0 without, as the spec says. The Logitech fixture was rerun on the prototype with `BAEQ_REG_BOOST=0` to match, which moved its cost from 0.0043 to 0.0041.
 - **One level alignment everywhere.** Before and after curves are aligned by minimizing the goal's own band cost, like the prototype solver did. The prototype's `apply_peq.py` used weighted least squares instead, which is why it reported 32% to 6% for the oratory1990 preset. Aligned that way, eq-core's curves give the same 32% and 6%.
-- **Curves carry their domain.** A curve marked raw gets the DF subtracted, a compensated one doesn't. Bounds are always compensated. In match mode the other headphone gets the same smoothing and DF as the measurement.
+- **Curves carry their domain.** A curve marked raw gets the DF subtracted, a compensated one doesn't. In match mode the other headphone gets the same smoothing and DF as the measurement.
 - **Repulsion only applies between peaks.** Shelves don't have a bandwidth in the same sense.
 - **The bounds files are fixtures only.** They aren't shipped as built-ins until Headphones.com says yes.

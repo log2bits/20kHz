@@ -24,17 +24,17 @@ const profile = (name) => profiles.find((p) => p.name.toLowerCase().startsWith(n
 const tolerance = { base_db: 1.5, wide_db: 3, widen_from_hz: 6000, widen_to_hz: 16000 };
 
 const cases = {
-	'Logitech, bounds, G Hub': {
+	'Logitech, bounds center, G Hub': {
 		measurement: curve('measurement_5128_LR_average.txt', 'raw'),
 		compensation: curve('df_5128.json', 'raw'),
-		goal: { mode: 'bounds_center', upper: curve('bound_upper.txt', 'compensated'), lower: curve('bound_lower.txt', 'compensated') },
+		goal: { mode: 'target', target: curve('bound_center.txt', 'compensated'), tolerance },
 		profile: profile('Logitech'),
 		options: {},
 	},
-	'Ear (3), IEM bounds, Nothing X': {
+	'Ear (3), IEM bounds center, Nothing X': {
 		measurement: curve('nothing_ear3_LR_average.txt', 'raw'),
 		compensation: curve('Diffuse Field Target IEM.txt', 'raw'),
-		goal: { mode: 'bounds_center', upper: curve('iem_bound_upper.txt', 'compensated'), lower: curve('iem_bound_lower.txt', 'compensated') },
+		goal: { mode: 'target', target: curve('iem_bound_center.txt', 'compensated'), tolerance },
 		profile: profile('Nothing'),
 		options: {},
 	},
@@ -45,10 +45,10 @@ const cases = {
 		profile: profile('Logitech'),
 		options: {},
 	},
-	'Logitech, bounds, APO shelves': {
+	'Logitech, bounds center, APO shelves': {
 		measurement: curve('measurement_5128_LR_average.txt', 'raw'),
 		compensation: curve('df_5128.json', 'raw'),
-		goal: { mode: 'bounds_center', upper: curve('bound_upper.txt', 'compensated'), lower: curve('bound_lower.txt', 'compensated') },
+		goal: { mode: 'target', target: curve('bound_center.txt', 'compensated'), tolerance },
 		profile: JSON.parse(readFileSync(join(DATA, '..', 'apo_shelves_profile.json'), 'utf8')),
 		options: {},
 	},

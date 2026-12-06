@@ -1,5 +1,6 @@
-//! Regression fixtures from the prototype (`fixtures/*.json`). Each solve has to match or beat
-//! the prototype's cost, land inside the bounds or tolerance, and produce an EQ of the same shape.
+//! Regression fixtures (`fixtures/*.json`). Each solve has to match or beat the fixture's cost,
+//! the prototype's where it had one, land inside the tolerance, and, where the prototype saved
+//! its curves, produce an EQ of the same shape.
 
 use eq_cli::job::{load_curve, Job};
 use eq_core::filter::FilterType;
@@ -9,7 +10,7 @@ use serde::Deserialize;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
-/// A solve may cost at most this much more than the prototype's.
+/// A solve may cost at most this much more than the fixture's.
 const MAX_COST_RATIO: f64 = 1.03;
 const OUTSIDE_BEFORE_TOLERANCE_PERCENT: f64 = 1.5;
 const ERROR_SD_BEFORE_TOLERANCE_DB: f64 = 0.05;
@@ -24,7 +25,8 @@ struct Fixture {
 
 #[derive(Deserialize)]
 struct Expected {
-	prototype_cost: Option<f64>,
+	/// The cost to match or beat. None for an apply-only fixture.
+	cost: Option<f64>,
 	outside_before_percent: f64,
 	outside_after_max_percent: f64,
 	error_sd_before_db: Option<f64>,
@@ -118,9 +120,9 @@ fn check_profile_limits(name: &str, job: &Job, solution: &Solution) {
 fn run_solve_fixture(name: &str) {
 	let (job, expected) = load(name);
 	let solution = solver::solve(&job.request().unwrap()).unwrap();
-	let prototype_cost = expected.prototype_cost.unwrap();
-	println!("{name}: cost {:.5} (prototype {prototype_cost})", solution.cost);
-	assert!(solution.cost <= prototype_cost * MAX_COST_RATIO, "{name}: cost {:.5} vs prototype {prototype_cost}", solution.cost);
+	let expected_cost = expected.cost.unwrap();
+	println!("{name}: cost {:.5} (fixture {expected_cost})", solution.cost);
+	assert!(solution.cost <= expected_cost * MAX_COST_RATIO, "{name}: cost {:.5} vs fixture {expected_cost}", solution.cost);
 	check_report(name, &solution.report, &expected);
 	check_profile_limits(name, &job, &solution);
 	if let Some(path) = &expected.prototype_curves {
@@ -131,13 +133,13 @@ fn run_solve_fixture(name: &str) {
 }
 
 #[test]
-fn logitech_bounds() {
-	run_solve_fixture("logitech_bounds");
+fn logitech_to_bounds_center() {
+	run_solve_fixture("logitech_to_bounds_center");
 }
 
 #[test]
-fn nothing_ear3_iem_bounds() {
-	run_solve_fixture("nothing_ear3_iem_bounds");
+fn nothing_ear3_to_iem_bounds_center() {
+	run_solve_fixture("nothing_ear3_to_iem_bounds_center");
 }
 
 #[test]
@@ -159,7 +161,7 @@ fn ft1_oratory1990_preset() {
 
 #[test]
 fn same_answer_on_one_thread_or_many() {
-	let (job, _) = load("nothing_ear3_iem_bounds");
+	let (job, _) = load("nothing_ear3_to_iem_bounds_center");
 	let request = job.request().unwrap();
 	let one_thread = rayon::ThreadPoolBuilder::new().num_threads(1).build().unwrap();
 	let single = one_thread.install(|| solver::solve(&request).unwrap());
@@ -170,7 +172,7 @@ fn same_answer_on_one_thread_or_many() {
 
 #[test]
 fn progress_runs_through_the_stages_in_order() {
-	let (job, _) = load("logitech_bounds");
+	let (job, _) = load("logitech_to_bounds_center");
 	let mut stages = Vec::new();
 	let mut last = None;
 	let solution = solver::solve_watched(&job.request().unwrap(), |progress| {
@@ -192,7 +194,7 @@ fn progress_runs_through_the_stages_in_order() {
 
 #[test]
 fn stopping_early_still_gives_a_valid_preset() {
-	let (job, _) = load("nothing_ear3_iem_bounds");
+	let (job, _) = load("nothing_ear3_to_iem_bounds_center");
 	let mut steps = 0;
 	let solution = solver::solve_watched(&job.request().unwrap(), |progress| {
 		steps += 1;
@@ -210,17 +212,17 @@ fn stopping_early_still_gives_a_valid_preset() {
 
 #[test]
 fn a_different_seed_still_solves() {
-	let (job, expected) = load("nothing_ear3_iem_bounds");
+	let (job, expected) = load("nothing_ear3_to_iem_bounds_center");
 	let mut request = job.request().unwrap();
 	request.options.seed = 7;
 	let solution = solver::solve(&request).unwrap();
-	println!("seed 7: cost {:.5}", solution.cost);
-	assert!(solution.cost <= expected.prototype_cost.unwrap() * MAX_COST_RATIO);
+	check_report("seed 7", &solution.report, &expected);
+	check_profile_limits("seed 7", &job, &solution);
 }
 
 #[test]
 fn shelves_solve_and_stay_in_their_slots() {
-	let (mut job, _) = load("logitech_bounds");
+	let (mut job, _) = load("logitech_to_bounds_center");
 	job.profile = fixtures_dir().join(SHELVES_PROFILE).to_string_lossy().into_owned();
 	let solution = solver::solve(&job.request().unwrap()).unwrap();
 	println!("shelves: cost {:.5}, outside {:.1}%", solution.cost, solution.report.after_stats.outside_percent);
@@ -232,7 +234,7 @@ fn shelves_solve_and_stay_in_their_slots() {
 
 #[test]
 fn zero_mean_holds_loudness_and_fit_cap_ignores_the_treble() {
-	let (job, _) = load("logitech_bounds");
+	let (job, _) = load("logitech_to_bounds_center");
 	let mut request = job.request().unwrap();
 	request.options.volume = Volume::KeepVolume;
 	request.options.fit_range = (20.0, 10000.0);
@@ -240,20 +242,6 @@ fn zero_mean_holds_loudness_and_fit_cap_ignores_the_treble() {
 	println!("zero mean: ERB mean {:+.3} dB, cost {:.5}", solution.report.eq_erb_mean_db, solution.cost);
 	assert!(solution.report.eq_erb_mean_db.abs() < 0.1);
 	assert!(solution.report.after_stats.outside_percent <= 1.0);
-}
-
-#[test]
-fn keep_shape_changes_less_than_centering() {
-	let (job, _) = load("logitech_bounds");
-	let centered = solver::solve(&job.request().unwrap()).unwrap();
-	let mut request = job.request().unwrap();
-	let eq_core::Goal::BoundsCenter { upper, lower } = request.goal.clone() else { panic!() };
-	request.goal = eq_core::Goal::KeepShape { upper, lower };
-	let kept = solver::solve(&request).unwrap();
-	let size = |s: &Solution| (s.report.eq.iter().map(|v| v * v).sum::<f64>() / s.report.eq.len() as f64).sqrt();
-	println!("rms EQ: centered {:.2} dB, keep shape {:.2} dB", size(&centered), size(&kept));
-	assert!(kept.report.after_stats.outside_percent <= 2.0);
-	assert!(size(&kept) < size(&centered));
 }
 
 #[test]
@@ -271,7 +259,7 @@ fn left_and_right_average_matches_the_prototype_file() {
 #[test]
 fn a_graphic_eq_export_scores_like_the_parametric_preset() {
 	use eq_core::parse::preset::{parse_preset, to_graphic_eq, ParsedPreset};
-	let (job, _) = load("nothing_ear3_iem_bounds");
+	let (job, _) = load("nothing_ear3_to_iem_bounds_center");
 	let request = job.request().unwrap();
 	let solution = solver::solve(&request).unwrap();
 	let parametric = solver::evaluate(&request, &ParsedPreset::Parametric(solution.preset())).unwrap();
@@ -285,9 +273,9 @@ fn a_graphic_eq_export_scores_like_the_parametric_preset() {
 	assert!(graphic.filters.is_empty());
 }
 
-/// Solves the Logitech bounds with `volume`, on a profile with or without a preamp.
+/// Solves the Logitech to the bounds center with `volume`, on a profile with or without a preamp.
 fn solve_with_volume(volume: Volume, preamp: bool) -> Solution {
-	let (mut job, _) = load("logitech_bounds");
+	let (mut job, _) = load("logitech_to_bounds_center");
 	job.profile = fixtures_dir().join(SHELVES_PROFILE).to_string_lossy().into_owned();
 	let mut request = job.request().unwrap();
 	request.profile.preamp = preamp;
@@ -333,7 +321,7 @@ fn keeping_the_volume_without_a_preamp_fits_filters_that_average_0_db() {
 	assert!(solution.report.volume_change_db.abs() < 0.1);
 }
 
-/// Solves the Logitech bounds on plain Equalizer APO with 10 filters, letting the solver pick
+/// Solves `fixture` on plain Equalizer APO with 10 filters, letting the solver pick
 /// each type under `limits`. Returns the solution and how many of each type it used.
 fn solve_with_free_types(fixture: &str, limits: TypeLimits) -> (Solution, [usize; 3]) {
 	let (mut job, _) = load(fixture);
@@ -362,7 +350,7 @@ const PEAKS_ONLY: TypeLimits = TypeLimits { peak: None, low_shelf: Some(0), high
 
 #[test]
 fn picking_types_stays_inside_the_limits() {
-	for fixture in ["logitech_bounds", "logitech_to_ft1"] {
+	for fixture in ["logitech_to_bounds_center", "logitech_to_ft1"] {
 		let (_, any) = solve_with_free_types(fixture, ANY_MIX);
 		assert!(any.iter().sum::<usize>() <= 10);
 		let (one_each, counts) = solve_with_free_types(fixture, ONE_SHELF_EACH);
@@ -377,10 +365,10 @@ fn picking_types_stays_inside_the_limits() {
 
 #[test]
 fn picking_types_fits_about_as_well_as_fixed_shelves() {
-	let (mut job, _) = load("logitech_bounds");
+	let (mut job, _) = load("logitech_to_bounds_center");
 	job.profile = fixtures_dir().join(SHELVES_PROFILE).to_string_lossy().into_owned();
 	let fixed = solver::solve(&job.request().unwrap()).unwrap();
-	let (picked, _) = solve_with_free_types("logitech_bounds", ONE_SHELF_EACH);
+	let (picked, _) = solve_with_free_types("logitech_to_bounds_center", ONE_SHELF_EACH);
 	println!("fixed shelves cost {:.5}, picked {:.5}", fixed.cost, picked.cost);
 	assert!(picked.report.after_stats.outside_percent <= 1.0);
 	assert!(picked.cost <= fixed.cost * 1.1);

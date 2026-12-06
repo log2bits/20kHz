@@ -33,7 +33,7 @@ fn lock_at(frequency: f64, gain: f64, q: f64) -> Lock {
 #[test]
 fn a_locked_filter_stays_put_through_every_stage() {
 	let shelves = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/apo_shelves_profile.json");
-	let request = request("logitech_bounds", Some(&shelves.to_string_lossy()));
+	let request = request("logitech_to_bounds_center", Some(&shelves.to_string_lossy()));
 	let lock = lock_at(1000.0, 3.0, 1.0);
 	let (solver, reports) = run(Solver::new(&request, &[lock], None).unwrap());
 	let (done, steps) = reports.split_last().unwrap();
@@ -50,7 +50,7 @@ fn a_locked_filter_stays_put_through_every_stage() {
 
 #[test]
 fn a_lock_off_the_device_grid_gets_snapped() {
-	let request = request("logitech_bounds", None);
+	let request = request("logitech_to_bounds_center", None);
 	let (solver, reports) = run(Solver::new(&request, &[lock_at(1234.5, 2.77, 1.33)], None).unwrap());
 	let (done, steps) = reports.split_last().unwrap();
 	// The final answer renumbers the filters, so find where the locked one went.
@@ -66,7 +66,7 @@ fn a_lock_off_the_device_grid_gets_snapped() {
 
 #[test]
 fn uniform_slots_come_out_by_frequency_with_unused_ones_last() {
-	let request = request("nothing_ear3_iem_bounds", Some("Equalizer APO"));
+	let request = request("nothing_ear3_to_iem_bounds_center", Some("Equalizer APO"));
 	let (solver, reports) = run(Solver::new(&request, &[], None).unwrap());
 	let solution = solver.solution().unwrap();
 	assert_eq!(reports.last().unwrap().filters, solution.filters);
@@ -81,7 +81,7 @@ fn uniform_slots_come_out_by_frequency_with_unused_ones_last() {
 
 #[test]
 fn keep_order_leaves_the_filters_in_slot_order() {
-	let mut request = request("nothing_ear3_iem_bounds", Some("Equalizer APO"));
+	let mut request = request("nothing_ear3_to_iem_bounds_center", Some("Equalizer APO"));
 	request.profile.keep_order = true;
 	let (solver, reports) = run(Solver::new(&request, &[], None).unwrap());
 	let solution = solver.solution().unwrap();
@@ -91,7 +91,7 @@ fn keep_order_leaves_the_filters_in_slot_order() {
 
 #[test]
 fn refit_moves_the_rest_and_holds_the_dragged_filter() {
-	let request = request("nothing_ear3_iem_bounds", None);
+	let request = request("nothing_ear3_to_iem_bounds_center", None);
 	let (_, reports) = run(Solver::new(&request, &[], None).unwrap());
 	let solved = reports.last().unwrap().clone();
 	let refitter = Refitter::new(&request).unwrap();
@@ -129,7 +129,7 @@ fn refit_moves_the_rest_and_holds_the_dragged_filter() {
 
 #[test]
 fn stopping_mid_solve_gives_the_best_so_far() {
-	let request = request("logitech_bounds", None);
+	let request = request("logitech_to_bounds_center", None);
 	let mut solver = Solver::new(&request, &[], None).unwrap();
 	let mut last = None;
 	while last.as_ref().is_none_or(|progress: &Progress| progress.stage != Stage::Refine) {
@@ -144,7 +144,7 @@ fn stopping_mid_solve_gives_the_best_so_far() {
 
 #[test]
 fn a_lock_on_a_missing_slot_is_an_error() {
-	let request = request("logitech_bounds", None);
+	let request = request("logitech_to_bounds_center", None);
 	let lock = Lock { slot: 99, frequency: 1000.0, gain: 0.0, q: 1.0, filter_type: None };
 	assert!(Solver::new(&request, &[lock], None).is_err());
 	assert!(Refitter::new(&request)
@@ -155,7 +155,7 @@ fn a_lock_on_a_missing_slot_is_an_error() {
 
 #[test]
 fn identical_slots_sort_around_a_switched_shelf() {
-	let mut request = request("nothing_ear3_iem_bounds", Some("Equalizer APO"));
+	let mut request = request("nothing_ear3_to_iem_bounds_center", Some("Equalizer APO"));
 	request.profile = request.profile.with_slot_type(9, eq_core::profile::SlotType::HighShelf).unwrap();
 	let (solver, _) = run(Solver::new(&request, &[], None).unwrap());
 	let solution = solver.solution().unwrap();

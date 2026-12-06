@@ -1,4 +1,4 @@
-//! Fits a device profile's filters so a measurement lands on a target or inside preference bounds.
+//! Fits a device profile's filters so a measurement lands on a target.
 //!
 //! Error is measured in band units, `z = (response + eq + offset - center) / half_width`, so a
 //! wide band (treble) is corrected gently and a narrow one (mids) firmly. The level offset is
@@ -58,10 +58,6 @@ pub enum Goal {
 	Target { target: Curve, tolerance: Tolerance },
 	/// Make headphone A sound like headphone B. B gets the same smoothing as A.
 	Match { target: Curve, tolerance: Tolerance },
-	/// Pull toward the middle of preference bounds, by least squares like a target.
-	BoundsCenter { upper: Curve, lower: Curve },
-	/// Stay inside preference bounds while changing the response as little as possible.
-	KeepShape { upper: Curve, lower: Curve },
 }
 
 /// Half-width of the band around a target: `base_db` up to `widen_from_hz`, growing in log
@@ -95,7 +91,7 @@ pub struct TrebleQCap {
 	pub max_q: f64,
 }
 
-/// Cost weights. `None` fields in `SolveOptions` get the defaults for the goal.
+/// Cost weights. `None` in `SolveOptions` gets the defaults.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Regularization {
 	/// Scale of the |gain|^gain_power cost per filter.
@@ -104,34 +100,17 @@ pub struct Regularization {
 	/// A linear cost made a comb of filters in the prototype.
 	pub gain_power: f64,
 	/// Pulls Q toward the slot's minimum. 0.01 pinned every filter at the Q floor and made them
-	/// stack; 0.0003 is the bounds and target default, 0.03 the keep-shape one.
+	/// stack.
 	pub q: f64,
 	/// Pushes filters apart when they sit closer than max(1/3 octave, half the narrower bandwidth).
 	pub repulsion: f64,
-	/// Weight of the band cost z^2 (target, match and bounds-center goals).
+	/// Weight of the band cost z^2.
 	pub band: f64,
-	/// Keep-shape only: cost per dB of EQ, roughly L1, so the smallest fix wins.
-	pub keep_shape_eq: f64,
-	/// Keep-shape only: |z| below this costs nothing. Leaves a margin inside the bound.
-	pub keep_shape_margin: f64,
 }
 
-impl Regularization {
-	pub fn for_goal(goal: &Goal) -> Regularization {
-		let base = Regularization {
-			gain: 0.001,
-			gain_power: 0.5,
-			q: 0.0003,
-			repulsion: 0.05,
-			band: 0.3,
-			keep_shape_eq: 0.1,
-			keep_shape_margin: 0.85,
-		};
-		match goal {
-			// At 0.0003 keep-shape reached for Q 3.5 to 4.5 boosts and a fighting cut and boost pair.
-			Goal::KeepShape { .. } => Regularization { q: 0.03, ..base },
-			_ => base,
-		}
+impl Default for Regularization {
+	fn default() -> Regularization {
+		Regularization { gain: 0.001, gain_power: 0.5, q: 0.0003, repulsion: 0.05, band: 0.3 }
 	}
 }
 
@@ -362,9 +341,8 @@ pub(crate) mod tests {
 	use super::*;
 	use crate::curve::{Curve, Domain};
 
-	/// A made-up measurement with a bass bump, a 3 kHz dip and a treble peak, fitted to flat
-	/// bounds on a shelves-and-peaks profile. `keep_shape` switches the goal and turns on zero
-	/// mean and a max boost, so every cost term shows up in one of the two.
+	/// A made-up measurement with a bass bump, a 3 kHz dip and a treble peak, fitted to a flat
+	/// target on a shelves-and-peaks profile.
 	const TEST_PROFILE: &str = r#"{
 		"name": "Test shelves and peaks",
 		"preamp": true,
@@ -382,15 +360,15 @@ pub(crate) mod tests {
 		]
 	}"#;
 
-	pub(crate) fn small_problem(keep_shape: bool) -> Problem {
-		let mut problem = Problem::new(&small_request(keep_shape)).unwrap();
+	/// `with_limits` adds a boost cap and the zero-mean term, so the slope checks cover them.
+	pub(crate) fn small_problem(with_limits: bool) -> Problem {
+		let mut problem = Problem::new(&small_request(with_limits)).unwrap();
 		// The test profile has a preamp, so keeping the volume wouldn't add the zero-mean term.
-		// The slope checks want it covered.
-		problem.zero_mean = keep_shape;
+		problem.zero_mean = with_limits;
 		problem
 	}
 
-	pub(crate) fn small_request(keep_shape: bool) -> SolveRequest {
+	pub(crate) fn small_request(with_limits: bool) -> SolveRequest {
 		let frequencies = crate::grid::log_grid(120, 20.0, 20000.0);
 		let bump = |f: f64, center: f64, octaves: f64, db: f64| db * (-((f / center).log2() / octaves).powi(2)).exp();
 		let values =
@@ -400,15 +378,13 @@ pub(crate) mod tests {
 			curve.meta.domain = Domain::Compensated;
 			curve
 		};
-		let (upper, lower) = (curve(vec![2.0; frequencies.len()]), curve(vec![-2.0; frequencies.len()]));
 		// Its own limits, so the tests don't move when a built-in profile changes.
 		let mut profile = DeviceProfile::from_json(TEST_PROFILE).unwrap();
-		let goal = if keep_shape {
+		if with_limits {
 			profile.max_boost = Some(4.0);
-			Goal::KeepShape { upper, lower }
-		} else {
-			Goal::BoundsCenter { upper, lower }
-		};
+		}
+		let tolerance = Tolerance { base_db: 2.0, wide_db: 2.0, ..Tolerance::default() };
+		let goal = Goal::Target { target: curve(vec![0.0; frequencies.len()]), tolerance };
 		SolveRequest {
 			measurement: curve(values),
 			compensation: None,

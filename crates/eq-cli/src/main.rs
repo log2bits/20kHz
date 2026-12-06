@@ -22,9 +22,8 @@ usage:
   eq profiles [NAME]
 
 GOAL is one of:
-  --bounds UPPER LOWER [--keep-shape]   preference bounds (DF-compensated)
-  --target FILE [--target-raw]          a target curve (compensated unless --target-raw)
-  --match FILE                          another headphone measured on the same rig
+  --target FILE [--target-raw]   a target curve (compensated unless --target-raw)
+  --match FILE                   another headphone measured on the same rig
 
 OPTIONS:
   --compensation 5128|iem|FILE   DF curve removed from raw curves
@@ -154,19 +153,12 @@ fn write(path: &str, text: &str) -> Result<(), String> {
 
 fn job_from_flags(flags: &mut Flags, needs_preset: bool) -> Result<Job, String> {
 	let measurement = PathBuf::from(flags.value("--measurement")?.ok_or("--measurement is required")?);
-	let goal = if let Some(bounds) = flags.values("--bounds", 2)? {
-		let (upper, lower) = (PathBuf::from(&bounds[0]), PathBuf::from(&bounds[1]));
-		if flags.switch("--keep-shape") {
-			GoalSpec::KeepShape { upper, lower }
-		} else {
-			GoalSpec::BoundsCenter { upper, lower }
-		}
-	} else if let Some(target) = flags.value("--target")? {
+	let goal = if let Some(target) = flags.value("--target")? {
 		GoalSpec::Target { target: target.into(), raw: flags.switch("--target-raw"), tolerance: Tolerance::default() }
 	} else if let Some(target) = flags.value("--match")? {
 		GoalSpec::Match { target: target.into(), tolerance: Tolerance::default() }
 	} else {
-		return Err("pick a goal: --bounds, --target or --match".into());
+		return Err("pick a goal: --target or --match".into());
 	};
 	let preset = flags.value("--preset")?.map(PathBuf::from);
 	if needs_preset && preset.is_none() {

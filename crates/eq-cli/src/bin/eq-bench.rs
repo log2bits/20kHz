@@ -6,7 +6,7 @@
 use eq_cli::job::Job;
 use eq_core::grid::interp_log;
 use eq_core::solver::{solve_watched, Report, Solution};
-use eq_core::{Goal, SolveRequest};
+use eq_core::SolveRequest;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::ops::ControlFlow;
@@ -51,21 +51,17 @@ fn cases() -> Vec<(&'static str, SolveRequest)> {
 		job.measurement = fixtures_dir().join("data").join(file);
 		request(&job)
 	};
-	let mut keep_shape = request(&fixture("logitech_bounds"));
-	let Goal::BoundsCenter { upper, lower } = keep_shape.goal.clone() else { unreachable!() };
-	keep_shape.goal = Goal::KeepShape { upper, lower };
-	let mut zero_mean = request(&fixture("logitech_bounds"));
+	let mut zero_mean = request(&fixture("logitech_to_bounds_center"));
 	zero_mean.options.volume = eq_core::solver::Volume::KeepVolume;
 	zero_mean.options.fit_range = (20.0, 10000.0);
 	vec![
-		("Logitech, bounds, G Hub", request(&fixture("logitech_bounds"))),
-		("Ear (3), IEM bounds, Nothing X", request(&fixture("nothing_ear3_iem_bounds"))),
-		("Ear (3) L only, Nothing X", swap_measurement("nothing_ear3_iem_bounds", "Nothing Ear (3) L.txt")),
+		("Logitech, bounds center, G Hub", request(&fixture("logitech_to_bounds_center"))),
+		("Ear (3), IEM bounds center, Nothing X", request(&fixture("nothing_ear3_to_iem_bounds_center"))),
+		("Ear (3) L only, Nothing X", swap_measurement("nothing_ear3_to_iem_bounds_center", "Nothing Ear (3) L.txt")),
 		("Logitech to FT1, G Hub", request(&fixture("logitech_to_ft1"))),
-		("Logitech, bounds, APO shelves", with_profile("logitech_bounds", &fixtures_dir().join("apo_shelves_profile.json").to_string_lossy())),
-		("Synthetic V, bounds, G Hub", swap_measurement("logitech_bounds", "synthetic_vshape.txt")),
-		("FT1, bounds, APO (preamp)", request(&fixture("ft1_oratory1990"))),
-		("Logitech, keep shape, G Hub", keep_shape),
+		("Logitech, bounds center, APO shelves", with_profile("logitech_to_bounds_center", &fixtures_dir().join("apo_shelves_profile.json").to_string_lossy())),
+		("Synthetic V, bounds center, G Hub", swap_measurement("logitech_to_bounds_center", "synthetic_vshape.txt")),
+		("FT1, bounds center, APO (preamp)", request(&fixture("ft1_oratory1990"))),
 		("Logitech, zero mean, fit to 10k", zero_mean),
 	]
 }
@@ -126,14 +122,17 @@ fn main() {
 	let (mut ratios, mut totals, mut near_finals) = (Vec::new(), Vec::new(), Vec::new());
 	for (name, request) in cases() {
 		let timed = time(&request);
-		let old = &reference.cases[name];
-		let ratio = timed.solution.cost / old.cost;
-		let (sd, max) = shape_difference(&timed.solution.report, old);
-		println!(
-			"| {name} | {:.0} | {:.0} | {ratio:.3} | {:.1}% | {sd:.2} dB | {max:.2} dB |",
-			timed.near_final_ms, timed.total_ms, timed.solution.report.after_stats.outside_percent
-		);
-		ratios.push(ratio);
+		let (near_ms, total_ms, outside) = (timed.near_final_ms, timed.total_ms, timed.solution.report.after_stats.outside_percent);
+		// Cases added after the old solver was retired have nothing to compare with.
+		match reference.cases.get(name) {
+			Some(old) => {
+				let ratio = timed.solution.cost / old.cost;
+				let (sd, max) = shape_difference(&timed.solution.report, old);
+				println!("| {name} | {near_ms:.0} | {total_ms:.0} | {ratio:.3} | {outside:.1}% | {sd:.2} dB | {max:.2} dB |");
+				ratios.push(ratio);
+			}
+			None => println!("| {name} | {near_ms:.0} | {total_ms:.0} | new | {outside:.1}% | - | - |"),
+		}
 		totals.push(timed.total_ms);
 		near_finals.push(timed.near_final_ms);
 	}

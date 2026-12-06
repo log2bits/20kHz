@@ -1,6 +1,6 @@
 //! Before and after curves and statistics for a solution or an existing preset.
 
-use super::problem::{BandCost, Problem};
+use super::problem::Problem;
 use super::Volume;
 use crate::filter::Filter;
 use serde::{Deserialize, Serialize};
@@ -43,7 +43,6 @@ pub struct Report {
 	pub center: Vec<f64>,
 	/// Distance from center to the bounds, or the target tolerance.
 	pub half_width: Vec<f64>,
-	pub is_bounds: bool,
 	pub before_stats: ShapeStats,
 	pub after_stats: ShapeStats,
 	pub offset_before_db: f64,
@@ -111,7 +110,6 @@ fn build_with_offset(problem: &Problem, filters: &[Filter], eq: Vec<f64>, offset
 		frequencies: problem.frequencies.clone(),
 		center: problem.center.clone(),
 		half_width: problem.half_width.clone(),
-		is_bounds: problem.is_bounds,
 		offset_before_db: offset_before,
 		offset_after_db: offset,
 		preamp,
@@ -163,22 +161,8 @@ fn rms_z(problem: &Problem, eq: &[f64], offset: f64) -> f64 {
 
 /// Band cost alone, without the regularizers, for aligning a curve to the goal.
 fn data_cost(problem: &Problem, eq: &[f64], offset: f64) -> f64 {
-	let margin = problem.regularization.keep_shape_margin;
 	let misses = problem.misses(eq, offset);
-	let band: f64 = problem
-		.fitted_points()
-		.map(|i| {
-			let z = misses[i];
-			let weight = problem.point_weights[i].powi(2);
-			weight
-				* match problem.band_cost {
-					BandCost::Squared => z * z,
-					// The tiny z^2 term picks a center when the whole curve fits inside.
-					BandCost::KeepShape => (z.abs() - margin).max(0.0).powi(2) + 1e-6 * z * z,
-				}
-		})
-		.sum();
-	band
+	problem.fitted_points().map(|i| problem.point_weights[i].powi(2) * misses[i] * misses[i]).sum()
 }
 
 /// Level offset that best aligns `response + eq` with the goal: a coarse scan, then golden section.

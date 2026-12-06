@@ -1,0 +1,17 @@
+{
+	"name": "Logitech to the middle of the over-ear preference bounds",
+	"measurement": "data/measurement_5128_LR_average.txt",
+	"compensation": "data/df_5128.json",
+	"goal": {
+		"mode": "target",
+		"target": "data/bound_center.txt"
+	},
+	"profile": "Logitech G Hub",
+	"expected": {
+		"note": "eq-core's own numbers when bounds goals were removed: 10 peaks, +/-6 dB, Q 0.2 to 6, no preamp. The target is the middle of the over-ear preference bounds.",
+		"cost": 0.01328,
+		"outside_before_percent": 76.2,
+		"outside_after_max_percent": 1.0,
+		"error_sd_after_max_db": 0.5
+	}
+}

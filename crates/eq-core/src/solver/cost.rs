@@ -5,13 +5,11 @@
 //! derivatives by the chain rule. Parameter terms (gain, Q, repulsion) depend only on the
 //! filter parameters, are cheap, and get differenced.
 
-use super::problem::{BandCost, Problem, PARAMS_PER_FILTER};
+use super::problem::{Problem, PARAMS_PER_FILTER};
 use crate::filter::bandwidth_octaves;
 
 /// Gains are divided by this before costing, so weights read the same for any profile.
 pub(crate) const GAIN_SCALE_DB: f64 = 6.0;
-/// Keep-shape: weight on the part of |z| past the margin.
-const KEEP_SHAPE_OUTSIDE_WEIGHT: f64 = 6.0;
 /// Zero-mean: weight holding the ERB-weighted EQ average at 0 dB. Large, so it acts as a constraint.
 pub(crate) const ZERO_MEAN_WEIGHT: f64 = 2000.0;
 /// Weight on EQ above the profile's max boost. Large, so it acts as a constraint.
@@ -128,31 +126,10 @@ fn eq_terms(problem: &Problem, eq: &[f64], offset: f64, out: &mut Vec<f64>, mut 
 	};
 
 	let misses = problem.misses(eq, offset);
-	match problem.band_cost {
-		BandCost::Squared => {
-			let scale = (reg.band * problem.band_weight).sqrt();
-			for (i, (z, weight)) in misses.iter().zip(&problem.point_weights).enumerate() {
-				let factor = weight * scale;
-				push(factor * z, point_slope(i, factor / problem.half_width[i], true));
-			}
-		}
-		BandCost::KeepShape => {
-			let outside_scale = (KEEP_SHAPE_OUTSIDE_WEIGHT * problem.band_weight).sqrt();
-			for (i, (&z, weight)) in misses.iter().zip(&problem.point_weights).enumerate() {
-				let past = z.abs() - reg.keep_shape_margin;
-				let factor = weight * outside_scale;
-				let slope = if past > 0.0 { factor * z.signum() / problem.half_width[i] } else { 0.0 };
-				push(factor * past.max(0.0), point_slope(i, slope, true));
-			}
-			// Squared, this is about |eq|: every dB of EQ costs a little, so the smallest fix wins.
-			let eq_scale = problem.uniform_weight * reg.keep_shape_eq.sqrt();
-			for (i, value) in eq.iter().enumerate() {
-				let scaled = value / GAIN_SCALE_DB;
-				let inner = scaled * scaled + SMOOTHING_EPSILON;
-				let slope = eq_scale * 0.5 * scaled / GAIN_SCALE_DB * inner.powf(-0.75);
-				push(eq_scale * inner.powf(0.25), point_slope(i, slope, false));
-			}
-		}
+	let scale = (reg.band * problem.band_weight).sqrt();
+	for (i, (z, weight)) in misses.iter().zip(&problem.point_weights).enumerate() {
+		let factor = weight * scale;
+		push(factor * z, point_slope(i, factor / problem.half_width[i], true));
 	}
 
 	if problem.zero_mean {

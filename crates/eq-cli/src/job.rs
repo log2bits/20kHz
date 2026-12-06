@@ -51,15 +51,6 @@ pub enum GoalSpec {
 		#[serde(default)]
 		tolerance: Tolerance,
 	},
-	/// Preference bounds, always DF-compensated.
-	BoundsCenter {
-		upper: PathBuf,
-		lower: PathBuf,
-	},
-	KeepShape {
-		upper: PathBuf,
-		lower: PathBuf,
-	},
 }
 
 pub type JobResult<T> = Result<T, String>;
@@ -86,13 +77,8 @@ impl Job {
 		if self.profile.ends_with(".json") {
 			self.profile = base.join(&self.profile).to_string_lossy().into_owned();
 		}
-		match &mut self.goal {
-			GoalSpec::Target { target, .. } | GoalSpec::Match { target, .. } => join(target),
-			GoalSpec::BoundsCenter { upper, lower } | GoalSpec::KeepShape { upper, lower } => {
-				join(upper);
-				join(lower);
-			}
-		}
+		let (GoalSpec::Target { target, .. } | GoalSpec::Match { target, .. }) = &mut self.goal;
+		join(target);
 	}
 
 	pub fn request(&self) -> JobResult<SolveRequest> {
@@ -102,11 +88,6 @@ impl Job {
 		}
 		let compensation = self.compensation.as_deref().map(load_compensation).transpose()?;
 		let goal_compensation = self.target_compensation.as_deref().map(load_compensation).transpose()?;
-		let compensated = |path: &Path| -> JobResult<Curve> {
-			let mut curve = load_curve(path)?;
-			curve.meta.domain = Domain::Compensated;
-			Ok(curve)
-		};
 		let goal = match &self.goal {
 			GoalSpec::Target { target, raw, tolerance } => {
 				let mut target_curve = load_curve(target)?;
@@ -118,8 +99,6 @@ impl Job {
 				target_curve.meta.domain = measurement.meta.domain;
 				Goal::Match { target: target_curve, tolerance: *tolerance }
 			}
-			GoalSpec::BoundsCenter { upper, lower } => Goal::BoundsCenter { upper: compensated(upper)?, lower: compensated(lower)? },
-			GoalSpec::KeepShape { upper, lower } => Goal::KeepShape { upper: compensated(upper)?, lower: compensated(lower)? },
 		};
 		Ok(SolveRequest {
 			measurement,

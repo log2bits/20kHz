@@ -18,8 +18,7 @@ pub fn solution_summary(solution: &Solution, seconds: f64) -> String {
 pub fn report_summary(report: &Report) -> String {
 	let mut out = String::new();
 	let (before, after) = (&report.before_stats, &report.after_stats);
-	let band = if report.is_bounds { "bounds" } else { "tolerance" };
-	writeln!(out, "outside the {band}: {:.0}% before, {:.0}% after", before.outside_percent, after.outside_percent).unwrap();
+	writeln!(out, "outside the tolerance: {:.0}% before, {:.0}% after", before.outside_percent, after.outside_percent).unwrap();
 	writeln!(out, "rms z: {:.3} before, {:.3} after", before.rms_z, after.rms_z).unwrap();
 	writeln!(
 		out,

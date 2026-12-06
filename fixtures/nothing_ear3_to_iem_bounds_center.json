@@ -1,0 +1,17 @@
+{
+	"name": "Nothing Ear (3) to the middle of the IEM preference bounds",
+	"measurement": "data/nothing_ear3_LR_average.txt",
+	"compensation": "data/Diffuse Field Target IEM.txt",
+	"goal": {
+		"mode": "target",
+		"target": "data/iem_bound_center.txt"
+	},
+	"profile": "Nothing X",
+	"expected": {
+		"note": "eq-core's own numbers when bounds goals were removed: 8 fixed bands, gain step 0.5, Q step 0.1, no preamp. The target is the middle of the IEM preference bounds. The fixed bands can't reach all of it, so 11% stays outside. Other seeds land between 0.76 and 0.81 dB of error SD.",
+		"cost": 0.04318,
+		"outside_before_percent": 77.8,
+		"outside_after_max_percent": 12.0,
+		"error_sd_after_max_db": 0.85
+	}
+}
