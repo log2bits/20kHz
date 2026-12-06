@@ -77,7 +77,8 @@ export const HELP = {
 		title: 'Goal',
 		paragraphs: [
 			'The EQ moves the curve on the left toward the target on the right. The target can be a curve or a pair of bounds.',
-			"Within error doesn't chase misses that look like the way measurements of one headphone disagree. Exactly fits every bump of the target.",
+			'The curve on the left can also be a product\'s average, by its middle.',
+			"Within error doesn't chase misses that could just be error. Each curve brings its own: a measurement's is how far measurements of one headphone disagree, smaller for an average of several sites, and a conversion to the 5128 or a guessed DF adds more. Both curves' errors count, and they show as a band around each line. Exactly fits every bump of the target.",
 		],
 	},
 	software: {

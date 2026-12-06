@@ -27,7 +27,8 @@ use eq_db::grid::GRID_POINTS;
 use eq_db::similar;
 use rayon::prelude::*;
 
-use eq_db::catalog::{Compensation, RigConversion, Target, TargetDf, TargetKind};
+use eq_db::catalog::{Compensation, ErrorCurves, RigConversion, Target, TargetDf, TargetKind};
+use spread::ErrorModel;
 use eq_db::df_guess::GuessOutput;
 use input::Scrape;
 use targets::TargetCurves;
@@ -148,27 +149,19 @@ fn run() -> Result<(), String> {
 		.spreads
 		.iter()
 		.map(|spread| {
-			let at = |hz: f64| format!("{:.1}", spread.sd_db[eq_db::grid::index_below(hz)]);
-			let report: Vec<String> = SPREAD_REPORT_HZ.iter().map(|&hz| format!("{hz} Hz {}", at(hz))).collect();
 			eprintln!(
-				"{:?} spread from {} products, {} measurements, SD in dB: {}. The top {} error shapes explain {:.0}% of it",
+				"{:?} spread from {} products, {} measurements, under one DF each. {}",
 				spread.category,
 				spread.products,
 				spread.measurements,
-				report.join(", "),
-				spread.shapes.len(),
-				spread.explained * 100.0
+				error_report(&spread.error)
 			);
-			let first_curve = target_curves.push(spread.sd_db.clone());
-			target_curves.push(spread.leftover_db.clone());
-			spread.shapes.iter().for_each(|shape| {
-				target_curves.push(shape.clone());
-			});
+			let first_curve = push_error(&mut target_curves, &spread.error);
 			Target {
 				name: format!("{:?} measurement spread", spread.category),
 				kind: TargetKind::Spread,
 				category: spread.category,
-				credit: format!("{} products measured on two or more sites", spread.products),
+				credit: format!("{} products measured on two or more sites under one DF", spread.products),
 				url: String::new(),
 				first_curve,
 				df: None,
@@ -252,14 +245,15 @@ fn run() -> Result<(), String> {
 			SPREAD_REPORT_HZ.iter().map(|&hz| format!("{hz} Hz {:+.1}", conversion.gain[eq_db::grid::index_below(hz)])).collect();
 		let basis = if conversion.products == 0 { "the same rig".to_string() } else { format!("{} products", conversion.products) };
 		eprintln!("{:?} {} to {} from {basis}, in dB: {}", conversion.category, name(from), name(to), report.join(", "));
+		if let Some(error) = &conversion.error {
+			eprintln!("  Its error: {}", error_report(error));
+		}
 		let curve = target_curves.push(conversion.gain.clone());
-		grouped.catalog.rig_conversions.push(RigConversion {
-			category: conversion.category,
-			from,
-			to,
-			curve,
-			products: conversion.products,
-		});
+		let error = conversion
+			.error
+			.as_ref()
+			.map(|error| ErrorCurves { first_curve: push_error(&mut target_curves, error), shapes: error.shapes.len() as u32 });
+		grouped.catalog.rig_conversions.push(RigConversion { category: conversion.category, from, to, curve, products: conversion.products, error });
 	}
 	eprintln!(
 		"{} measurements in {} products ({} models), {} peqDB and AutoEQ copies of other sources dropped",
@@ -302,6 +296,23 @@ fn run() -> Result<(), String> {
 		eprintln!("wrote naming review to {}", path.display());
 	}
 	Ok(())
+}
+
+/// Adds an error model's curves to the targets file, the whole spread, the leftover, then the
+/// shapes, and returns where they start.
+fn push_error(target_curves: &mut TargetCurves, error: &ErrorModel) -> u32 {
+	let first_curve = target_curves.push(error.sd_db.clone());
+	target_curves.push(error.leftover_db.clone());
+	error.shapes.iter().for_each(|shape| {
+		target_curves.push(shape.clone());
+	});
+	first_curve
+}
+
+fn error_report(error: &ErrorModel) -> String {
+	let report: Vec<String> =
+		SPREAD_REPORT_HZ.iter().map(|&hz| format!("{hz} Hz {:.1}", error.sd_db[eq_db::grid::index_below(hz)])).collect();
+	format!("SD in dB: {}. The top {} shapes explain {:.0}% of it", report.join(", "), error.shapes.len(), error.explained * 100.0)
 }
 
 fn main() -> ExitCode {

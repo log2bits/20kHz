@@ -19,6 +19,10 @@ pub const PARAMS_PER_FILTER: usize = 3;
 /// How far the level offset may move from its starting guess, in dB.
 const OFFSET_SEARCH_DB: f64 = 30.0;
 const DEFAULT_BOOST_PENALTY: f64 = 0.1;
+/// A tolerance or a pair of bounds is a range where anything counts as on target, not a
+/// standard deviation. A uniform spread over a range of half width w has an SD of w / sqrt(3),
+/// so an error's SD counts as sqrt(3) of it in half widths.
+const HALF_WIDTH_PER_SD: f64 = 1.732_050_807_568_877_2;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum BandCost {
@@ -38,7 +42,7 @@ pub struct Problem {
 	pub(crate) response_unsmoothed: Vec<f64>,
 	pub(crate) center: Vec<f64>,
 	pub(crate) half_width: Vec<f64>,
-	/// The measurement error shapes the fit may take out of the miss, at a price.
+	/// The error shapes the fit may take out of the miss, at a price.
 	pub(crate) error_shapes: Option<ErrorShapes>,
 	/// sqrt(weight / total weight) per point, zero outside the fit range.
 	pub(crate) point_weights: Vec<f64>,
@@ -157,17 +161,18 @@ impl Problem {
 			return Err(SolveError("nothing to fit: the fit range or weighting leaves no points".into()));
 		}
 		let point_weights: Vec<f64> = raw_weights.iter().map(|w| (w / total_weight).sqrt()).collect();
-		let measurement_error = options.measurement_error.as_ref().filter(|_| band_cost == BandCost::Squared);
-		let (half_width, error_shapes) = match measurement_error {
+		let miss_error = options.miss_error.as_ref().filter(|_| band_cost == BandCost::Squared);
+		let (half_width, error_shapes) = match miss_error {
 			None => (half_width, None),
 			Some(error) => {
-				check_curve(&error.leftover, "measurement error")?;
+				check_curve(&error.leftover, "miss error")?;
 				for shape in &error.shapes {
-					check_curve(shape, "measurement error shape")?;
+					check_curve(shape, "miss error shape")?;
 				}
 				let leftover = interp_log(&frequencies, &error.leftover.frequencies, &error.leftover.values);
-				let widened: Vec<f64> = half_width.iter().zip(&leftover).map(|(half, extra)| half.hypot(*extra)).collect();
-				let shapes = ErrorShapes::new(&error.shapes, &frequencies, &widened, &point_weights);
+				// Variances add, with the error in half widths like the range it's added to.
+				let widened: Vec<f64> = half_width.iter().zip(&leftover).map(|(half, sd)| half.hypot(sd * HALF_WIDTH_PER_SD)).collect();
+				let shapes = ErrorShapes::new(&error.shapes, HALF_WIDTH_PER_SD, &frequencies, &widened, &point_weights);
 				(widened, Some(shapes))
 			}
 		};
@@ -617,4 +622,14 @@ fn erb_weights(frequencies: &[f64]) -> Vec<f64> {
 		.collect();
 	let total: f64 = raw.iter().sum();
 	raw.iter().map(|w| w / total).collect()
+}
+
+#[cfg(test)]
+mod tests {
+	use super::HALF_WIDTH_PER_SD;
+
+	#[test]
+	fn a_uniform_range_has_an_sd_of_its_half_width_over_root_three() {
+		assert!((HALF_WIDTH_PER_SD - 3f64.sqrt()).abs() < 1e-15);
+	}
 }

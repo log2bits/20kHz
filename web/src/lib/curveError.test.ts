@@ -1,0 +1,18 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { addErrors, scaleError, shapeError, type CurveError } from './curveError.ts';
+
+const flat = (sd: number): CurveError => ({ total: [sd, sd], leftover: [sd, sd], shapes: [] });
+
+test('independent errors add by variance and keep every shape', () => {
+	const added = addErrors([flat(3), shapeError([4, 0])])!;
+	assert.deepEqual(added.total, [5, 3]);
+	assert.deepEqual(added.leftover, [3, 3]);
+	assert.deepEqual(added.shapes, [[4, 0]]);
+	assert.equal(addErrors([]), null);
+});
+
+test('the average of four independent measurements has half the error', () => {
+	const halved = scaleError({ total: [2], leftover: [1], shapes: [[-2]] }, 1 / Math.sqrt(4));
+	assert.deepEqual(halved, { total: [1], leftover: [0.5], shapes: [[-1]] });
+});

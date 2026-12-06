@@ -36,7 +36,8 @@
 
 	/** Why the curve reads like a 5128, when it's been converted to one. */
 	function convertedTitle(item: LibraryItem): string | null {
-		if (item.convertedWhenMade > 0) return `${item.convertedWhenMade} of the curves it was made from were converted to read like a B&K 5128`;
+		const converted = item.average?.converted.reduce((sum, { count }) => sum + count, 0) ?? 0;
+		if (converted > 0) return `${converted} of the ${item.average!.measurements} measurements it was made from were converted to read like a B&K 5128`;
 		const conversion = library.conversionOf(item);
 		if (!conversion || !library.isConverted(item)) return null;
 		const from = compensations.find((compensation) => compensation.id === conversion.from)?.name ?? conversion.from;

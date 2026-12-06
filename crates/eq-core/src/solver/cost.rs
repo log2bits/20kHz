@@ -261,7 +261,7 @@ mod tests {
 	use super::*;
 	use crate::curve::{Curve, Domain};
 	use crate::solver::tests::{example_params, small_problem, small_request};
-	use crate::solver::MeasurementError;
+	use crate::solver::MissError;
 
 	fn eq_of(problem: &Problem, params: &[f64]) -> Vec<f64> {
 		summed_eq(&problem.filter_curves(params), problem.frequencies.len())
@@ -327,7 +327,7 @@ mod tests {
 			curve.meta.domain = Domain::Compensated;
 			curve
 		};
-		request.options.measurement_error = Some(MeasurementError {
+		request.options.miss_error = Some(MissError {
 			leftover: curve(&|_| 0.5),
 			shapes: vec![curve(&|f| if f < 200.0 { 2.0 } else { 0.0 }), curve(&|f| (f / 1000.0).log2().max(0.0))],
 		});

@@ -61,7 +61,7 @@ export function initialInputs(): Inputs {
 		lower: null,
 		target: null,
 		goalDf: null,
-		measurementError: null,
+		missError: null,
 		profile: null,
 		fitMinHz: 20,
 		fitMaxHz: 20000,

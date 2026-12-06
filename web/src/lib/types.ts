@@ -1,5 +1,7 @@
 // Mirrors of the eq-core types as serde writes them. Only the fields the UI uses are listed.
 
+import type { CurveError } from './curveError';
+
 export type Rig = 'bk5128' | 'iec711' | 'gras43ag' | 'gras45ca' | 'gras45cc' | 'other';
 export type Domain = 'raw' | 'compensated';
 export type DeviceKind = 'over_ear' | 'iem';
@@ -115,9 +117,17 @@ export interface TypeLimits {
 	high_shelf?: number | null;
 }
 
-/** How measurements of one headphone disagree, in dB: the spread the error shapes leave
- *  over, and the shapes themselves, each one typical error of its kind. */
-export interface MeasurementError {
+/** How unsure a miss is, in dB SDs: the spread the error shapes leave over, and the shapes
+ *  themselves, each one typical error of its kind. */
+export interface MissError {
+	leftover: Curve;
+	shapes: Curve[];
+}
+
+/** An error model as the database stores it: the whole SD, the part the shapes leave, and
+ *  the shapes, in dB. */
+export interface ErrorCurves {
+	total: Curve;
 	leftover: Curve;
 	shapes: Curve[];
 }
@@ -130,8 +140,8 @@ export interface SolveOptions {
 	fit_range?: [number, number];
 	volume?: Volume;
 	band_weight?: number;
-	/** Lets the fit ignore misses that look like measurement error. */
-	measurement_error?: MeasurementError;
+	/** Lets the fit ignore misses that look like error in the measurement or the goal. */
+	miss_error?: MissError;
 }
 
 export interface SolveRequest {
@@ -246,6 +256,8 @@ export interface RigConversion {
 	/** Products measured both ways it comes from. Zero when both DFs are for the 5128. */
 	products: number;
 	curve: Curve;
+	/** How far one product's gap is from it, on the display grid. Null when it's exact. */
+	uncertainty: CurveError | null;
 }
 
 export interface NamedCurve {

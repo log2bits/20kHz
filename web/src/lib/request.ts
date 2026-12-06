@@ -1,7 +1,7 @@
 // Turns the curves picked in the EQ panel into a SolveRequest. Each curve carries its own DF:
 // with one it's raw and loses that DF, without one it's taken as already compensated.
 
-import type { Curve, DeviceProfile, FitLimits, Goal, MeasurementError, SolveRequest, Tolerance, TypeLimits, Volume } from './types';
+import type { Curve, DeviceProfile, FitLimits, Goal, MissError, SolveRequest, Tolerance, TypeLimits, Volume } from './types';
 import { slotsOf } from './profileEdit';
 
 export type GoalMode = 'bounds_center' | 'keep_shape' | 'target' | 'match';
@@ -56,8 +56,9 @@ export interface Inputs {
 	target: Curve | null;
 	/** The DF of the goal's rig, for the target or both bounds. Null when already compensated. */
 	goalDf: Curve | null;
-	/** How measurements of one headphone disagree. Null fits the goal exactly. */
-	measurementError: MeasurementError | null;
+	/** How unsure the miss is, the measurement's and the goal's error together. Null fits the
+	 *  goal exactly. */
+	missError: MissError | null;
 	profile: DeviceProfile | null;
 	fitMinHz: number;
 	fitMaxHz: number;
@@ -105,7 +106,7 @@ export function buildRequest(inputs: Inputs): { request: SolveRequest } | { miss
 				volume: inputs.volume,
 				fit_limits: inputs.fitLimits,
 				free_types: inputs.profile.type_choices?.length ? inputs.typeLimits : undefined,
-				measurement_error: inputs.measurementError ?? undefined,
+				miss_error: inputs.missError ?? undefined,
 			},
 		},
 	};

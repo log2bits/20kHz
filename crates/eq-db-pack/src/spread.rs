@@ -1,9 +1,10 @@
-//! How much one headphone's measurements disagree, across measurerers, rigs, units and
-//! seating, and in what shapes. Each product measured on two or more sites gives its
-//! measurements' differences from their own average, with each site's Diffuse Field off.
-//! Pooled over every such product in a category, those differences give an error covariance:
-//! the per-frequency spread, and the few shapes most of it comes in. That's what nobody can
-//! pin down for one listener, so an EQ shouldn't chase it.
+//! How much one headphone's measurements disagree, across measurers, units and seating, and
+//! in what shapes. Each product measured on two or more sites with the same DF gives its
+//! measurements' differences from their own average. Measurements under different DFs are
+//! kept apart, since the gap between rigs is the conversion's to fix, and its own error is
+//! worked out with it. Pooled over every such product in a category, those differences give
+//! an error covariance: the per-frequency spread, and the few shapes most of it comes in.
+//! That's what nobody can pin down for one listener, so an EQ shouldn't chase it.
 //!
 //! Level is arbitrary, so each curve is leveled before comparing. Pinning curves to one
 //! frequency or band would make the error look small there and nowhere else. Instead each
@@ -35,31 +36,54 @@ const MIN_VARIANCE_DB2: f64 = 0.01;
 /// The leftover spread is smoothed over this many grid points each side, about 1/6 octave.
 const SMOOTHING_REACH: usize = 3;
 
-pub struct Spread {
-	pub category: Category,
+/// An error covariance, as the shapes most of it comes in plus independent leftover spread.
+pub struct ErrorModel {
 	/// The whole spread per frequency, in dB: what the shapes and the leftover add up to.
 	pub sd_db: Vec<f32>,
 	/// The spread the shapes don't explain, per frequency, in dB.
 	pub leftover_db: Vec<f32>,
-	/// The top error shapes in dB, largest first.
+	/// The top error shapes in dB, largest first, each one standard deviation of its kind.
 	pub shapes: Vec<Vec<f32>>,
-	/// How much of the error variance the shapes explain, from 0 to 1.
+	/// How much of the modeled variance the shapes carry, from 0 to 1.
 	pub explained: f64,
+}
+
+impl ErrorModel {
+	/// The covariance it stands for: the shapes' outer products plus the leftover's variance.
+	pub fn covariance(&self) -> Vec<Vec<f64>> {
+		let mut covariance = vec![vec![0.0; GRID_POINTS]; GRID_POINTS];
+		for shape in &self.shapes {
+			for (i, row) in covariance.iter_mut().enumerate() {
+				row.iter_mut().zip(shape).for_each(|(cell, value)| *cell += f64::from(shape[i]) * f64::from(*value));
+			}
+		}
+		for (i, leftover) in self.leftover_db.iter().enumerate() {
+			covariance[i][i] += f64::from(leftover * leftover);
+		}
+		covariance
+	}
+}
+
+pub struct Spread {
+	pub category: Category,
+	pub error: ErrorModel,
 	pub products: usize,
 	pub measurements: usize,
 }
 
-/// One spread per category with enough products. `measurement_dfs` is parallel to `measured`.
-pub fn spreads(measured: &[Measured], product_of: &[u32], measurement_dfs: &[Option<&[f32]>]) -> Vec<Spread> {
+/// One spread per category with enough products. `measurement_df` is parallel to `measured`,
+/// and indexes `field_curves`.
+pub fn spreads(measured: &[Measured], product_of: &[u32], measurement_df: &[Option<u32>], field_curves: &[Vec<f32>]) -> Vec<Spread> {
 	// A BTreeMap, so products add up in the same order every run.
-	let mut by_product: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
-	for (index, &product) in product_of.iter().enumerate() {
-		by_product.entry(product).or_default().push(index);
+	let mut by_product: BTreeMap<(u32, u32), Vec<usize>> = BTreeMap::new();
+	for (index, (&product, df)) in product_of.iter().zip(measurement_df).enumerate() {
+		if let Some(df) = df {
+			by_product.entry((product, *df)).or_default().push(index);
+		}
 	}
-	let compensated = |index: usize| -> Option<Vec<f64>> {
-		let entry = &measured[index];
-		let df = measurement_dfs[index]?;
-		Some(entry.curve.iter().zip(df).map(|(value, df)| f64::from(value - df)).collect())
+	let compensated = |index: usize| -> Vec<f64> {
+		let df = &field_curves[measurement_df[index].expect("only measurements with a DF are grouped") as usize];
+		measured[index].curve.iter().zip(df).map(|(value, df)| f64::from(value - df)).collect()
 	};
 	let mut groups: BTreeMap<Category, Vec<Vec<Vec<f64>>>> = BTreeMap::new();
 	for members in by_product.values() {
@@ -67,10 +91,8 @@ pub fn spreads(measured: &[Measured], product_of: &[u32], measurement_dfs: &[Opt
 		if sites.len() < MIN_SITES {
 			continue;
 		}
-		let curves: Vec<Vec<f64>> = members.iter().filter_map(|&index| compensated(index)).collect();
-		if curves.len() >= MIN_SITES {
-			groups.entry(measured[members[0]].category).or_default().push(curves);
-		}
+		let curves: Vec<Vec<f64>> = members.iter().map(|&index| compensated(index)).collect();
+		groups.entry(measured[members[0]].category).or_default().push(curves);
 	}
 	groups
 		.into_iter()
@@ -94,23 +116,26 @@ fn spread_of(category: Category, products: &[Vec<Vec<f64>>]) -> Spread {
 		});
 		variance = mean_square(&deviations);
 	}
-	let covariance = covariance_of(&deviations);
-	let shapes = top_shapes(&covariance, ERROR_SHAPES);
+	Spread { category, error: error_model(&covariance_of(&deviations)), products: products.len(), measurements: deviations.len() }
+}
+
+/// The top shapes of a covariance, with what they leave on the diagonal as leftover. Only
+/// the positive part counts, for a covariance that had another one taken off it.
+pub fn error_model(covariance: &[Vec<f64>]) -> ErrorModel {
+	let variance: Vec<f64> = (0..GRID_POINTS).map(|point| covariance[point][point].max(0.0)).collect();
+	let shapes = top_shapes(covariance, ERROR_SHAPES);
 	let explained_by_shapes: Vec<f64> =
 		(0..GRID_POINTS).map(|point| shapes.iter().map(|shape| shape[point] * shape[point]).sum()).collect();
 	let leftover: Vec<f64> = variance.iter().zip(&explained_by_shapes).map(|(total, explained)| (total - explained).max(0.0)).collect();
 	let leftover = smoothed(&leftover);
-	let explained = explained_by_shapes.iter().sum::<f64>() / variance.iter().sum::<f64>();
 	let to_db = |values: &[f64]| values.iter().map(|value| value.max(0.0).sqrt() as f32).collect::<Vec<f32>>();
 	let total: Vec<f64> = leftover.iter().zip(&explained_by_shapes).map(|(leftover, shapes)| leftover + shapes).collect();
-	Spread {
-		category,
+	let explained = explained_by_shapes.iter().sum::<f64>() / total.iter().sum::<f64>().max(f64::MIN_POSITIVE);
+	ErrorModel {
 		sd_db: to_db(&total),
 		leftover_db: to_db(&leftover),
 		shapes: shapes.iter().map(|shape| shape.iter().map(|&value| value as f32).collect()).collect(),
 		explained,
-		products: products.len(),
-		measurements: deviations.len(),
 	}
 }
 
@@ -137,7 +162,7 @@ fn mean_square(deviations: &[Vec<f64>]) -> Vec<f64> {
 	(0..GRID_POINTS).map(|point| deviations.iter().map(|deviation| deviation[point] * deviation[point]).sum::<f64>() / count).collect()
 }
 
-fn covariance_of(deviations: &[Vec<f64>]) -> Vec<Vec<f64>> {
+pub fn covariance_of(deviations: &[Vec<f64>]) -> Vec<Vec<f64>> {
 	let count = deviations.len().max(1) as f64;
 	let mut covariance = vec![vec![0.0; GRID_POINTS]; GRID_POINTS];
 	for deviation in deviations {
@@ -180,16 +205,17 @@ mod tests {
 		measured.push(Measured { site: 0, category: Category::Iem, curve: &alone });
 		measured.push(Measured { site: 0, category: Category::Iem, curve: &flat });
 		product_of.extend([1000, 1000]);
-		let measurement_dfs = vec![Some(flat.as_slice()); measured.len()];
-		let found = spreads(&measured, &product_of, &measurement_dfs);
+		let measurement_df = vec![Some(0); measured.len()];
+		let field_curves = vec![flat.clone()];
+		let found = spreads(&measured, &product_of, &measurement_df, &field_curves);
 		assert_eq!(found.len(), 1);
 		assert_eq!((found[0].products, found[0].measurements), (MIN_PRODUCTS, 2 * MIN_PRODUCTS));
 		// The two differ only in the treble, so leveling by the steady bass leaves it near 0
 		// there, and the whole difference shows up high.
-		assert!(found[0].sd_db[100] < 0.05, "{}", found[0].sd_db[100]);
+		assert!(found[0].error.sd_db[100] < 0.05, "{}", found[0].error.sd_db[100]);
 		let expected = 2.0 * 2f32.sqrt();
-		assert!((found[0].sd_db[GRID_POINTS - 1] - expected).abs() < 0.05, "{}", found[0].sd_db[GRID_POINTS - 1]);
-		assert!(found[0].explained > 0.95, "one shape explains it all");
-		assert!(spreads(&measured[..2], &product_of[..2], &measurement_dfs[..2]).is_empty(), "one product is too few");
+		assert!((found[0].error.sd_db[GRID_POINTS - 1] - expected).abs() < 0.05, "{}", found[0].error.sd_db[GRID_POINTS - 1]);
+		assert!(found[0].error.explained > 0.95, "one shape explains it all");
+		assert!(spreads(&measured[..2], &product_of[..2], &measurement_df[..2], &field_curves).is_empty(), "one product is too few");
 	}
 }

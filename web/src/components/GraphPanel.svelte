@@ -93,16 +93,17 @@
 		})),
 	);
 
-	const GOAL_BAND_ID = 'goal-spread';
+	/** Each EQ curve's error band, by the curve's id after this. */
+	const ERROR_BAND_PREFIX = 'error-';
 	const mainBands = $derived.by((): Band[] => {
 		const bands = drawnItems.flatMap(({ item, upper, lower }): Band[] =>
 			upper && lower ? [{ id: item.id, upper, lower, color: library.colorOf(item), hidden: item.display === 'hidden', opacity: opacityOf(item.display) }] : [],
 		);
-		const goal = library.target;
-		const spread = library.goalBand;
-		if (goal && spread) {
-			const color = library.colorOf(goal);
-			bands.push({ id: GOAL_BAND_ID, upper: relative(spread.upper), lower: relative(spread.lower), color, hidden: goal.display === 'hidden', opacity: opacityOf(goal.display) });
+		for (const [id, band] of library.errorBands) {
+			const item = library.find(id);
+			if (!item) continue;
+			const shown = { hidden: item.display === 'hidden', opacity: opacityOf(item.display) };
+			bands.push({ id: `${ERROR_BAND_PREFIX}${id}`, upper: relative(band.upper), lower: relative(band.lower), color: library.colorOf(item), ...shown });
 		}
 		return bands;
 	});

@@ -11,7 +11,10 @@ import { adjustmentCurve, hasAdjustments, NO_ADJUSTMENTS, type Adjustments } fro
 import type { Inputs } from './request';
 import type { Setup } from './setup.svelte';
 import type { Studio } from './studio.svelte';
-import type { DfStatus, MeasurementSpread } from './database.svelte';
+import type { DfStatus } from './database.svelte';
+import type { CurveError } from './curveError';
+import { errorOf, missError } from './uncertainty';
+import { addErrors } from './curveError';
 import type { Curve, CurveMeta, DeviceKind, RigConversion } from './types';
 
 export const NO_COMPENSATION = 'none';
@@ -40,9 +43,12 @@ interface ItemCommon {
 	/** Converted to read like a B&K 5128 when its DF has a conversion, so curves from every rig
 	 *  compare and EQ toward each other. */
 	convert: boolean;
-	/** For a curve made from others, like a product's average, how many of them were converted
-	 *  to the 5128 when it was made. */
-	convertedWhenMade: number;
+	/** A measurement of a headphone, so it carries measurement error even as a target. */
+	measured: boolean;
+	/** For a product's average, what it was made from. */
+	average: AverageOf | null;
+	/** For a guessed DF, everything the guesser thought it might be, the pick included. */
+	dfGuesses: DfGuessShare[];
 	smoothing: Smoothing;
 	/** Shifted so it averages 0 dB from 200 Hz to 2 kHz, to line up with the others. */
 	leveled: boolean;
@@ -54,6 +60,19 @@ interface ItemCommon {
 	dfStatus: (DfStatus & { df: string }) | null;
 	/** Where it was published, for a curve from the database. */
 	link: SourceLink | null;
+}
+/** What a product's average was made from. */
+export interface AverageOf {
+	measurements: number;
+	/** How many sites measured it, each independently of the others. */
+	sites: number;
+	/** How many of the measurements were converted to the 5128 after each DF. */
+	converted: { df: string; count: number }[];
+}
+/** One thing the DF guesser thought a curve might take off, NO_COMPENSATION for nothing. */
+export interface DfGuessShare {
+	df: string;
+	probability: number;
 }
 export interface SourceLink {
 	/** Who published it, like the site's name. */
@@ -78,6 +97,8 @@ export interface ExpressionItem extends ItemCommon {
 export type LibraryItem = CurveItem | BoundsItem | ExpressionItem;
 /** Anything that can be a measurement or a target curve. */
 export type LineItem = CurveItem | ExpressionItem;
+/** Anything the EQ can fit: a line, or a product's average, by its middle. */
+export type MeasurableItem = LineItem | BoundsItem;
 export type ItemSettings = Partial<Pick<ItemCommon, 'name' | 'display' | 'convert' | 'smoothing' | 'leveled' | 'adjust'>> & { expression?: string };
 
 type KindFields = Omit<CurveItem, keyof ItemCommon> | Omit<BoundsItem, keyof ItemCommon> | Omit<ExpressionItem, keyof ItemCommon>;
@@ -98,8 +119,8 @@ export interface EqChoice {
 	measurementId: string | null;
 	/** A curve to match, or bounds to land inside. */
 	targetId: string | null;
-	/** Let the fit ignore misses that look like measurement error, instead of fitting the
-	 *  target or bounds exactly. */
+	/** Let the fit ignore misses that look like error in the measurement or the goal,
+	 *  instead of fitting the target or bounds exactly. */
 	withinError: boolean;
 }
 
@@ -124,11 +145,23 @@ export function isLine(item: LibraryItem | undefined): item is LineItem {
 	return item?.kind === 'curve' || item?.kind === 'expression';
 }
 
+/** Lines, and product averages, which are bounds with a measured middle. */
+export function canMeasure(item: LibraryItem | undefined): item is MeasurableItem {
+	return isLine(item) || (item?.kind === 'bounds' && item.average !== null);
+}
+
+/** A curve with bass, tilt, treble and ear gain added. */
+function withAdjustments(curve: Curve, adjust: Adjustments): Curve {
+	if (!hasAdjustments(adjust)) return curve;
+	const added = adjustmentCurve(adjust, curve.frequencies);
+	return { ...curve, values: curve.values.map((value, index) => value + added[index]) };
+}
+
 export class Library {
 	items = $state<LibraryItem[]>([]);
 	eq = $state<EqChoice>({ measurementId: null, targetId: null, withinError: true });
-	/** How measurements of one headphone disagree, per category, from the database. */
-	spreads = $state.raw<Partial<Record<SpreadCategory, MeasurementSpread>>>({});
+	/** How unsure one measurement of a headphone is, per category, from the database. */
+	measurementErrors = $state.raw<Partial<Record<SpreadCategory, CurveError>>>({});
 	/** The curve drawn as 0 dB, with every other curve shown relative to it. */
 	flatId = $state<string | null>(null);
 	/** The item whose settings are open, if any. */
@@ -145,14 +178,18 @@ export class Library {
 		const lines = this.items.filter((item) => item.kind !== 'bounds').map((item) => ({ id: item.id, values: this.drawn.get(item.id)?.values ?? NO_VALUES }));
 		return colorsByStart(lines);
 	});
-	/** The target plus or minus the measurement spread, as drawn, when it's fit within error. */
-	readonly goalBand = $derived.by((): { upper: number[]; lower: number[] } | null => {
-		const goal = this.target;
-		if (!isLine(goal)) return null;
-		const spread = this.spreadAt(DISPLAY_GRID, this.curveOf(goal).meta.kind);
-		const center = this.drawn.get(goal.id)?.values;
-		if (!spread || !center) return null;
-		return { upper: center.map((value, index) => value + spread[index]), lower: center.map((value, index) => value - spread[index]) };
+	/** One standard deviation either side of the EQ's measurement and target lines, as drawn,
+	 *  when it fits within error. Bounds already show a band of their own. */
+	readonly errorBands = $derived.by(() => {
+		const bands = new Map<string, { upper: number[]; lower: number[] }>();
+		if (!this.eq.withinError) return bands;
+		for (const [item, asMeasurement] of [[this.measurement, true], [this.target, false]] as const) {
+			const center = item && isLine(item) ? this.drawn.get(item.id)?.values : undefined;
+			const error = item && center ? errorOf(this, item, asMeasurement) : null;
+			if (!item || !center || !error) continue;
+			bands.set(item.id, { upper: center.map((value, index) => value + error.total[index]), lower: center.map((value, index) => value - error.total[index]) });
+		}
+		return bands;
 	});
 	private nextTag = 1;
 
@@ -169,9 +206,9 @@ export class Library {
 		return item.kind === 'bounds' ? BOUNDS_COLOR : (this.colors.get(item.id) ?? BOUNDS_COLOR);
 	}
 
-	get measurement(): LineItem | undefined {
+	get measurement(): MeasurableItem | undefined {
 		const item = this.find(this.eq.measurementId);
-		return isLine(item) ? item : undefined;
+		return canMeasure(item) ? item : undefined;
 	}
 
 	get target(): LibraryItem | undefined {
@@ -181,9 +218,10 @@ export class Library {
 	/** The DF curve an item is taken off by, with its conversion to the 5128 folded in, or null
 	 *  when it's already compensated. */
 	dfCurve(item: LibraryItem): Curve | null {
-		if (item.kind === 'expression') return null;
+		const kind = this.kindOf(item);
+		if (!kind) return null;
 		if (item.df === CUSTOM_COMPENSATION) return item.customDf?.curve ?? null;
-		return this.compensationCurve(item.df, this.kindOf(item), this.convertToReference && item.convert);
+		return this.compensationCurve(item.df, kind, this.convertToReference && item.convert);
 	}
 
 	/** A DF from the list by id, converting to the 5128 when asked and it has a conversion. */
@@ -200,7 +238,8 @@ export class Library {
 
 	/** The item's conversion to the 5128, whether or not it's switched on. */
 	conversionOf(item: LibraryItem): RigConversion | null {
-		return item.kind === 'expression' ? null : this.conversionAfter(item.df, this.kindOf(item));
+		const kind = this.kindOf(item);
+		return kind ? this.conversionAfter(item.df, kind) : null;
 	}
 
 	/** Whether the item is drawn converted to the 5128 right now. */
@@ -213,17 +252,20 @@ export class Library {
 		this.sync();
 	}
 
-	private kindOf(item: CurveItem | BoundsItem): DeviceKind {
+	/** What kind of headphone an item is for. An expression mixes others, so it has none. */
+	kindOf(item: LibraryItem): DeviceKind | null {
+		if (item.kind === 'expression') return null;
 		return (item.kind === 'curve' ? item.source : item.upper).curve.meta.kind;
 	}
 
-	/** A line as one curve for the solver. An expression is its drawn values, compensated. */
-	curveOf(item: LineItem): Curve {
-		if (item.kind === 'curve') {
-			const curve = item.source.curve;
-			if (!hasAdjustments(item.adjust)) return curve;
-			const added = adjustmentCurve(item.adjust, curve.frequencies);
-			return { ...curve, values: curve.values.map((value, index) => value + added[index]) };
+	/** A line or a band's middle as one curve for the solver, adjustments on. An expression is
+	 *  its drawn values, compensated. */
+	curveOf(item: MeasurableItem): Curve {
+		if (item.kind === 'curve') return withAdjustments(item.source.curve, item.adjust);
+		if (item.kind === 'bounds') {
+			const upper = item.upper.curve;
+			const lower = resample(item.lower.curve.frequencies, item.lower.curve.values, upper.frequencies);
+			return withAdjustments({ ...upper, values: upper.values.map((value, index) => (value + lower[index]) / 2) }, item.adjust);
 		}
 		const meta: CurveMeta = { name: item.name, rig: 'other', domain: 'compensated', kind: 'over_ear', channel: 'average', coupling: '', source: item.expression, measurer: '', date: '' };
 		return { frequencies: [...DISPLAY_GRID], values: fillGaps(this.drawn.get(item.id)?.values ?? NO_VALUES), meta, history: [] };
@@ -307,7 +349,9 @@ export class Library {
 			df: NO_COMPENSATION,
 			customDf: null,
 			convert: true,
-			convertedWhenMade: 0,
+			measured: false,
+			average: null,
+			dfGuesses: [],
 			smoothing: fields.kind === 'expression' ? 0 : DEFAULT_SMOOTHING,
 			leveled: true,
 			adjust: { ...NO_ADJUSTMENTS },
@@ -412,19 +456,11 @@ export class Library {
 		this.flatId = this.flatId === id ? null : id;
 	}
 
-	/** The measurement spread to fit within, or null when it's fit exactly. It's the
-	 *  measurement's kind of headphone that counts, then the goal's. */
-	private spreadFor(goalKind: DeviceKind): MeasurementSpread | null {
+	/** The measurement's error and the goal's together, or null when the fit is exact. */
+	private missError(measurement: MeasurableItem | undefined, goal: LibraryItem | undefined): CurveError | null {
 		if (!this.eq.withinError) return null;
-		const measurement = this.measurement;
-		const kind = measurement ? this.curveOf(measurement).meta.kind : goalKind;
-		return this.spreads[categoryOf(kind)] ?? null;
-	}
-
-	/** The whole spread either side of a target, at `frequencies`, or null when it's fit exactly. */
-	private spreadAt(frequencies: number[], targetKind: DeviceKind): number[] | null {
-		const total = this.spreadFor(targetKind)?.total;
-		return total ? resample(total.frequencies, total.values, frequencies) : null;
+		const parts = [measurement && errorOf(this, measurement, true), goal && errorOf(this, goal, false)];
+		return addErrors(parts.filter((part): part is CurveError => !!part));
 	}
 
 	/** Hands the EQ's picks to the solver. */
@@ -439,17 +475,17 @@ export class Library {
 			lower: null,
 			target: null,
 			goalDf: goal ? snapshot(this.dfCurve(goal)) : null,
-			measurementError: null,
 		};
+		const error = this.missError(measurement, goal);
+		change.missError = error ? missError(error) : null;
 		if (goal?.kind === 'bounds') {
-			const upper = snapshot(goal.upper.curve)!;
-			const lower = snapshot(goal.lower.curve)!;
-			Object.assign(change, { goalMode: BOUNDS_GOAL, upper, lower, measurementError: this.spreadFor(upper.meta.kind)?.error ?? null });
+			const upper = snapshot(withAdjustments(goal.upper.curve, goal.adjust))!;
+			const lower = snapshot(withAdjustments(goal.lower.curve, goal.adjust))!;
+			Object.assign(change, { goalMode: BOUNDS_GOAL, upper, lower });
 		} else if (goal) {
-			const target = snapshot(this.curveOf(goal))!;
 			// Match smooths the target like the measurement, so two measured headphones compare
 			// fairly. A target curve is already smooth, so it hardly changes.
-			Object.assign(change, { goalMode: 'match', target, measurementError: this.spreadFor(target.meta.kind)?.error ?? null });
+			Object.assign(change, { goalMode: 'match', target: snapshot(this.curveOf(goal))! });
 		}
 		this.studio.update(change);
 	}

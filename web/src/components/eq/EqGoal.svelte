@@ -3,18 +3,18 @@
 	import Section from '../../ui/Section.svelte';
 	import SelectField, { type Choice } from '../../ui/SelectField.svelte';
 	import Segmented from '../../ui/Segmented.svelte';
-	import { isLine, type Library, type LibraryItem } from '../../lib/library.svelte';
+	import { canMeasure, isLine, type Library, type LibraryItem } from '../../lib/library.svelte';
 
 	let { library }: { library: Library } = $props();
 
 	const FIT_CHOICES = [
-		{ value: 'within', label: 'Within error', title: 'Leave misses that look like how measurements of one headphone disagree' },
+		{ value: 'within', label: 'Within error', title: 'Leave misses that could be error in the measurement or the target, like how measurements of one headphone disagree' },
 		{ value: 'exact', label: 'Exactly', title: 'Fit every bump of the target' },
 	] as const;
 	const NO_TARGET = '';
 
 	const choiceOf = (item: LibraryItem, disabledId: string | null): Choice => ({ value: item.id, label: `c${item.tag} ${item.name}`, disabled: item.id === disabledId });
-	const measurementChoices = $derived(library.items.filter(isLine).map((item) => choiceOf(item, library.eq.targetId)));
+	const measurementChoices = $derived(library.items.filter(canMeasure).map((item) => choiceOf(item, library.eq.targetId)));
 	const targetChoices = $derived([{ value: NO_TARGET, label: 'Pick a target', disabled: true }, ...library.items.map((item) => choiceOf(item, library.eq.measurementId))]);
 	/** Bounds already are a band, so there's no error to fit within. */
 	const targetIsLine = $derived(isLine(library.target));

@@ -63,6 +63,18 @@ pub struct RigConversion {
 	/// Products measured both ways it comes from. Zero when both DFs are for one rig, so it's
 	/// exactly the gap between them.
 	pub products: u32,
+	/// How far one product's gap is from it, as curves in the targets file laid out like a
+	/// spread's: the whole spread, the leftover, then the error shapes. None when it's exact.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub error: Option<ErrorCurves>,
+}
+
+/// Where an error model's curves start in the targets file, and how many shapes follow the
+/// whole spread and the leftover.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct ErrorCurves {
+	pub first_curve: u32,
+	pub shapes: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

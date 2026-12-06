@@ -251,8 +251,9 @@ pub fn group(records: &[Record], curves: &[[Option<Vec<f32>>; 3]], sites: &[Site
 		df: &measurement_df,
 		compensation: &measurement_compensation,
 	};
-	let conversions = rig_conversion::conversions(&columns, &fields.list, &fields.curves);
-	// Shapes and the spread compare curves as the app draws them, converted to the 5128.
+	let spreads = spread::spreads(&measured, &measurements.product, &measurement_df, &fields.curves);
+	let conversions = rig_conversion::conversions(&columns, &fields.list, &fields.curves, &spreads);
+	// Shapes compare curves as the app draws them, converted to the 5128.
 	let converted_dfs: Vec<(Category, u32, Vec<f32>)> = conversions
 		.iter()
 		.map(|conversion| {
@@ -270,7 +271,6 @@ pub fn group(records: &[Record], curves: &[[Option<Vec<f32>>; 3]], sites: &[Site
 		})
 		.collect();
 	let compensated = compensation::compensate(&measured, &measurement_dfs);
-	let spreads = spread::spreads(&measured, &measurements.product, &measurement_dfs);
 	measurements.df = measurement_df;
 	measurements.compensation = measurement_compensation;
 	measurements.guess_sureness = guess_sureness;

@@ -15,7 +15,7 @@
 	import { PSYCHOACOUSTIC, type Smoothing } from '../../lib/curveMath';
 	import { curveText } from '../../lib/curveExport';
 	import { saveText } from '../../lib/imageExport';
-	import { isLine, SMOOTHING_CHOICES, type Library, type LibraryItem } from '../../lib/library.svelte';
+	import { canMeasure, SMOOTHING_CHOICES, type Library, type LibraryItem } from '../../lib/library.svelte';
 	import type { LoadedCurve } from '../../lib/loading';
 	import type { Sources } from '../../lib/sources.svelte';
 	import { adjustmentsFromLink, type Adjustments } from '../../lib/targetAdjust';
@@ -64,7 +64,7 @@
 
 	const roleChoices = $derived([
 		{ value: 'none' as Role, label: 'None' },
-		...(isLine(item) ? [{ value: 'eq' as Role, label: 'EQ this', title: 'Fit an EQ that moves this curve toward the target' }] : []),
+		...(canMeasure(item) ? [{ value: 'eq' as Role, label: 'EQ this', title: 'Fit an EQ that moves this curve toward the target' }] : []),
 		{ value: 'target' as Role, label: 'Target', title: 'The curve or bounds the EQ aims for' },
 	]);
 	const role = $derived<Role>(item.id === library.eq.measurementId ? 'eq' : item.id === library.eq.targetId ? 'target' : 'none');

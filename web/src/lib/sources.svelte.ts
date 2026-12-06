@@ -15,7 +15,8 @@ import {
 	type ProductSummary,
 } from './database.svelte';
 import { plural } from './numberText';
-import { NO_COMPENSATION, type Library, type LibraryItem, type NewItem } from './library.svelte';
+import { errorOnGrid } from './uncertainty';
+import { NO_COMPENSATION, type DfGuessShare, type Library, type LibraryItem, type NewItem } from './library.svelte';
 import { curveFromFiles, fetchCurve, fetchExampleCurve, type Example, type LoadedCurve } from './loading';
 import type { Setup } from './setup.svelte';
 import type { Curve, CurveMeta, NamedCurve, RigConversion } from './types';
@@ -53,17 +54,29 @@ export class Sources {
 	guessDf(item: LibraryItem): DfGuess | null {
 		if (item.kind !== 'curve' || this.database.status !== 'ready') return null;
 		const curve = item.source.curve;
-		const category = curve.meta.kind === 'iem' ? 'iem' : 'headphones';
-		return this.database.guessDf(curve.frequencies, curve.values, category)[0] ?? null;
+		return this.guessesFor(curve)[0] ?? null;
 	}
 
-	/** Loads the database, adds its DFs to the DF list and hands its measurement spreads to the library. */
+	private guessesFor(curve: Curve): DfGuess[] {
+		return this.database.guessDf(curve.frequencies, curve.values, curve.meta.kind === 'iem' ? 'iem' : 'headphones');
+	}
+
+	/** For a guessed DF, every DF the guesser thought likely, and already compensated as none. */
+	private dfGuessShares(curve: Curve, info: MeasurementInfo): DfGuessShare[] {
+		if (info.compensation !== 'guessed') return [];
+		return this.guessesFor(curve).flatMap((guess): DfGuessShare[] => {
+			if (guess.looks === 'raw') return [{ df: guess.id, probability: guess.probability }];
+			return guess.looks === 'compensated' ? [{ df: NO_COMPENSATION, probability: guess.probability }] : [];
+		});
+	}
+
+	/** Loads the database, adds its DFs and conversions to the DF list and hands its measurement errors to the library. */
 	async loadDatabase(): Promise<void> {
 		await this.database.load();
 		this.addDatabaseDfs();
 		this.addRigConversions();
 		const { iem, headphones } = this.database.spreads;
-		this.library.spreads = { iem, headphones };
+		this.library.measurementErrors = { iem: iem && errorOnGrid(iem), headphones: headphones && errorOnGrid(headphones) };
 		this.library.sync();
 	}
 
@@ -87,7 +100,8 @@ export class Sources {
 		this.setup.conversions = this.database.rigConversions.flatMap((conversion): RigConversion[] => {
 			const from = this.database.dfId(conversion.from);
 			const to = this.database.dfId(conversion.to);
-			return from && to ? [{ category: conversion.category, from, to, products: conversion.products, curve: conversion.points }] : [];
+			const uncertainty = conversion.uncertainty ? errorOnGrid(conversion.uncertainty) : null;
+			return from && to ? [{ category: conversion.category, from, to, products: conversion.products, curve: conversion.points, uncertainty }] : [];
 		});
 	}
 
@@ -193,6 +207,8 @@ export class Sources {
 			catalogId: databaseEntryId(info.measurement),
 			df: df ?? NO_COMPENSATION,
 			dfStatus: { ...dfStatus(info), df: df ?? NO_COMPENSATION },
+			measured: true,
+			dfGuesses: this.dfGuessShares(curve, info),
 			link: { label: info.site, url: info.url },
 			source: { curve, note, warnings: [] },
 		};
@@ -206,7 +222,7 @@ export class Sources {
 
 	/** A product's measurements as one band: their average in the middle, one standard deviation
 	 *  either side. Each comes off by its own DF, converted to the 5128 when that's on, and is
-	 *  leveled first, so rigs and loudness line up. */
+	 *  leveled first, so rigs and loudness line up. It can be EQ'd by its middle. */
 	async addAverage(product: ProductSummary, measurements: MeasurementInfo[]): Promise<void> {
 		const name = productName(product);
 		await this.fetching(`average-${product.product}`, name, async () => {
@@ -214,16 +230,17 @@ export class Sources {
 			const curves = await Promise.all(used.map((info) => this.measurementCurve(info, name)));
 			const convert = this.library.convertToReference;
 			const { average, spread } = averageAndSpread(curves.map(({ curve, df }) => this.leveledWithoutDf(curve, df, convert)));
-			const converted = curves.filter(({ curve, df }) => convert && df && this.library.conversionAfter(df, curve.meta.kind)).length;
+			const convertedDfs = curves.flatMap(({ curve, df }) => (convert && df && this.library.conversionAfter(df, curve.meta.kind) ? [df] : []));
+			const converted = [...new Set(convertedDfs)].map((df) => ({ df, count: convertedDfs.filter((each) => each === df).length }));
 			const meta: CurveMeta = { ...curves[0].curve.meta, rig: 'other', domain: 'compensated', channel: 'average', source: '', measurer: '', date: '' };
-			const convertedNote = converted ? `, ${converted} of them converted to the B&K 5128` : '';
+			const convertedNote = convertedDfs.length ? `, ${convertedDfs.length} of them converted to the B&K 5128` : '';
 			const note = `The average of ${plural(used.length, 'measurement')}, each with its own DF off${convertedNote}, plus and minus one standard deviation`;
 			const side = (sign: number): LoadedCurve => ({
 				curve: { frequencies: [...DISPLAY_GRID], values: average.map((value, index) => value + sign * spread[index]), meta, history: [] },
 				note,
 				warnings: [],
 			});
-			this.library.add({ kind: 'bounds', name: `${name}, ${plural(used.length, 'measurement')}`, upper: side(1), lower: side(-1), df: NO_COMPENSATION, convertedWhenMade: converted });
+			this.library.add({ kind: 'bounds', name: `${name}, ${plural(used.length, 'measurement')}`, upper: side(1), lower: side(-1), df: NO_COMPENSATION, average: { measurements: used.length, sites: new Set(used.map((info) => info.site)).size, converted } });
 		});
 	}
 

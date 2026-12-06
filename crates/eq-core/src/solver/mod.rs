@@ -160,19 +160,21 @@ pub struct SolveOptions {
 	pub band_weight: f64,
 	/// What the fit lets free filters do, inside what the device allows.
 	pub fit_limits: FitLimits,
-	/// How measurements of one headphone disagree. With it, the fit doesn't chase misses
-	/// that look like measurement error. Keep-shape ignores it.
-	pub measurement_error: Option<MeasurementError>,
+	/// How unsure the miss between the measurement and the goal is: the measurement's own
+	/// error, the goal's when it's measured too, and any conversion's, added together. With
+	/// it, the fit doesn't chase misses that look like error. Keep-shape ignores it.
+	pub miss_error: Option<MissError>,
 	/// When set, and the profile has `type_choices`, the solver picks each filter's type itself,
 	/// using at most this many of each. Otherwise every slot keeps its profile type.
 	pub free_types: Option<TypeLimits>,
 }
 
-/// How measurements of one headphone disagree, in dB, from the database's spread. The miss
-/// at each point counts as some amount of each error shape, priced by how unlikely it is,
-/// plus independent noise the size of `leftover`.
+/// How unsure a miss is, as standard deviations in dB. The miss at each point counts as some
+/// amount of each error shape, priced by how unlikely it is, plus independent noise the size
+/// of `leftover`. Independent errors add up by adding their leftovers' variances and listing
+/// all their shapes.
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct MeasurementError {
+pub struct MissError {
 	/// The spread the shapes don't explain, per frequency.
 	pub leftover: Curve,
 	/// Error shapes, each one standard deviation of its kind of error.
@@ -254,7 +256,7 @@ impl Default for SolveOptions {
 			band_weight: 1.0,
 			fit_limits: FitLimits::default(),
 			free_types: None,
-			measurement_error: None,
+			miss_error: None,
 		}
 	}
 }
