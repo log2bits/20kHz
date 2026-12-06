@@ -180,17 +180,7 @@
 	.filter-row.idle .knockout {
 		color: var(--faint);
 	}
-	/* A pinned filter's row is faintly the pin color, like in the EQ tab's list. The tint
-	   reaches a little past the fields so it reads as one band, with a 1px border outside it.
-	   The tint is solid so the border shadow under it only shows at its outer edge. */
-	.filter-row.pinned {
-		--pinned-tint: color-mix(in srgb, var(--locked) 9%, var(--background-b));
-		border-radius: var(--r);
-		background: var(--pinned-tint);
-		box-shadow:
-			0 0 0 3px var(--pinned-tint),
-			0 0 0 4px color-mix(in srgb, var(--locked) 28%, transparent);
-	}
+	/* A pinned filter's number and pin take the pin color, like its dot on the graph. */
 	.filter-row.pinned .number:not([aria-pressed='true']) {
 		color: var(--locked);
 	}
