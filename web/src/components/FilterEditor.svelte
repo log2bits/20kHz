@@ -52,8 +52,8 @@
 		gap: var(--space-inline);
 		padding: var(--pad) var(--pad) var(--pad) calc(var(--pad) * 2);
 		border-bottom: 1px solid var(--line);
-		background: var(--background-a);
-		--field: var(--background-b);
+		background: var(--header);
+		--field: var(--header-field);
 	}
 	.name {
 		font-size: var(--title-size);

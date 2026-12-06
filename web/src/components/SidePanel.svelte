@@ -22,7 +22,7 @@
 
 	const eqMode = $derived(library.eq.measurementId !== null);
 	const tabs = $derived<PanelTab[]>([
-		{ value: 'curves', label: 'Curves', count: library.items.length },
+		{ value: 'curves', label: 'Curves' },
 		{ value: 'eq', label: 'EQ' },
 	]);
 
@@ -38,7 +38,7 @@
 	}
 </script>
 
-<Panel title="Curves and EQ" {tabs} bind:tab={() => tab, (next) => (tab = next as Tab)} help={tab === 'curves' ? 'curves' : undefined}>
+<Panel title="Curves and EQ" {tabs} bind:tab={() => tab, (next) => (tab = next as Tab)}>
 	{#snippet actions()}
 		{#if tab === 'curves'}
 			<IconButton icon="plus" label="Add a curve" title="Add a curve from the search box" onclick={focusSearch} />

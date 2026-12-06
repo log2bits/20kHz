@@ -2,7 +2,6 @@
 	export interface PanelTab {
 		value: string;
 		label: string;
-		count?: string | number;
 	}
 </script>
 
@@ -150,20 +149,16 @@
 		{#if tabs}
 			<div class="tabs" role="tablist" aria-label={title}>
 				{#each tabs as choice (choice.value)}
-					<span class="tab-group">
-						<button
-							id={choice.value === tab ? `${id}-title` : undefined}
-							class="title caps tab"
-							role="tab"
-							aria-selected={choice.value === tab}
-							onclick={() => (tab = choice.value)}
-							onpointerdown={(event) => event.stopPropagation()}
-						>
-							{choice.label}{#if choice.count !== undefined}<span class="count">{choice.count}</span>{/if}
-						</button>
-						<!-- Help belongs to the picked tab, so it sits right after it. -->
-						{#if help && choice.value === tab}<HelpButton topic={help} />{/if}
-					</span>
+					<button
+						id={choice.value === tab ? `${id}-title` : undefined}
+						class="title caps tab"
+						role="tab"
+						aria-selected={choice.value === tab}
+						onclick={() => (tab = choice.value)}
+						onpointerdown={(event) => event.stopPropagation()}
+					>
+						{choice.label}
+					</button>
 				{/each}
 			</div>
 		{:else}
@@ -235,7 +230,7 @@
 		text-align: left;
 		white-space: normal;
 	}
-	/* The header takes background A, and the controls in it B, one step darker. */
+	/* The header is one step darker than the body, and the controls on it darker again. */
 	.head {
 		flex: none;
 		display: flex;
@@ -243,8 +238,8 @@
 		gap: var(--space-inline);
 		min-height: calc(var(--row) + var(--pad) * 2 + 1px);
 		padding: var(--pad);
-		background: var(--background-a);
-		--field: var(--background-b);
+		background: var(--header);
+		--field: var(--header-field);
 		padding-left: calc(var(--pad) * 2);
 		border-bottom: 1px solid var(--line);
 	}
@@ -284,15 +279,8 @@
 		align-self: stretch;
 		gap: calc(var(--pad) * 3);
 	}
-	/* A tab and, when it's picked, its help button. */
-	.tab-group {
-		display: flex;
-		align-items: center;
-		gap: var(--space-inline);
-	}
 	/* A tab is its title with no box. The other tabs are dimmer until picked. */
 	.tab {
-		gap: 6px;
 		display: flex;
 		align-items: center;
 		align-self: stretch;
@@ -313,9 +301,6 @@
 	.tab[aria-selected='true'] {
 		color: var(--text);
 		border-bottom-color: var(--accent);
-	}
-	.tab .count {
-		text-box: normal;
 	}
 	/* A name can be any length, so it gives way to the icons. */
 	.title.name {
