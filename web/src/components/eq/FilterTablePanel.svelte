@@ -217,8 +217,9 @@
 		cursor: grab;
 		touch-action: none;
 	}
+	/* The dots brighten on hover. The shorthand keeps a button's hover fill from replacing them. */
 	.grip:hover:not(:disabled) {
-		background-color: transparent;
+		background: radial-gradient(circle, var(--text) 1px, transparent 1.5px) 0 0 / 6px 6px;
 	}
 	.number {
 		padding: 0;

@@ -235,6 +235,10 @@
 	.select-button:hover:not(:disabled) {
 		background: transparent;
 	}
+	/* The whole box lightens on hover, like a button, since the box is what you click. */
+	:global(.inline-field):has(.select-button:hover:not(:disabled)) {
+		background: var(--field-hover);
+	}
 	/* A long pick ends in an ellipsis before the chevron, instead of running under it. */
 	.value {
 		flex: 1;
