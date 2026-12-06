@@ -165,6 +165,8 @@ mod tests {
 			guess_sureness: 0,
 			sites: 1,
 			dev_only: false,
+			rig: None,
+			rank: None,
 		};
 		let mut catalog = Catalog {
 			format: eq_db::catalog::CATALOG_FORMAT,

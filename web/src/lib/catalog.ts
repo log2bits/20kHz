@@ -16,6 +16,8 @@ export const KIND_LABELS: Record<EntryKind, string> = {
 
 /** Ties in the results list go in this order, so an empty search lists headphones first. */
 const KIND_ORDER = Object.keys(KIND_LABELS) as EntryKind[];
+/** Sorts after every ranked target. */
+const UNRANKED = Number.MAX_SAFE_INTEGER;
 
 export const RIG_NAMES: Record<Rig, string> = {
   bk5128: "B&K 5128",
@@ -52,6 +54,8 @@ export interface CatalogEntry {
   unknownDf?: boolean;
   /** Breaks ties in the results, like how many sites publish a target. */
   popularity?: number;
+  /** Puts well-known targets first, in a hand-made order, lowest first. */
+  rank?: number;
 }
 
 interface CatalogIndex {
@@ -115,6 +119,7 @@ export function databaseTargetEntries(targets: DatabaseTarget[], dfId: (index: n
     url: target.url,
     unknownDf: target.df_source === "unknown",
     popularity: target.sites ?? 1,
+    rank: target.rank,
   }));
 }
 
@@ -186,6 +191,7 @@ export function search(
       (a, b) =>
         b.score - a.score ||
         KIND_ORDER.indexOf(a.entry.kind) - KIND_ORDER.indexOf(b.entry.kind) ||
+        (a.entry.rank ?? UNRANKED) - (b.entry.rank ?? UNRANKED) ||
         (b.entry.popularity ?? 0) - (a.entry.popularity ?? 0) ||
         a.entry.name.localeCompare(b.entry.name),
     )

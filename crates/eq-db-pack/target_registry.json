@@ -1,0 +1,169 @@
+{
+	"about": "Well-known targets, listed by hand. Site copies whose name is one of an entry's aliases, and whose curve matches the most widely carried of them, merge into one target with the entry's name, rig and DF. Rank orders them ahead of every other target, lowest first. Each rig has a source in rig_source.",
+	"entries": [
+		{
+			"name": "Harman IE 2019",
+			"category": "iem",
+			"rank": 1,
+			"made_by": "Harman (Olive, Welti et al.)",
+			"rig": "iec-60318-4",
+			"df": "iem",
+			"rig_source": "https://iem-eq-guide.pages.dev/rigs-curves-targets/",
+			"aliases": [
+				"Harman IE 2019",
+				"Harman IE 2019 v2",
+				"Harman IE 2019v2",
+				"Harman IE2019V2",
+				"Harman 2019",
+				"Harman 2019 v2",
+				"Harman 2019v2",
+				"Harman2019v2",
+				"Harman 2019 IE v2",
+				"Harman 2019 IEM",
+				"Harman 2019 In-Ear",
+				"Harman In Ear 2019",
+				"Harman_IE_2019"
+			]
+		},
+		{
+			"name": "IEF Preference 2025",
+			"category": "iem",
+			"rank": 2,
+			"made_by": "Crinacle (Hangout.Audio)",
+			"rig": "iec-60318-4",
+			"df": "iem",
+			"rig_source": "https://crinacle.com/2025/02/05/the-new-2025-ief-target/",
+			"aliases": ["IEF Preference 2025", "IEF Preference (2025)", "IEF Preference 2025 711", "IEF2025 IEC711", "Δ IEF Preference 2025"]
+		},
+		{
+			"name": "IEF Preference 2025 (B&K 5128)",
+			"category": "iem",
+			"rank": 3,
+			"made_by": "Crinacle (Hangout.Audio)",
+			"rig": "bk-5128",
+			"df": "jm-1",
+			"rig_source": "https://crinacle.com/2025/02/05/the-new-2025-ief-target/",
+			"aliases": ["IEF Preference 2025 (B&K 5128)"]
+		},
+		{
+			"name": "Harman 2025 MoA Average",
+			"category": "iem",
+			"rank": 4,
+			"made_by": "Harman (Olive), published by Hangout.Audio",
+			"rig": "bk-5128",
+			"df": "5128",
+			"rig_source": "https://iem-eq-guide.pages.dev/rigs-curves-targets/",
+			"aliases": ["Harman 2025 MoA Average"]
+		},
+		{
+			"name": "IEF Neutral 2023",
+			"category": "iem",
+			"rank": 5,
+			"made_by": "Crinacle (Hangout.Audio)",
+			"rig": "iec-60318-4",
+			"df": "iem",
+			"rig_source": "https://iem-eq-guide.pages.dev/rigs-curves-targets/",
+			"aliases": ["IEF Neutral 2023", "IEF Neutral (2023)", "IEF Neutral IE 2023", "IEF 2023", "Crinacle 2023", "Crinacle Neutral 2023"]
+		},
+		{
+			"name": "IEF Neutral 2020",
+			"category": "iem",
+			"rank": 6,
+			"made_by": "Crinacle (Hangout.Audio)",
+			"rig": "iec-60318-4",
+			"df": "iem",
+			"rig_source": "https://crinacle.com/2020/09/03/in-ear-fidelity-acquires-gras-setup-for-headphone-measurements/",
+			"aliases": ["IEF Neutral 2020", "IEF Neutral (2020)", "IEF Neutral", "IEF 2020", "IEF", "Crinacle", "Crinacle Neutral", "Crinacle IEF-Neutral"]
+		},
+		{
+			"name": "Δ JM-1 for 711, 10 dB tilt",
+			"category": "iem",
+			"rank": 7,
+			"made_by": "The squig.link community",
+			"rig": "iec-60318-4",
+			"df": "iem",
+			"rig_source": "https://iem-eq-guide.pages.dev/rigs-curves-targets/",
+			"aliases": ["Δ JM-1 for 711 - 10dB Tilt", "Δ JM-1 - 10dB Tilt", "Δ JM-1 DF 10dB Tilt", "711 JM-1 10db"]
+		},
+		{
+			"name": "Δ 5128 DF for 711, 10 dB tilt",
+			"category": "iem",
+			"rank": 8,
+			"made_by": "The squig.link community",
+			"rig": "iec-60318-4",
+			"df": "iem",
+			"rig_source": "https://iem-eq-guide.pages.dev/rigs-curves-targets/",
+			"aliases": ["Δ 5128DF for 711 - 10dB Tilt", "Δ 5128DF - 10dB Tilt"]
+		},
+		{
+			"name": "Harman IE 2019 (B&K 5128)",
+			"category": "iem",
+			"rank": 9,
+			"made_by": "Harman, redrawn for the 5128",
+			"rig": "bk-5128",
+			"df": "jm-1",
+			"rig_source": "https://iem-eq-guide.pages.dev/rigs-curves-targets/",
+			"aliases": ["Harman IE 2019 for 5128", "Harman IE 2019 (B&K 5128)"]
+		},
+		{
+			"name": "Harman IE 2017 v2",
+			"category": "iem",
+			"rank": 10,
+			"made_by": "Harman (Olive, Welti et al.)",
+			"rig": "iec-60318-4",
+			"df": "iem",
+			"rig_source": "https://iem-eq-guide.pages.dev/rigs-curves-targets/",
+			"aliases": ["Harman IE 2017v2", "Harman IE 2017 v2", "Harman 2017v2", "Harman"]
+		},
+		{
+			"name": "Harman IE 2017 v1",
+			"category": "iem",
+			"rank": 11,
+			"made_by": "Harman (Olive, Welti et al.)",
+			"rig": "iec-60318-4",
+			"df": "iem",
+			"rig_source": "https://iem-eq-guide.pages.dev/rigs-curves-targets/",
+			"aliases": ["Harman IE 2017", "Harman IE 2017v1", "Harman 2017"]
+		},
+		{
+			"name": "Harman IE 2016",
+			"category": "iem",
+			"rank": 12,
+			"made_by": "Harman (Olive, Welti et al.)",
+			"rig": "iec-60318-4",
+			"df": "iem",
+			"rig_source": "https://iem-eq-guide.pages.dev/rigs-curves-targets/",
+			"aliases": ["Harman IE 2016", "Harman 2016"]
+		},
+		{
+			"name": "Harman OE 2018",
+			"category": "headphones",
+			"rank": 1,
+			"made_by": "Harman (Olive, Welti et al.)",
+			"rig": "gras-43ag",
+			"df": "kemar-kb50xx",
+			"rig_source": "https://crinacle.com/2020/09/03/in-ear-fidelity-acquires-gras-setup-for-headphone-measurements/",
+			"aliases": ["Harman 2018", "Harman 2018 Over-Ear", "Harman AE OE 2018", "Harman OE 2018", "Harman Over Ear 2018", "Harman OE2018"]
+		},
+		{
+			"name": "Harman OE 2015",
+			"category": "headphones",
+			"rank": 2,
+			"made_by": "Harman (Olive, Welti et al.)",
+			"rig": "gras-43ag",
+			"df": "kemar-kb50xx",
+			"rig_source": "https://crinacle.com/2020/09/03/in-ear-fidelity-acquires-gras-setup-for-headphone-measurements/",
+			"aliases": ["Harman 2015", "Harman AE OE 2015", "Harman OE 2015"]
+		},
+		{
+			"name": "Harman OE 2013",
+			"category": "headphones",
+			"rank": 3,
+			"made_by": "Harman (Olive, Welti et al.)",
+			"rig": "gras-43ag",
+			"df": "kemar-kb50xx",
+			"rig_source": "https://crinacle.com/2020/09/03/in-ear-fidelity-acquires-gras-setup-for-headphone-measurements/",
+			"aliases": ["Harman 2013", "Harman AE OE 2013", "Harman OE 2013"]
+		}
+	]
+}

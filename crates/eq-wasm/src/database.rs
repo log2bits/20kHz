@@ -103,6 +103,9 @@ struct TargetSummary<'a> {
 	target: usize,
 	#[serde(flatten)]
 	entry: &'a Target,
+	/// The name of the rig it was drawn on, when a hand-made list says.
+	#[serde(skip_serializing_if = "Option::is_none")]
+	rig_label: Option<&'a str>,
 }
 
 #[derive(Serialize)]
@@ -213,8 +216,14 @@ impl MeasurementDatabase {
 
 	/// `[TargetSummary]`: every target and set of bounds, with its credit.
 	pub fn targets(&self) -> String {
-		let all: Vec<TargetSummary> =
-			self.catalog.targets.iter().enumerate().map(|(target, entry)| TargetSummary { target, entry }).collect();
+		let rig_label = |id: &str| self.catalog.rigs.iter().find(|rig| rig.id == id).map(|rig| rig.label.as_str());
+		let all: Vec<TargetSummary> = self
+			.catalog
+			.targets
+			.iter()
+			.enumerate()
+			.map(|(target, entry)| TargetSummary { target, entry, rig_label: entry.rig.as_deref().and_then(rig_label) })
+			.collect();
 		to_json(&all)
 	}
 

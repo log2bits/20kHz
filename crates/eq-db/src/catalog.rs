@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::df_guess::DfGuesser;
 use crate::DbError;
 
-pub const CATALOG_FORMAT: u32 = 14;
+pub const CATALOG_FORMAT: u32 = 15;
 /// How many measurement error shapes a spread carries.
 pub const ERROR_SHAPES: usize = 10;
 
@@ -125,6 +125,13 @@ pub struct Target {
 	/// Only for the dev server, like curves we don't have permission to ship yet.
 	#[serde(default, skip_serializing_if = "std::ops::Not::not")]
 	pub dev_only: bool,
+	/// The rig it was drawn on, as a rig id, when a hand-made list says so.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub rig: Option<String>,
+	/// Where a well-known target sits in the hand-made order, lowest first. Ranked targets
+	/// list ahead of the rest.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub rank: Option<u32>,
 }
 
 /// How a target came by its `df`.
@@ -144,6 +151,8 @@ pub enum TargetDf {
 	Compensated,
 	/// Drawn on some rig, but no one knows which.
 	Unknown,
+	/// A hand-made list of well-known targets names its rig, with a source.
+	Listed,
 }
 
 fn is_zero(value: &u8) -> bool {
@@ -286,6 +295,8 @@ mod tests {
 				guess_sureness: 0,
 				sites: 1,
 				dev_only: true,
+				rig: None,
+				rank: None,
 			}],
 			diffuse_fields: vec![],
 			df_guesser: None,

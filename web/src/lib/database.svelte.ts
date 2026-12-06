@@ -60,7 +60,11 @@ export interface DatabaseTarget {
 	/** Its rig's Diffuse Field, by index into the database's DF list. Left out when it's already compensated or no one knows. */
 	df?: number;
 	/** How it came by `df`. Left out for one that's already compensated. */
-	df_source?: 'exact' | 'sites' | 'guessed' | 'compensated' | 'unknown';
+	df_source?: 'exact' | 'sites' | 'guessed' | 'compensated' | 'unknown' | 'listed';
+	/** The rig it was drawn on, for a well-known target from the hand-made list. */
+	rig_label?: string;
+	/** Its place in the hand-made order of well-known targets, lowest first. */
+	rank?: number;
 	/** How sure the guesser was of a guessed DF, in percent. */
 	guess_sureness?: number;
 	/** How many sites publish it. */
@@ -139,6 +143,8 @@ export function targetDfStatus(target: DatabaseTarget): DfStatus {
 			return { kind: 'verified', text: "Verified DF. The target is this DF plus a smooth tilt, so it's drawn on that DF's rig." };
 		case 'sites':
 			return { kind: 'verified', text: 'Verified DF. The sites that carry this target say what rig they measure on, and they agree.' };
+		case 'listed':
+			return { kind: 'verified', text: `Verified DF. It's a well-known target drawn on the ${target.rig_label ?? 'rig its DF is for'}, from a hand-made list with a source for each rig.` };
 		case 'guessed':
 			return target.df === undefined
 				? { kind: 'guessed', sureness, text: `Guessed, ${sureness}% sure. An analysis of its shape says this target is already compensated. Check it in its settings.` }

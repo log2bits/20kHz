@@ -83,6 +83,8 @@ pub fn load(list: &Path, root: &Path, include_dev_only: bool, file: &mut TargetC
 			guess_sureness: 0,
 			sites: 1,
 			dev_only: source.dev_only,
+			rig: None,
+			rank: None,
 		});
 	}
 	Ok(loaded)

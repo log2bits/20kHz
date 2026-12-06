@@ -23,6 +23,7 @@ use crate::diffuse_fields;
 use crate::grouping::Grouped;
 use crate::input::{Scrape, TargetRecord};
 use crate::matching::{leveled, rms_difference, SAME_CURVE_RMS_DB};
+use crate::target_registry::{Entry, Registry};
 use crate::targets::TargetCurves;
 
 /// What's left once a smooth fit is off, under which a curve is that DF plus a tilt and shelf.
@@ -39,6 +40,10 @@ const SITES_AGREE_SHARE: f32 = 2.0 / 3.0;
 pub struct SiteTargets {
 	pub targets: Vec<Target>,
 	pub copies_merged: usize,
+	/// Copies that went into a target from the hand-made list.
+	pub copies_listed: usize,
+	/// Entries of the list no site carries.
+	pub unmatched: Vec<String>,
 }
 
 /// One file, with every site that carries it.
@@ -61,7 +66,7 @@ struct Settled {
 
 /// Adds every site's targets to `file`. Diffuse Fields are left out, since the database
 /// lists those on their own.
-pub fn collect(records: &[TargetRecord], grouped: &Grouped, scrape: &Scrape, file: &mut TargetCurves) -> SiteTargets {
+pub fn collect(records: &[TargetRecord], grouped: &Grouped, scrape: &Scrape, registry: &Registry, file: &mut TargetCurves) -> SiteTargets {
 	let sites = &grouped.catalog.sites;
 	let site_of: HashMap<(&str, &str), usize> = sites
 		.iter()
@@ -93,7 +98,7 @@ pub fn collect(records: &[TargetRecord], grouped: &Grouped, scrape: &Scrape, fil
 	let guesser = grouped.training.as_ref().map(|training| &training.guesser);
 	let mut measured_with = vec![false; grouped.diffuse_field_curves.len()];
 	grouped.catalog.measurements.df.iter().flatten().for_each(|&df| measured_with[df as usize] = true);
-	let mut targets: Vec<Target> = Vec::new();
+	let mut groups: Vec<(Category, Vec<Option<Settled>>)> = Vec::new();
 	for ((category, _), copies) in by_name {
 		let mut settled: Vec<Settled> = copies.into_iter().map(|copy| settle(copy, category, grouped, &measured_with, guesser)).collect();
 		settled.sort_by_key(|entry| (trust_rank(entry.source), Reverse(entry.copy.sites.len())));
@@ -107,8 +112,29 @@ pub fn collect(records: &[TargetRecord], grouped: &Grouped, scrape: &Scrape, fil
 				None => kept.push(entry),
 			}
 		}
+		groups.push((category, kept.into_iter().map(Some).collect()));
+	}
+
+	let mut targets: Vec<Target> = Vec::new();
+	let mut copies_listed = 0;
+	let mut unmatched = Vec::new();
+	for entry in &registry.entries {
+		let members = claim(entry, &mut groups);
+		if members.is_empty() {
+			unmatched.push(entry.name.clone());
+			continue;
+		}
+		copies_listed += members.len();
+		targets.push(listed_target(entry, members, file));
+	}
+
+	for (category, slots) in groups {
+		let kept: Vec<Settled> = slots.into_iter().flatten().collect();
+		// A copy left under a listed target's name is drawn differently, so it never takes
+		// the plain name from the listed one.
+		let listed_name = kept.first().is_some_and(|entry| registry.entries.iter().any(|listed| listed.category == category && listed.has_alias(&entry.copy.name)));
 		let most_common = kept.iter().map(|entry| entry.copy.sites.len()).max().unwrap_or(0);
-		let plain = kept.iter().position(|entry| entry.copy.sites.len() == most_common);
+		let plain = if listed_name { None } else { kept.iter().position(|entry| entry.copy.sites.len() == most_common) };
 		for (index, mut entry) in kept.into_iter().enumerate() {
 			// A site that states its rig's DF goes first, so the credit is the surest copy.
 			entry.copy.sites.sort_by_key(|&site| grouped.site_verified_df[site].is_none());
@@ -119,7 +145,7 @@ pub fn collect(records: &[TargetRecord], grouped: &Grouped, scrape: &Scrape, fil
 				count => format!("{first} and {} more sites", count - 1),
 			};
 			// Different curves under one name tell apart by where they came from. The most
-			// common one keeps the plain name.
+			// common one keeps the plain name, unless a listed target has it.
 			let name = if Some(index) == plain { entry.copy.name.clone() } else { format!("{} ({first})", entry.copy.name) };
 			targets.push(Target {
 				name,
@@ -133,11 +159,62 @@ pub fn collect(records: &[TargetRecord], grouped: &Grouped, scrape: &Scrape, fil
 				guess_sureness: entry.sureness,
 				sites: entry.copy.sites.len() as u32,
 				dev_only: false,
+				rig: None,
+				rank: None,
 			});
 		}
 	}
 	targets.sort_by(|a, b| (a.category as u8, a.name.to_lowercase()).cmp(&(b.category as u8, b.name.to_lowercase())));
-	SiteTargets { targets, copies_merged }
+	SiteTargets { targets, copies_merged, copies_listed, unmatched }
+}
+
+/// Takes the copies an entry of the list stands for out of `groups`: those under one of its
+/// names, drawn like the most widely carried of them.
+fn claim(entry: &Entry, groups: &mut [(Category, Vec<Option<Settled>>)]) -> Vec<Settled> {
+	let fits = |settled: &Settled| entry.has_alias(&settled.copy.name);
+	let candidates: Vec<(usize, usize)> = groups
+		.iter()
+		.enumerate()
+		.filter(|(_, (category, _))| *category == entry.category)
+		.flat_map(|(group, (_, slots))| {
+			slots.iter().enumerate().filter(|(_, slot)| slot.as_ref().is_some_and(fits)).map(move |(index, _)| (group, index))
+		})
+		.collect();
+	let settled_at = |groups: &[(Category, Vec<Option<Settled>>)], (group, index): (usize, usize)| -> usize {
+		groups[group].1[index].as_ref().map_or(0, |settled| settled.copy.sites.len())
+	};
+	let Some(&reference) = candidates.iter().max_by_key(|&&place| settled_at(groups, place)) else { return Vec::new() };
+	let reference_raw = groups[reference.0].1[reference.1].as_ref().map(|settled| settled.copy.raw.clone()).unwrap_or_default();
+	// The reference goes first, so the merged target keeps its curve.
+	let ordered = std::iter::once(reference).chain(candidates.into_iter().filter(|&place| place != reference));
+	ordered
+		.filter_map(|(group, index)| {
+			let slot = &mut groups[group].1[index];
+			let same = slot.as_ref().is_some_and(|settled| rms_difference(&settled.copy.raw, &reference_raw) < SAME_CURVE_RMS_DB);
+			if same { slot.take() } else { None }
+		})
+		.collect()
+}
+
+/// One target from a list entry and the copies it stands for, reference first.
+fn listed_target(entry: &Entry, members: Vec<Settled>, file: &mut TargetCurves) -> Target {
+	let sites: usize = members.iter().map(|member| member.copy.sites.len()).sum();
+	let curve = members.into_iter().next().map(|reference| reference.copy.curve).unwrap_or_default();
+	Target {
+		name: entry.name.clone(),
+		kind: TargetKind::Curve,
+		category: entry.category,
+		credit: entry.made_by.clone(),
+		url: entry.rig_source.clone(),
+		first_curve: file.push(curve),
+		df: Some(entry.df),
+		df_source: TargetDf::Listed,
+		guess_sureness: 0,
+		sites: sites as u32,
+		dev_only: false,
+		rig: Some(entry.rig.clone()),
+		rank: Some(entry.rank),
+	}
 }
 
 fn settle(copy: Copy, category: Category, grouped: &Grouped, measured_with: &[bool], guesser: Option<&DfGuesser>) -> Settled {
@@ -200,6 +277,7 @@ fn trust_rank(source: TargetDf) -> u8 {
 		TargetDf::Sites => 1,
 		TargetDf::Guessed => 2,
 		TargetDf::Unknown => 3,
+		TargetDf::Listed => 0,
 	}
 }
 

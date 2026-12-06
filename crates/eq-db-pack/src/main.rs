@@ -12,6 +12,7 @@ mod matching;
 mod naming;
 mod site_targets;
 mod spread;
+mod target_registry;
 mod targets;
 
 use std::fs;
@@ -51,6 +52,8 @@ struct Options {
 	aliases: Option<PathBuf>,
 	review: Option<PathBuf>,
 	targets: PathBuf,
+	/// Well-known targets with their rigs, listed by hand.
+	registry: PathBuf,
 	include_dev_only: bool,
 }
 
@@ -63,6 +66,7 @@ fn options() -> Result<Options, String> {
 		aliases: Some(PathBuf::from("crates/eq-db-pack/aliases.json")),
 		review: None,
 		targets: PathBuf::from("crates/eq-db-pack/targets.json"),
+		registry: PathBuf::from("crates/eq-db-pack/target_registry.json"),
 		include_dev_only: false,
 	};
 	let mut arguments = std::env::args().skip(1);
@@ -76,6 +80,7 @@ fn options() -> Result<Options, String> {
 			"--aliases" => options.aliases = Some(value()?.into()),
 			"--review" => options.review = Some(value()?.into()),
 			"--targets" => options.targets = value()?.into(),
+			"--registry" => options.registry = value()?.into(),
 			// For the dev server: targets like the Headphones.com bounds, which can't ship yet.
 			"--include-dev-only" => options.include_dev_only = true,
 			other => return Err(format!("unknown flag {other}")),
@@ -115,7 +120,12 @@ fn run() -> Result<(), String> {
 	let mut grouped = grouping::group(&records, &curves, &sites, &aliases);
 	let mut target_curves = TargetCurves::default();
 	let listed = targets::load(&options.targets, Path::new("."), options.include_dev_only, &mut target_curves)?;
-	let from_sites = site_targets::collect(&targets, &grouped, &scrape, &mut target_curves);
+	let registry = target_registry::load(&options.registry, &grouped.catalog)?;
+	let from_sites = site_targets::collect(&targets, &grouped, &scrape, &registry, &mut target_curves);
+	eprintln!("{} well-known targets from {} copies", registry.entries.len() - from_sites.unmatched.len(), from_sites.copies_listed);
+	if !from_sites.unmatched.is_empty() {
+		eprintln!("  No site carries: {}", from_sites.unmatched.join(", "));
+	}
 	eprintln!(
 		"{} listed targets ({} dev-only left out), {} site targets after merging {} copies",
 		listed.targets.len(),
@@ -125,12 +135,13 @@ fn run() -> Result<(), String> {
 	);
 	let count = |source: TargetDf| from_sites.targets.iter().filter(|target| target.df_source == source).count();
 	eprintln!(
-		"  Site target DFs: {} exact, {} from the sites that carry them, {} guessed, {} compensated, {} unknown",
+		"  Site target DFs: {} exact, {} from the sites that carry them, {} guessed, {} compensated, {} unknown, {} listed by hand",
 		count(TargetDf::Exact),
 		count(TargetDf::Sites),
 		count(TargetDf::Guessed),
 		count(TargetDf::Compensated),
-		count(TargetDf::Unknown)
+		count(TargetDf::Unknown),
+		count(TargetDf::Listed)
 	);
 	let spreads: Vec<Target> = grouped
 		.spreads
@@ -164,6 +175,8 @@ fn run() -> Result<(), String> {
 				guess_sureness: 0,
 				sites: 1,
 				dev_only: false,
+				rig: None,
+				rank: None,
 			}
 		})
 		.collect();
