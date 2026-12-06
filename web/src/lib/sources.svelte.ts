@@ -3,6 +3,7 @@
 
 import { compensationEntries, databaseTargetEntries, type CatalogEntry } from './catalog';
 import { averageCurves } from './core';
+import { averageAndSpread, DISPLAY_GRID, levelOf, resample, shift, subtract } from './curveMath';
 import {
 	dfStatus,
 	targetDfStatus,
@@ -13,11 +14,11 @@ import {
 	type MeasurementInfo,
 	type ProductSummary,
 } from './database.svelte';
-import { tagList } from './expression';
+import { plural } from './numberText';
 import { NO_COMPENSATION, type Library, type LibraryItem, type NewItem } from './library.svelte';
 import { curveFromFiles, fetchCurve, fetchExampleCurve, type Example, type LoadedCurve } from './loading';
 import type { Setup } from './setup.svelte';
-import type { Curve, NamedCurve } from './types';
+import type { Curve, CurveMeta, NamedCurve } from './types';
 
 /** The search id of a database measurement, so the list knows it's on the graph. */
 export function databaseEntryId(measurement: number): string {
@@ -163,13 +164,19 @@ export class Sources {
 		});
 	}
 
-	/** One measurement from the database, left and right averaged, credited to who made it. */
-	private async measurementItem(product: ProductSummary, info: MeasurementInfo): Promise<NewItem> {
-		const name = `${productName(product)}${info.sample ? `, ${info.sample}` : ''} (${info.measurer})`;
+	/** One measurement's curve, left and right averaged, with the id of the DF it comes off by. */
+	private async measurementCurve(info: MeasurementInfo, name: string): Promise<{ curve: Curve; df: string | null; channelCount: number }> {
 		const { channels, df } = await this.database.curves(info.measurement);
 		const curve = channels.length > 1 ? averageCurves(channels) : channels[0];
 		curve.meta = { ...channels[0].meta, name, channel: channels.length > 1 ? 'average' : channels[0].meta.channel };
-		const averaged = channels.length > 1 || info.average;
+		return { curve, df, channelCount: channels.length };
+	}
+
+	/** One measurement from the database, left and right averaged, credited to who made it. */
+	private async measurementItem(product: ProductSummary, info: MeasurementInfo): Promise<NewItem> {
+		const name = `${productName(product)}${info.sample ? `, ${info.sample}` : ''} (${info.measurer})`;
+		const { curve, df, channelCount } = await this.measurementCurve(info, name);
+		const averaged = channelCount > 1 || info.average;
 		const note = `${info.label}${averaged ? ', left and right averaged' : ''}`;
 		return {
 			kind: 'curve',
@@ -188,17 +195,34 @@ export class Sources {
 		await this.fetching(id, productName(product), async () => this.library.add(await this.measurementItem(product, info)));
 	}
 
-	/** A product's measurements that have a DF, faint, plus an expression averaging them. */
+	/** A product's measurements as one band: their average in the middle, one standard deviation
+	 *  either side. Each comes off by its own DF and is leveled first, so rigs and loudness line up. */
 	async addAverage(product: ProductSummary, measurements: MeasurementInfo[]): Promise<void> {
 		const name = productName(product);
 		await this.fetching(`average-${product.product}`, name, async () => {
-			const items = await Promise.all(averageable(measurements).map((info) => this.measurementItem(product, info)));
-			const added: LibraryItem[] = items.map((item) => this.library.add({ ...item, display: 'faint' }));
-			this.library.add({ kind: 'expression', name: `${name}, average of ${added.length}`, expression: `avg(${tagList(added.map((item) => item.tag))})` });
+			const used = averageable(measurements);
+			const curves = await Promise.all(used.map((info) => this.measurementCurve(info, name)));
+			const { average, spread } = averageAndSpread(curves.map(({ curve, df }) => this.leveledWithoutDf(curve, df)));
+			const meta: CurveMeta = { ...curves[0].curve.meta, rig: 'other', domain: 'compensated', channel: 'average', source: '', measurer: '', date: '' };
+			const note = `The average of ${plural(used.length, 'measurement')}, each with its own DF off, plus and minus one standard deviation`;
+			const side = (sign: number): LoadedCurve => ({
+				curve: { frequencies: [...DISPLAY_GRID], values: average.map((value, index) => value + sign * spread[index]), meta, history: [] },
+				note,
+				warnings: [],
+			});
+			this.library.add({ kind: 'bounds', name: `${name}, ${plural(used.length, 'measurement')}`, upper: side(1), lower: side(-1), df: NO_COMPENSATION });
 		});
 	}
 
-	/** A product's one usable measurement, or the usable ones faint with their average. */
+	/** A curve on the display grid with its DF off, leveled from 200 Hz to 2 kHz. */
+	private leveledWithoutDf(curve: Curve, df: string | null): number[] {
+		const field = this.setup.compensations.find((compensation) => compensation.id === df)?.curve;
+		const values = resample(curve.frequencies, curve.values);
+		const compensated = field ? subtract(values, resample(field.frequencies, field.values)) : values;
+		return shift(compensated, -levelOf(compensated));
+	}
+
+	/** A product's one usable measurement, or the usable ones as a band around their average. */
 	async addProduct(product: ProductSummary): Promise<void> {
 		const detail = this.database.product(product.product);
 		if (!detail) return;

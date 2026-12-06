@@ -1,4 +1,4 @@
-// Numbers typed into fields.
+// Numbers typed into fields, and counts written out.
 
 /** The number typed, or null for blank or anything that isn't one. */
 export function numberOrNull(text: string): number | null {
@@ -18,4 +18,9 @@ export function numberList(text: string): number[] {
 export function decibelText(value: number): string {
 	const rounded = Math.round(value * 10) / 10 || 0;
 	return `${rounded > 0 ? '+' : ''}${rounded.toFixed(1)} dB`;
+}
+
+/** A count with its word, like "1 measurement" or "3 measurements". */
+export function plural(count: number, word: string): string {
+	return `${count} ${word}${count === 1 ? '' : 's'}`;
 }

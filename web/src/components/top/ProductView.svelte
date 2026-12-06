@@ -1,6 +1,7 @@
 <script lang="ts">
 	// One product from the database and every measurement of it, to add one or their average.
 	// It shows inside the search results and the Sounds like panel.
+	import { plural } from '../../lib/numberText';
 	import IconButton from '../../ui/IconButton.svelte';
 	import Icon from '../../ui/Icon.svelte';
 	import Badge from '../../ui/Badge.svelte';
@@ -18,10 +19,6 @@
 		guessed: null,
 		unknown: { text: 'Raw', tone: 'warning' },
 	};
-
-	function plural(count: number, word: string): string {
-		return `${count} ${word}${count === 1 ? '' : 's'}`;
-	}
 </script>
 
 {#if detail}
@@ -38,8 +35,8 @@
 					disabled={averaging}
 					onclick={() => sources.addAverage(detail, detail.measurement_list)}
 					title={toAverage.length < detail.measurements
-						? `Adds the ${toAverage.length} measurements with a DF faint, and an expression curve averaging them. The rest have no DF to compensate them with.`
-						: 'Adds every measurement faint, and an expression curve averaging them'}
+						? `Adds a band around the average of the ${toAverage.length} measurements with a DF, one standard deviation either side. The rest have no DF to compensate them with.`
+						: 'Adds a band around the average of every measurement, one standard deviation either side'}
 				>
 					{averaging ? 'Adding' : `Average ${toAverage.length}`}
 				</button>

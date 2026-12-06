@@ -117,3 +117,12 @@ export function fillGaps(values: number[]): number[] {
 	let last = values[firstReal];
 	return values.map((value) => (Number.isFinite(value) ? (last = value) : last));
 }
+
+/** The average of several curves at each point, and how far they spread around it, as their
+ *  standard deviation. */
+export function averageAndSpread(curves: number[][]): { average: number[]; spread: number[] } {
+	const count = curves.length;
+	const average = curves[0].map((_, index) => curves.reduce((sum, curve) => sum + curve[index], 0) / count);
+	const spread = average.map((mean, index) => Math.sqrt(curves.reduce((sum, curve) => sum + (curve[index] - mean) ** 2, 0) / count));
+	return { average, spread };
+}
