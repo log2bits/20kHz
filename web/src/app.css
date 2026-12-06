@@ -330,7 +330,8 @@ button {
 	margin: 0 4px;
 	background: var(--line);
 }
-/* A small round button at a row's end, as tall as a pill. */
+/* A small icon at a row's end, as tall as a pill, with no circle or box around it. Hover
+   brightens it and a pressed one, like a pin, turns the accent color. */
 .row-button {
 	display: grid;
 	place-items: center;
@@ -338,18 +339,14 @@ button {
 	height: var(--pill-height);
 	padding: 0;
 	border-color: transparent;
-	border-radius: 50%;
-	corner-shape: round;
 	background: transparent;
 	color: var(--faint);
 }
 .row-button:hover:not(:disabled) {
-	border-color: var(--line);
+	background: transparent;
 	color: var(--text);
 }
 .row-button[aria-pressed='true'] {
-	border-color: var(--selected-border);
-	background: var(--selected);
 	color: var(--accent);
 }
 .row-button svg {
