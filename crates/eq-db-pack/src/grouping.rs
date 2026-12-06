@@ -27,6 +27,8 @@ const AUTOEQ: &str = "autoeq";
 const REHOSTS: &[&str] = &[PEQDB, AUTOEQ];
 /// A re-hosted curve this close to another source's curve of the same product is that curve.
 const DUPLICATE_RMS_DB: f32 = 0.5;
+/// The rig id the scraper gives a curve when its site doesn't say.
+const UNKNOWN_RIG: &str = "unknown";
 /// Models of one brand this close in shape with similar names are flagged for review.
 const REVIEW_RMS_DB: f32 = 0.6;
 
@@ -63,6 +65,8 @@ pub struct Grouped {
 	pub shapes: Vec<Option<Vec<f32>>>,
 	pub family_count: usize,
 	pub dropped_copies: usize,
+	/// Of those, re-hosted copies that gave way to the measurer's own site on the same rig.
+	pub superseded_copies: BTreeMap<String, usize>,
 	family_keys: Vec<String>,
 	family_names: Vec<String>,
 	family_measurements: Vec<usize>,
@@ -134,7 +138,7 @@ pub fn group(records: &[Record], curves: &[[Option<Vec<f32>>; 3]], sites: &[Site
 		.collect();
 
 	let before = entries.len();
-	drop_rehost_copies(&mut entries, records);
+	let superseded_copies = drop_rehost_copies(&mut entries, records);
 	let dropped_copies = before - entries.len();
 
 	let brand_names =
@@ -317,6 +321,7 @@ pub fn group(records: &[Record], curves: &[[Option<Vec<f32>>; 3]], sites: &[Site
 		shapes,
 		family_count: family_keys.len(),
 		dropped_copies,
+		superseded_copies,
 		family_keys,
 		family_names,
 		family_measurements,
@@ -452,26 +457,49 @@ fn is_direct(record: &Record) -> bool {
 }
 
 /// Drops a re-hosted measurement when a source ranked before it has the same product with a
-/// curve this close. peqDB and AutoEQ re-host many measurers who also run their own site.
-fn drop_rehost_copies(entries: &mut Vec<Entry>, records: &[Record]) {
+/// curve this close, or when the same measurer has the product on their own site on the same
+/// rig. peqDB and AutoEQ re-host many measurers who also run their own site, and a copy taken
+/// before the measurer revised a result no longer matches it. Returns how many of the second
+/// kind went, by measurer.
+fn drop_rehost_copies(entries: &mut Vec<Entry>, records: &[Record]) -> BTreeMap<String, usize> {
 	let shapes: Vec<Vec<f32>> = entries.iter().map(|entry| similar::shape_of(&entry.average)).collect();
 	let ranks: Vec<usize> = entries.iter().map(|entry| rehost_rank(&records[entry.record])).collect();
+	let measurers: Vec<String> = entries.iter().map(|entry| measurer_key(&records[entry.record].measurer)).collect();
 	let mut by_product: HashMap<&str, Vec<usize>> = HashMap::new();
 	for (index, entry) in entries.iter().enumerate() {
 		by_product.entry(entry.product_key.as_str()).or_default().push(index);
 	}
+	let same_take = |index: usize, other: usize| {
+		let (record, other_record) = (&records[entries[index].record], &records[entries[other].record]);
+		ranks[other] == 0 && measurers[other] == measurers[index] && record.rig != UNKNOWN_RIG && record.rig == other_record.rig
+	};
+	let mut superseded: BTreeMap<String, usize> = BTreeMap::new();
 	let keep: Vec<bool> = entries
 		.iter()
 		.enumerate()
 		.map(|(index, entry)| {
-			ranks[index] == 0
-				|| !by_product[entry.product_key.as_str()]
-					.iter()
-					.any(|&other| ranks[other] < ranks[index] && rms_difference(&shapes[index], &shapes[other]) < DUPLICATE_RMS_DB)
+			if ranks[index] == 0 {
+				return true;
+			}
+			let same_product = &by_product[entry.product_key.as_str()];
+			if same_product.iter().any(|&other| ranks[other] < ranks[index] && rms_difference(&shapes[index], &shapes[other]) < DUPLICATE_RMS_DB) {
+				return false;
+			}
+			if same_product.iter().any(|&other| same_take(index, other)) {
+				*superseded.entry(records[entry.record].measurer.clone()).or_default() += 1;
+				return false;
+			}
+			true
 		})
 		.collect();
 	let mut flags = keep.into_iter();
 	entries.retain(|_| flags.next().unwrap());
+	superseded
+}
+
+/// A measurer's name as different sources spell it: "RTINGS", "Rtings" and "rtings" match.
+fn measurer_key(name: &str) -> String {
+	name.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_lowercase()
 }
 
 fn rms_difference(a: &[f32], b: &[f32]) -> f32 {
@@ -618,6 +646,52 @@ mod tests {
 		assert!(!names_nearly_match("aria", "aria2"));
 		assert!(!names_nearly_match("hd650", "hd800"));
 		assert!(!names_nearly_match("s8", "s8pro"));
+	}
+
+	fn entry_of(record: usize, records: &[Record], average: Vec<f32>) -> Entry {
+		let brands = Brands::new(std::iter::empty());
+		let name = naming::parse(&records[record].model, "", &brands);
+		Entry {
+			record,
+			family_key: format!("{}/{}", name.brand_key(), name.model_key()),
+			product_key: "anker/lifeq20|".to_string(),
+			site_key: (records[record].source.clone(), records[record].folder.clone()),
+			category: Category::Headphones,
+			name,
+			average,
+		}
+	}
+
+	fn record_from(source: &str, measurer: &str, rig: &str) -> Record {
+		Record {
+			source: source.to_string(),
+			measurer: measurer.to_string(),
+			folder: "/".to_string(),
+			rig: rig.to_string(),
+			rig_label: String::new(),
+			model: "Anker Soundcore Life Q20".to_string(),
+			brand: String::new(),
+			channels: BTreeMap::new(),
+			url: String::new(),
+			category: None,
+		}
+	}
+
+	#[test]
+	fn a_measurers_own_site_wins_over_their_older_copy_on_the_same_rig() {
+		let records = [
+			record_from("rtings", "RTINGS", "bk-5128"),
+			record_from(AUTOEQ, "Rtings", "bk-5128"),
+			record_from(AUTOEQ, "rtings", "hms-ii3"),
+			record_from(AUTOEQ, "oratory1990", "bk-5128"),
+		];
+		let current: Vec<f32> = (0..eq_db::grid::GRID_POINTS).map(|point| (point as f32 / 40.0).sin() * 6.0).collect();
+		let revised: Vec<f32> = current.iter().map(|value| -value).collect();
+		let mut entries: Vec<Entry> = (0..records.len()).map(|record| entry_of(record, &records, if record == 0 { current.clone() } else { revised.clone() })).collect();
+		let superseded = drop_rehost_copies(&mut entries, &records);
+		let kept: Vec<usize> = entries.iter().map(|entry| entry.record).collect();
+		assert_eq!(kept, [0, 2, 3], "another rig or another measurer stays");
+		assert_eq!(superseded.get("Rtings"), Some(&1));
 	}
 
 	#[test]
