@@ -1,0 +1,111 @@
+<script lang="ts">
+	// The curves on the graph, floating over its corner. Clicking one opens its settings. During
+	// a search preview it fades back and names the preview's lines instead.
+	import CurvePopover from './CurvePopover.svelte';
+	import Popover from '../ui/Popover.svelte';
+	import Swatch from '../ui/Swatch.svelte';
+	import Icon from '../ui/Icon.svelte';
+	import { CURVE_FILE_TYPES } from '../../lib/loading';
+	import type { Library } from '../../lib/library.svelte';
+	import type { Sources } from '../../lib/sources.svelte';
+	import type { NamedCurve } from '../../lib/types';
+	import type { ShownPreview } from './scene';
+
+	let { library, sources, compensations, preview }: { library: Library; sources: Sources; compensations: NamedCurve[]; preview: ShownPreview | null } = $props();
+
+	let openId = $state<string | null>(null);
+	let anchor = $state<HTMLElement | null>(null);
+	let fileInput = $state<HTMLInputElement | null>(null);
+	const openItem = $derived(library.items.find((item) => item.id === openId));
+	let popoverOpen = $state(false);
+
+	function openSettings(id: string, event: MouseEvent) {
+		anchor = event.currentTarget as HTMLElement;
+		openId = id;
+		popoverOpen = true;
+	}
+
+	$effect(() => {
+		if (!popoverOpen) openId = null;
+	});
+
+	const highlightedName = $derived(preview && preview.highlighted !== null ? (preview.measurers.get(preview.highlighted) ?? null) : null);
+</script>
+
+<div class="legend" class:dimmed={preview !== null}>
+	{#each library.items as item (item.id)}
+		<button class="item" class:open={item.id === openId} onclick={(event) => openSettings(item.id, event)}>
+			<Swatch color={library.colorOf(item)} dashed={item.id === library.eq.targetId} band={item.kind === 'bounds'} />
+			<span class="name">{item.name}</span>
+			{#if item.display !== 'solid'}<span class="quiet">{item.display}</span>{/if}
+		</button>
+	{/each}
+	<button class="item add" onclick={() => fileInput?.click()}><Icon name="file" size={14} />Add a file</button>
+	<input bind:this={fileInput} type="file" multiple accept={CURVE_FILE_TYPES} hidden onchange={(event) => sources.addFiles([...(event.currentTarget.files ?? [])])} />
+</div>
+
+{#if preview}
+	<div class="legend preview-key">
+		{#if preview.curves.average}
+			<div class="item"><Swatch color="var(--preview)" thick /><span>{preview.name}</span><span class="quiet">average</span></div>
+		{/if}
+		{#if highlightedName}
+			<div class="item"><Swatch color="var(--preview-picked)" /><span>{highlightedName}</span><span class="quiet">hovered</span></div>
+		{/if}
+		<div class="item"><Swatch color="var(--preview-line)" /><span class="quiet">{preview.curves.measurements.length} measurements</span></div>
+	</div>
+{/if}
+
+<Popover bind:open={popoverOpen} {anchor} label="Curve settings" width={320}>
+	{#if openItem}<CurvePopover item={openItem} {library} {compensations} />{/if}
+</Popover>
+
+<style>
+	.legend {
+		position: absolute;
+		left: 16px;
+		top: 16px;
+		z-index: 2;
+		display: flex;
+		flex-direction: column;
+		max-width: 340px;
+		padding: 5px 0;
+		background: var(--surface-1);
+		border: 1px solid var(--line-soft);
+		border-radius: 5px;
+		font-size: 13.5px;
+		transition: opacity 120ms ease;
+	}
+	.dimmed {
+		opacity: 0.35;
+	}
+	.preview-key {
+		left: auto;
+		right: 56px;
+	}
+	.item {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: 28px;
+		padding: 0 10px;
+		border: 0;
+		background: none;
+		text-align: left;
+	}
+	button.item:hover,
+	.open {
+		background: var(--surface-picked);
+	}
+	.name {
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.quiet {
+		color: var(--text-quiet);
+	}
+	.add {
+		color: var(--text-quiet);
+	}
+</style>

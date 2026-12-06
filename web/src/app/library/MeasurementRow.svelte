@@ -1,0 +1,113 @@
+<script lang="ts">
+	// One measurement of a product: who measured it and how far to trust its DF. The rest is
+	// behind the (i). Hovering picks its line out of the preview, and + adds just this one.
+	import DfMark from '../ui/DfMark.svelte';
+	import Icon from '../ui/Icon.svelte';
+	import Popover from '../ui/Popover.svelte';
+	import Swatch from '../ui/Swatch.svelte';
+	import { dfStatus, productName, type MeasurementInfo, type ProductDetail } from '../../lib/database.svelte';
+	import { databaseEntryId, type Sources } from '../../lib/sources.svelte';
+	import type { Library } from '../../lib/library.svelte';
+	import type { Preview } from './preview.svelte';
+
+	let { product, info, library, sources, preview }: { product: ProductDetail; info: MeasurementInfo; library: Library; sources: Sources; preview: Preview } = $props();
+
+	let infoButton = $state<HTMLButtonElement | null>(null);
+	let showInfo = $state(false);
+
+	const added = $derived(library.items.find((item) => item.catalogId === databaseEntryId(info.measurement)));
+	const loading = $derived(sources.loading.includes(databaseEntryId(info.measurement)));
+	const highlighted = $derived(preview.highlighted === info.measurement && preview.shown?.product.product === product.product);
+	const status = $derived(dfStatus(info));
+	const channels = $derived(info.average ? 'Left and right averaged by the source' : [info.left && 'left', info.right && 'right'].filter(Boolean).join(' and ') || 'Not given');
+</script>
+
+<div class="row" class:highlighted role="listitem" onpointerenter={() => preview.hover(product, info.measurement)}>
+	<span class="lead">
+		{#if added}<Swatch color={library.colorOf(added)} />{:else if highlighted}<Swatch color="var(--preview-picked)" />{/if}
+	</span>
+	<span class="name">{info.measurer || info.site}</span>
+	<DfMark {status} />
+	<button bind:this={infoButton} class="bare-icon" class:open={showInfo} aria-label="About this measurement" onclick={() => (showInfo = !showInfo)}><Icon name="info" size={15} /></button>
+	{#if added}
+		<span></span>
+	{:else}
+		<button class="bare-icon add" disabled={loading} aria-label="Add {info.measurer}'s {productName(product)}" title="Add {info.measurer}'s {productName(product)}" onclick={() => sources.addMeasurement(product, info)}>
+			<Icon name="plus" size={14} />
+		</button>
+	{/if}
+</div>
+
+<Popover bind:open={showInfo} anchor={infoButton} label="About this measurement" width={300}>
+	<div class="title">{info.measurer || info.site}</div>
+	<dl>
+		<dt>Site</dt><dd>{info.site}</dd>
+		<dt>Rig</dt><dd>{info.rig}</dd>
+		{#if info.sample}<dt>Unit</dt><dd>{info.sample}</dd>{/if}
+		<dt>Channels</dt><dd>{channels}</dd>
+		<dt>Listed as</dt><dd>{info.label}</dd>
+	</dl>
+	<p class="df"><DfMark {status} /><span>{status.text}</span></p>
+	{#if info.url}<a href={info.url} target="_blank" rel="noreferrer">Open on {info.site}</a>{/if}
+</Popover>
+
+<style>
+	.row {
+		display: grid;
+		grid-template-columns: 18px minmax(0, 1fr) 16px 16px 16px;
+		align-items: center;
+		column-gap: 10px;
+		height: var(--row-height);
+		margin: 0 6px;
+		padding: 0 16px 0 30px;
+		border-radius: 4px;
+		font-size: 13.5px;
+	}
+	.row:hover,
+	.highlighted {
+		background: var(--surface-hover);
+	}
+	.lead {
+		display: flex;
+	}
+	.name {
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.add {
+		color: var(--text-off);
+	}
+	.row:hover .add {
+		color: var(--text-main);
+	}
+	.open {
+		color: var(--text-main);
+	}
+	.title {
+		font-weight: 600;
+		margin-bottom: 6px;
+	}
+	dl {
+		display: grid;
+		grid-template-columns: 76px minmax(0, 1fr);
+		row-gap: 4px;
+		column-gap: 10px;
+		margin: 0;
+	}
+	dt {
+		color: var(--text-quiet);
+	}
+	dd {
+		margin: 0;
+	}
+	.df {
+		display: flex;
+		gap: 8px;
+		margin: 10px 0 8px;
+		padding-top: 8px;
+		border-top: 1px solid var(--line-strong);
+		color: var(--text-quiet);
+		line-height: 1.4;
+	}
+</style>

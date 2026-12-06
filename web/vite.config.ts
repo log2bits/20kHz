@@ -39,6 +39,7 @@ export default defineConfig({
 		rollupOptions: {
 			input: {
 				main: join(import.meta.dirname, 'index.html'),
+				next: join(import.meta.dirname, 'next.html'),
 				diffuseFields: join(import.meta.dirname, 'diffuse-fields.html'),
 			},
 		},

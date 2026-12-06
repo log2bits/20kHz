@@ -1,0 +1,87 @@
+// What the Compare graph draws: every curve on the graph as drawn, against the flat reference
+// if one is picked, with a search preview on top and the rest dimmed or hidden under it.
+
+import type { Band, Series } from '../../components/Graph.svelte';
+import { DISPLAY_GRID, fillGaps, subtract } from '../../lib/curveMath';
+import type { Display, Library } from '../../lib/library.svelte';
+import type { ProductPreview } from '../../lib/sources.svelte';
+import type { PreviewBackdrop } from '../library/preview.svelte';
+
+/** A faint curve sits back behind the others, like one that goes into an average. */
+const FAINT_OPACITY = 0.22;
+/** The curves on the graph while the search previews a product over them. */
+const DIMMED_OPACITY = 0.22;
+const LINE_WIDTH = 2.6;
+const TARGET_WIDTH = 2.2;
+const PREVIEW_LINE = { color: 'var(--preview-line)', width: 1, opacity: 0.7 };
+const PREVIEW_PICKED = { color: 'var(--preview-picked)', width: 1.75 };
+const PREVIEW_AVERAGE = { color: 'var(--preview)', width: 2.75 };
+/** The graph shows at least this range, and grows in whole steps past it. */
+const BASE_DOMAIN_DB: [number, number] = [-20, 20];
+const DOMAIN_STEP_DB = 5;
+const NOTHING = DISPLAY_GRID.map(() => NaN);
+
+export interface ShownPreview {
+	name: string;
+	curves: ProductPreview;
+	highlighted: number | null;
+	backdrop: PreviewBackdrop;
+	/** Who measured each measurement, by its id. */
+	measurers: Map<number, string>;
+}
+
+export interface Scene {
+	series: Series[];
+	bands: Band[];
+}
+
+const opacityOf = (display: Display) => (display === 'faint' ? FAINT_OPACITY : 1);
+
+export function compareScene(library: Library, preview: ShownPreview | null): Scene {
+	const flat = library.items.find((item) => item.id === library.flatId);
+	const reference = flat ? fillGaps(library.drawn.get(flat.id)?.values ?? NOTHING) : null;
+	const relative = (values: number[]) => (reference ? subtract(values, reference) : values);
+	const backdropOpacity = preview ? DIMMED_OPACITY : 1;
+	const backdropHidden = preview?.backdrop === 'hide';
+
+	const series: Series[] = [];
+	const bands: Band[] = [];
+	for (const item of library.items) {
+		const drawn = library.drawn.get(item.id) ?? { values: NOTHING };
+		const hidden = item.display === 'hidden' || backdropHidden;
+		const opacity = opacityOf(item.display) * backdropOpacity;
+		const color = library.colorOf(item);
+		if (drawn.upper && drawn.lower) {
+			bands.push({ id: item.id, label: item.name, upper: relative(drawn.upper), lower: relative(drawn.lower), color, hidden, opacity });
+			continue;
+		}
+		const isTarget = item.id === library.eq.targetId;
+		series.push({ id: item.id, label: item.name, color, values: relative(drawn.values), dashed: isTarget, width: isTarget ? TARGET_WIDTH : LINE_WIDTH, hidden, opacity });
+	}
+	if (preview) series.push(...previewSeries(preview, relative));
+	return { series, bands };
+}
+
+function previewSeries({ name, curves, highlighted, measurers }: ShownPreview, relative: (values: number[]) => number[]): Series[] {
+	const labelOf = (measurement: number) => `${name}, ${measurers.get(measurement) ?? 'measurement'}`;
+	const lines: Series[] = curves.measurements
+		.filter(({ measurement }) => measurement !== highlighted)
+		.map(({ measurement, values }) => ({ id: `preview-${measurement}`, label: labelOf(measurement), values: relative(values), ...PREVIEW_LINE }));
+	const picked = curves.measurements.find(({ measurement }) => measurement === highlighted);
+	if (picked) lines.push({ id: `preview-${picked.measurement}`, label: labelOf(picked.measurement), values: relative(picked.values), ...PREVIEW_PICKED });
+	if (curves.average) lines.push({ id: 'preview-average', label: `${name} average`, values: relative(curves.average), ...PREVIEW_AVERAGE });
+	return lines;
+}
+
+/** The base range, grown in whole steps to fit anything shown past it. */
+export function fittedDomain({ series, bands }: Scene): [number, number] {
+	let [low, high] = BASE_DOMAIN_DB;
+	const include = (value: number) => {
+		if (!Number.isFinite(value)) return;
+		low = Math.min(low, Math.floor(value / DOMAIN_STEP_DB) * DOMAIN_STEP_DB);
+		high = Math.max(high, Math.ceil(value / DOMAIN_STEP_DB) * DOMAIN_STEP_DB);
+	};
+	for (const each of series) if (!each.hidden) each.values.forEach(include);
+	for (const band of bands) if (!band.hidden) [...band.upper, ...band.lower].forEach(include);
+	return [low, high];
+}

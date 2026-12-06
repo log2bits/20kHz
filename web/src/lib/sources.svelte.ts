@@ -4,7 +4,7 @@
 import { compensationEntries, databaseTargetEntries, type CatalogEntry } from './catalog';
 import { deviceMode } from './deviceMode.svelte';
 import { averageCurves } from './core';
-import { averageOf, DISPLAY_GRID, levelOf, resample, shift, subtract } from './curveMath';
+import { applySmoothing, averageOf, DISPLAY_GRID, levelOf, resample, shift, subtract } from './curveMath';
 import {
 	dfStatus,
 	targetDfStatus,
@@ -15,10 +15,11 @@ import {
 	productName,
 	type MeasurementInfo,
 	type ProductCategory,
+	type ProductDetail,
 	type ProductSummary,
 } from './database.svelte';
 import { plural } from './numberText';
-import { NO_COMPENSATION, type Library, type LibraryItem, type NewItem } from './library.svelte';
+import { DEFAULT_SMOOTHING, NO_COMPENSATION, type Library, type LibraryItem, type NewItem } from './library.svelte';
 import { curveFromFiles, fetchCurve, fetchExampleCurve, type Example, type LoadedCurve } from './loading';
 import type { Setup } from './setup.svelte';
 import type { Curve, CurveMeta, DeviceKind, NamedCurve, RigConversion } from './types';
@@ -29,6 +30,14 @@ const PERCENT = 100;
 /** The search id of a database measurement, so the list knows it's on the graph. */
 export function databaseEntryId(measurement: number): string {
 	return `db-${measurement}`;
+}
+
+/** A product's measurements as the graph draws them, for a look before adding any. */
+export interface ProductPreview {
+	product: number;
+	measurements: { measurement: number; values: number[] }[];
+	/** What adding the product puts on the graph. Null when it has one usable measurement. */
+	average: number[] | null;
 }
 
 function errorText(error: unknown): string {
@@ -48,6 +57,8 @@ export class Sources {
 		...compensationEntries(this.setup.compensations),
 		...this.catalog,
 	]);
+
+	private previews = new Map<string, ProductPreview>();
 
 	/** The search id of the preference bounds the device mode put on the graph. */
 	private preferenceBoundsId: string | null = null;
@@ -269,6 +280,29 @@ export class Sources {
 			const source: LoadedCurve = { curve: { frequencies: [...DISPLAY_GRID], values: average, meta, history: [] }, note, warnings: [] };
 			this.library.add({ kind: 'curve', name: `${name}, ${plural(used.length, 'measurement')}`, source, df: NO_COMPENSATION, average: { measurements: used.length, sites: new Set(used.map((info) => info.site)).size, converted, inReference } });
 		});
+	}
+
+	/** Every measurement of a product as the graph would draw it, DF off, leveled and smoothed,
+	 *  with the average that adding the product puts on the graph. Kept per product, so hovering
+	 *  back over one is instant. */
+	async previewOf(product: ProductDetail): Promise<ProductPreview> {
+		const convert = this.library.convertToReference;
+		const key = `${product.product}-${convert}`;
+		const kept = this.previews.get(key);
+		if (kept) return kept;
+		const name = productName(product);
+		const curves = await Promise.all(product.measurement_list.map((info) => this.measurementCurve(info, name)));
+		const leveled = curves.map(({ curve, df }) => this.leveledWithoutDf(curve, df, convert));
+		const used = new Set(averageable(product.measurement_list).map((info) => info.measurement));
+		const averaged = leveled.filter((_, index) => used.has(product.measurement_list[index].measurement));
+		const smoothed = (values: number[]) => applySmoothing(values, DEFAULT_SMOOTHING);
+		const preview: ProductPreview = {
+			product: product.product,
+			measurements: leveled.map((values, index) => ({ measurement: product.measurement_list[index].measurement, values: smoothed(values) })),
+			average: averaged.length > 1 ? smoothed(averageOf(averaged)) : null,
+		};
+		this.previews.set(key, preview);
+		return preview;
 	}
 
 	/** A curve on the display grid with its DF off, leveled from 200 Hz to 2 kHz. */

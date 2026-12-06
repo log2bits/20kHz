@@ -21,7 +21,7 @@ export const CUSTOM_COMPENSATION = 'custom';
 /** 1/N octave, 0 for none, or psychoacoustic like REW's. */
 export const SMOOTHING_CHOICES: Smoothing[] = [0, 3, 6, 12, 24, 48, PSYCHOACOUSTIC];
 /** Light enough to keep every real feature, enough to take the measurement noise off. */
-const DEFAULT_SMOOTHING = 24;
+export const DEFAULT_SMOOTHING = 24;
 
 /** Bounds pull the EQ toward their middle. */
 export type Display = 'solid' | 'faint' | 'hidden';

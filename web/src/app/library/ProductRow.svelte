@@ -1,0 +1,92 @@
+<script lang="ts">
+	// A product in the results. Hovering previews all its measurements and their average, + adds
+	// the average, and opening it lists the measurements to pick from.
+	import Icon from '../ui/Icon.svelte';
+	import Swatch from '../ui/Swatch.svelte';
+	import MeasurementRow from './MeasurementRow.svelte';
+	import { productName, type MeasurementDb, type ProductSummary } from '../../lib/database.svelte';
+	import { averageable, type Sources } from '../../lib/sources.svelte';
+	import type { Library } from '../../lib/library.svelte';
+	import type { Preview } from './preview.svelte';
+
+	let { product, database, library, sources, preview }: { product: ProductSummary; database: MeasurementDb; library: Library; sources: Sources; preview: Preview } = $props();
+
+	let open = $state(false);
+	const detail = $derived(database.product(product.product));
+	const previewing = $derived(preview.shown?.product.product === product.product);
+	const usable = $derived(detail ? averageable(detail.measurement_list).length : 0);
+	const loading = $derived(sources.loading.includes(`average-${product.product}`));
+	const addLabel = $derived(usable > 1 ? `Add the average of ${usable} measurements` : `Add ${productName(product)}`);
+	const shownName = $derived(product.variant ? `${product.model} (${product.variant})` : product.model);
+</script>
+
+<div class="product" class:previewing role="listitem" onpointerenter={() => detail && preview.hover(detail)}>
+	<button class="name" aria-expanded={open} onclick={() => (open = !open)}>
+		<span class="chevron"><Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} /></span>
+		<span class="model" class:open>{shownName}</span>
+		{#if previewing && preview.shown?.curves.average}
+			<Swatch color="var(--preview)" thick /><span class="average">average</span>
+		{/if}
+	</button>
+	<span class="numbers count">{product.measurements}</span>
+	<button class="bare-icon add" disabled={loading} aria-label={addLabel} title={addLabel} onclick={() => sources.addProduct(product)}><Icon name="plus" size={14} /></button>
+</div>
+{#if open && detail}
+	<div role="list">
+		{#each detail.measurement_list as info (info.measurement)}
+			<MeasurementRow product={detail} {info} {library} {sources} {preview} />
+		{/each}
+	</div>
+{/if}
+
+<style>
+	.product {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto 16px;
+		align-items: center;
+		column-gap: 10px;
+		height: 32px;
+		margin: 0 6px;
+		padding-right: 16px;
+		border-radius: 4px;
+	}
+	.product:hover,
+	.previewing {
+		background: var(--surface-picked);
+	}
+	.name {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-width: 0;
+		height: 100%;
+		padding: 0 0 0 10px;
+		border: 0;
+		background: none;
+		text-align: left;
+	}
+	.chevron {
+		color: var(--text-quiet);
+	}
+	.model {
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.model.open {
+		font-weight: 600;
+	}
+	.average {
+		color: var(--text-quiet);
+		font-size: 13px;
+	}
+	.count {
+		color: var(--text-quiet);
+	}
+	.add {
+		color: var(--text-off);
+	}
+	.product:hover .add {
+		color: var(--text-main);
+	}
+</style>

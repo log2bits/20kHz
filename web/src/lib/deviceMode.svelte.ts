@@ -1,4 +1,4 @@
-// What's being compared: IEMs, headphones, or speakers and anything else. It picks what the
+// What's being compared: in-ears, headphones, or speakers and anything else. It picks what the
 // search finds, how an upload is read and which preference bounds go on the graph. Speakers
 // leave the headphone database out entirely. The choice is remembered in this browser.
 
@@ -8,7 +8,7 @@ import type { DeviceKind } from './types';
 export type DeviceMode = 'iem' | 'headphones' | 'speakers';
 
 export const DEVICE_MODE_CHOICES: { value: DeviceMode; label: string; title: string }[] = [
-	{ value: 'iem', label: 'IEMs', title: 'IEMs and earbuds, with the measurement database' },
+	{ value: 'iem', label: 'In-ear', title: 'In-ear monitors (IEMs) and earbuds, with the measurement database' },
 	{ value: 'headphones', label: 'Headphones', title: 'Over-ear and on-ear headphones, with the measurement database' },
 	{ value: 'speakers', label: 'Speakers', title: "Speakers or anything else, from your own files. The headphone database and its analysis stay out of it." },
 ];

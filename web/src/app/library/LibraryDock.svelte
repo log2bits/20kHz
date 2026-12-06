@@ -1,0 +1,122 @@
+<script lang="ts">
+	// The library: what you're listening on, a search, and what it finds. Hovering a product
+	// previews it on the graph, and the + on any row adds it.
+	import BrandGroupView from './BrandGroup.svelte';
+	import EntryRow from './EntryRow.svelte';
+	import ModeSwitch from './ModeSwitch.svelte';
+	import SearchField from './SearchField.svelte';
+	import SwitchPrompt from './SwitchPrompt.svelte';
+	import { allBrands, entrySections, otherMatches, productGroups } from './results';
+	import { deviceMode } from '../../lib/deviceMode.svelte';
+	import { searchText } from '../../lib/searchText';
+	import type { Library } from '../../lib/library.svelte';
+	import type { Sources } from '../../lib/sources.svelte';
+	import type { Preview } from './preview.svelte';
+
+	const PLACEHOLDERS = {
+		headphones: 'Search headphones, brands, targets',
+		iem: 'Search in-ears, brands, targets',
+		speakers: 'Search targets',
+	};
+	const MODE_NOUNS = { headphones: 'headphones', iem: 'in-ear' };
+
+	let { library, sources, preview }: { library: Library; sources: Sources; preview: Preview } = $props();
+
+	let query = $state('');
+	/** A query whose switch prompt was turned down, so it stays hidden for that query. */
+	let stayedFor = $state<string | null>(null);
+
+	const database = $derived(sources.database);
+	const ready = $derived(database.status === 'ready');
+	const deviceKind = $derived(deviceMode.deviceKind);
+	const text = $derived(searchText(query).trim());
+	const browsing = $derived(text === '');
+	/** The search's entries for the mode. Speakers keep only the static index's own. */
+	const entries = $derived(
+		sources.searchEntries.filter((entry) =>
+			deviceKind ? (entry.deviceKind ?? deviceKind) === deviceKind : entry.deviceKind === undefined && entry.databaseTarget === undefined && entry.kind !== 'compensation',
+		),
+	);
+	const groups = $derived(!ready || !deviceKind ? [] : browsing ? allBrands(database, deviceKind) : productGroups(database, text, deviceKind));
+	const sections = $derived(browsing ? [] : entrySections(entries, text));
+	const others = $derived(ready && !browsing ? otherMatches(database, text, deviceKind) : []);
+	const prompt = $derived(groups.length === 0 && others.length > 0 && stayedFor !== text ? others[0] : null);
+	const alsoFound = $derived(groups.length > 0 ? others[0] : undefined);
+	const nothing = $derived(!browsing && groups.length === 0 && sections.length === 0 && !prompt);
+</script>
+
+<aside class="dock" aria-label="Library">
+	<div class="top">
+		<ModeSwitch />
+		<SearchField bind:query placeholder={PLACEHOLDERS[deviceMode.current]} />
+	</div>
+	<div class="results" role="list" onpointerleave={() => preview.clear()}>
+		{#if prompt}
+			<SwitchPrompt match={prompt} query={query.trim()} onstay={() => (stayedFor = text)} />
+		{/if}
+		{#if !ready && deviceKind}
+			<p class="note">{database.status === 'loading' ? 'Loading the database...' : "The measurement database didn't load."}</p>
+		{/if}
+		{#each groups as group (group.brand)}
+			<BrandGroupView {group} {browsing} deviceKind={deviceKind!} {database} {library} {sources} {preview} />
+		{/each}
+		{#if alsoFound && alsoFound.mode !== 'speakers'}
+			<button class="also text-button" onclick={() => deviceMode.set(alsoFound.mode)}>
+				Also {alsoFound.count} {MODE_NOUNS[alsoFound.mode]} matches. Switch to {MODE_NOUNS[alsoFound.mode]}
+			</button>
+		{/if}
+		{#each sections as section (section.kind)}
+			<h3>{section.label}</h3>
+			{#each section.entries as entry (entry.id)}
+				<EntryRow {entry} {library} {sources} />
+			{/each}
+		{/each}
+		{#if nothing}
+			<p class="note">Nothing matches "{query.trim()}".</p>
+		{/if}
+		{#if browsing && !deviceKind}
+			<p class="note">Speakers use your own files. Drop one on the graph, or search for a target.</p>
+		{/if}
+	</div>
+</aside>
+
+<style>
+	.dock {
+		width: 330px;
+		flex: none;
+		display: flex;
+		flex-direction: column;
+		min-height: 0;
+		background: var(--surface-1);
+		border-right: 1px solid var(--line-soft);
+	}
+	.top {
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+		padding: 14px 14px 6px;
+	}
+	.results {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		padding-bottom: 16px;
+	}
+	h3 {
+		margin: 0;
+		padding: 18px 16px 6px;
+		font-size: var(--size-heading);
+		font-weight: 600;
+	}
+	.note {
+		margin: 14px 16px;
+		color: var(--text-quiet);
+		font-size: var(--size-small);
+		line-height: 1.5;
+	}
+	.also {
+		margin: 10px 10px 0;
+		font-size: var(--size-small);
+		text-align: left;
+	}
+</style>
