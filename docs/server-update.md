@@ -2,7 +2,7 @@
 
 `scripts/update-database.sh` does one full update:
 
-1. Scrapes every source for measurements it doesn't have yet: every squig.link site in squig's registry (so new sites come in on their own), headphonedatabase.com, peqDB, AutoEQ and the local folders.
+1. Scrapes every source for measurements it doesn't have yet: every squig.link site in squig's registry (so new sites come in on their own), headphonedatabase.com, peqDB, AutoEQ, RTINGS and the local folders. RTINGS goes at one request a second, so its first run takes about half an hour. After that it only fetches new reviews and rechecks each saved graph once a week.
 2. Fetches every site's targets again, DFs included. They're small, so this is a full fetch each time.
 3. Packs a new database into `<dest>.next`.
 4. Swaps it in only if packing worked. The old one stays as `<dest>.previous` until the next run.

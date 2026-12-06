@@ -264,6 +264,9 @@ fn run() -> Result<(), String> {
 		grouped.family_count,
 		grouped.dropped_copies
 	);
+	for (measurer, count) in &grouped.superseded_copies {
+		eprintln!("  {count} copies of {measurer} gave way to their own site's measurement of the same product");
+	}
 
 	let quantized: Vec<Vec<i16>> = grouped.curves.iter().map(|curve| codec::quantize(curve, options.step)).collect();
 	let layout = BlobLayout { points: GRID_POINTS, step: options.step, curves_per_block: options.curves_per_block };

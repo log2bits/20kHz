@@ -4,7 +4,7 @@
 //   node scrape.js headphonedatabase
 //   node scrape.js autoeq            AutoEQ's measurements, through git
 //   node scrape.js local             folders under scraper/local/, see sources/local.js
-//   node scrape.js rtings            RTINGS graph files, raw, under out/rtings/
+//   node scrape.js rtings            RTINGS, with their permission, see sources/rtings.js
 //   node scrape.js all               every source above plus peqdb
 //   node scrape.js --status          show progress of a run without touching it
 //
@@ -62,14 +62,17 @@ const RUNNERS = {
   peqdb: scrapePeqdb,
   autoeq: scrapeAutoeq,
   local: scrapeLocal,
-  // RTINGS graph files, saved raw under out/rtings/. Not in "all" until they become curves.
   rtings: scrapeRtings,
   // Target/compensation curves (DF, Harman, ...). Ignores the manifest; keeps
   // its own out/targets.jsonl. Run with `node scrape.js targets`.
   targets: (_manifest, options) => scrapeTargets(options),
 };
 
-const ALL_SOURCES = ["squiglink", "headphonedatabase", "peqdb", "autoeq", "local"];
+const ALL_SOURCES = ["squiglink", "headphonedatabase", "peqdb", "autoeq", "local", "rtings"];
+
+// A source that reads another's output waits for it when both run. RTINGS names its curves
+// the way AutoEQ's index does, so AutoEQ's repo should be synced first.
+const WAITS_FOR = { rtings: "autoeq" };
 
 // Print what a run has done so far, read from the files it writes. Safe to call
 // while a scrape is running.
@@ -188,22 +191,24 @@ async function main() {
 
   // Sources are different hosts, so run them at once; each keeps its own rate
   // limiter, and one failing doesn't stop the others.
-  await Promise.all(
-    requested.map(async (name) => {
-      const run = RUNNERS[name];
-      if (!run) {
-        console.error(`unknown source: ${name}`);
-        return;
-      }
-      console.log(`=== ${name} ===`);
-      try {
-        const count = await run(manifest, { ...options, progress });
-        console.log(`${name}: ${count} ${name === "targets" ? "target curves fetched" : "new models"}`);
-      } catch (error) {
-        console.error(`${name} failed: ${error.message}`);
-      }
-    })
-  );
+  const runs = {};
+  const runSource = async (name) => {
+    const run = RUNNERS[name];
+    if (!run) {
+      console.error(`unknown source: ${name}`);
+      return;
+    }
+    if (WAITS_FOR[name] && runs[WAITS_FOR[name]]) await runs[WAITS_FOR[name]];
+    console.log(`=== ${name} ===`);
+    try {
+      const count = await run(manifest, { ...options, progress });
+      console.log(`${name}: ${count} ${name === "targets" ? "target curves fetched" : "new models"}`);
+    } catch (error) {
+      console.error(`${name} failed: ${error.message}`);
+    }
+  };
+  for (const name of requested) runs[name] = runSource(name);
+  await Promise.all(Object.values(runs));
 
   finish();
 }

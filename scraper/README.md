@@ -13,12 +13,15 @@ node scrape.js squiglink
 node scrape.js headphonedatabase
 node scrape.js autoeq
 node scrape.js local
+node scrape.js rtings
 node scrape.js all
 ```
 
-`node scrape.js rtings` saves RTINGS' graph files, which we have their permission to use, as
-they come under `out/rtings/<category>/`, one JSON per product. It runs at one request a
-second and isn't part of `all` yet, since those files aren't turned into curves yet.
+`node scrape.js rtings` gets RTINGS' measurements, which we have their permission to use.
+It saves each product's graph file under `out/rtings/<category>/` and turns the current
+bench's (B&K 5128) into curves. Their older bench's raw data is exactly what AutoEQ copies,
+so the AutoEQ source covers those. It runs at one request a second, stops for the day if
+RTINGS keeps refusing, and checks saved graphs again after a week to catch retests.
 
 `all` runs every measurement source. Targets and DFs are a separate run,
 `node scrape.js targets`. For a daily update on a server, use
