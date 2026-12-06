@@ -3,14 +3,17 @@
 	// device mode's kind of headphone, open a product to pick its measurements, or add your own
 	// from the row at the bottom. Speakers leave the database out.
 	import Icon from '../../ui/Icon.svelte';
+	import IconButton from '../../ui/IconButton.svelte';
 	import DfMark from '../../ui/DfMark.svelte';
 	import Segmented from '../../ui/Segmented.svelte';
 	import ProductView from './ProductView.svelte';
 	import BoundsPanel from './BoundsPanel.svelte';
 	import { SEARCH_INPUT_ID } from './searchBox';
-	import { entryDetail, KIND_LABELS, search, type CatalogEntry, type EntryKind } from '../../lib/catalog';
+	import { bestTab, PRODUCT_PLURALS, productRow, resultsFor, tabsFor, type Result, type SearchSources, type SearchTab } from './searchResults';
+	import { entryDetail } from '../../lib/catalog';
 	import { searchText } from '../../lib/searchText';
-	import { CATEGORY_LABELS, productName, type ProductSummary } from '../../lib/database.svelte';
+	import { productName, type BrandSummary } from '../../lib/database.svelte';
+	import { plural } from '../../lib/numberText';
 	import { tagList } from '../../lib/expression';
 	import type { Library } from '../../lib/library.svelte';
 	import { CURVE_FILE_TYPES } from '../../lib/loading';
@@ -19,24 +22,17 @@
 
 	let { library, sources }: { library: Library; sources: Sources } = $props();
 
-	const MAX_RESULTS = 40;
-	const MAX_PRODUCTS = 30;
-	/** With nothing typed, each kind shows this many, then a row that lists the rest. */
-	const OVERVIEW_PER_KIND = 5;
 	/** A long list loads this many more rows when scrolled near its end. */
 	const PAGE_SIZE = 60;
 	const LOAD_MORE_WITHIN_PX = 200;
-	const ALL = 'all';
-	const PRODUCTS = 'products';
-	/** Database products, of the device mode's kind, or one kind of entry. */
-	type Filter = typeof PRODUCTS | Exclude<EntryKind, 'measurement'>;
-	const ENTRY_KINDS = ['target', 'bounds', 'compensation'] as const;
-	const PRODUCT_PLURALS = { iem: 'IEMs', over_ear: 'headphones' };
-	const ENTRY_PLURALS = { target: 'targets', bounds: 'bounds', compensation: 'DF curves' };
 	const listId = `${SEARCH_INPUT_ID}-results`;
 
 	let query = $state('');
-	let filter = $state<Filter | null>(null);
+	/** A tab picked by hand. It stays until the query is cleared or the search closes, and
+	 *  until then the query doesn't switch tabs. */
+	let pickedTab = $state<SearchTab | null>(null);
+	/** A brand opened from the results, listing all its products. */
+	let openBrand = $state<BrandSummary | null>(null);
 	/** A database product opened from the results. */
 	let openProduct = $state<number | null>(null);
 	let open = $state(false);
@@ -44,81 +40,51 @@
 	let showBounds = $state(false);
 	let root = $state<HTMLDivElement | null>(null);
 	let input = $state<HTMLInputElement | null>(null);
-
-	/** Rows in the list. `more` lists every entry of one kind. */
-	type Result =
-		| { type: 'product'; id: string; product: ProductSummary }
-		| { type: 'entry'; id: string; entry: CatalogEntry }
-		| { type: 'more'; id: string; filter: Filter; count: number };
-
 	let shownCount = $state(PAGE_SIZE);
+
 	const database = $derived(sources.database);
-	/** The kind of headphone searched for. Null for speakers, which leave the database out. */
 	const deviceKind = $derived(deviceMode.deviceKind);
-	const filterChoices = $derived.by((): { value: Filter | typeof ALL; label: string }[] => [
-		{ value: ALL, label: 'All' },
-		...(deviceKind ? [{ value: PRODUCTS, label: deviceKind === 'iem' ? 'IEMs' : 'Headphones' } as const] : []),
-		{ value: 'target', label: 'Targets' },
-		{ value: 'bounds', label: 'Bounds' },
-		...(deviceKind ? [{ value: 'compensation', label: 'DF' } as const] : []),
-	]);
 	/** The search's entries for the mode. Speakers keep only the static index's own. */
 	const entries = $derived(
 		sources.searchEntries.filter((entry) =>
 			deviceKind ? (entry.deviceKind ?? deviceKind) === deviceKind : entry.deviceKind === undefined && entry.databaseTarget === undefined && entry.kind !== 'compensation',
 		),
 	);
-	const plural = (filter: Filter) => (filter === PRODUCTS ? PRODUCT_PLURALS[deviceKind ?? 'iem'] : ENTRY_PLURALS[filter]);
-	const productRow = (product: ProductSummary): Result => ({ type: 'product', id: `product-${product.product}`, product });
-	const entryRow = (entry: CatalogEntry): Result => ({ type: 'entry', id: entry.id, entry });
-
-	/** With nothing typed and nothing picked, a few of each. */
-	function overview(): Result[] {
-		const rows: Result[] = [];
-		if (deviceKind) {
-			rows.push(...database.search('', OVERVIEW_PER_KIND, deviceKind).map(productRow));
-			const productCount = database.totals?.products_by_kind[deviceKind] ?? 0;
-			if (productCount > OVERVIEW_PER_KIND) rows.push({ type: 'more', id: `more-${PRODUCTS}`, filter: PRODUCTS, count: productCount });
-		}
-		for (const entryKind of ENTRY_KINDS) {
-			const found = search(entries, '', entryKind);
-			rows.push(...found.slice(0, OVERVIEW_PER_KIND).map(entryRow));
-			if (found.length > OVERVIEW_PER_KIND) rows.push({ type: 'more', id: `more-${entryKind}`, filter: entryKind, count: found.length });
-		}
-		return rows;
-	}
-
-	const products = (text: string, count: number) => (deviceKind ? database.search(text, count, deviceKind).map(productRow) : []);
+	const searchSources = $derived<SearchSources>({ database, entries, deviceKind });
+	const text = $derived(searchText(query));
+	const tabChoices = $derived(tabsFor(searchSources));
+	const tabs = $derived(tabChoices.map((choice) => choice.value));
+	const tab = $derived.by((): SearchTab | null => {
+		if (pickedTab && tabs.includes(pickedTab)) return pickedTab;
+		return (text.trim() && bestTab(tabs, text, searchSources)) || (tabs[0] ?? null);
+	});
 
 	const results = $derived.by((): Result[] => {
-		if (!query.trim() && filter === null) return overview();
-		const text = searchText(query);
-		if (filter === PRODUCTS) return [...products(text, shownCount), ...search(entries, text, 'measurement').slice(0, shownCount).map(entryRow)];
-		if (filter !== null) return search(entries, text, filter).slice(0, shownCount).map(entryRow);
-		return [...products(text, MAX_PRODUCTS), ...search(entries, text, null).slice(0, MAX_RESULTS).map(entryRow)];
+		if (openBrand && deviceKind) return database.brandProducts(openBrand.brand, deviceKind).slice(0, shownCount).map(productRow);
+		return tab ? resultsFor(tab, text, shownCount, searchSources) : [];
 	});
 
 	const placeholder = $derived.by(() => {
 		if (!deviceKind) return 'Speakers use your own files. Add them below.';
 		const count = database.totals?.products_by_kind[deviceKind];
 		const kindPlural = PRODUCT_PLURALS[deviceKind];
-		return count ? `Search ${count.toLocaleString('en-US')} ${kindPlural}, targets and DF curves` : `Search ${kindPlural}, targets and DF curves`;
+		return count ? `Search ${count.toLocaleString('en-US')} ${kindPlural}, brands, targets and DF curves` : `Search ${kindPlural}, brands, targets and DF curves`;
 	});
 	const hasMeasurements = $derived(database.status === 'ready' || sources.searchEntries.some((entry) => entry.kind === 'measurement'));
 
 	$effect(() => {
-		// A filter the new mode doesn't have goes back to all.
-		if (filter !== null && !filterChoices.some((choice) => choice.value === filter)) filter = null;
-	});
-
-	$effect(() => {
-		// A new query, filter or mode starts from the top result.
+		// A new query, tab or mode starts from the top result, out of any open brand.
 		void query;
-		void filter;
+		void tab;
 		void deviceKind;
 		active = 0;
 		shownCount = PAGE_SIZE;
 		openProduct = null;
+		openBrand = null;
+	});
+
+	$effect(() => {
+		if (!query.trim() || !open) pickedTab = null;
 	});
 
 	function loadMoreNearEnd(event: Event & { currentTarget: HTMLElement }) {
@@ -129,8 +95,15 @@
 	function choose(result: Result | undefined) {
 		if (!result) return;
 		if (result.type === 'product') openProduct = result.product.product;
-		else if (result.type === 'more') filter = result.filter;
+		else if (result.type === 'brand') openBrandList(result.brand);
 		else if (!library.isAdded(result.entry.id)) sources.addEntry(result.entry);
+	}
+
+	function openBrandList(brand: BrandSummary | null) {
+		openBrand = brand;
+		active = 0;
+		shownCount = PAGE_SIZE;
+		input?.focus();
 	}
 
 	function key(event: KeyboardEvent) {
@@ -153,7 +126,7 @@
 	}
 
 	/** "/" anywhere outside a text field jumps to the search, like on most sites. Escape backs
-	 *  out of a product, then closes the results. */
+	 *  out of a product, then a brand, then closes the results. */
 	function globalKey(event: KeyboardEvent) {
 		const target = event.target as HTMLElement;
 		if (event.key === 'Escape' && root?.contains(target)) {
@@ -161,6 +134,10 @@
 			if (openProduct !== null) {
 				openProduct = null;
 				input?.focus();
+				return;
+			}
+			if (openBrand !== null) {
+				openBrandList(null);
 				return;
 			}
 			open = false;
@@ -172,8 +149,8 @@
 		input?.focus();
 	}
 
-	function pickFilter(next: string) {
-		filter = next === ALL ? null : (next as Filter);
+	function pickTab(next: SearchTab) {
+		pickedTab = next;
 		input?.focus();
 	}
 
@@ -242,9 +219,16 @@
 					}}
 				/>
 			{:else}
-				{#if deviceKind || entries.length > 0}
+				{#if tabChoices.length > 0}
 					<div class="kinds">
-						<Segmented label="Show only" stretch choices={filterChoices} value={filter ?? ALL} onchange={pickFilter} />
+						<Segmented label="Show" stretch choices={tabChoices} value={tab} onchange={pickTab} />
+					</div>
+				{/if}
+				{#if openBrand}
+					<div class="brand-head">
+						<IconButton icon="back" label="Back to the results" onclick={() => openBrandList(null)} />
+						<span class="name">{openBrand.brand}</span>
+						<span class="state">{plural(openBrand.products, deviceKind === 'iem' ? 'IEM' : 'headphone')}</span>
 					</div>
 				{/if}
 				<ul id={listId} class="scroll-list list" role="listbox" aria-label="Results" onscroll={loadMoreNearEnd}>
@@ -257,20 +241,19 @@
 							aria-selected={index === active}
 							aria-disabled={result.type === 'entry' && library.isAdded(result.entry.id)}
 							class:active={index === active}
-							class:more={result.type === 'more'}
 							onclick={() => choose(result)}
 							onpointerenter={() => (active = index)}
 						>
-							{#if result.type === 'product'}
-								<span class="caps kind">{CATEGORY_LABELS[result.product.category]}</span>
-								<span class="name">{productName(result.product)}</span>
+							{#if result.type === 'brand'}
+								<span class="name">{result.brand.brand}</span>
+								<span class="state">{result.brand.products}</span>
+								<span class="detail">{plural(result.brand.products, deviceKind === 'iem' ? 'IEM' : 'headphone')}, see them all</span>
+							{:else if result.type === 'product'}
+								<span class="name">{openBrand ? productName(result.product).slice(openBrand.brand.length + 1) : productName(result.product)}</span>
 								<span class="state">{result.product.measurements}</span>
-								<span class="detail">{result.product.measurements === 1 ? '1 measurement' : `${result.product.measurements} measurements`}, pick one to add</span>
-							{:else if result.type === 'more'}
-								<span class="name">All {result.count.toLocaleString('en-US')} {plural(result.filter)}</span>
+								<span class="detail">{plural(result.product.measurements, 'measurement')}, pick one to add</span>
 							{:else}
 								{@const entry = result.entry}
-								<span class="caps kind">{KIND_LABELS[entry.kind]}</span>
 								<span class="name">{entry.name}</span>
 								<span class="state">
 									{#if entry.dfStatus}<DfMark status={entry.dfStatus} />{/if}
@@ -369,6 +352,22 @@
 		display: grid;
 		border-bottom: 1px solid var(--line);
 	}
+	.brand-head {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: var(--space-inline);
+		padding: var(--pad);
+		border-bottom: 1px solid var(--line);
+	}
+	.brand-head .name {
+		flex: 1;
+		font-weight: 600;
+	}
+	.brand-head .state {
+		color: var(--faint);
+		font-size: var(--text-small);
+	}
 	.file-input {
 		display: none;
 	}
@@ -390,7 +389,7 @@
 		padding-bottom: var(--pad);
 		padding-left: 0;
 		display: grid;
-		grid-template-columns: max-content minmax(0, 1fr) auto;
+		grid-template-columns: minmax(0, 1fr) auto;
 		align-content: start;
 		row-gap: 2px;
 	}
@@ -414,18 +413,11 @@
 	li[aria-disabled='true'] {
 		cursor: default;
 	}
-	.kind {
-		color: var(--faint);
-	}
 	.name {
 		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-	}
-	li.more .name {
-		grid-column: 1 / -1;
-		color: var(--accent);
 	}
 	li[aria-disabled='true'] .name {
 		color: var(--muted);
@@ -440,7 +432,7 @@
 		font-variant-numeric: tabular-nums;
 	}
 	.detail {
-		grid-column: 2 / -1;
+		grid-column: 1 / -1;
 		min-width: 0;
 		color: var(--faint);
 		font-size: var(--text-small);

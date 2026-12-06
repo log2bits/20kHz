@@ -39,6 +39,12 @@ struct ProductSummary<'a> {
 }
 
 #[derive(Serialize)]
+struct BrandSummary<'a> {
+	brand: &'a str,
+	products: usize,
+}
+
+#[derive(Serialize)]
 struct Similar<'a> {
 	#[serde(flatten)]
 	product: ProductSummary<'a>,
@@ -196,14 +202,39 @@ impl MeasurementDatabase {
 	/// `[ProductSummary]`, best match first. `kind` is "iem" (earbuds too) or "over_ear" for
 	/// only those, or empty for every product.
 	pub fn search(&self, query: &str, limit: usize, kind: &str) -> JsResult<String> {
-		let only: Option<DeviceKind> = if kind.is_empty() {
-			None
-		} else {
-			Some(serde_json::from_value(serde_json::Value::String(kind.into())).map_err(|_| JsError::new(&format!("no kind {kind}")))?)
-		};
-		let keep = |product: usize| only.is_none_or(|only| device_kind_of(self.catalog.products[product].category) == only);
+		let keep = self.keep_kind(kind)?;
 		let found: Vec<ProductSummary> = self.index.search(query, limit, keep).into_iter().map(|product| self.summary(product)).collect();
 		Ok(to_json(&found))
+	}
+
+	/// `[BrandSummary]`, every brand with products of `kind`, A to Z.
+	pub fn brands(&self, kind: &str) -> JsResult<String> {
+		let keep = self.keep_kind(kind)?;
+		let mut counts = vec![0; self.catalog.brands.len()];
+		for product in (0..self.catalog.products.len()).filter(|&product| keep(product)) {
+			counts[self.catalog.products[product].brand as usize] += 1;
+		}
+		let mut brands: Vec<BrandSummary> = self
+			.catalog
+			.brands
+			.iter()
+			.zip(counts)
+			.filter(|(_, products)| *products > 0)
+			.map(|(brand, products)| BrandSummary { brand, products })
+			.collect();
+		brands.sort_by_cached_key(|summary| (summary.brand.to_lowercase(), summary.brand));
+		Ok(to_json(&brands))
+	}
+
+	/// `[ProductSummary]`, every product of one brand and `kind`, A to Z by model and variant.
+	pub fn brand_products(&self, brand: &str, kind: &str) -> JsResult<String> {
+		let keep = self.keep_kind(kind)?;
+		let mut products: Vec<ProductSummary> = (0..self.catalog.products.len())
+			.filter(|&product| keep(product) && self.catalog.brands[self.catalog.products[product].brand as usize] == brand)
+			.map(|product| self.summary(product))
+			.collect();
+		products.sort_by_cached_key(|summary| (summary.model.to_lowercase(), summary.variant.to_lowercase()));
+		Ok(to_json(&products))
 	}
 
 	/// `ProductSummary` plus `measurement_list`, each with its credit and source link.
@@ -390,6 +421,16 @@ impl MeasurementDatabase {
 			return Err(JsError::new(&format!("no product {product}")));
 		}
 		Ok(())
+	}
+
+	/// Whether a product is of `kind`, "iem" or "over_ear", or any product when it's empty.
+	fn keep_kind(&self, kind: &str) -> JsResult<impl Fn(usize) -> bool + '_> {
+		let only: Option<DeviceKind> = if kind.is_empty() {
+			None
+		} else {
+			Some(serde_json::from_value(serde_json::Value::String(kind.into())).map_err(|_| JsError::new(&format!("no kind {kind}")))?)
+		};
+		Ok(move |product: usize| only.is_none_or(|only| device_kind_of(self.catalog.products[product].category) == only))
 	}
 
 	fn summary(&self, product: usize) -> ProductSummary<'_> {

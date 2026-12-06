@@ -131,16 +131,10 @@ export async function loadCatalog(): Promise<CatalogEntry[]> {
   return fetchIndex();
 }
 
-/** One line under the name: the rig, raw or compensated, and the source. */
+/** One line under the name: the rig, raw or compensated, and the source. The device mode
+ *  already says whether it's for IEMs or headphones. */
 export function entryDetail(entry: CatalogEntry): string {
-  const parts = [
-    entry.deviceKind === "iem"
-      ? "IEM"
-      : entry.deviceKind === "over_ear"
-        ? "Over-ear"
-        : "",
-    entry.rig ? RIG_NAMES[entry.rig] : "",
-  ];
+  const parts = [entry.rig ? RIG_NAMES[entry.rig] : ""];
   if (entry.kind === "measurement" || entry.kind === "target")
     parts.push(entry.df || entry.unknownDf ? "raw" : "compensated");
   if (entry.measurer) parts.push(`by ${entry.measurer}`);
@@ -153,6 +147,30 @@ function words(text: string): string[] {
     .toLowerCase()
     .split(/[^a-z0-9]+/)
     .filter(Boolean);
+}
+
+const WHOLE_WORD_MATCH = 3;
+export const WORD_START_MATCH = 2;
+const INSIDE_WORD_MATCH = 1;
+
+/** How well a name alone matches `query`, the same for products, brands and entries so
+ *  their results can be compared: per word of the query, 3 for a whole word of the name, 2
+ *  for the start of one and 1 for anywhere in the run-together name, averaged. 0 when some
+ *  word isn't in it at all. The query run together counts as one word too, so "hd 600"
+ *  matches "HD600" as well as "HD 600". */
+export function nameMatch(name: string, query: string): number {
+  const tokens = words(query);
+  if (tokens.length === 0) return 0;
+  const nameWords = words(name);
+  const runTogether = nameWords.join("");
+  const wordMatch = (token: string): number => {
+    if (nameWords.includes(token)) return WHOLE_WORD_MATCH;
+    if (nameWords.some((word) => word.startsWith(token))) return WORD_START_MATCH;
+    return runTogether.includes(token) ? INSIDE_WORD_MATCH : 0;
+  };
+  const perWord = tokens.map(wordMatch);
+  const split = perWord.includes(0) ? 0 : perWord.reduce((sum, match) => sum + match, 0) / tokens.length;
+  return Math.max(split, wordMatch(tokens.join("")));
 }
 
 /** How well `entry` matches `query`, or 0 when some word of the query isn't in it. Words

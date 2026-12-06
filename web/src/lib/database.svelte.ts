@@ -27,6 +27,11 @@ export interface ProductSummary {
 	measurements: number;
 }
 
+export interface BrandSummary {
+	brand: string;
+	products: number;
+}
+
 export interface SimilarProduct extends ProductSummary {
 	distance_db: number;
 }
@@ -232,6 +237,7 @@ export class MeasurementDb {
 	rigConversions = $state.raw<DatabaseRigConversion[]>([]);
 	error = $state('');
 	private database: MeasurementDatabase | null = null;
+	private brandsByKind = new Map<DeviceKind, BrandSummary[]>();
 	private curvesLoading: Promise<void> | null = null;
 
 	/** Call once the wasm core is loaded. A missing database leaves search to the other entries. */
@@ -262,6 +268,23 @@ export class MeasurementDb {
 	search(query: string, limit: number, kind: DeviceKind | null = null): ProductSummary[] {
 		if (!this.database) return [];
 		return JSON.parse(this.database.search(query, limit, kind ?? ''));
+	}
+
+	/** Every brand with products of `kind`, A to Z. */
+	brands(kind: DeviceKind): BrandSummary[] {
+		if (!this.database) return [];
+		let brands = this.brandsByKind.get(kind);
+		if (!brands) {
+			brands = JSON.parse(this.database.brands(kind)) as BrandSummary[];
+			this.brandsByKind.set(kind, brands);
+		}
+		return brands;
+	}
+
+	/** Every product of one brand and `kind`, A to Z. */
+	brandProducts(brand: string, kind: DeviceKind): ProductSummary[] {
+		if (!this.database) return [];
+		return JSON.parse(this.database.brand_products(brand, kind));
 	}
 
 	/** A model for each category with both a spread and a population. */
