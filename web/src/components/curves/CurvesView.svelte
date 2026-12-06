@@ -12,6 +12,8 @@
 
 	let { library, sources, compensations }: { library: Library; sources: Sources; compensations: NamedCurve[] } = $props();
 
+	/** How many dashes ring the target's dot. */
+	const SWATCH_DASHES = 5;
 	let settingsButtons = $state<Record<string, HTMLButtonElement>>({});
 
 	function nextDisplay(item: LibraryItem): string {
@@ -70,7 +72,9 @@
 						aria-label="{item.name} is {DISPLAY_LABELS[item.display].toLowerCase()}. Make it {nextDisplay(item)}"
 						title="{DISPLAY_LABELS[item.display]}. Click for {nextDisplay(item)}."
 					>
-						<span class="swatch {item.display}" class:dashed={item.id === library.eq.targetId} class:band={item.kind === 'bounds'} style:--swatch={library.colorOf(item)}></span>
+						<svg class="swatch {item.display}" class:dashed={item.id === library.eq.targetId} class:band={item.kind === 'bounds'} style:--swatch={library.colorOf(item)} viewBox="0 0 8 8" aria-hidden="true">
+								<circle cx="4" cy="4" r="3.25" pathLength={SWATCH_DASHES} />
+							</svg>
 					</button>
 					<span class="row-name" title={item.name}>{item.name}</span>
 					<button class="row-button remove" onclick={() => library.remove(item.id)} aria-label="Remove {item.name}" title="Remove">
@@ -128,23 +132,24 @@
 		background: none;
 	}
 	/* A dot in the curve's color. The target is a dashed ring, and bounds a filled ring like
-	   their band on the graph. */
+	   their band on the graph. Its path length is one unit per dash, so the dashes come out even. */
 	.swatch {
-		box-sizing: border-box;
-		width: 10px;
-		height: 10px;
-		border: 2px solid var(--swatch);
-		border-radius: 50%;
-		corner-shape: round;
-		background: var(--swatch);
+		width: 8px;
+		height: 8px;
+		overflow: visible;
 	}
-	.swatch.dashed {
-		border-style: dashed;
-		background: none;
+	.swatch circle {
+		fill: var(--swatch);
+		stroke: var(--swatch);
+		stroke-width: 1.5;
 	}
-	.swatch.band {
-		border-width: 1px;
-		background: color-mix(in srgb, var(--swatch) 30%, transparent);
+	.swatch.dashed circle {
+		fill: none;
+		stroke-dasharray: 0.6 0.4;
+	}
+	.swatch.band circle {
+		fill: color-mix(in srgb, var(--swatch) 30%, transparent);
+		stroke-width: 1;
 	}
 	.swatch.faint {
 		opacity: 0.35;
@@ -169,8 +174,9 @@
 	.settings {
 		grid-area: 2 / 3;
 	}
+	/* The pills start at the row's edge, under the dot, since that line has room to spare. */
 	.details {
-		grid-area: 2 / 2;
+		grid-area: 2 / 1 / auto / span 2;
 		display: flex;
 		align-items: center;
 		gap: 4px;
