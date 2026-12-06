@@ -80,8 +80,8 @@
 		gap: var(--space-inline);
 		padding: var(--pad);
 		border-bottom: 1px solid var(--line);
-		background: var(--background-a);
-		--field: var(--background-b);
+		background: var(--header);
+		--field: var(--header-field);
 	}
 	.title {
 		flex: 1;

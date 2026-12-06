@@ -46,8 +46,8 @@
 		min-height: calc(var(--row) + var(--pad) * 2 + 1px);
 		padding: var(--pad) var(--space-layout);
 		border-bottom: 1px solid var(--line);
-		background: var(--background-a);
-		--field: var(--background-b);
+		background: var(--header);
+		--field: var(--header-field);
 	}
 	.start,
 	.end {

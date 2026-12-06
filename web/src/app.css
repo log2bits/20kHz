@@ -85,10 +85,9 @@
 
 	/* Every line: panel edges, dividers, fieldsets, section rules and control borders. */
 	--line: var(--border);
-	/* Three backgrounds. A for the top bar, search and status bar, B for a panel's body, and C
-	   for anything you can click or type in. A panel's header is one step darker than its body,
-	   like the fields, and a control on it one step darker again. */
-	--background-a: var(--card-lifted);
+	/* Two backgrounds. B for a panel's body, and C for anything you can click or type in. Every
+	   header and footer, from the top bar and status bar to each panel's header, is one step
+	   darker than a body, like the fields, and a control on it one step darker again. */
 	--background-b: var(--card);
 	--background-c: var(--panel);
 	--field: var(--background-c);

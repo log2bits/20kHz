@@ -316,8 +316,8 @@
 		align-items: center;
 		gap: var(--space-inline);
 		padding: var(--pad);
-		background: var(--background-a);
-		--field: var(--background-b);
+		background: var(--header);
+		--field: var(--header-field);
 	}
 	.kinds {
 		display: grid;

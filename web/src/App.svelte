@@ -142,7 +142,7 @@
 		height: var(--row);
 		padding: 0 var(--space-layout);
 		border-top: 1px solid var(--line);
-		background: var(--background-a);
+		background: var(--header);
 		font-size: var(--text-small);
 		color: var(--faint);
 	}
