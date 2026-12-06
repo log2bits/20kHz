@@ -40,8 +40,8 @@ export interface ShadeScale {
 	/** A density, per dB, that gets `referenceSolidity`. */
 	referenceDensity: number;
 	referenceSolidity: number;
-	/** Solidity goes as the density to this power. Below 1 lifts the faint tails, so the haze
-	 *  reaches as far out as the spread really does instead of fading next to the line. */
+	/** Solidity goes as the density to this power. Above 1 brings out the middle of the spread
+	 *  and leaves the tails faint. */
 	exponent: number;
 	/** The most solid it gets, so it never hides its line. */
 	maxPeak: number;
@@ -58,7 +58,6 @@ export interface PlotScene {
 
 const DASH_ON_PX = 8;
 const DASH_OFF_PX = 5;
-const OPAQUE = 255;
 /** A segment's start and end, then how far along the line it starts. */
 const FLOATS_PER_SEGMENT = 5;
 /** x, center, grid point and which side. */
@@ -172,11 +171,12 @@ export class PlotRenderer {
 		const { gl } = this;
 		const found = this.shades.get(table);
 		if (found) return found;
-		const alphas = Uint8Array.from(table.density, (density) => Math.round(solidityOf(density, scale) * OPAQUE));
+		// Half floats, since 8 bits left visible steps where the shade is faint.
+		const alphas = Float32Array.from(table.density, (density) => solidityOf(density, scale));
 		const texture = gl.createTexture();
 		gl.bindTexture(gl.TEXTURE_2D, texture);
 		gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-		gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, table.bins, table.points, 0, gl.RED, gl.UNSIGNED_BYTE, alphas);
+		gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, table.bins, table.points, 0, gl.RED, gl.FLOAT, alphas);
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -354,5 +354,6 @@ function boxOf(line: PlotLine, scene: PlotScene, pixelRatio: number) {
 
 function solidityOf(density: number, scale: ShadeScale): number {
 	const solidity = scale.referenceSolidity * Math.pow(Math.max(0, density) / scale.referenceDensity, scale.exponent);
-	return Math.min(scale.maxPeak, solidity);
+	// Eases toward the cap rather than clipping at it, which left a flat top with hard edges.
+	return scale.maxPeak * (1 - Math.exp(-solidity / scale.maxPeak));
 }

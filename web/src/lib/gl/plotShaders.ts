@@ -113,6 +113,9 @@ out vec4 fragmentColor;
 void main() {
 	float level = (offsetDb - fromDb) / (toDb - fromDb) * (bins - 1.0);
 	float alpha = texture(shades, vec2((level + 0.5) / bins, (pointOut + 0.5) / points)).r * opacity;
+	// Noise smaller than one step of the 8-bit screen, so a slow fade doesn't show as bands.
+	float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
+	alpha = clamp(alpha + noise / 255.0, 0.0, 1.0);
 	fragmentColor = vec4(color * alpha, alpha);
 }`,
 };

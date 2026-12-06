@@ -139,8 +139,8 @@
 	const BAND_OPACITY = 0.2;
 	/** An error shade is this solid where the truth is as likely as on the line of a normal
 	 *  spread 1 dB wide. */
-	const SHADE_AT_ONE_DB_PEAK = 0.4;
-	const SHADE_SCALE = { referenceDensity: 1 / Math.sqrt(2 * Math.PI), referenceSolidity: SHADE_AT_ONE_DB_PEAK, exponent: 0.5, maxPeak: 0.8 };
+	const SHADE_AT_ONE_DB_PEAK = 0.75;
+	const SHADE_SCALE = { referenceDensity: 1 / Math.sqrt(2 * Math.PI), referenceSolidity: SHADE_AT_ONE_DB_PEAK, exponent: 1.3, maxPeak: 0.85 };
 	/** Lines are drawn this far past the plot's edges at most, so a wild value stays drawable. */
 	const OFF_PLOT_DB = 50;
 	const DEFAULT_LINE_WIDTH = 2.6;
