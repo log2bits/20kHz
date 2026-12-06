@@ -74,11 +74,11 @@
 
 	const filterSections: SectionSpec[] = [
 		{
-			title: 'Filters',
+			title: 'Maximum number of filters',
 			help: 'filterCount',
 			fields: [
 				{ kind: 'note', text: () => profile?.notes ?? '', hidden: () => !profile?.notes },
-				{ kind: 'number', label: 'Most filters', value: () => slots.length, set: (text) => setup.setFilterCount(Number(text)), title: `Up to ${MAX_FILTERS}` },
+				{ kind: 'number', label: 'Total filters', value: () => slots.length, set: (text) => setup.setFilterCount(Number(text)), title: `Up to ${MAX_FILTERS}` },
 				{
 					kind: 'row',
 					fields: TYPE_LIMITS.map(({ type, label }) => ({

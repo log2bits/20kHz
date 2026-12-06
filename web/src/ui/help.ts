@@ -105,9 +105,9 @@ export const HELP = {
 		],
 	},
 	filterCount: {
-		title: 'Filter count',
+		title: 'Maximum number of filters',
 		paragraphs: [
-			'Most filters is the most the solver may use. It uses as few as it needs.',
+			'Total filters is the most the solver may use. It uses as few as it needs.',
 			'The type limits are the most of each type. Empty is no limit. The solver picks each filter\'s type itself and leaves out filters it doesn\'t need.',
 		],
 	},
