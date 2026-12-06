@@ -25,33 +25,23 @@ export interface PlotBand {
 	color: Rgb;
 	opacity: number;
 }
-/** How likely the truth is at each level around a line, from a table with a point for each x. */
+/** A shade around a line out to its bounds, from a table of solidity with a point for each x. */
 export interface PlotDensity {
 	xs: number[];
 	centers: number[];
+	/** How far the shade reaches below and above each center, in dB. */
+	lowerDbs: number[];
+	upperDbs: number[];
 	table: DensityTable;
 	pixelsPerDb: number;
 	color: Rgb;
 	opacity: number;
-}
-/** How a density turns into shade. The same for every table, so each table's shade is worked
- *  out once. */
-export interface ShadeScale {
-	/** A density, per dB, that gets `referenceSolidity`. */
-	referenceDensity: number;
-	referenceSolidity: number;
-	/** Solidity goes as the density to this power. Above 1 brings out the middle of the spread
-	 *  and leaves the tails faint. */
-	exponent: number;
-	/** The most solid it gets, so it never hides its line. */
-	maxPeak: number;
 }
 export interface PlotScene {
 	/** The plot's size in CSS pixels. */
 	width: number;
 	height: number;
 	densities: PlotDensity[];
-	shadeScale: ShadeScale;
 	bands: PlotBand[];
 	lines: PlotLine[];
 }
@@ -113,7 +103,7 @@ export class PlotRenderer {
 		this.densityShape = gl.createVertexArray();
 		gl.bindVertexArray(this.densityShape);
 		gl.bindBuffer(gl.ARRAY_BUFFER, this.stripBuffer);
-		['x', 'center', 'point', 'side'].forEach((name, index) => this.pointer(this.density.attribute(name), 1, FLOATS_PER_DENSITY_CORNER, index));
+		['x', 'center', 'point', 'offset'].forEach((name, index) => this.pointer(this.density.attribute(name), 1, FLOATS_PER_DENSITY_CORNER, index));
 
 		this.lineShape = gl.createVertexArray();
 		gl.bindVertexArray(this.lineShape);
@@ -140,16 +130,16 @@ export class PlotRenderer {
 		gl.enable(gl.BLEND);
 		gl.blendEquation(gl.FUNC_ADD);
 		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-		for (const density of scene.densities) this.drawDensity(scene, density, scene.shadeScale);
+		for (const density of scene.densities) this.drawDensity(scene, density);
 		for (const band of scene.bands) this.drawBand(scene, band);
 		for (const line of scene.lines) this.drawLine(scene, line);
 	}
 
-	private drawDensity(scene: PlotScene, density: PlotDensity, scale: ShadeScale): void {
+	private drawDensity(scene: PlotScene, density: PlotDensity): void {
 		const { gl, density: program } = this;
-		const { xs, centers, table } = density;
+		const { xs, centers, lowerDbs, upperDbs, table } = density;
 		const strips = stripsOf(xs.length, FLOATS_PER_DENSITY_CORNER, (index) =>
-			Number.isFinite(centers[index]) ? [xs[index], centers[index], index, -1, xs[index], centers[index], index, 1] : null,
+			Number.isFinite(centers[index]) ? [xs[index], centers[index], index, lowerDbs[index], xs[index], centers[index], index, upperDbs[index]] : null,
 		);
 		gl.useProgram(program.program);
 		gl.uniform2f(program.uniform('size'), scene.width, scene.height);
@@ -161,22 +151,21 @@ export class PlotRenderer {
 		gl.uniform3fv(program.uniform('color'), density.color);
 		gl.uniform1f(program.uniform('opacity'), density.opacity);
 		gl.activeTexture(gl.TEXTURE0);
-		gl.bindTexture(gl.TEXTURE_2D, this.shadeOf(table, scale));
+		gl.bindTexture(gl.TEXTURE_2D, this.shadeOf(table));
 		gl.uniform1i(program.uniform('shades'), 0);
 		this.drawStrips(this.densityShape, strips);
 	}
 
 	/** A table's shade as a texture, a row per grid point and a column per level. */
-	private shadeOf(table: DensityTable, scale: ShadeScale): WebGLTexture {
+	private shadeOf(table: DensityTable): WebGLTexture {
 		const { gl } = this;
 		const found = this.shades.get(table);
 		if (found) return found;
-		// Half floats, since 8 bits left visible steps where the shade is faint.
-		const alphas = Float32Array.from(table.density, (density) => solidityOf(density, scale));
 		const texture = gl.createTexture();
 		gl.bindTexture(gl.TEXTURE_2D, texture);
 		gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-		gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, table.bins, table.points, 0, gl.RED, gl.FLOAT, alphas);
+		// Half floats, since 8 bits left visible steps where the shade is faint.
+		gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, table.bins, table.points, 0, gl.RED, gl.FLOAT, table.density);
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -352,8 +341,3 @@ function boxOf(line: PlotLine, scene: PlotScene, pixelRatio: number) {
 	return { left: deviceLeft, bottom: deviceHeight - deviceBottom, width: deviceRight - deviceLeft, height: deviceBottom - deviceTop };
 }
 
-function solidityOf(density: number, scale: ShadeScale): number {
-	const solidity = scale.referenceSolidity * Math.pow(Math.max(0, density) / scale.referenceDensity, scale.exponent);
-	// Eases toward the cap rather than clipping at it, which left a flat top with hard edges.
-	return scale.maxPeak * (1 - Math.exp(-solidity / scale.maxPeak));
-}

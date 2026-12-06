@@ -1,11 +1,12 @@
 // How unsure a measurement is. Every measurement of a kind carries the same error: how far
 // measurements of one headphone disagree across sites, measured separately for IEMs and for
 // headphones. The fit allows for it as an error model with shapes, sized at each frequency to
-// hold the chosen share of the real spread there. The graph shades the real spread itself.
+// hold the chosen share of the real spread there. The graph shades the real spread itself
+// around the target, out to bounds that hold the same share.
 
 import { addErrors, resizedError, type CurveError } from './curveError';
 import { DISPLAY_GRID, resample } from './curveMath';
-import { densityTable, halfWidthCovering, type DensityTable, type ErrorDistribution } from './errorDistribution';
+import { boundsCovering, convolved, densityTable, halfWidthCovering, mirrored, type DensityTable, type ErrorBounds, type ErrorDistribution } from './errorDistribution';
 import type { DatabaseSpread } from './database.svelte';
 import type { Library, LibraryItem } from './library.svelte';
 import type { Curve, CurveMeta, MissError } from './types';
@@ -63,4 +64,34 @@ function covering(measurementError: MeasurementError, coverage: number): CurveEr
 	const sized = resizedError(error, shares);
 	measurementError.covering.set(coverage, sized);
 	return sized;
+}
+
+export interface GoalSpread {
+	table: DensityTable;
+	bounds: ErrorBounds;
+}
+
+const goalTables = new WeakMap<MeasurementError, Map<MeasurementError | null, DensityTable>>();
+const goalBounds = new WeakMap<DensityTable, Map<number, ErrorBounds>>();
+
+/** Where the EQ'd measurement should land around the target, holding `coverage` of the real
+ *  spread. The measurement's error sits on the other side of the miss, so it's mirrored, and
+ *  a measured target's own error adds to it. */
+export function goalSpread(measurementError: MeasurementError, targetError: MeasurementError | null, coverage: number): GoalSpread {
+	const byTarget = goalTables.get(measurementError) ?? new Map<MeasurementError | null, DensityTable>();
+	goalTables.set(measurementError, byTarget);
+	let table = byTarget.get(targetError);
+	if (!table) {
+		const measurementSide = mirrored(measurementError.densities);
+		table = targetError ? convolved(measurementSide, targetError.densities) : measurementSide;
+		byTarget.set(targetError, table);
+	}
+	const byCoverage = goalBounds.get(table) ?? new Map<number, ErrorBounds>();
+	goalBounds.set(table, byCoverage);
+	let bounds = byCoverage.get(coverage);
+	if (!bounds) {
+		bounds = boundsCovering(table, coverage);
+		byCoverage.set(coverage, bounds);
+	}
+	return { table, bounds };
 }

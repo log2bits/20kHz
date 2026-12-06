@@ -1,5 +1,6 @@
 <script lang="ts" module>
-	import type { DensityTable } from '../lib/errorDistribution';
+	import type { DensityTable, ErrorBounds } from '../lib/errorDistribution';
+	import { errorShade } from '../lib/errorShade';
 
 	export interface Series {
 		id: string;
@@ -24,11 +25,12 @@
 	}
 
 	/** How likely the truth is at each level around a curve, from a table with a column for
-	 *  each of the graph's frequencies. */
+	 *  each of the graph's frequencies, shaded out to `bounds` and outlined there. */
 	export interface Density {
 		id: string;
 		center: number[];
 		table: DensityTable;
+		bounds: ErrorBounds;
 		color: string;
 		hidden?: boolean;
 		opacity?: number;
@@ -55,7 +57,7 @@
 <script lang="ts">
 	import { untrack, type Snippet } from 'svelte';
 	import { glColor, resolvedColor } from '../lib/canvasColor';
-	import { PlotRenderer, type PlotScene } from '../lib/gl/plotRenderer';
+	import { PlotRenderer, type PlotLine, type PlotScene, type Rgb } from '../lib/gl/plotRenderer';
 	import { theme } from '../lib/theme.svelte';
 	import { FREQUENCY_GRID, FREQUENCY_RANGE, FREQUENCY_REGIONS, FREQUENCY_TICKS, COLORS, formatFrequency, frequencyScale, levelScale, nearestIndex } from '../lib/plot';
 
@@ -137,13 +139,11 @@
 	const BAND_NAMES_ROW = 18;
 	const BAND_NAMES_GAP = 4;
 	const BAND_OPACITY = 0.2;
-	/** An error shade is this solid where the truth is as likely as on the line of a normal
-	 *  spread 1 dB wide. */
-	const SHADE_AT_ONE_DB_PEAK = 0.75;
-	const SHADE_SCALE = { referenceDensity: 1 / Math.sqrt(2 * Math.PI), referenceSolidity: SHADE_AT_ONE_DB_PEAK, exponent: 1.3, maxPeak: 0.85 };
 	/** Lines are drawn this far past the plot's edges at most, so a wild value stays drawable. */
 	const OFF_PLOT_DB = 50;
 	const DEFAULT_LINE_WIDTH = 2.6;
+	const BOUND_LINE_WIDTH = 1;
+	const BOUND_LINE_OPACITY = 0.45;
 	/** Below this many pixels a region's name is left out rather than overlap its neighbors. */
 	const MIN_PX_PER_CHARACTER = 7.5;
 	const HANDLE_RADIUS = 8;
@@ -269,12 +269,14 @@
 			densities: visibleDensities.map((density) => ({
 				xs,
 				centers: density.center.map(onPlot),
-				table: density.table,
+				// Fades to a band's fill at its bounds, so the two read as the same kind of thing.
+				table: errorShade(density.table, density.bounds, BAND_OPACITY),
+				lowerDbs: density.bounds.lower,
+				upperDbs: density.bounds.upper,
 				pixelsPerDb,
 				color: colorOf(density.color),
 				opacity: density.opacity ?? 1,
 			})),
-			shadeScale: SHADE_SCALE,
 			bands: visibleBands.map((band) => ({
 				xs,
 				uppers: band.upper.map(onPlot),
@@ -282,20 +284,35 @@
 				color: colorOf(band.color),
 				opacity: BAND_OPACITY * (band.opacity ?? 1),
 			})),
-			lines: visibleSeries
-				.filter((series) => series.values.length === frequencies.length)
-				.map((series) => {
-					const standsOut = series.id === nearId || series.id === pickedId;
-					return {
-						xs,
-						ys: series.values.map((value) => (Number.isFinite(value) ? onPlot(value) : NaN)),
-						color: colorOf(series.color),
-						opacity: standsOut ? 1 : (series.opacity ?? 1),
-						width: (series.width ?? DEFAULT_LINE_WIDTH) + (standsOut ? PICKED_EXTRA_WIDTH : 0),
-						dashed: series.dashed ?? false,
-					};
-				}),
+			lines: [...visibleDensities.flatMap((density) => boundLines(density, xs, colorOf)), ...seriesLines(xs, colorOf)],
 		};
+	}
+
+	function boundLines(density: Density, xs: number[], colorOf: (color: string) => Rgb): PlotLine[] {
+		return [density.bounds.lower, density.bounds.upper].map((offsets) => ({
+			xs,
+			ys: density.center.map((value, index) => onPlot(value + offsets[index])),
+			color: colorOf(density.color),
+			opacity: BOUND_LINE_OPACITY * (density.opacity ?? 1),
+			width: BOUND_LINE_WIDTH,
+			dashed: false,
+		}));
+	}
+
+	function seriesLines(xs: number[], colorOf: (color: string) => Rgb): PlotLine[] {
+		return visibleSeries
+			.filter((series) => series.values.length === frequencies.length)
+			.map((series) => {
+				const standsOut = series.id === nearId || series.id === pickedId;
+				return {
+					xs,
+					ys: series.values.map((value) => (Number.isFinite(value) ? onPlot(value) : NaN)),
+					color: colorOf(series.color),
+					opacity: standsOut ? 1 : (series.opacity ?? 1),
+					width: (series.width ?? DEFAULT_LINE_WIDTH) + (standsOut ? PICKED_EXTRA_WIDTH : 0),
+					dashed: series.dashed ?? false,
+				};
+			});
 	}
 	/** Every region gets its stretch of the strip. Its name shows when it fits. */
 	const bandNames = $derived(

@@ -77,24 +77,22 @@ void main() {
 }`,
 };
 
-/** How likely the truth is at each level around a curve. A strip around the curve that reaches
- *  as far as the spread does, each corner carrying how far from the curve it is, in dB, and
- *  which grid point it's at, both blended straight across. Each pixel looks up how solid the
- *  shade is there in a table of the real spread, one column per grid point. */
+/** How likely the truth is at each level around a curve. A strip around the curve out to its
+ *  bounds, each corner carrying how far from the curve it is, in dB, and which grid point it's
+ *  at, both blended straight across. Each pixel looks up how solid the shade is there in a
+ *  table with a column per grid point. */
 export const DENSITY_SHADERS = {
 	vertex: `#version 300 es
 in float x;
 in float center;
 in float point;
-in float side;
+in float offset;
 uniform float pixelsPerDb;
-uniform float fromDb;
-uniform float toDb;
 out float offsetDb;
 out float pointOut;
 ${TO_CLIP}
 void main() {
-	offsetDb = side > 0.0 ? toDb : fromDb;
+	offsetDb = offset;
 	pointOut = point;
 	gl_Position = clipOf(vec2(x, center - offsetDb * pixelsPerDb));
 }`,

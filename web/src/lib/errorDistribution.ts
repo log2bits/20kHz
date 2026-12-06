@@ -23,6 +23,12 @@ export interface DensityTable {
 	density: Float32Array;
 }
 
+/** How far below and above a curve a share of the truth sits, in dB at each point. */
+export interface ErrorBounds {
+	lower: number[];
+	upper: number[];
+}
+
 /** Past the outermost quantiles the share runs on to 0 and 1 over this many times the gap
  *  between the last two, so the far tail fades out instead of stopping. */
 const TAIL_REACH = 2;
@@ -84,6 +90,69 @@ export function densityTable(distribution: ErrorDistribution, binDb: number): De
 		density.set(blurred(raw, blurSds[point] / binDb), point * bins);
 	});
 	return { fromDb, toDb, bins, points: quantiles.length, density };
+}
+
+/** The same spread seen from the other side: where the measurement sits against the truth. */
+export function mirrored(table: DensityTable): DensityTable {
+	const density = new Float32Array(table.density.length);
+	for (let point = 0; point < table.points; point++) {
+		const column = table.density.subarray(point * table.bins, (point + 1) * table.bins);
+		density.set(column.slice().reverse(), point * table.bins);
+	}
+	return { ...table, fromDb: -table.toDb, toDb: -table.fromDb, density };
+}
+
+/** The spread of the sum of two independent errors, each on levels the same distance apart. */
+export function convolved(first: DensityTable, second: DensityTable): DensityTable {
+	const binDb = binDbOf(first);
+	const bins = first.bins + second.bins - 1;
+	const density = new Float32Array(first.points * bins);
+	for (let point = 0; point < first.points; point++) {
+		const firstColumn = first.density.subarray(point * first.bins, (point + 1) * first.bins);
+		const secondColumn = second.density.subarray(point * second.bins, (point + 1) * second.bins);
+		const sum = density.subarray(point * bins, (point + 1) * bins);
+		firstColumn.forEach((firstDensity, firstBin) => {
+			if (firstDensity === 0) return;
+			const weight = firstDensity * binDb;
+			secondColumn.forEach((secondDensity, secondBin) => (sum[firstBin + secondBin] += weight * secondDensity));
+		});
+	}
+	return {
+		fromDb: first.fromDb + second.fromDb,
+		toDb: first.toDb + second.toDb,
+		bins,
+		points: first.points,
+		density,
+	};
+}
+
+/** At each point, the middle `coverage` of the spread, as much of it below as above, so it
+ *  leans when the spread does. */
+export function boundsCovering(table: DensityTable, coverage: number): ErrorBounds {
+	const binDb = binDbOf(table);
+	const outside = (1 - coverage) / 2;
+	const lower: number[] = [];
+	const upper: number[] = [];
+	for (let point = 0; point < table.points; point++) {
+		const column = table.density.subarray(point * table.bins, (point + 1) * table.bins);
+		const total = column.reduce((sum, density) => sum + density, 0);
+		const levelAtShare = (share: number) => {
+			let below = 0;
+			for (let bin = 0; bin < table.bins; bin++) {
+				const inBin = column[bin] / total;
+				if (below + inBin >= share) return table.fromDb + (bin - 0.5 + (share - below) / inBin) * binDb;
+				below += inBin;
+			}
+			return table.toDb;
+		};
+		lower.push(levelAtShare(outside));
+		upper.push(levelAtShare(1 - outside));
+	}
+	return { lower, upper };
+}
+
+function binDbOf(table: DensityTable): number {
+	return (table.toDb - table.fromDb) / (table.bins - 1);
 }
 
 /** The levels at `shares`, read back off the curve through the quantiles. */

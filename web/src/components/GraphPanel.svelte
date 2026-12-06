@@ -11,7 +11,7 @@
 	import { Tween } from 'svelte/motion';
 	import { cubicOut } from 'svelte/easing';
 	import type { Display, Library, LibraryItem } from '../lib/library.svelte';
-	import { measurementErrorOf } from '../lib/uncertainty';
+	import { goalSpread, measurementErrorOf } from '../lib/uncertainty';
 	import type { Setup } from '../lib/setup.svelte';
 		import { isIdle, type Studio } from '../lib/studio.svelte';
 	import type { CurveMeta } from '../lib/types';
@@ -111,20 +111,17 @@
 		),
 	);
 
-	/** In EQ mode, where the measurement's error puts the truth around the EQ'd line, and the
-	 *  target's around it when the target is a measurement too. */
+	/** In EQ mode, where the EQ'd measurement should land around the target, given the error in
+	 *  both, out to as much of it as the fit allows for. */
 	const mainDensities = $derived.by((): Density[] => {
-		if (!eqMode) return [];
-		const densities: Density[] = [];
-		const measurementError = measurementItem && measurementErrorOf(library, measurementItem, true);
-		if (afterValues && measurementError) densities.push({ id: AFTER_ID, center: afterValues, table: measurementError.densities, color: COLORS.after });
+		const coverage = library.eq.errorCoverage;
+		if (!eqMode || coverage <= 0 || !measurementItem) return [];
 		const targetDrawn = drawnItems.find(({ item }) => item.id === library.eq.targetId);
-		const targetError = targetDrawn && measurementErrorOf(library, targetDrawn.item, false);
-		if (targetDrawn && targetError) {
-			const { item, values } = targetDrawn;
-			densities.push({ id: item.id, center: values, table: targetError.densities, color: library.colorOf(item), hidden: item.display === 'hidden', opacity: opacityOf(item.display) });
-		}
-		return densities;
+		const measurementError = measurementErrorOf(library, measurementItem, true);
+		if (!targetDrawn || !measurementError) return [];
+		const { item, values } = targetDrawn;
+		const { table, bounds } = goalSpread(measurementError, measurementErrorOf(library, item, false), coverage);
+		return [{ id: item.id, center: values, table, bounds, color: library.colorOf(item), hidden: item.display === 'hidden', opacity: opacityOf(item.display) }];
 	});
 
 	const mainSeries = $derived.by((): Series[] => {
