@@ -22,6 +22,10 @@ import type { Setup } from './setup.svelte';
 import type { Curve, CurveMeta, DeviceKind, NamedCurve, RigConversion } from './types';
 import type { ResponseModel } from './responseEstimate';
 
+/** An uploaded curve is tried as each of these, and the likelier one wins. */
+const UPLOAD_KINDS: DeviceKind[] = ['iem', 'over_ear'];
+const PERCENT = 100;
+
 /** The search id of a database measurement, so the list knows it's on the graph. */
 export function databaseEntryId(measurement: number): string {
 	return `db-${measurement}`;
@@ -56,6 +60,23 @@ export class Sources {
 		if (item.kind !== 'curve' || this.database.status !== 'ready') return null;
 		const curve = item.source.curve;
 		return this.guessesFor(curve)[0] ?? null;
+	}
+
+	/** The likeliest kind and DF for an uploaded curve, trying it as an IEM and as headphones,
+	 *  or null when the database isn't loaded or it doesn't look like a measurement. */
+	private guessUpload(curve: Curve): { kind: DeviceKind; fields: Pick<NewItem & { kind: 'curve' }, 'df' | 'dfStatus'> } | null {
+		if (this.database.status !== 'ready') return null;
+		const best = UPLOAD_KINDS.map((kind) => ({ kind, guess: this.database.guessDf(curve.frequencies, curve.values, kind === 'iem' ? 'iem' : 'headphones')[0] }))
+			.filter((each): each is { kind: DeviceKind; guess: DfGuess } => each.guess !== undefined)
+			.sort((a, b) => b.guess.probability - a.guess.probability)[0];
+		if (!best || best.guess.looks === 'not_measurement') return null;
+		const sureness = Math.round(best.guess.probability * PERCENT);
+		const df = best.guess.looks === 'raw' ? best.guess.id : NO_COMPENSATION;
+		const text =
+			best.guess.looks === 'raw'
+				? `Guessed DF, ${sureness}% sure. A file doesn't say its rig, so an analysis of its shape picked one. Check it in its settings.`
+				: `Guessed, ${sureness}% sure. An analysis of its shape says this file is already compensated. Check it in its settings.`;
+		return { kind: best.kind, fields: { df, dfStatus: { kind: 'guessed', sureness, text, df } } };
 	}
 
 	private guessesFor(curve: Curve): DfGuess[] {
@@ -112,13 +133,16 @@ export class Sources {
 		}
 	}
 
-	/** Pick one file, or two for left and right, which get averaged into one curve. */
+	/** Pick one file, or two for left and right, which get averaged into one curve. A file
+	 *  doesn't say its rig, so the DF guesser picks one, and whether it's an IEM, from its shape. */
 	async addFiles(files: FileList | File[]): Promise<void> {
 		if (files.length === 0) return;
 		this.library.error = '';
 		try {
 			const source = await curveFromFiles(files);
-			const item = this.library.add({ kind: 'curve', name: source.curve.meta.name, source });
+			const guessed = this.guessUpload(source.curve);
+			if (guessed) source.curve.meta.kind = guessed.kind;
+			const item = this.library.add({ kind: 'curve', name: source.curve.meta.name, source, ...guessed?.fields });
 			this.library.openId = item.id;
 		} catch (error) {
 			this.library.error = `${files[0].name}: ${errorText(error)}`;

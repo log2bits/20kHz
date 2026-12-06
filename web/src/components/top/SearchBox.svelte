@@ -3,7 +3,6 @@
 	// product to pick its measurements, or add your own from the row at the bottom.
 	import Icon from '../../ui/Icon.svelte';
 	import Segmented from '../../ui/Segmented.svelte';
-	import FileButton from '../../ui/FileButton.svelte';
 	import ProductView from './ProductView.svelte';
 	import BoundsPanel from './BoundsPanel.svelte';
 	import { SEARCH_INPUT_ID } from './searchBox';
@@ -166,7 +165,13 @@
 		input?.focus();
 	}
 
-	function upload(files: File[]) {
+	/** Lives outside the dropdown. The file dialog takes focus off the page, which closes the
+	 *  dropdown, and an input inside it would be gone before it could say what was picked. */
+	let fileInput = $state<HTMLInputElement | null>(null);
+
+	function upload(event: Event & { currentTarget: HTMLInputElement }) {
+		const files = [...(event.currentTarget.files ?? [])];
+		event.currentTarget.value = '';
 		open = false;
 		sources.addFiles(files);
 	}
@@ -185,6 +190,8 @@
 </script>
 
 <svelte:window onkeydown={globalKey} />
+
+<input bind:this={fileInput} class="file-input" type="file" accept={CURVE_FILE_TYPES} multiple aria-hidden="true" tabindex="-1" onchange={upload} />
 
 <div class="search" bind:this={root} onfocusout={focusOut}>
 	<label class="bar" class:open>
@@ -265,7 +272,7 @@
 			{/if}
 			<div class="add-from">
 				<span class="caps add-label">Add from</span>
-				<FileButton label="File" accept={CURVE_FILE_TYPES} multiple title="Your own measurement. Pick two for left and right. Dropping files on the page works too." onfiles={upload} />
+				<button onclick={() => fileInput?.click()} title="Your own measurement. Pick two for left and right. Dropping files on the page works too.">File</button>
 				<button onclick={addExpression} title="A curve made with math on the others, like avg(c1..c4)">Expression</button>
 				<button onclick={addBounds} title="An upper and a lower curve, drawn as one band">Bounds</button>
 			</div>
@@ -342,6 +349,9 @@
 	.kinds {
 		display: grid;
 		border-bottom: 1px solid var(--line);
+	}
+	.file-input {
+		display: none;
 	}
 	.add-from {
 		margin-top: auto;
