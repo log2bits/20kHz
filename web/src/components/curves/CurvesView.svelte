@@ -132,11 +132,13 @@
 		background: none;
 	}
 	/* A dot in the curve's color. The target is a dashed ring, and bounds a filled ring like
-	   their band on the graph. Its path length is one unit per dash, so the dashes come out even. */
+	   their band on the graph. Its path length is one unit per dash, so the dashes come out even.
+	   It's nudged up to center on the name's letters rather than its line, and right toward it. */
 	.swatch {
 		width: 8px;
 		height: 8px;
 		overflow: visible;
+		translate: 2px -1px;
 	}
 	.swatch circle {
 		fill: var(--swatch);
