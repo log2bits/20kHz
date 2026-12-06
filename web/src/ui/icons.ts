@@ -15,7 +15,6 @@ export const ICONS = {
 	question: { path: 'M6 5.7a2 2 0 1 1 2.9 1.8c-.6.3-.9.8-.9 1.5M8 11.4h.01' },
 	link: { path: 'M6 3H3v10h10v-3M9 3h4v4M13 3 7 9' },
 	back: { path: 'M10 3.5 5.5 8l4.5 4.5' },
-	collapse: { path: 'M6 3.5 10.5 8 6 12.5' },
 	expand: { path: 'M10 3.5 5.5 8l4.5 4.5' },
 	upload: { path: 'M8 13.5v-8M4.5 9 8 5.5 11.5 9M3 2.5h10' },
 	folder: { path: 'M2 4.5h4l1.5 1.5H14v7H2z' },
