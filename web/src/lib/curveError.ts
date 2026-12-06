@@ -31,3 +31,27 @@ export function scaleError(error: CurveError, factor: number): CurveError {
 export function shapeError(shape: number[]): CurveError {
 	return { total: shape.map(Math.abs), leftover: shape.map(() => 0), shapes: [shape] };
 }
+
+/** Far enough out to hold any coverage short of 1, in SDs. */
+const MAX_SDS = 10;
+const BISECTION_STEPS = 60;
+
+/** How many SDs either side of the middle hold `coverage` of a normal spread, like 1.96 for
+ *  0.95. Bisection on the normal's cumulative share, which `erf` gives. */
+export function sdsCovering(coverage: number): number {
+	if (coverage <= 0) return 0;
+	let [low, high] = [0, MAX_SDS];
+	for (let step = 0; step < BISECTION_STEPS; step++) {
+		const middle = (low + high) / 2;
+		if (erf(middle / Math.SQRT2) < coverage) low = middle;
+		else high = middle;
+	}
+	return (low + high) / 2;
+}
+
+/** Abramowitz and Stegun 7.1.26, good to 1.5e-7. */
+function erf(x: number): number {
+	const t = 1 / (1 + 0.3275911 * x);
+	const polynomial = t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429))));
+	return 1 - polynomial * Math.exp(-x * x);
+}

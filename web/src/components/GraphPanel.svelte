@@ -93,17 +93,22 @@
 		})),
 	);
 
-	/** Each EQ curve's error band, by the curve's id after this. */
+	/** Each EQ curve's error layers, by the curve's id after this. */
 	const ERROR_BAND_PREFIX = 'error-';
+	/** The error layers together are this much as dark as one band, where they all overlap. */
+	const ERROR_LAYER_SHARE = 1.5;
 	const mainBands = $derived.by((): Band[] => {
 		const bands = drawnItems.flatMap(({ item, upper, lower }): Band[] =>
 			upper && lower ? [{ id: item.id, upper, lower, color: library.colorOf(item), hidden: item.display === 'hidden', opacity: opacityOf(item.display) }] : [],
 		);
-		for (const [id, band] of library.errorBands) {
+		for (const [id, layers] of library.errorBands) {
 			const item = library.find(id);
 			if (!item) continue;
-			const shown = { hidden: item.display === 'hidden', opacity: opacityOf(item.display) };
-			bands.push({ id: `${ERROR_BAND_PREFIX}${id}`, upper: relative(band.upper), lower: relative(band.lower), color: library.colorOf(item), ...shown });
+			const hidden = item.display === 'hidden';
+			const opacity = (opacityOf(item.display) * ERROR_LAYER_SHARE) / layers.length;
+			layers.forEach((layer, index) => {
+				bands.push({ id: `${ERROR_BAND_PREFIX}${id}-${index}`, upper: relative(layer.upper), lower: relative(layer.lower), color: library.colorOf(item), hidden, opacity });
+			});
 		}
 		return bands;
 	});

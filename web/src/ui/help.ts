@@ -78,7 +78,7 @@ export const HELP = {
 		paragraphs: [
 			'The EQ moves the curve on the left toward the target on the right. The target can be a curve or a pair of bounds.',
 			'The curve on the left can also be a product\'s average, by its middle.',
-			"Within error doesn't chase misses that could just be error. Each curve brings its own: a measurement's is how far measurements of one headphone disagree, smaller for an average of several sites, and a conversion to the 5128 or a guessed DF adds more. Both curves' errors count, and they show as a band around each line. Exactly fits every bump of the target.",
+			"Allow for error doesn't chase misses that could just be error. Each curve brings its own: a measurement's is how far measurements of one headphone disagree, smaller for an average of several sites, and a conversion to the 5128 or a guessed DF adds more. Both curves' errors count. The percentage is how much of that error a miss can sit inside and still count as fine. 68% is one standard deviation, and 95% gives the most benefit of the doubt. The graph shades the same error around each line, darkest where the curve most likely is. Exact fits every bump of the target.",
 		],
 	},
 	software: {

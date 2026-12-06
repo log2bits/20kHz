@@ -3,14 +3,19 @@
 	import Section from '../../ui/Section.svelte';
 	import SelectField, { type Choice } from '../../ui/SelectField.svelte';
 	import Segmented from '../../ui/Segmented.svelte';
-	import { canMeasure, isLine, type Library, type LibraryItem } from '../../lib/library.svelte';
+	import { canMeasure, DEFAULT_ERROR_COVERAGE, isLine, type Library, type LibraryItem } from '../../lib/library.svelte';
 
 	let { library }: { library: Library } = $props();
 
-	const FIT_CHOICES = [
-		{ value: 'within', label: 'Within error', title: 'Leave misses that could be error in the measurement or the target, like how measurements of one headphone disagree' },
-		{ value: 'exact', label: 'Exactly', title: 'Fit every bump of the target' },
-	] as const;
+	/** Exactly, then shares of the error in the measurement and the target to allow for. */
+	const COVERAGE_CHOICES = [
+		{ value: '0', label: 'Exact', title: 'Fit every bump of the target' },
+		...[0.5, 0.68, 0.9, 0.95].map((coverage) => ({
+			value: String(coverage),
+			label: `${Math.round(coverage * 100)}%`,
+			title: `Leave misses inside ${Math.round(coverage * 100)}% of the error in the measurement and the target${coverage === DEFAULT_ERROR_COVERAGE ? ', one standard deviation' : ''}`,
+		})),
+	];
 	const NO_TARGET = '';
 
 	const choiceOf = (item: LibraryItem, disabledId: string | null): Choice => ({ value: item.id, label: `c${item.tag} ${item.name}`, disabled: item.id === disabledId });
@@ -23,7 +28,7 @@
 <Section title="Goal" help="goal">
 	<SelectField label="EQ" value={library.eq.measurementId ?? ''} choices={measurementChoices} onchange={(id) => library.setEq({ measurementId: id })} />
 	<SelectField label="To" value={library.eq.targetId ?? NO_TARGET} choices={targetChoices} onchange={(id) => library.setEq({ targetId: id || null })} />
-	{#if targetIsLine}
-		<Segmented label="How closely to fit" stretch choices={[...FIT_CHOICES]} value={library.eq.withinError ? 'within' : 'exact'} onchange={(fit) => library.setEq({ withinError: fit === 'within' })} />
+	{#if library.target}
+		<Segmented label="Allow for error" stretch choices={COVERAGE_CHOICES} value={String(library.eq.errorCoverage)} onchange={(coverage) => library.setEq({ errorCoverage: Number(coverage) })} />
 	{/if}
 </Section>

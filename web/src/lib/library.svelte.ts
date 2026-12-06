@@ -14,7 +14,7 @@ import type { Studio } from './studio.svelte';
 import type { DfStatus } from './database.svelte';
 import type { CurveError } from './curveError';
 import { errorOf, missError } from './uncertainty';
-import { addErrors } from './curveError';
+import { addErrors, scaleError, sdsCovering } from './curveError';
 import type { Curve, CurveMeta, DeviceKind, RigConversion } from './types';
 
 export const NO_COMPENSATION = 'none';
@@ -119,9 +119,9 @@ export interface EqChoice {
 	measurementId: string | null;
 	/** A curve to match, or bounds to land inside. */
 	targetId: string | null;
-	/** Let the fit ignore misses that look like error in the measurement or the goal,
-	 *  instead of fitting the target or bounds exactly. */
-	withinError: boolean;
+	/** How much of the error in the measurement and the goal the fit allows for, from 0 for
+	 *  fitting exactly to 0.95 for misses inside 95% of it. Also how wide the error shows. */
+	errorCoverage: number;
 }
 
 type SpreadCategory = 'iem' | 'headphones';
@@ -136,6 +136,11 @@ function convertedDf(df: Curve, conversion: RigConversion): Curve {
 	const gain = resample(conversion.curve.frequencies, conversion.curve.values, df.frequencies);
 	return { ...df, values: df.values.map((value, index) => value - gain[index]) };
 }
+
+/** One SD either side, which the error models are built in. */
+export const DEFAULT_ERROR_COVERAGE = 0.68;
+/** Error bands show as this many nested layers, so they shade like a density. */
+const ERROR_LAYERS = 5;
 
 const BOUNDS_COLOR = 'var(--center)';
 const MADE_BY_EQ = 'Made from the EQ in this app';
@@ -159,7 +164,7 @@ function withAdjustments(curve: Curve, adjust: Adjustments): Curve {
 
 export class Library {
 	items = $state<LibraryItem[]>([]);
-	eq = $state<EqChoice>({ measurementId: null, targetId: null, withinError: true });
+	eq = $state<EqChoice>({ measurementId: null, targetId: null, errorCoverage: DEFAULT_ERROR_COVERAGE });
 	/** How unsure one measurement of a headphone is, per category, from the database. */
 	measurementErrors = $state.raw<Partial<Record<SpreadCategory, CurveError>>>({});
 	/** The curve drawn as 0 dB, with every other curve shown relative to it. */
@@ -178,16 +183,22 @@ export class Library {
 		const lines = this.items.filter((item) => item.kind !== 'bounds').map((item) => ({ id: item.id, values: this.drawn.get(item.id)?.values ?? NO_VALUES }));
 		return colorsByStart(lines);
 	});
-	/** One standard deviation either side of the EQ's measurement and target lines, as drawn,
-	 *  when it fits within error. Bounds already show a band of their own. */
+	/** The error the fit allows for around the EQ's measurement and target lines, as drawn.
+	 *  Each is nested layers out to the chosen coverage, evenly spaced in coverage, so they
+	 *  stack darkest where the curve most likely is. Bounds already show a band of their own. */
 	readonly errorBands = $derived.by(() => {
-		const bands = new Map<string, { upper: number[]; lower: number[] }>();
-		if (!this.eq.withinError) return bands;
+		const bands = new Map<string, { upper: number[]; lower: number[] }[]>();
+		const coverage = this.eq.errorCoverage;
+		if (coverage <= 0) return bands;
 		for (const [item, asMeasurement] of [[this.measurement, true], [this.target, false]] as const) {
 			const center = item && isLine(item) ? this.drawn.get(item.id)?.values : undefined;
 			const error = item && center ? errorOf(this, item, asMeasurement) : null;
 			if (!item || !center || !error) continue;
-			bands.set(item.id, { upper: center.map((value, index) => value + error.total[index]), lower: center.map((value, index) => value - error.total[index]) });
+			const layers = Array.from({ length: ERROR_LAYERS }, (_, layer) => {
+				const sds = sdsCovering((coverage * (layer + 1)) / ERROR_LAYERS);
+				return { upper: center.map((value, index) => value + sds * error.total[index]), lower: center.map((value, index) => value - sds * error.total[index]) };
+			});
+			bands.set(item.id, layers);
 		}
 		return bands;
 	});
@@ -374,7 +385,7 @@ export class Library {
 		this.flatId = null;
 		this.selectedId = null;
 		const added = items.map((fields) => this.add(fields));
-		this.eq = { measurementId: null, targetId: null, withinError: this.eq.withinError, ...eq };
+		this.eq = { measurementId: null, targetId: null, errorCoverage: this.eq.errorCoverage, ...eq };
 		this.sync();
 		return added;
 	}
@@ -456,11 +467,13 @@ export class Library {
 		this.flatId = this.flatId === id ? null : id;
 	}
 
-	/** The measurement's error and the goal's together, or null when the fit is exact. */
+	/** The measurement's error and the goal's together, as many SDs as cover the chosen share
+	 *  of it, or null when the fit is exact. */
 	private missError(measurement: MeasurableItem | undefined, goal: LibraryItem | undefined): CurveError | null {
-		if (!this.eq.withinError) return null;
+		if (this.eq.errorCoverage <= 0) return null;
 		const parts = [measurement && errorOf(this, measurement, true), goal && errorOf(this, goal, false)];
-		return addErrors(parts.filter((part): part is CurveError => !!part));
+		const error = addErrors(parts.filter((part): part is CurveError => !!part));
+		return error && scaleError(error, sdsCovering(this.eq.errorCoverage));
 	}
 
 	/** Hands the EQ's picks to the solver. */
