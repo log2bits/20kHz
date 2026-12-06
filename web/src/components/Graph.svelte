@@ -10,6 +10,8 @@
 		/** Under 1 for a curve that sits back, like one that goes into an average. */
 		opacity?: number;
 		hidden?: boolean;
+		/** An SD in dB at each point, read out after the value as plus or minus. */
+		spread?: number[];
 	}
 
 	/** A shaded area between two curves, like a pair of bounds. */
@@ -20,14 +22,6 @@
 		color: string;
 		hidden?: boolean;
 		opacity?: number;
-	}
-
-	/** A share from 0 to 1 at each of the graph's frequencies, drawn in its own strip under the
-	 *  plot, like how much of a measurement the EQ believes. */
-	export interface Strip {
-		label: string;
-		values: number[];
-		color: string;
 	}
 
 	/** One filter's own curve. The graph draws just its top, fading out toward 0 dB. */
@@ -67,7 +61,6 @@
 		yDomain: [number, number];
 		/** Names the frequency regions in a strip over the plot, like Bass and Presence. */
 		showBandNames?: boolean;
-		strip?: Strip | null;
 		/** The plot area's width over its height. The graph is as tall as this shape needs at its
 		 *  width, and only narrows if its container squeezes it shorter. */
 		aspectRatio: number;
@@ -97,7 +90,6 @@
 		selectedSlot = null,
 		yDomain,
 		showBandNames = false,
-		strip = null,
 		aspectRatio,
 		handlePopover,
 		onHandleDrag,
@@ -132,11 +124,6 @@
 	const AXIS_LABEL_GAP_PX = 6;
 	const BAND_NAMES_ROW = 18;
 	const BAND_NAMES_GAP = 4;
-	const STRIP_ROW = 48;
-	const STRIP_GAP = 4;
-	const STRIP_LABEL_INSET = 6;
-	const STRIP_FILL_OPACITY = 0.25;
-	const PERCENT = 100;
 	const BAND_OPACITY = 0.2;
 	/** Lines are drawn this far past the plot's edges at most, so a wild value stays drawable. */
 	const OFF_PLOT_DB = 50;
@@ -196,20 +183,17 @@
 
 	/** The region strip sits over the plot, so the plot starts lower. */
 	const plotTop = $derived(MARGIN.top + (showBandNames ? BAND_NAMES_ROW + BAND_NAMES_GAP : 0));
-	const shownStrip = $derived(strip && strip.values.length === frequencies.length ? strip : null);
-	/** The strip under the plot, when there is one. */
-	const belowPlot = $derived(shownStrip ? STRIP_GAP + STRIP_ROW : 0);
 	const plotWidth = $derived.by(() => {
 		const byWidth = availableWidth - MARGIN.left - MARGIN.right;
-		const byHeight = (availableHeight - plotTop - belowPlot - MARGIN.bottom) * aspectRatio;
+		const byHeight = (availableHeight - plotTop - MARGIN.bottom) * aspectRatio;
 		return Math.max(MIN_PLOT_WIDTH, Math.floor(Math.min(byWidth, byHeight)));
 	});
 	const plotHeight = $derived(Math.round(plotWidth / aspectRatio));
 	const width = $derived(plotWidth + MARGIN.left + MARGIN.right);
-	const svgHeight = $derived(plotTop + plotHeight + belowPlot + MARGIN.bottom);
+	const svgHeight = $derived(plotTop + plotHeight + MARGIN.bottom);
 	/** The height the plot's shape asks for at the graph's full width, in CSS so it needs no measuring. */
 	const roomHeight = $derived(
-		`calc((100cqw - ${MARGIN.left + MARGIN.right}px) / ${aspectRatio} + ${plotTop + belowPlot + MARGIN.bottom + ROUNDING_SLACK_PX}px)`,
+		`calc((100cqw - ${MARGIN.left + MARGIN.right}px) / ${aspectRatio} + ${plotTop + MARGIN.bottom + ROUNDING_SLACK_PX}px)`,
 	);
 	const edgeFadeShare = $derived(Math.min(0.5, EDGE_FADE_PX / plotWidth));
 	const x = $derived(frequencyScale(plotWidth));
@@ -290,14 +274,6 @@
 				};
 			});
 	}
-	/** The strip's line and the area under it, a share of 1 at its top. */
-	const stripPaths = $derived.by(() => {
-		if (!shownStrip) return null;
-		const points = frequencies.map((frequency, index) => `${x(frequency)},${STRIP_ROW * (1 - Math.max(0, Math.min(1, shownStrip.values[index])))}`);
-		const line = `M${points.join('L')}`;
-		return { line, area: `${line}L${x(frequencies[frequencies.length - 1])},${STRIP_ROW}L${x(frequencies[0])},${STRIP_ROW}Z` };
-	});
-
 	/** Every region gets its stretch of the strip. Its name shows when it fits. */
 	const bandNames = $derived(
 		FREQUENCY_REGIONS.map((region) => {
@@ -492,19 +468,6 @@
 				{/each}
 			</g>
 		</g>
-		{#if shownStrip && stripPaths}
-			<g class="strip" transform="translate({MARGIN.left},{plotTop + plotHeight + STRIP_GAP})" pointer-events="none">
-				<rect width={plotWidth} height={STRIP_ROW} style:fill="var(--grid)" fill-opacity="0.5" />
-				{#each FREQUENCY_TICKS.filter((frequency) => frequency > FREQUENCY_RANGE[0] && frequency < FREQUENCY_RANGE[1]) as frequency (frequency)}
-					<line x1={x(frequency)} x2={x(frequency)} y1="0" y2={STRIP_ROW} style:stroke="var(--border)" />
-				{/each}
-				<line x1="0" x2={plotWidth} y1={STRIP_ROW / 2} y2={STRIP_ROW / 2} style:stroke="var(--border)" stroke-dasharray="2 4" />
-				<path d={stripPaths.area} style:fill={shownStrip.color} fill-opacity={STRIP_FILL_OPACITY} />
-				<path d={stripPaths.line} fill="none" style:stroke={shownStrip.color} stroke-width="1.5" />
-				<text x={plotWidth - STRIP_LABEL_INSET} y={STRIP_ROW / 2} dy="1.2em" text-anchor="end" style:fill="var(--muted)" font-size="10">50%</text>
-				<text x={STRIP_LABEL_INSET} y={STRIP_ROW - STRIP_LABEL_INSET} style:fill="var(--text)" font-size="10" letter-spacing="0.08em">{shownStrip.label.toUpperCase()}</text>
-			</g>
-		{/if}
 	</svg>
 	<div class="canvases" style:left="{MARGIN.left}px" style:top="{plotTop}px" style:width="{plotWidth}px" style:height="{plotHeight}px">
 		<canvas bind:this={plotCanvas} width={Math.round(plotWidth * pixelRatio)} height={Math.round(plotHeight * pixelRatio)}></canvas>
@@ -586,9 +549,9 @@
 			{#if hoverIndex !== null && !dragMoved && frequencies.length > 0}
 				{@const hx = x(frequencies[hoverIndex])}
 				{@const flip = hx > plotWidth - hoverBoxWidth - 8}
-				<line x1={hx} x2={hx} y1="0" y2={plotHeight + belowPlot} style:stroke="var(--muted)" stroke-width="1" pointer-events="none" />
+				<line x1={hx} x2={hx} y1="0" y2={plotHeight} style:stroke="var(--muted)" stroke-width="1" pointer-events="none" />
 				<g transform="translate({flip ? hx - 8 - hoverBoxWidth : hx + 8},4)" pointer-events="none">
-					<rect width={hoverBoxWidth} height={18 + 15 * (visibleSeries.length + (shownStrip ? 1 : 0))} rx="4" style:fill="var(--panel)" style:stroke="var(--border)" />
+					<rect width={hoverBoxWidth} height={18 + 15 * visibleSeries.length} rx="4" style:fill="var(--panel)" style:stroke="var(--border)" />
 					<g bind:this={hoverText}>
 						<text x={HOVER_BOX_PADDING} y="14" style:fill="var(--text)" font-size="10.5" font-weight="700">
 							{frequencies[hoverIndex] >= 1000
@@ -597,14 +560,9 @@
 						</text>
 						{#each visibleSeries as s, row (s.id)}
 							<text x={HOVER_BOX_PADDING} y={29 + 15 * row} style:fill={s.color} font-size="10.5">
-								{s.label}: {readout(s.values[hoverIndex] ?? NaN)}
+								{s.label}: {readout(s.values[hoverIndex] ?? NaN)}{s.spread ? ` +/- ${s.spread[hoverIndex].toFixed(1)}` : ''}
 							</text>
 						{/each}
-						{#if shownStrip}
-							<text x={HOVER_BOX_PADDING} y={29 + 15 * visibleSeries.length} style:fill="var(--muted)" font-size="10.5">
-								{shownStrip.label}: {Math.round(shownStrip.values[hoverIndex] * PERCENT)}%
-							</text>
-						{/if}
 					</g>
 				</g>
 			{/if}

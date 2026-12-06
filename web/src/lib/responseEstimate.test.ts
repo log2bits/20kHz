@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { believedShare, estimatedResponse, type ResponseModel } from './responseEstimate.ts';
+import { believedShare, estimateSd, estimatedResponse, type ResponseModel } from './responseEstimate.ts';
 
 const close = (actual: number, expected: number, tolerance = 0.01) => assert.ok(Math.abs(actual - expected) < tolerance, `${actual} vs ${expected}`);
 /** Products differ by 3 dB everywhere. Sites measuring one agree in the first two points and
@@ -34,4 +34,12 @@ test('a bump is pulled toward the typical product, not toward zero', () => {
 	// The typical product sits 6 dB up at the third point, and this one sits at 2, so half of
 	// its 4 dB below the typical is believed. The other points balance the level.
 	close(estimatedResponse([1, 1, 2, 0], typical, 1)[2], 4, 0.2);
+});
+
+test('the estimate is sure where sites agree and unsure where they disagree', () => {
+	const sd = estimateSd(model, 1);
+	close(sd[0], 0);
+	// sqrt(9 * 9 / 18)
+	close(sd[2], Math.sqrt(4.5));
+	assert.ok(estimateSd(model, 3)[2] < sd[2], 'more sites, surer');
 });

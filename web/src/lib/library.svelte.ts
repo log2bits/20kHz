@@ -5,7 +5,7 @@
 
 import { colorsByStart } from './curveColors';
 import { applySmoothing, DISPLAY_GRID, fillGaps, levelOf, onDisplayGrid, PSYCHOACOUSTIC, resample, shift, subtract, type Smoothing } from './curveMath';
-import { believedShare, estimatedResponse, type ResponseModel } from './responseEstimate';
+import { estimateSd, estimatedResponse, type ResponseModel } from './responseEstimate';
 import { evaluate, ExpressionError, parse, references } from './expression';
 import type { LoadedCurve } from './loading';
 import { adjustmentCurve, hasAdjustments, NO_ADJUSTMENTS, type Adjustments } from './targetAdjust';
@@ -268,11 +268,11 @@ export class Library {
 		return item.kind === 'curve' && estimate ? subtract(onDisplayGrid(item.source.curve), estimate) : null;
 	}
 
-	/** How much of the item the estimate believes at each point on the display grid, from 0 to
-	 *  1, or null when it isn't estimated. */
-	believedShareOf(item: LineItem): number[] | null {
+	/** How unsure the item's estimate is at each point on the display grid, as an SD in dB, or
+	 *  null when it isn't estimated. */
+	estimateSdOf(item: LineItem): number[] | null {
 		const estimating = item.kind === 'curve' ? this.estimatingWith(item) : null;
-		return estimating && believedShare(estimating.model, estimating.siteCount);
+		return estimating && estimateSd(estimating.model, estimating.siteCount);
 	}
 
 	/** The item's likeliest response with its DF back on, on the display grid, or null when not

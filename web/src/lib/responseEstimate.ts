@@ -34,6 +34,16 @@ export function believedShare(model: ResponseModel, siteCount: number): number[]
 	});
 }
 
+/** At each point, the SD in dB of the likeliest response for the consensus of `siteCount`
+ *  sites: how far the real product may sit from it. Like the share, it depends only on the
+ *  frequency and the site count. */
+export function estimateSd(model: ResponseModel, siteCount: number): number[] {
+	return model.betweenSd.map((between, point) => {
+		const within = model.withinSd[point] ** 2 / siteCount;
+		return Math.sqrt((between ** 2 * within) / Math.max(MIN_VARIANCE_DB2, between ** 2 + within));
+	});
+}
+
 /** The likeliest response of the product behind `compensated`, the consensus of `siteCount`
  *  sites in the model's reference domain. Its level is the measurement's. */
 export function estimatedResponse(compensated: number[], model: ResponseModel, siteCount: number): number[] {
