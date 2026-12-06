@@ -3,7 +3,7 @@
 	import Section from '../../ui/Section.svelte';
 	import SelectField, { type Choice } from '../../ui/SelectField.svelte';
 	import Segmented from '../../ui/Segmented.svelte';
-	import { canMeasure, DEFAULT_ERROR_COVERAGE, isLine, type Library, type LibraryItem } from '../../lib/library.svelte';
+	import { DEFAULT_ERROR_COVERAGE, isLine, type Library, type LibraryItem } from '../../lib/library.svelte';
 
 	let { library }: { library: Library } = $props();
 
@@ -19,7 +19,7 @@
 	const NO_TARGET = '';
 
 	const choiceOf = (item: LibraryItem, disabledId: string | null): Choice => ({ value: item.id, label: `c${item.tag} ${item.name}`, disabled: item.id === disabledId });
-	const measurementChoices = $derived(library.items.filter(canMeasure).map((item) => choiceOf(item, library.eq.targetId)));
+	const measurementChoices = $derived(library.items.filter(isLine).map((item) => choiceOf(item, library.eq.targetId)));
 	const targetChoices = $derived([{ value: NO_TARGET, label: 'Pick a target', disabled: true }, ...library.items.map((item) => choiceOf(item, library.eq.measurementId))]);
 	/** Bounds already are a band, so there's no error to fit within. */
 	const targetIsLine = $derived(isLine(library.target));

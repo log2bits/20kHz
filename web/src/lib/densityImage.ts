@@ -1,8 +1,9 @@
 // Paints how likely a curve is to be at each level as a smooth shade, pixel by pixel. At each
 // pixel column the curve's center and SD are read off its points, and each pixel is as dark as
-// a normal spread is that many SDs from the center. So the shade is darkest on the line and
-// fades smoothly out to where it stops. A shade only covers a strip around its curve, so this
-// is a few hundred thousand pixels at most and needs no GPU.
+// the normal spread's density there. Every column holds the same amount of shade, so where the
+// curve is surer the shade is narrow and dark, and where it's unsure it's wide and faint. It
+// fades out until it can't be seen. A shade only covers a strip around its curve, so this is a
+// few hundred thousand pixels at most and needs no GPU.
 
 /** One curve's shade, in CSS pixels across the canvas. Points that aren't finite leave a gap. */
 export interface DensityStrip {
@@ -10,16 +11,18 @@ export interface DensityStrip {
 	centers: number[];
 	/** One SD at each point, in pixels. */
 	spreads: number[];
-	/** How many SDs out the shade reaches before it stops. */
-	reach: number;
+	/** How much shade each column holds: how solid it is on the line times its SD in pixels. */
+	ink: number;
+	/** The most solid a very sure stretch gets, so it never hides the line. */
+	maxPeak: number;
 	/** Red, green and blue, 0 to 255. */
 	color: [number, number, number];
-	/** How solid the shade is on the line itself. */
-	peak: number;
 }
 
 const CHANNELS = 4;
 const OPAQUE = 255;
+/** Below half a step of an 8-bit channel, the shade can't be seen, so it stops there. */
+const INVISIBLE = 0.5 / OPAQUE;
 let colors = new Float32Array(0);
 
 /** The shades layered in order, as an image `width` by `height` device pixels. */
@@ -41,7 +44,7 @@ export function densityPixels(strips: DensityStrip[], width: number, height: num
 }
 
 function paintStrip(strip: DensityStrip, width: number, height: number, pixelRatio: number): void {
-	const { xs, centers, spreads, reach, color, peak } = strip;
+	const { xs, centers, spreads, ink, maxPeak, color } = strip;
 	let point = 0;
 	for (let column = 0; column < width; column++) {
 		const x = (column + 0.5) / pixelRatio;
@@ -51,14 +54,14 @@ function paintStrip(strip: DensityStrip, width: number, height: number, pixelRat
 		const center = centers[point] + share * (centers[point + 1] - centers[point]);
 		const spread = spreads[point] + share * (spreads[point + 1] - spreads[point]);
 		if (!Number.isFinite(center) || !Number.isFinite(spread) || spread <= 0) continue;
-		const halfWidth = reach * spread;
+		const peak = Math.min(maxPeak, ink / spread);
+		if (peak <= INVISIBLE) continue;
+		const halfWidth = spread * Math.sqrt(2 * Math.log(peak / INVISIBLE));
 		const firstRow = Math.max(0, Math.floor((center - halfWidth) * pixelRatio));
 		const lastRow = Math.min(height - 1, Math.ceil((center + halfWidth) * pixelRatio));
 		for (let row = firstRow; row <= lastRow; row++) {
 			const offset = (row + 0.5) / pixelRatio - center;
-			// The pixel's share inside the shade's edge, so the edge is smooth too.
-			const inside = Math.min(1, Math.max(0, (halfWidth - Math.abs(offset)) * pixelRatio + 0.5));
-			const alpha = inside * peak * Math.exp(-0.5 * (offset / spread) ** 2);
+			const alpha = peak * Math.exp(-0.5 * (offset / spread) ** 2);
 			const start = (row * width + column) * CHANNELS;
 			const under = 1 - alpha;
 			colors[start] = color[0] * alpha + colors[start] * under;

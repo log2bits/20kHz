@@ -68,6 +68,9 @@ export interface AverageOf {
 	sites: number;
 	/** How many of the measurements were converted to the 5128 after each DF. */
 	converted: { df: string; count: number }[];
+	/** How far the measurements spread around the average at each point of the display grid,
+	 *  one sample SD in dB. */
+	scatter: number[];
 }
 /** One thing the DF guesser thought a curve might take off, NO_COMPENSATION for nothing. */
 export interface DfGuessShare {
@@ -97,8 +100,6 @@ export interface ExpressionItem extends ItemCommon {
 export type LibraryItem = CurveItem | BoundsItem | ExpressionItem;
 /** Anything that can be a measurement or a target curve. */
 export type LineItem = CurveItem | ExpressionItem;
-/** Anything the EQ can fit: a line, or a product's average, by its middle. */
-export type MeasurableItem = LineItem | BoundsItem;
 export type ItemSettings = Partial<Pick<ItemCommon, 'name' | 'display' | 'convert' | 'smoothing' | 'leveled' | 'adjust'>> & { expression?: string };
 
 type KindFields = Omit<CurveItem, keyof ItemCommon> | Omit<BoundsItem, keyof ItemCommon> | Omit<ExpressionItem, keyof ItemCommon>;
@@ -146,11 +147,6 @@ const NO_VALUES = DISPLAY_GRID.map(() => NaN);
 
 export function isLine(item: LibraryItem | undefined): item is LineItem {
 	return item?.kind === 'curve' || item?.kind === 'expression';
-}
-
-/** Lines, and product averages, which are bounds with a measured middle. */
-export function canMeasure(item: LibraryItem | undefined): item is MeasurableItem {
-	return isLine(item) || (item?.kind === 'bounds' && item.average !== null);
 }
 
 /** A curve with bass, tilt, treble and ear gain added. */
@@ -212,9 +208,9 @@ export class Library {
 		return item.kind === 'bounds' ? BOUNDS_COLOR : (this.colors.get(item.id) ?? BOUNDS_COLOR);
 	}
 
-	get measurement(): MeasurableItem | undefined {
+	get measurement(): LineItem | undefined {
 		const item = this.find(this.eq.measurementId);
-		return canMeasure(item) ? item : undefined;
+		return isLine(item) ? item : undefined;
 	}
 
 	get target(): LibraryItem | undefined {
@@ -264,15 +260,10 @@ export class Library {
 		return (item.kind === 'curve' ? item.source : item.upper).curve.meta.kind;
 	}
 
-	/** A line or a band's middle as one curve for the solver, adjustments on. An expression is
-	 *  its drawn values, compensated. */
-	curveOf(item: MeasurableItem): Curve {
+	/** A line as one curve for the solver, adjustments on. An expression is its drawn values,
+	 *  compensated. */
+	curveOf(item: LineItem): Curve {
 		if (item.kind === 'curve') return withAdjustments(item.source.curve, item.adjust);
-		if (item.kind === 'bounds') {
-			const upper = item.upper.curve;
-			const lower = resample(item.lower.curve.frequencies, item.lower.curve.values, upper.frequencies);
-			return withAdjustments({ ...upper, values: upper.values.map((value, index) => (value + lower[index]) / 2) }, item.adjust);
-		}
 		const meta: CurveMeta = { name: item.name, rig: 'other', domain: 'compensated', kind: 'over_ear', channel: 'average', coupling: '', source: item.expression, measurer: '', date: '' };
 		return { frequencies: [...DISPLAY_GRID], values: fillGaps(this.drawn.get(item.id)?.values ?? NO_VALUES), meta, history: [] };
 	}
@@ -464,7 +455,7 @@ export class Library {
 
 	/** The measurement's error and the goal's together, as many SDs as cover the chosen share
 	 *  of it, or null when the fit is exact. */
-	private missError(measurement: MeasurableItem | undefined, goal: LibraryItem | undefined): CurveError | null {
+	private missError(measurement: LineItem | undefined, goal: LibraryItem | undefined): CurveError | null {
 		if (this.eq.errorCoverage <= 0) return null;
 		const parts = [measurement && errorOf(this, measurement, true), goal && errorOf(this, goal, false)];
 		const error = addErrors(parts.filter((part): part is CurveError => !!part));

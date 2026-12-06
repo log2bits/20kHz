@@ -220,9 +220,9 @@ export class Sources {
 		await this.fetching(id, productName(product), async () => this.library.add(await this.measurementItem(product, info)));
 	}
 
-	/** A product's measurements as one band: their average in the middle, one standard deviation
-	 *  either side. Each comes off by its own DF, converted to the 5128 when that's on, and is
-	 *  leveled first, so rigs and loudness line up. It can be EQ'd by its middle. */
+	/** A product's measurements as one curve, their average, shaded by how sure it is. Each
+	 *  comes off by its own DF, converted to the 5128 when that's on, and is leveled first, so
+	 *  rigs and loudness line up. */
 	async addAverage(product: ProductSummary, measurements: MeasurementInfo[]): Promise<void> {
 		const name = productName(product);
 		await this.fetching(`average-${product.product}`, name, async () => {
@@ -234,13 +234,12 @@ export class Sources {
 			const converted = [...new Set(convertedDfs)].map((df) => ({ df, count: convertedDfs.filter((each) => each === df).length }));
 			const meta: CurveMeta = { ...curves[0].curve.meta, rig: 'other', domain: 'compensated', channel: 'average', source: '', measurer: '', date: '' };
 			const convertedNote = convertedDfs.length ? `, ${convertedDfs.length} of them converted to the B&K 5128` : '';
-			const note = `The average of ${plural(used.length, 'measurement')}, each with its own DF off${convertedNote}, plus and minus one standard deviation`;
-			const side = (sign: number): LoadedCurve => ({
-				curve: { frequencies: [...DISPLAY_GRID], values: average.map((value, index) => value + sign * spread[index]), meta, history: [] },
-				note,
-				warnings: [],
-			});
-			this.library.add({ kind: 'bounds', name: `${name}, ${plural(used.length, 'measurement')}`, upper: side(1), lower: side(-1), df: NO_COMPENSATION, average: { measurements: used.length, sites: new Set(used.map((info) => info.site)).size, converted } });
+			const note = `The average of ${plural(used.length, 'measurement')}, each with its own DF off${convertedNote}. The shade around it is how sure the average is`;
+			// The spread around the average is a population SD. Its sample SD is a little wider.
+			const scatter = spread.map((value) => value * Math.sqrt(used.length / Math.max(1, used.length - 1)));
+			const source: LoadedCurve = { curve: { frequencies: [...DISPLAY_GRID], values: average, meta, history: [] }, note, warnings: [] };
+			const sites = new Set(used.map((info) => info.site)).size;
+			this.library.add({ kind: 'curve', name: `${name}, ${plural(used.length, 'measurement')}`, source, df: NO_COMPENSATION, average: { measurements: used.length, sites, converted, scatter } });
 		});
 	}
 
@@ -252,7 +251,7 @@ export class Sources {
 		return shift(compensated, -levelOf(compensated));
 	}
 
-	/** A product's one usable measurement, or the usable ones as a band around their average. */
+	/** A product's one usable measurement, or the average of the usable ones. */
 	async addProduct(product: ProductSummary): Promise<void> {
 		const detail = this.database.product(product.product);
 		if (!detail) return;

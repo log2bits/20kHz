@@ -55,3 +55,17 @@ function erf(x: number): number {
 	const polynomial = t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429))));
 	return 1 - polynomial * Math.exp(-x * x);
 }
+
+/** `typical` resized at each point toward one curve's own `scatter`, a sample SD with
+ *  `degreesOfFreedom`, one less than the measurements behind it. The typical error counts as
+ *  `typicalWeight` degrees of freedom, so a product measured twice mostly keeps it and one
+ *  measured twenty times mostly shows its own spread. Variances pool, and every part of the
+ *  error grows or shrinks by the same share at each point, so its shapes keep their form. */
+export function pooledError(typical: CurveError, scatter: number[], degreesOfFreedom: number, typicalWeight: number): CurveError {
+	const shares = typical.total.map((sd, index) => {
+		const pooled = Math.sqrt((typicalWeight * sd ** 2 + degreesOfFreedom * scatter[index] ** 2) / (typicalWeight + degreesOfFreedom));
+		return sd > 0 ? pooled / sd : 1;
+	});
+	const resized = (values: number[]) => values.map((value, index) => value * shares[index]);
+	return { total: resized(typical.total), leftover: resized(typical.leftover), shapes: typical.shapes.map(resized) };
+}

@@ -10,8 +10,7 @@
 	import { COLORS } from '../lib/plot';
 	import { Tween } from 'svelte/motion';
 	import { cubicOut } from 'svelte/easing';
-	import { DEFAULT_ERROR_COVERAGE, type Display, type Library, type LibraryItem } from '../lib/library.svelte';
-	import { sdsCovering } from '../lib/curveError';
+	import type { Display, Library, LibraryItem } from '../lib/library.svelte';
 	import type { Setup } from '../lib/setup.svelte';
 		import { isIdle, type Studio } from '../lib/studio.svelte';
 	import type { CurveMeta } from '../lib/types';
@@ -100,19 +99,13 @@
 		),
 	);
 
-	/** The EQ's curves shade out as far as the fit allows for. With no error allowed, product
-	 *  averages still show theirs, out to the usual one SD. */
-	const mainDensities = $derived.by((): Density[] => {
-		const coverage = library.eq.errorCoverage;
-		const eqIds = [library.eq.measurementId, library.eq.targetId];
-		return drawnItems.flatMap(({ item, values }): Density[] => {
+	/** The EQ's curves and product averages, shaded by how sure they are. */
+	const mainDensities = $derived(
+		drawnItems.flatMap(({ item, values }): Density[] => {
 			const spread = library.errorSpreads.get(item.id);
-			const allowed = coverage > 0 || !eqIds.includes(item.id);
-			if (!spread || !allowed) return [];
-			const reach = sdsCovering(coverage > 0 ? coverage : DEFAULT_ERROR_COVERAGE);
-			return [{ id: item.id, center: values, spread, reach, color: library.colorOf(item), hidden: item.display === 'hidden', opacity: opacityOf(item.display) }];
-		});
-	});
+			return spread ? [{ id: item.id, center: values, spread, color: library.colorOf(item), hidden: item.display === 'hidden', opacity: opacityOf(item.display) }] : [];
+		}),
+	);
 
 	const mainSeries = $derived.by((): Series[] => {
 		const series: Series[] = drawnItems.map(({ item, values }) => {

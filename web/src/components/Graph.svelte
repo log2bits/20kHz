@@ -21,15 +21,12 @@
 		opacity?: number;
 	}
 
-	/** How likely a curve is to be at each level, shaded darkest on the curve and fading out
-	 *  like a normal spread. */
+	/** How likely a curve is to be at each level, a normal spread around it at each point. */
 	export interface Density {
 		id: string;
 		center: number[];
 		/** One SD at each point, in dB. */
 		spread: number[];
-		/** How many SDs out the shade reaches. */
-		reach: number;
 		color: string;
 		hidden?: boolean;
 		opacity?: number;
@@ -139,8 +136,10 @@
 	const BAND_NAMES_ROW = 18;
 	const BAND_NAMES_GAP = 4;
 	const BAND_OPACITY = 0.2;
-	/** How solid an error shade is right on its curve. */
-	const DENSITY_PEAK_OPACITY = 0.35;
+	/** How solid an error shade is on its curve where its SD is 1 dB. Twice as sure is twice as
+	 *  solid and half as wide. */
+	const DENSITY_PEAK_AT_ONE_DB = 0.35;
+	const DENSITY_MAX_PEAK = 0.8;
 	/** Lines are drawn this far past the plot's edges at most, so a wild value stays drawable. */
 	const OFF_PLOT_DB = 50;
 	const DASH_PATTERN = [8, 5];
@@ -315,9 +314,9 @@
 			xs,
 			centers: density.center.map(onPlot),
 			spreads: density.spread.map((spread) => spread * pixelsPerDb),
-			reach: density.reach,
+			ink: DENSITY_PEAK_AT_ONE_DB * pixelsPerDb * (density.opacity ?? 1),
+			maxPeak: DENSITY_MAX_PEAK,
 			color: colorChannels(resolvedColor(density.color, style)),
-			peak: DENSITY_PEAK_OPACITY * (density.opacity ?? 1),
 		}));
 	}
 	/** Every region gets its stretch of the strip. Its name shows when it fits. */
