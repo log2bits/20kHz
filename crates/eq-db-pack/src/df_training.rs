@@ -210,6 +210,9 @@ pub struct Training {
 	/// workspace, and the share sure enough of the other kind to be asked to move when they
 	/// shouldn't.
 	pub kind_prompts: Vec<(Category, f32, f64, f64)>,
+	/// Held out, each real raw measurement by index, with how likely the guess says the other
+	/// kind of headphone is, to find measurements filed under the wrong kind.
+	pub other_kind_shares: Vec<(usize, f32)>,
 	pub calibration: Vec<CalibrationBin>,
 	/// Held out, the share of real raw curves sure enough to get a DF, and the share of those
 	/// it got right, each site counting the same.
@@ -405,6 +408,14 @@ pub fn train(measured: &[Measured], measurement_df: &[Option<u32>], df_curves: &
 			(category, sureness, caught, wrongly)
 		})
 		.collect();
+	let other_kind_shares = real_guesses
+		.iter()
+		.filter_map(|guess| {
+			let (Source::Measurement(measurement), Some(category)) = (guess.source, guess.category) else { return None };
+			let other = if category == Category::Iem { Category::Headphones } else { Category::Iem };
+			Some((measurement, category_share(&guess.probabilities, &outputs, other)?))
+		})
+		.collect();
 	let measurement_kind_right = site_share(&real_guesses, kind_right);
 	let target_kind_right = site_share(&raw_target_guesses, kind_right);
 	let all: Vec<&Example> = examples.iter().collect();
@@ -425,6 +436,7 @@ pub fn train(measured: &[Measured], measurement_df: &[Option<u32>], df_curves: &
 		false_alarms,
 		kind_blind_false_alarms,
 		kind_prompts,
+		other_kind_shares,
 		real_targets: target_guesses.len(),
 		calibration: calibration(&real_guesses),
 		sure_enough,

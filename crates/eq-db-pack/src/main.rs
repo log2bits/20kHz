@@ -190,6 +190,7 @@ fn run() -> Result<(), String> {
 		count(Compensation::StandIn)
 	);
 	print_label_checks(&grouped);
+	print_kind_checks(&grouped);
 	if let Some(training) = grouped.training.take() {
 		let df_count = training.guesser.outputs.iter().filter(|output| matches!(output, GuessOutput::Measurement { .. })).count();
 		eprintln!(
@@ -391,6 +392,66 @@ fn span_text(span: Option<(f64, f64)>) -> String {
 }
 
 /// Which stated DFs the guesser learned from and which it didn't, and why.
+/// Held-out measurements at least this likely to be the other kind are listed.
+const KIND_DOUBT_SHARE: f32 = 0.9;
+/// Products named per line of the kind checks.
+const KIND_CHECK_EXAMPLES: usize = 6;
+
+/// Where measurements may be filed under the wrong kind of headphone: per site, the held-out
+/// measurements the guesser is sure are the other kind, and the headphones taking off an IEM
+/// DF, by site and rig.
+fn print_kind_checks(grouped: &grouping::Grouped) {
+	let catalog = &grouped.catalog;
+	let measurements = &catalog.measurements;
+	let product_name = |measurement: usize| {
+		let product = &catalog.products[measurements.product[measurement] as usize];
+		format!("{} {} {}", catalog.brands[product.brand as usize], product.model, product.variant).trim().to_string()
+	};
+	let category_of = |measurement: usize| catalog.products[measurements.product[measurement] as usize].category;
+	let site_name = |site: usize| format!("{} {}", catalog.sites[site].name, grouped.site_folders[site]);
+	let examples = |members: &[usize]| {
+		let mut names: Vec<String> = members.iter().map(|&member| product_name(member)).collect();
+		names.dedup();
+		names.into_iter().take(KIND_CHECK_EXAMPLES).collect::<Vec<_>>().join(", ")
+	};
+
+	if let Some(training) = &grouped.training {
+		let mut per_site: BTreeMap<(usize, Category), (usize, Vec<usize>)> = BTreeMap::new();
+		for &(measurement, other_share) in &training.other_kind_shares {
+			let entry = per_site.entry((measurements.site[measurement] as usize, category_of(measurement))).or_default();
+			entry.0 += 1;
+			if other_share >= KIND_DOUBT_SHARE {
+				entry.1.push(measurement);
+			}
+		}
+		let doubted: usize = per_site.values().map(|(_, doubts)| doubts.len()).sum();
+		eprintln!(
+			"Kind checks: {doubted} of {} held-out raw measurements look at least {:.0}% like the other kind of headphone. By site:",
+			training.other_kind_shares.len(),
+			KIND_DOUBT_SHARE * 100.0
+		);
+		let mut sites: Vec<(&(usize, Category), &(usize, Vec<usize>))> = per_site.iter().filter(|(_, (_, doubts))| !doubts.is_empty()).collect();
+		sites.sort_by_key(|(_, (_, doubts))| std::cmp::Reverse(doubts.len()));
+		for (&(site, category), (total, doubts)) in sites {
+			eprintln!("  {} filed {category:?}: {} of {total}, like {}", site_name(site), doubts.len(), examples(doubts));
+		}
+	}
+
+	let mut on_iem_df: BTreeMap<(usize, u8), Vec<usize>> = BTreeMap::new();
+	for measurement in 0..measurements.product.len() {
+		let stated = matches!(measurements.compensation[measurement], Compensation::Rig | Compensation::StandIn);
+		let iem_df = measurements.df[measurement].is_some_and(|df| catalog.diffuse_fields[df as usize].category == Category::Iem);
+		if stated && iem_df && category_of(measurement) == Category::Headphones {
+			on_iem_df.entry((measurements.site[measurement] as usize, measurements.rig[measurement])).or_default().push(measurement);
+		}
+	}
+	let total: usize = on_iem_df.values().map(Vec::len).sum();
+	eprintln!("Headphones taking off an IEM DF by their stated rig: {total}. By site and rig:");
+	for ((site, rig), members) in &on_iem_df {
+		eprintln!("  {} on {}: {}, like {}", site_name(*site), catalog.rigs[*rig as usize].id, members.len(), examples(members));
+	}
+}
+
 fn print_label_checks(grouped: &grouping::Grouped) {
 	let catalog = &grouped.catalog;
 	let df_name = |df: u32| catalog.diffuse_fields[df as usize].name.as_str();

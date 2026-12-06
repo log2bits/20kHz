@@ -105,7 +105,8 @@ struct Entry {
 	family_key: String,
 	product_key: String,
 	site_key: (String, String),
-	category: Category,
+	/// None when neither the site nor the record says.
+	category: Option<Category>,
 	average: Vec<f32>,
 }
 
@@ -202,11 +203,11 @@ pub fn group(
 				model: model_names[&entry.family_key].clone(),
 				variant: variant_names[&entry.product_key].clone(),
 				family: family as u32,
-				category: entry.category,
+				category: Category::Iem,
 			});
 			product_categories.push(Vec::new());
 		});
-		product_categories[product].push(entry.category);
+		product_categories[product].extend(entry.category);
 		let site = ids.site.id(format!("{}|{}", entry.site_key.0, entry.site_key.1), || {
 			catalog_sites.push(site_entry(record, sites));
 			site_folders.push(record.folder.clone());
@@ -234,10 +235,18 @@ pub fn group(
 		product.category = diffuse_fields::most_common(categories.iter().copied());
 	}
 
+	// A site that doesn't say what kind it holds goes with most of its products.
 	let site_categories: Vec<Category> = catalog_sites
 		.iter()
 		.zip(&site_folders)
-		.map(|(site, folder)| site_category(&site.source, site_info.get(&(site.source.as_str(), folder.as_str())).copied()))
+		.enumerate()
+		.map(|(index, (site, folder))| {
+			let info = site_info.get(&(site.source.as_str(), folder.as_str())).copied();
+			site_kind(&site.source, folder, info).unwrap_or_else(|| {
+				let members = measurements.site.iter().zip(&measurements.product).filter(|(&site, _)| site as usize == index);
+				diffuse_fields::most_common(members.map(|(_, &product)| products[product as usize].category))
+			})
+		})
 		.collect();
 	let measured: Vec<Measured> = entries
 		.iter()
@@ -443,12 +452,30 @@ pub struct RunSummary {
 }
 
 /// What a site measures, for its targets. Sites name it, except headphonedatabase.com.
-fn site_category(source: &str, info: Option<&SiteInfo>) -> Category {
+/// Words in a folder's path that name a kind of headphone.
+const HEADPHONE_FOLDER_WORDS: [&str; 3] = ["headphone", "over-ear", "on-ear"];
+const IEM_FOLDER_WORDS: [&str; 4] = ["iem", "in-ear", "earbud", "earphone"];
+
+/// The kind of headphone a site's folder holds. Some sites give a rig there instead, like
+/// squig.link's "5128" databases, and then the folder's path decides when it names a kind.
+/// None when nothing says.
+fn site_kind(source: &str, folder: &str, info: Option<&SiteInfo>) -> Option<Category> {
 	match info.and_then(|site| site.category.as_deref()) {
-		Some("Headphones") => Category::Headphones,
-		Some(_) => Category::Iem,
-		None if source == "headphonedatabase" => Category::Headphones,
-		None => Category::Iem,
+		Some("Headphones") => Some(Category::Headphones),
+		Some("IEMs" | "Earbuds") => Some(Category::Iem),
+		_ if source == "headphonedatabase" => Some(Category::Headphones),
+		_ => kind_in_path(folder),
+	}
+}
+
+fn kind_in_path(folder: &str) -> Option<Category> {
+	let folder = folder.to_lowercase();
+	if HEADPHONE_FOLDER_WORDS.iter().any(|word| folder.contains(word)) {
+		Some(Category::Headphones)
+	} else if IEM_FOLDER_WORDS.iter().any(|word| folder.contains(word)) {
+		Some(Category::Iem)
+	} else {
+		None
 	}
 }
 
@@ -521,13 +548,14 @@ fn average_of(channels: &[Option<Vec<f32>>; 3]) -> Option<Vec<f32>> {
 	}
 }
 
-fn category_of(record: &Record, site: Option<&SiteInfo>) -> Category {
-	match (site.and_then(|site| site.category.as_deref()), record.category.as_deref()) {
-		(Some("Headphones"), _) | (_, Some("OE")) => Category::Headphones,
-		(Some(_), _) | (_, Some("IE")) => Category::Iem,
-		_ if record.source == "headphonedatabase" => Category::Headphones,
-		_ => Category::Iem,
-	}
+/// What the site says a record is, or else what the record says. None when neither says, so
+/// the product's other measurements decide.
+fn category_of(record: &Record, site: Option<&SiteInfo>) -> Option<Category> {
+	site_kind(&record.source, &record.folder, site).or(match record.category.as_deref() {
+		Some("OE") => Some(Category::Headphones),
+		Some("IE") => Some(Category::Iem),
+		_ => None,
+	})
 }
 
 fn site_entry(record: &Record, sites: &[SiteInfo]) -> Site {
@@ -750,6 +778,17 @@ mod tests {
 		assert!(!names_nearly_match("s8", "s8pro"));
 	}
 
+	#[test]
+	fn a_site_naming_a_rig_takes_its_kind_from_the_folder() {
+		let info = |folder: &str, category: &str| SiteInfo { source: "site".into(), folder: folder.into(), base: None, category: Some(category.into()) };
+		let kind = |folder: &str, category: &str| site_kind("site", folder, Some(&info(folder, category)));
+		assert_eq!(kind("/headphones/", "5128"), Some(Category::Headphones));
+		assert_eq!(kind("/iem/5128/", "5128"), Some(Category::Iem));
+		assert_eq!(kind("/5128/", "5128"), None);
+		assert_eq!(kind("/", "Earbuds"), Some(Category::Iem));
+		assert_eq!(kind("/iems/", "Headphones"), Some(Category::Headphones), "what the site says comes first");
+	}
+
 	fn entry_of(record: usize, records: &[Record], average: Vec<f32>) -> Entry {
 		let brands = Brands::new(std::iter::empty());
 		let name = naming::parse(&records[record].model, "", &brands);
@@ -758,7 +797,7 @@ mod tests {
 			family_key: format!("{}/{}", name.brand_key(), name.model_key()),
 			product_key: "anker/lifeq20|".to_string(),
 			site_key: (records[record].source.clone(), records[record].folder.clone()),
-			category: Category::Headphones,
+			category: Some(Category::Headphones),
 			name,
 			average,
 		}
