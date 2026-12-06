@@ -139,8 +139,6 @@ function convertedDf(df: Curve, conversion: RigConversion): Curve {
 
 /** One SD either side, which the error models are built in. */
 export const DEFAULT_ERROR_COVERAGE = 0.68;
-/** Error bands show as this many nested layers, so they shade like a density. */
-const ERROR_LAYERS = 5;
 
 const BOUNDS_COLOR = 'var(--center)';
 const MADE_BY_EQ = 'Made from the EQ in this app';
@@ -183,24 +181,21 @@ export class Library {
 		const lines = this.items.filter((item) => item.kind !== 'bounds').map((item) => ({ id: item.id, values: this.drawn.get(item.id)?.values ?? NO_VALUES }));
 		return colorsByStart(lines);
 	});
-	/** The error the fit allows for around the EQ's measurement and target lines, as drawn.
-	 *  Each is nested layers out to the chosen coverage, evenly spaced in coverage, so they
-	 *  stack darkest where the curve most likely is. Bounds already show a band of their own. */
-	readonly errorBands = $derived.by(() => {
-		const bands = new Map<string, { upper: number[]; lower: number[] }[]>();
-		const coverage = this.eq.errorCoverage;
-		if (coverage <= 0) return bands;
-		for (const [item, asMeasurement] of [[this.measurement, true], [this.target, false]] as const) {
-			const center = item && isLine(item) ? this.drawn.get(item.id)?.values : undefined;
-			const error = item && center ? errorOf(this, item, asMeasurement) : null;
-			if (!item || !center || !error) continue;
-			const layers = Array.from({ length: ERROR_LAYERS }, (_, layer) => {
-				const sds = sdsCovering((coverage * (layer + 1)) / ERROR_LAYERS);
-				return { upper: center.map((value, index) => value + sds * error.total[index]), lower: center.map((value, index) => value - sds * error.total[index]) };
-			});
-			bands.set(item.id, layers);
+	/** One SD of each curve's error as drawn, by id: the EQ's measurement and target, which the
+	 *  fit allows for, and every product average. */
+	readonly errorSpreads = $derived.by(() => {
+		const spreads = new Map<string, number[]>();
+		const shown: [LibraryItem | undefined, boolean][] = [
+			[this.measurement, true],
+			[this.target, false],
+		];
+		for (const item of this.items) if (item.average) shown.push([item, false]);
+		for (const [item, asMeasurement] of shown) {
+			if (!item || !isLine(item) || spreads.has(item.id)) continue;
+			const error = errorOf(this, item, asMeasurement);
+			if (error) spreads.set(item.id, error.total);
 		}
-		return bands;
+		return spreads;
 	});
 	private nextTag = 1;
 

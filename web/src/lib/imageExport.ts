@@ -16,8 +16,7 @@ export function saveText(text: string, filename: string): void {
 	URL.revokeObjectURL(url);
 }
 
-/** The CSS variables graphs draw with. A saved file can't look them up, so their values are
- *  copied onto its root. */
+/** The CSS variables graphs draw with. */
 const THEME_VARIABLES = [
 	'--background',
 	'--panel',
@@ -47,29 +46,56 @@ const THEME_VARIABLES = [
 	'--font-sans',
 ];
 
-function svgText(svg: SVGSVGElement): string {
-	const copy = svg.cloneNode(true) as SVGSVGElement;
-	copy.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+
+/** A graph's layers as one SVG, bottom first. Its SVG layers go in as they are, and each canvas
+ *  goes in as a picture of what it shows, where it sits. A saved file can't look up the theme's
+ *  CSS variables, so their values are copied onto its root. */
+function flattened(plot: HTMLElement): { text: string; width: number; height: number } {
+	const flat = document.createElementNS(SVG_NAMESPACE, 'svg');
+	const box = plot.getBoundingClientRect();
 	const computed = getComputedStyle(document.documentElement);
-	const values = THEME_VARIABLES.map((name) => `${name}: ${computed.getPropertyValue(name).trim()};`).join(' ');
-	copy.setAttribute('style', `${values} ${copy.getAttribute('style') ?? ''}`);
-	return new XMLSerializer().serializeToString(copy);
+	flat.setAttribute('xmlns', SVG_NAMESPACE);
+	flat.setAttribute('width', String(box.width));
+	flat.setAttribute('height', String(box.height));
+	flat.setAttribute('style', THEME_VARIABLES.map((name) => `${name}: ${computed.getPropertyValue(name).trim()};`).join(' '));
+	for (const layer of plot.querySelectorAll(':scope > svg, canvas')) {
+		if (layer instanceof HTMLCanvasElement) {
+			const place = layer.getBoundingClientRect();
+			const image = document.createElementNS(SVG_NAMESPACE, 'image');
+			image.setAttribute('x', String(place.left - box.left));
+			image.setAttribute('y', String(place.top - box.top));
+			image.setAttribute('width', String(place.width));
+			image.setAttribute('height', String(place.height));
+			image.setAttribute('href', layer.toDataURL('image/png'));
+			flat.append(image);
+		} else {
+			const group = document.createElementNS(SVG_NAMESPACE, 'g');
+			group.setAttribute('style', layer.getAttribute('style') ?? '');
+			group.append(...[...layer.childNodes].map((node) => node.cloneNode(true)));
+			flat.append(group);
+		}
+	}
+	return { text: new XMLSerializer().serializeToString(flat), width: box.width, height: box.height };
 }
 
-export function saveSvg(svg: SVGSVGElement, filename: string): void {
-	const url = URL.createObjectURL(new Blob([svgText(svg)], { type: 'image/svg+xml' }));
+/** Saves a graph's layers, in `plot`, as `filename`.svg. */
+export function saveSvg(plot: HTMLElement, filename: string): void {
+	const url = URL.createObjectURL(new Blob([flattened(plot).text], { type: 'image/svg+xml' }));
 	download(url, `${filename}.svg`);
 	URL.revokeObjectURL(url);
 }
 
-export async function savePng(svg: SVGSVGElement, filename: string): Promise<void> {
-	const url = URL.createObjectURL(new Blob([svgText(svg)], { type: 'image/svg+xml' }));
+/** Saves a graph's layers, in `plot`, as `filename`.png. */
+export async function savePng(plot: HTMLElement, filename: string): Promise<void> {
+	const { text, width, height } = flattened(plot);
+	const url = URL.createObjectURL(new Blob([text], { type: 'image/svg+xml' }));
 	const image = new Image();
 	image.src = url;
 	await image.decode();
 	const canvas = document.createElement('canvas');
-	canvas.width = svg.width.baseVal.value * PNG_SCALE;
-	canvas.height = svg.height.baseVal.value * PNG_SCALE;
+	canvas.width = width * PNG_SCALE;
+	canvas.height = height * PNG_SCALE;
 	const context = canvas.getContext('2d')!;
 	context.scale(PNG_SCALE, PNG_SCALE);
 	context.drawImage(image, 0, 0);

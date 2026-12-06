@@ -3,14 +3,15 @@
 	import Panel from '../ui/Panel.svelte';
 	import IconButton from '../ui/IconButton.svelte';
 	import Toggle from '../ui/Toggle.svelte';
-	import Graph, { type Band, type Handle, type Series, type ThinLine } from './Graph.svelte';
+	import Graph, { type Band, type Density, type Handle, type Series, type ThinLine } from './Graph.svelte';
 	import { RIG_NAMES } from '../lib/catalog';
 	import { savePng, saveSvg } from '../lib/imageExport';
 	import { DISPLAY_GRID, fillGaps, levelOf, resample, shift, subtract } from '../lib/curveMath';
 	import { COLORS } from '../lib/plot';
 	import { Tween } from 'svelte/motion';
 	import { cubicOut } from 'svelte/easing';
-	import type { Display, Library, LibraryItem } from '../lib/library.svelte';
+	import { DEFAULT_ERROR_COVERAGE, type Display, type Library, type LibraryItem } from '../lib/library.svelte';
+	import { sdsCovering } from '../lib/curveError';
 	import type { Setup } from '../lib/setup.svelte';
 		import { isIdle, type Studio } from '../lib/studio.svelte';
 	import type { CurveMeta } from '../lib/types';
@@ -33,7 +34,7 @@
 	let showSave = $state(false);
 	let saveButton = $state<HTMLButtonElement | null>(null);
 
-	let mainSvg = $state<SVGSVGElement | null>(null);
+	let mainPlot = $state<HTMLDivElement | null>(null);
 	/** The EQ's own lines on the main graph that are switched off. The EQ curve starts off. */
 	let hiddenOverlays = $state<Set<string>>(new Set([EQ_ID]));
 
@@ -93,24 +94,24 @@
 		})),
 	);
 
-	/** Each EQ curve's error layers, by the curve's id after this. */
-	const ERROR_BAND_PREFIX = 'error-';
-	/** The error layers together are this much as dark as one band, where they all overlap. */
-	const ERROR_LAYER_SHARE = 1.5;
-	const mainBands = $derived.by((): Band[] => {
-		const bands = drawnItems.flatMap(({ item, upper, lower }): Band[] =>
+	const mainBands = $derived(
+		drawnItems.flatMap(({ item, upper, lower }): Band[] =>
 			upper && lower ? [{ id: item.id, upper, lower, color: library.colorOf(item), hidden: item.display === 'hidden', opacity: opacityOf(item.display) }] : [],
-		);
-		for (const [id, layers] of library.errorBands) {
-			const item = library.find(id);
-			if (!item) continue;
-			const hidden = item.display === 'hidden';
-			const opacity = (opacityOf(item.display) * ERROR_LAYER_SHARE) / layers.length;
-			layers.forEach((layer, index) => {
-				bands.push({ id: `${ERROR_BAND_PREFIX}${id}-${index}`, upper: relative(layer.upper), lower: relative(layer.lower), color: library.colorOf(item), hidden, opacity });
-			});
-		}
-		return bands;
+		),
+	);
+
+	/** The EQ's curves shade out as far as the fit allows for. With no error allowed, product
+	 *  averages still show theirs, out to the usual one SD. */
+	const mainDensities = $derived.by((): Density[] => {
+		const coverage = library.eq.errorCoverage;
+		const eqIds = [library.eq.measurementId, library.eq.targetId];
+		return drawnItems.flatMap(({ item, values }): Density[] => {
+			const spread = library.errorSpreads.get(item.id);
+			const allowed = coverage > 0 || !eqIds.includes(item.id);
+			if (!spread || !allowed) return [];
+			const reach = sdsCovering(coverage > 0 ? coverage : DEFAULT_ERROR_COVERAGE);
+			return [{ id: item.id, center: values, spread, reach, color: library.colorOf(item), hidden: item.display === 'hidden', opacity: opacityOf(item.display) }];
+		});
 	});
 
 	const mainSeries = $derived.by((): Series[] => {
@@ -233,6 +234,7 @@
 			frequencies={DISPLAY_GRID}
 			series={mainSeries}
 			bands={mainBands}
+			densities={mainDensities}
 			{thinLines}
 			{handles}
 			selectedSlot={studio.selectedSlot}
@@ -240,7 +242,7 @@
 			showBandNames
 			aspectRatio={PLOT_ASPECT_RATIO}
 			handlePopover={eqMode ? filterPopover : undefined}
-			bind:svgElement={mainSvg}
+			bind:plotElement={mainPlot}
 			onHandleDrag={dragHandle}
 			onHandleWheel={(slot, factor) => studio.wheelQ(slot, factor)}
 			onSelect={(slot) => (studio.selectedSlot = slot)}
@@ -253,8 +255,8 @@
 
 <Panel title="Save the graph" floating transient bind:open={showSave} anchor={saveButton} width={SAVE_MENU_WIDTH}>
 	<div class="save">
-		<button onclick={() => mainSvg && saveSvg(mainSvg, measurementName)}>SVG</button>
-		<button onclick={() => mainSvg && savePng(mainSvg, measurementName)}>PNG</button>
+		<button onclick={() => mainPlot && saveSvg(mainPlot, measurementName)}>SVG</button>
+		<button onclick={() => mainPlot && savePng(mainPlot, measurementName)}>PNG</button>
 	</div>
 </Panel>
 

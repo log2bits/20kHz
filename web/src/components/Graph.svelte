@@ -21,6 +21,20 @@
 		opacity?: number;
 	}
 
+	/** How likely a curve is to be at each level, shaded darkest on the curve and fading out
+	 *  like a normal spread. */
+	export interface Density {
+		id: string;
+		center: number[];
+		/** One SD at each point, in dB. */
+		spread: number[];
+		/** How many SDs out the shade reaches. */
+		reach: number;
+		color: string;
+		hidden?: boolean;
+		opacity?: number;
+	}
+
 	/** One filter's own curve. The graph draws just its top, fading out toward 0 dB. */
 	export interface ThinLine {
 		label: string;
@@ -42,6 +56,9 @@
 <script lang="ts">
 	import { untrack, type Snippet } from 'svelte';
 	import { curveMonotoneX, line } from 'd3-shape';
+	import { colorChannels, resolvedColor } from '../lib/canvasColor';
+	import { densityPixels, type DensityStrip } from '../lib/densityImage';
+	import { theme } from '../lib/theme.svelte';
 	import { FREQUENCY_GRID, FREQUENCY_RANGE, FREQUENCY_REGIONS, FREQUENCY_TICKS, COLORS, formatFrequency, frequencyScale, levelScale, nearestIndex } from '../lib/plot';
 
 	interface Props {
@@ -50,6 +67,7 @@
 		frequencies: number[];
 		series: Series[];
 		bands?: Band[];
+		densities?: Density[];
 		thinLines?: ThinLine[];
 		handles?: Handle[];
 		selectedSlot?: number | null;
@@ -66,7 +84,8 @@
 		onSelect?: (slot: number | null) => void;
 		/** A double-click on a handle, which pins or unpins its filter. */
 		onHandleDoubleClick?: (slot: number) => void;
-		svgElement?: SVGSVGElement | null;
+		/** Holds every layer of the graph, to save it as an image. */
+		plotElement?: HTMLDivElement | null;
 		/** The series drawn bolder, like the curve picked in the list. */
 		pickedId?: string | null;
 		/** Makes lines pickable: the one under the pointer stands out, and a click hands over
@@ -79,6 +98,7 @@
 		frequencies,
 		series,
 		bands = [],
+		densities = [],
 		thinLines = [],
 		handles = [],
 		selectedSlot = null,
@@ -90,7 +110,7 @@
 		onHandleWheel,
 		onSelect,
 		onHandleDoubleClick,
-		svgElement = $bindable(null),
+		plotElement = $bindable(null),
 		pickedId = null,
 		onPick,
 	}: Props = $props();
@@ -119,6 +139,12 @@
 	const BAND_NAMES_ROW = 18;
 	const BAND_NAMES_GAP = 4;
 	const BAND_OPACITY = 0.2;
+	/** How solid an error shade is right on its curve. */
+	const DENSITY_PEAK_OPACITY = 0.35;
+	/** Lines are drawn this far past the plot's edges at most, so a wild value stays drawable. */
+	const OFF_PLOT_DB = 50;
+	const DASH_PATTERN = [8, 5];
+	const DEFAULT_LINE_WIDTH = 2.6;
 	/** Below this many pixels a region's name is left out rather than overlap its neighbors. */
 	const MIN_PX_PER_CHARACTER = 7.5;
 	const HANDLE_RADIUS = 8;
@@ -138,6 +164,8 @@
 	/** The outline fades the same way, from this at the peak. */
 	const FILTER_OUTLINE = 0.35;
 	const PICKED_FILTER_OUTLINE = 0.95;
+	const FILTER_OUTLINE_WIDTH = 1.2;
+	const PICKED_FILTER_OUTLINE_WIDTH = 2;
 	const MIN_HOVER_BOX_WIDTH = 100;
 	const HOVER_BOX_PADDING = 8;
 	const WHEEL_Q_STEP = 1.08;
@@ -217,19 +245,81 @@
 		const shown = yTicks.filter((tick) => y(tick) >= AXIS_LABEL_CLEARANCE && y(tick) <= plotHeight - AXIS_LABEL_CLEARANCE);
 		return shown.map((tick, index) => ({ tick, y: y(tick), text: index === shown.length - 1 ? `${tick} dB` : String(tick) }));
 	});
-	const path = $derived(
-		line<number>()
-			.x((_, i) => x(frequencies[i]))
-			.y((value) => y(Math.max(yDomain[0] - 50, Math.min(yDomain[1] + 50, value))))
-			.defined((value) => Number.isFinite(value))
-			.curve(curveMonotoneX),
-	);
-	function bandPath(band: Band): string {
-		const top = frequencies.map((f, i) => `${x(f)},${y(band.upper[i])}`);
-		const bottom = frequencies.map((f, i) => `${x(f)},${y(band.lower[i])}`).reverse();
-		return `M${top.join('L')}L${bottom.join('L')}Z`;
-	}
+	const onPlot = (value: number) => y(Math.max(yDomain[0] - OFF_PLOT_DB, Math.min(yDomain[1] + OFF_PLOT_DB, value)));
 	const visibleBands = $derived(bands.filter((band) => !band.hidden && band.upper.length === frequencies.length));
+	const visibleDensities = $derived(densities.filter((density) => !density.hidden && density.center.length === frequencies.length));
+
+	// Curves, bands and error shades are drawn on canvases rather than as SVG paths, since
+	// dozens of long paths made the graph slow to redraw.
+	let lineCanvas = $state<HTMLCanvasElement | null>(null);
+	let densityCanvas = $state<HTMLCanvasElement | null>(null);
+	const pixelRatio = typeof window === 'undefined' ? 1 : window.devicePixelRatio;
+
+	$effect(() => {
+		void theme.current;
+		if (lineCanvas) drawLines(lineCanvas);
+	});
+	$effect(() => {
+		void theme.current;
+		if (densityCanvas) drawDensities(densityCanvas);
+	});
+
+	function drawLines(canvas: HTMLCanvasElement) {
+		const context = canvas.getContext('2d');
+		if (!context) return;
+		const style = getComputedStyle(canvas);
+		context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+		context.clearRect(0, 0, plotWidth, plotHeight);
+		for (const band of visibleBands) {
+			context.beginPath();
+			frequencies.forEach((frequency, index) => context.lineTo(x(frequency), onPlot(band.upper[index])));
+			for (let index = frequencies.length - 1; index >= 0; index--) context.lineTo(x(frequencies[index]), onPlot(band.lower[index]));
+			context.closePath();
+			context.globalAlpha = BAND_OPACITY * (band.opacity ?? 1);
+			context.fillStyle = resolvedColor(band.color, style);
+			context.fill();
+		}
+		const trace = line<number>()
+			.x((_, index) => x(frequencies[index]))
+			.y(onPlot)
+			.defined(Number.isFinite)
+			.curve(curveMonotoneX)
+			.context(context);
+		context.lineJoin = 'round';
+		for (const series of visibleSeries) {
+			if (series.values.length !== frequencies.length) continue;
+			const standsOut = series.id === nearId || series.id === pickedId;
+			context.beginPath();
+			trace(series.values);
+			context.globalAlpha = standsOut ? 1 : (series.opacity ?? 1);
+			context.lineWidth = (series.width ?? DEFAULT_LINE_WIDTH) + (standsOut ? PICKED_EXTRA_WIDTH : 0);
+			context.setLineDash(series.dashed ? DASH_PATTERN : []);
+			context.strokeStyle = resolvedColor(series.color, style);
+			context.stroke();
+		}
+		context.globalAlpha = 1;
+	}
+
+	function drawDensities(canvas: HTMLCanvasElement) {
+		const context = canvas.getContext('2d');
+		if (!context) return;
+		if (visibleDensities.length === 0) return context.clearRect(0, 0, canvas.width, canvas.height);
+		const pixels = densityPixels(densityStrips(getComputedStyle(canvas)), canvas.width, canvas.height, pixelRatio);
+		context.putImageData(new ImageData(pixels, canvas.width, canvas.height), 0, 0);
+	}
+
+	function densityStrips(style: CSSStyleDeclaration): DensityStrip[] {
+		const xs = frequencies.map((frequency) => x(frequency));
+		const pixelsPerDb = plotHeight / (yDomain[1] - yDomain[0]);
+		return visibleDensities.map((density) => ({
+			xs,
+			centers: density.center.map(onPlot),
+			spreads: density.spread.map((spread) => spread * pixelsPerDb),
+			reach: density.reach,
+			color: colorChannels(resolvedColor(density.color, style)),
+			peak: DENSITY_PEAK_OPACITY * (density.opacity ?? 1),
+		}));
+	}
 	/** Every region gets its stretch of the strip. Its name shows when it fits. */
 	const bandNames = $derived(
 		FREQUENCY_REGIONS.map((region) => {
@@ -240,6 +330,8 @@
 		}),
 	);
 	const visibleSeries = $derived(series.filter((s) => !s.hidden));
+	/** Set on each element rather than in CSS, so a saved image draws them the same. */
+	const outlineWidth = (picked: boolean) => (picked ? PICKED_FILTER_OUTLINE_WIDTH : FILTER_OUTLINE_WIDTH);
 	/** A handle's ring and number take its filter's outline at the peak, so the two read as one. */
 	const filterOutlineColor = (picked: boolean) =>
 		`color-mix(in srgb, var(--text) ${(picked ? PICKED_FILTER_OUTLINE : FILTER_OUTLINE) * 100}%, transparent)`;
@@ -384,25 +476,10 @@
 
 <figure class="graph">
 	<div class="room" style:height={roomHeight} bind:clientWidth={availableWidth} bind:clientHeight={availableHeight}>
-	<div class="plot" style:width="{width}px" style:height="{svgHeight}px">
-	<svg
-		bind:this={svgElement}
-		{width}
-		height={svgHeight}
-		role="img"
-		aria-label={title}
-		class:over-line={nearId !== null}
-		onpointermove={hover}
-		onpointerleave={() => {
-			hoverIndex = null;
-			nearId = null;
-		}}
-		onpointerdown={pointerDown}
-		style:font-family="var(--font-sans)"
-	>
+	<div class="plot" bind:this={plotElement} style:width="{width}px" style:height="{svgHeight}px">
+	<svg class="back" {width} height={svgHeight} aria-hidden="true" style:font-family="var(--font-sans)">
 		<rect {width} height={svgHeight} style:fill="var(--card)" />
 		<defs>
-			<clipPath id={clipId}><rect x="0" y="0" width={plotWidth} height={plotHeight} /></clipPath>
 			<linearGradient id={edgeFadeId} gradientUnits="userSpaceOnUse" x1="0" x2={plotWidth} y1="0" y2="0">
 				<stop offset="0" style:stop-color="var(--grid)" stop-opacity="0" />
 				<stop offset={edgeFadeShare} style:stop-color="var(--grid)" />
@@ -436,10 +513,32 @@
 					<text x={label.x} y={plotHeight - 6} text-anchor={label.anchor} style:fill="var(--muted)">{label.text}</text>
 				{/each}
 			</g>
+		</g>
+	</svg>
+	<div class="canvases" style:left="{MARGIN.left}px" style:top="{plotTop}px" style:width="{plotWidth}px" style:height="{plotHeight}px">
+		<canvas bind:this={densityCanvas} width={Math.round(plotWidth * pixelRatio)} height={Math.round(plotHeight * pixelRatio)}></canvas>
+		<canvas bind:this={lineCanvas} width={Math.round(plotWidth * pixelRatio)} height={Math.round(plotHeight * pixelRatio)}></canvas>
+	</div>
+	<svg
+		class="front"
+		{width}
+		height={svgHeight}
+		role="img"
+		aria-label={title}
+		class:over-line={nearId !== null}
+		onpointermove={hover}
+		onpointerleave={() => {
+			hoverIndex = null;
+			nearId = null;
+		}}
+		onpointerdown={pointerDown}
+		style:font-family="var(--font-sans)"
+	>
+		<defs>
+			<clipPath id={clipId}><rect x="0" y="0" width={plotWidth} height={plotHeight} /></clipPath>
+		</defs>
+		<g transform="translate({MARGIN.left},{plotTop})">
 			<g clip-path="url(#{clipId})">
-			{#each visibleBands as band (band.id)}
-				<path d={bandPath(band)} style:fill={band.color} fill-opacity={BAND_OPACITY * (band.opacity ?? 1)} />
-			{/each}
 			{#each filterShapes as shape (shape.id)}
 				<linearGradient id={shape.id} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={shape.peakY} y2={shape.zero}>
 					<stop offset="0" style:stop-color="var(--text)" stop-opacity={shape.highlighted ? PICKED_FILTER_FILL : FILTER_FILL} />
@@ -450,27 +549,13 @@
 					<stop offset="1" style:stop-color="var(--text)" stop-opacity="0" />
 				</linearGradient>
 				<path d={shape.area} fill="url(#{shape.id})" />
-				<path d={shape.outline} class="filter-outline" class:highlighted={shape.highlighted} stroke="url(#{shape.id}-outline)" />
+				<path d={shape.outline} fill="none" stroke-width={outlineWidth(shape.highlighted)} stroke-linejoin="round" stroke="url(#{shape.id}-outline)" />
 			{/each}
 			{#each peakLabels as peak, i (i)}
 				{#if handles.length === 0}
 					<text x={peak.x} y={peak.y + (peak.up ? -5 : 13)} text-anchor="middle" style:fill="var(--text-secondary)" font-size="11" font-weight="700">
 						{peak.label}
 					</text>
-				{/if}
-			{/each}
-			{#each visibleSeries as s (s.id)}
-				{#if s.values.length === frequencies.length}
-					{@const standsOut = s.id === nearId || s.id === pickedId}
-					<path
-						d={path(s.values)}
-						fill="none"
-						style:stroke={s.color}
-						stroke-opacity={standsOut ? 1 : (s.opacity ?? 1)}
-						stroke-width={(s.width ?? 2.6) + (standsOut ? PICKED_EXTRA_WIDTH : 0)}
-						stroke-dasharray={s.dashed ? '8 5' : undefined}
-						stroke-linejoin="round"
-					/>
 				{/if}
 			{/each}
 			</g>
@@ -496,8 +581,7 @@
 					<circle r={HANDLE_RADIUS + 8} fill="transparent" />
 					<circle
 						r={HANDLE_RADIUS}
-						class="filter-outline"
-						class:highlighted={selectedSlot === handle.slot}
+						stroke-width={outlineWidth(selectedSlot === handle.slot)}
 						style:fill={handle.locked ? COLORS.locked : 'var(--card)'}
 						style:stroke={outline}
 					/>
@@ -567,24 +651,28 @@
 	.plot {
 		position: relative;
 	}
+	svg.front {
+		position: absolute;
+		inset: 0;
+	}
 	svg {
 		display: block;
 		overflow: visible;
 		touch-action: pan-y;
 		user-select: none;
 	}
+	.canvases {
+		position: absolute;
+		pointer-events: none;
+	}
+	.canvases canvas {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+	}
 	svg.over-line {
 		cursor: pointer;
-	}
-	/* Each filter is a hill or dip from 0 dB, filled most at its peak and fading out toward 0 dB.
-	   The picked one is drawn stronger. Text color rather than the accent, which a curve can share. */
-	.filter-outline {
-		fill: none;
-		stroke-width: 1.2;
-		stroke-linejoin: round;
-	}
-	.filter-outline.highlighted {
-		stroke-width: 2;
 	}
 	.handle {
 		cursor: grab;
