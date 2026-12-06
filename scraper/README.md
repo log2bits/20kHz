@@ -16,6 +16,10 @@ node scrape.js local
 node scrape.js all
 ```
 
+`node scrape.js rtings` saves RTINGS' graph files, which we have their permission to use, as
+they come under `out/rtings/<category>/`, one JSON per product. It runs at one request a
+second and isn't part of `all` yet, since those files aren't turned into curves yet.
+
 `all` runs every measurement source. Targets and DFs are a separate run,
 `node scrape.js targets`. For a daily update on a server, use
 `scripts/update-database.sh`, which runs both and repacks the database (see

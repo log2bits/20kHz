@@ -4,6 +4,7 @@
 //   node scrape.js headphonedatabase
 //   node scrape.js autoeq            AutoEQ's measurements, through git
 //   node scrape.js local             folders under scraper/local/, see sources/local.js
+//   node scrape.js rtings            RTINGS graph files, raw, under out/rtings/
 //   node scrape.js all               every source above plus peqdb
 //   node scrape.js --status          show progress of a run without touching it
 //
@@ -34,6 +35,7 @@ import { scrapePeqdb } from "./sources/peqdb.js";
 import { scrapeAutoeq, autoeqRigs, autoeqRoot } from "./sources/autoeq.js";
 import { rigForName } from "./lib/rig.js";
 import { scrapeLocal } from "./sources/local.js";
+import { scrapeRtings } from "./sources/rtings.js";
 
 function parseArgs(argv) {
   const sources = [];
@@ -60,6 +62,8 @@ const RUNNERS = {
   peqdb: scrapePeqdb,
   autoeq: scrapeAutoeq,
   local: scrapeLocal,
+  // RTINGS graph files, saved raw under out/rtings/. Not in "all" until they become curves.
+  rtings: scrapeRtings,
   // Target/compensation curves (DF, Harman, ...). Ignores the manifest; keeps
   // its own out/targets.jsonl. Run with `node scrape.js targets`.
   targets: (_manifest, options) => scrapeTargets(options),
