@@ -19,8 +19,8 @@ import { plural } from './numberText';
 import { NO_COMPENSATION, type Library, type LibraryItem, type NewItem } from './library.svelte';
 import { curveFromFiles, fetchCurve, fetchExampleCurve, type Example, type LoadedCurve } from './loading';
 import type { Setup } from './setup.svelte';
-import type { Curve, CurveMeta, DeviceKind, ErrorCurves, NamedCurve, RigConversion } from './types';
-import type { LowRankSpread, ResponseModel } from './responseEstimate';
+import type { Curve, CurveMeta, DeviceKind, NamedCurve, RigConversion } from './types';
+import type { ResponseModel } from './responseEstimate';
 
 /** The search id of a database measurement, so the list knows it's on the graph. */
 export function databaseEntryId(measurement: number): string {
@@ -277,6 +277,5 @@ export function averageable(measurements: MeasurementInfo[]): MeasurementInfo[] 
 /** A database model on the display grid. */
 function modelOnGrid(model: DatabaseModel): ResponseModel {
 	const onGrid = (curve: Curve) => resample(curve.frequencies, curve.values);
-	const spreadOnGrid = (spread: ErrorCurves): LowRankSpread => ({ total: onGrid(spread.total), leftover: onGrid(spread.leftover), shapes: spread.shapes.map(onGrid) });
-	return { mean: onGrid(model.mean), between: spreadOnGrid(model.between), within: spreadOnGrid(model.within) };
+	return { mean: onGrid(model.mean), betweenSd: onGrid(model.betweenSd), withinSd: onGrid(model.withinSd) };
 }

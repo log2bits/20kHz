@@ -5,7 +5,6 @@
 mod compensation;
 mod df_training;
 mod diffuse_fields;
-mod error_shapes;
 mod grouping;
 mod input;
 mod matching;
@@ -28,10 +27,9 @@ use eq_db::grid::GRID_POINTS;
 use eq_db::similar;
 use rayon::prelude::*;
 
-use eq_db::catalog::{Category, Compensation, RigConversion, Target, TargetDf, TargetKind, ERROR_SHAPES};
+use eq_db::catalog::{Category, Compensation, RigConversion, Target, TargetDf, TargetKind};
 use eq_db::df_guess::GuessOutput;
 use input::Scrape;
-use spread::ErrorModel;
 use targets::TargetCurves;
 
 const DEFAULT_STEP_DB: f32 = 0.2;
@@ -155,9 +153,9 @@ fn run() -> Result<(), String> {
 				spread.category,
 				spread.products,
 				spread.measurements,
-				error_report(&spread.error)
+				sd_report(&spread::sd_of(&spread.variance))
 			);
-			let first_curve = push_error(&mut target_curves, &spread.error);
+			let first_curve = target_curves.push(spread::sd_of(&spread.variance));
 			let credit = format!("{} products measured on two or more sites under one DF", spread.products);
 			model_target(format!("{:?} measurement spread", spread.category), TargetKind::Spread, spread.category, credit, first_curve)
 		})
@@ -171,10 +169,10 @@ fn run() -> Result<(), String> {
 				population.category,
 				population.products,
 				population.measurements,
-				error_report(&population.spread)
+				sd_report(&population.sd_db)
 			);
 			let first_curve = target_curves.push(population.mean.clone());
-			push_error(&mut target_curves, &population.spread);
+			target_curves.push(population.sd_db.clone());
 			let credit = format!("{} products, {} measurements", population.products, population.measurements);
 			model_target(format!("{:?} population", population.category), TargetKind::Population, population.category, credit, first_curve)
 		})
@@ -321,22 +319,9 @@ fn model_target(name: String, kind: TargetKind, category: Category, credit: Stri
 	}
 }
 
-/// Adds an error model's curves to the targets file, the whole spread, the leftover, then the
-/// shapes, and returns where they start.
-fn push_error(target_curves: &mut TargetCurves, error: &ErrorModel) -> u32 {
-	assert_eq!(error.shapes.len(), ERROR_SHAPES, "a model's curves are laid out for every shape");
-	let first_curve = target_curves.push(error.sd_db.clone());
-	target_curves.push(error.leftover_db.clone());
-	error.shapes.iter().for_each(|shape| {
-		target_curves.push(shape.clone());
-	});
-	first_curve
-}
-
-fn error_report(error: &ErrorModel) -> String {
-	let report: Vec<String> =
-		SPREAD_REPORT_HZ.iter().map(|&hz| format!("{hz} Hz {:.1}", error.sd_db[eq_db::grid::index_below(hz)])).collect();
-	format!("SD in dB: {}. The top {} shapes explain {:.0}% of it", report.join(", "), error.shapes.len(), error.explained * 100.0)
+fn sd_report(sd_db: &[f32]) -> String {
+	let report: Vec<String> = SPREAD_REPORT_HZ.iter().map(|&hz| format!("{hz} Hz {:.1}", sd_db[eq_db::grid::index_below(hz)])).collect();
+	format!("SD in dB: {}", report.join(", "))
 }
 
 fn main() -> ExitCode {

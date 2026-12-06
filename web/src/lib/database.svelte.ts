@@ -3,7 +3,7 @@
 // the first time someone adds a measurement.
 
 import { MeasurementDatabase } from '../wasm/eq_wasm.js';
-import type { Curve, DeviceKind, ErrorCurves } from './types';
+import type { Curve, DeviceKind } from './types';
 
 const DATABASE_URL = `${import.meta.env.BASE_URL}db/`;
 const CATALOG_FILE = 'catalog.json.zst';
@@ -200,10 +200,10 @@ async function fetchBytes(name: string): Promise<Uint8Array | null> {
 export interface DatabaseModel {
 	/** The typical product, compensated in the category's reference domain and leveled. */
 	mean: Curve;
-	/** How products differ from it. */
-	between: ErrorCurves;
-	/** How measurements of one product differ from its average. */
-	within: ErrorCurves;
+	/** How much products differ from it, as an SD in dB. */
+	betweenSd: Curve;
+	/** How much measurements of one product differ from its average, as an SD in dB. */
+	withinSd: Curve;
 }
 
 /** What a curve looks like and how likely that is, from 0 to 1: raw with a DF from the DF list,
@@ -262,18 +262,17 @@ export class MeasurementDb {
 
 	/** A model for each category with both a spread and a population. */
 	private modelsOf(targets: DatabaseTarget[]): Partial<Record<ProductCategory, DatabaseModel>> {
-		const spreadOf = ([total, leftover, ...shapes]: Curve[]): ErrorCurves => ({ total, leftover, shapes });
 		const curvesOf = (kind: DatabaseTarget['kind'], category: ProductCategory) => {
 			const target = targets.find((each) => each.kind === kind && each.category === category);
 			return target ? this.targetCurves(target.target).curves : null;
 		};
 		const models: Partial<Record<ProductCategory, DatabaseModel>> = {};
 		for (const category of Object.keys(CATEGORY_LABELS) as ProductCategory[]) {
-			const within = curvesOf('spread', category);
+			const spread = curvesOf('spread', category);
 			const population = curvesOf('population', category);
-			if (!within || !population) continue;
-			const [mean, ...between] = population;
-			models[category] = { mean, between: spreadOf(between), within: spreadOf(within) };
+			if (!spread || !population) continue;
+			const [mean, betweenSd] = population;
+			models[category] = { mean, betweenSd, withinSd: spread[0] };
 		}
 		return models;
 	}

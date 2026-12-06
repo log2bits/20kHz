@@ -115,14 +115,6 @@ export interface TypeLimits {
 	high_shelf?: number | null;
 }
 
-/** A covariance as the database stores it: the whole SD, the part the shapes leave, and the
- *  shapes, in dB. */
-export interface ErrorCurves {
-	total: Curve;
-	leftover: Curve;
-	shapes: Curve[];
-}
-
 export interface SolveOptions {
 	fit_limits?: FitLimits;
 	/** Lets the solver pick each filter's type, for a profile with type choices. */

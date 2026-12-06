@@ -5,7 +5,7 @@
 
 import { colorsByStart } from './curveColors';
 import { applySmoothing, DISPLAY_GRID, fillGaps, levelOf, onDisplayGrid, PSYCHOACOUSTIC, resample, shift, subtract, type Smoothing } from './curveMath';
-import { estimatedResponse, type ResponseModel } from './responseEstimate';
+import { believedShare, estimatedResponse, type ResponseModel } from './responseEstimate';
 import { evaluate, ExpressionError, parse, references } from './expression';
 import type { LoadedCurve } from './loading';
 import { adjustmentCurve, hasAdjustments, NO_ADJUSTMENTS, type Adjustments } from './targetAdjust';
@@ -265,16 +265,30 @@ export class Library {
 		return item.kind === 'curve' && estimate ? subtract(onDisplayGrid(item.source.curve), estimate) : null;
 	}
 
+	/** How much of the item the estimate believes at each point on the display grid, from 0 to
+	 *  1, or null when it isn't estimated. */
+	believedShareOf(item: LineItem): number[] | null {
+		const estimating = item.kind === 'curve' ? this.estimatingWith(item) : null;
+		return estimating && believedShare(estimating.model, estimating.measurementCount);
+	}
+
 	/** The item's likeliest response with its DF back on, on the display grid, or null when not
 	 *  estimating or the database has no model for it. */
 	private estimateOf(item: CurveItem): number[] | null {
-		const kind = this.kindOf(item);
-		const model = kind && this.eq.estimate && this.inReferenceDomain(item) ? this.responseModels[categoryOf(kind)] : undefined;
-		if (!model) return null;
+		const estimating = this.estimatingWith(item);
+		if (!estimating) return null;
 		const df = this.dfOnGrid(item) ?? DISPLAY_GRID.map(() => 0);
 		const compensated = subtract(onDisplayGrid(item.source.curve), df);
-		const estimate = estimatedResponse(compensated, model, item.average?.measurements ?? 1);
+		const estimate = estimatedResponse(compensated, estimating.model, estimating.measurementCount);
 		return estimate.map((value, point) => value + df[point]);
+	}
+
+	/** The model the item is estimated with and how many measurements it averages, or null when
+	 *  it's used as measured. */
+	private estimatingWith(item: CurveItem): { model: ResponseModel; measurementCount: number } | null {
+		const kind = this.kindOf(item);
+		const model = kind && this.eq.estimate && this.inReferenceDomain(item) ? this.responseModels[categoryOf(kind)] : undefined;
+		return model ? { model, measurementCount: item.average?.measurements ?? 1 } : null;
 	}
 
 	setConvertToReference(on: boolean): void {

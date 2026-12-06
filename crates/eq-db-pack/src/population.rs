@@ -7,7 +7,7 @@
 //!
 //! Each product's measurements are averaged in its category's reference domain, the one the
 //! app converts to, so products measured on different rigs line up. The averages still carry
-//! some measurement spread, the within-product covariance over how many were averaged. That
+//! some measurement spread, the within-product variance over how many were averaged. That
 //! part is taken back off, leaving how products themselves differ.
 
 use std::collections::BTreeMap;
@@ -16,7 +16,7 @@ use eq_db::catalog::Category;
 use eq_db::grid::GRID_POINTS;
 
 use crate::compensation::Measured;
-use crate::spread::{covariance_of, error_model, is_outlier, leveled, mean_square, steadiness, ErrorModel, Spread};
+use crate::spread::{is_outlier, leveled, mean_square, sd_of, steadiness, Spread};
 
 /// Fewer products than this make too rough a population to ship.
 const MIN_PRODUCTS: usize = 100;
@@ -27,8 +27,9 @@ pub struct Population {
 	pub category: Category,
 	/// The average product, in dB in the reference domain, leveled.
 	pub mean: Vec<f32>,
-	/// How products differ from the average, without the measurement spread.
-	pub spread: ErrorModel,
+	/// How much products differ from the average at each frequency, without the measurement
+	/// spread, as an SD in dB.
+	pub sd_db: Vec<f32>,
 	pub products: usize,
 	pub measurements: usize,
 }
@@ -46,8 +47,7 @@ pub fn populations(
 }
 
 fn population_of(spread: &Spread, measured: &[Measured], product_of: &[u32], reference_curves: &[Option<Vec<f64>>]) -> Option<Population> {
-	let within = &spread.covariance;
-	let weights = steadiness(&(0..GRID_POINTS).map(|point| within[point][point]).collect::<Vec<f64>>());
+	let weights = steadiness(&spread.variance);
 	// A BTreeMap, so products add up in the same order every run.
 	let mut by_product: BTreeMap<u32, Vec<Vec<f64>>> = BTreeMap::new();
 	for ((entry, &product), curve) in measured.iter().zip(product_of).zip(reference_curves) {
@@ -67,16 +67,14 @@ fn population_of(spread: &Spread, measured: &[Measured], product_of: &[u32], ref
 		return None;
 	}
 	let deviations: Vec<Vec<f64>> = averages.iter().map(|(average, _)| difference(average, &mean)).collect();
-	let mut between = covariance_of(&deviations);
-	// An average of n measurements carries 1/n of the measurement covariance.
+	// An average of n measurements carries 1/n of the measurement variance.
 	let noise_share = averages.iter().map(|&(_, count)| 1.0 / count as f64).sum::<f64>() / averages.len() as f64;
-	for (row, within_row) in between.iter_mut().zip(within) {
-		row.iter_mut().zip(within_row).for_each(|(cell, within)| *cell -= noise_share * within);
-	}
+	let between: Vec<f64> =
+		mean_square(&deviations).iter().zip(&spread.variance).map(|(total, within)| (total - noise_share * within).max(0.0)).collect();
 	Some(Population {
 		category: spread.category,
 		mean: mean.iter().map(|&value| value as f32).collect(),
-		spread: error_model(&between),
+		sd_db: sd_of(&between),
 		products: averages.len(),
 		measurements: averages.iter().map(|&(_, count)| count).sum(),
 	})
@@ -130,11 +128,7 @@ mod tests {
 		assert_eq!(found.len(), 1);
 		let population = &found[0];
 		assert_eq!(population.products, product_count as usize);
-		assert!(population.spread.sd_db[20] > 1.5, "products differ in the bass: {}", population.spread.sd_db[20]);
-		assert!(
-			population.spread.sd_db[GRID_POINTS - 1] < 0.3,
-			"the treble is all measurement: {}",
-			population.spread.sd_db[GRID_POINTS - 1]
-		);
+		assert!(population.sd_db[20] > 1.5, "products differ in the bass: {}", population.sd_db[20]);
+		assert!(population.sd_db[GRID_POINTS - 1] < 0.3, "the treble is all measurement: {}", population.sd_db[GRID_POINTS - 1]);
 	}
 }

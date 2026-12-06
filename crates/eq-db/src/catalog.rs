@@ -6,9 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::df_guess::DfGuesser;
 use crate::DbError;
 
-pub const CATALOG_FORMAT: u32 = 18;
-/// How many shapes a spread or a population carries.
-pub const ERROR_SHAPES: usize = 10;
+pub const CATALOG_FORMAT: u32 = 19;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -187,11 +185,10 @@ fn is_one(count: &u32) -> bool {
 pub enum TargetKind {
 	Curve,
 	Bounds,
-	/// How measurements of one headphone disagree. Its curves are the whole spread per
-	/// frequency, then the spread the shapes leave over, then `ERROR_SHAPES` shapes, all in dB.
+	/// How much measurements of one headphone disagree, as an SD per frequency in dB.
 	Spread,
 	/// What a product of the category typically measures like, compensated in the reference
-	/// domain and leveled, then how products differ from it, laid out like a spread.
+	/// domain and leveled, then how much products differ from it, as an SD in dB.
 	Population,
 }
 
@@ -200,8 +197,8 @@ impl TargetKind {
 		match self {
 			TargetKind::Curve => 1,
 			TargetKind::Bounds => 2,
-			TargetKind::Spread => 2 + ERROR_SHAPES,
-			TargetKind::Population => 3 + ERROR_SHAPES,
+			TargetKind::Spread => 1,
+			TargetKind::Population => 2,
 		}
 	}
 }
