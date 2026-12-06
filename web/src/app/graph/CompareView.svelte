@@ -62,7 +62,6 @@
 		min-height: 0;
 		display: flex;
 		flex-direction: column;
-		justify-content: center;
 		padding: 8px 12px 0 0;
 		overflow: hidden;
 	}
