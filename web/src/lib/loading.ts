@@ -48,32 +48,17 @@ export interface Example {
 	label: string;
 	measurement: string[];
 	compensation: string | null;
-	goal: { mode: 'bounds_center'; upper: string; lower: string } | { mode: 'match'; target: string };
+	target: string;
 	profile: string;
 }
 
-// The fixtures' data, served by the dev server only. The bounds are traced from a
-// Headphones.com article and can't ship until they say yes.
+// The fixtures' data, served by the dev server only.
 export const EXAMPLES: Example[] = [
-	{
-		label: 'Logitech to over-ear bounds',
-		measurement: ['measurement_5128_LR_average.txt'],
-		compensation: '5128',
-		goal: { mode: 'bounds_center', upper: 'bound_upper.txt', lower: 'bound_lower.txt' },
-		profile: 'Logitech G Hub',
-	},
-	{
-		label: 'Nothing Ear (3) to IEM bounds',
-		measurement: ['Nothing Ear (3) L.txt', 'Nothing Ear (3) R.txt'],
-		compensation: 'iem',
-		goal: { mode: 'bounds_center', upper: 'iem_bound_upper.txt', lower: 'iem_bound_lower.txt' },
-		profile: 'Nothing X (Ear 3)',
-	},
 	{
 		label: 'Logitech matched to the FT1',
 		measurement: ['Logitech.txt'],
 		compensation: '5128',
-		goal: { mode: 'match', target: 'FT1.txt' },
+		target: 'FT1.txt',
 		profile: 'Logitech G Hub',
 	},
 ];

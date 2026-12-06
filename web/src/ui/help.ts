@@ -27,7 +27,7 @@ export const HELP = {
 	role: {
 		title: 'Role',
 		paragraphs: [
-			'EQ fits filters that move this curve toward the target. Target is what the EQ aims for, a curve or a pair of bounds.',
+			'EQ fits filters that move this curve toward the target. Target is the curve the EQ aims for. Bounds are only for comparing, so they can be neither.',
 			'Flat draws this curve as a straight line at 0 dB, with every other curve shown as its difference from it.',
 		],
 	},
@@ -76,7 +76,7 @@ export const HELP = {
 	goal: {
 		title: 'Goal',
 		paragraphs: [
-			'The EQ moves the curve on the left toward the target on the right. The target can be a curve or a pair of bounds.',
+			'The EQ moves the curve on the left toward the target curve on the right.',
 			"Measurement picks what the EQ fits. As measured fits the curve exactly. Estimated fits what the headphone most likely measures like, worked out from the whole database: how much real products differ at each frequency, and how much sites measuring one product disagree there. Where products differ a lot and sites agree, like the mids, the estimate is the measurement. Where sites disagree almost as much as products do, like the treble, part of a bump is put down to the measurement, so the EQ does less there. How much is believed depends only on the frequency, never on the curve. An average from several sites is trusted more. A measured target is estimated the same way. It needs a curve on its kind's reference rig or converted to it, and leaves anything else as measured. After EQ is still drawn on the measurement, so it shows the bumps the EQ left alone. In EQ mode the Estimate toggle draws a band in the After EQ color where the real headphone likely lands with the EQ on, one SD each side of the estimate, about 68% of the time. It's narrow where the database is sure and wide in the treble, where you'll land somewhere around the target rather than on it.",
 		],
 	},
@@ -99,8 +99,8 @@ export const HELP = {
 	result: {
 		title: 'Result',
 		paragraphs: [
-			'Error is how far the curve sits from the target, or the middle of the bounds, before and after the EQ.',
-			'Outside is the share of the fitted range that falls outside the target tolerance or the bounds.',
+			'Error is how far the curve sits from the target, before and after the EQ.',
+			'Outside is the share of the fitted range that falls outside the target tolerance.',
 			'Preamp is what to set the software\'s preamp to, when it has one.',
 			'Stats has the rest, like the biggest boost and how long the solve took.',
 		],
@@ -154,7 +154,7 @@ export const HELP = {
 	},
 	bounds: {
 		title: 'Bounds',
-		paragraphs: ['Bounds are an upper and a lower curve, drawn as one shaded band. An EQ toward bounds keeps the curve inside them rather than on one line.'],
+		paragraphs: ["Bounds are an upper and a lower curve, drawn as one shaded band, for seeing how curves sit against a preferred range. They are only for comparing in Curves. The EQ aims at a target curve, so bounds leave the graph in EQ and can't be picked as a target."],
 	},
 } as const satisfies Record<string, HelpTopic>;
 

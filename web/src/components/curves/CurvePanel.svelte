@@ -65,7 +65,7 @@
 	const roleChoices = $derived([
 		{ value: 'none' as Role, label: 'None' },
 		...(isLine(item) ? [{ value: 'eq' as Role, label: 'EQ this', title: 'Fit an EQ that moves this curve toward the target' }] : []),
-		{ value: 'target' as Role, label: 'Target', title: 'The curve or bounds the EQ aims for' },
+		...(isLine(item) ? [{ value: 'target' as Role, label: 'Target', title: 'The curve the EQ aims for' }] : []),
 	]);
 	const role = $derived<Role>(item.id === library.eq.measurementId ? 'eq' : item.id === library.eq.targetId ? 'target' : 'none');
 
@@ -114,7 +114,9 @@
 
 <Panel floating title={item.name} name bind:open {anchor} placeKey="curve" width={380}>
 	<Section title="Role" help="role">
-		<Segmented label="Role" stretch choices={roleChoices} value={role} onchange={setRole} />
+		{#if isLine(item)}
+			<Segmented label="Role" stretch choices={roleChoices} value={role} onchange={setRole} />
+		{/if}
 		<Toggle pressed={library.flatId === item.id} title="Draw this curve flat, with the others relative to it" onchange={() => library.toggleFlat(item.id)}>Flat reference</Toggle>
 	</Section>
 

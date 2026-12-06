@@ -115,7 +115,7 @@ Top to bottom, in the order you'd set it up.
 
 | Section | What's in it | Status |
 | --- | --- | --- |
-| Goal | EQ curve and target pickers. Mode: Match target, Inside bounds, Keep shape, Match headphone. Fit exactly or within error. Per ear | Pickers and fit choice now. Modes and per ear planned |
+| Goal | EQ curve and target pickers. The target is a curve, a target or another headphone. Bounds are only for comparing. Fit as measured or estimated. Per ear | Pickers and fit choice now. Per ear planned |
 | Device | Device or app picker, with an Edit button that opens the Device panel | Now |
 | Filters | The compact list with pins, + to add, Re-solve, Unpin all. A Table button opens the full table as a floating panel | Now |
 | Result | Error and outside percent before and after, preamp, volume change, preference score | Score planned. The rest now |

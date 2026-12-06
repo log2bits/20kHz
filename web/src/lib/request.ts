@@ -4,8 +4,6 @@
 import type { Curve, DeviceProfile, FitLimits, Goal, SolveRequest, Tolerance, TypeLimits, Volume } from './types';
 import { slotsOf } from './profileEdit';
 
-export type GoalMode = 'bounds_center' | 'keep_shape' | 'target' | 'match';
-
 /** The app's choices. Free is the CLI's old default and isn't offered. */
 export type AppVolume = Exclude<Volume, 'free'>;
 
@@ -34,13 +32,6 @@ export const VOLUME_HINTS: Record<AppVolume, { preamp: string; none: string }> =
 	},
 };
 
-export const GOAL_LABELS: Record<GoalMode, string> = {
-	bounds_center: 'Bounds, pull to center',
-	keep_shape: 'Bounds, keep shape',
-	target: 'Target curve',
-	match: 'Match another headphone',
-};
-
 /** Matches eq-core's defaults. */
 export const DEFAULT_FIT_LIMITS: FitLimits = { peak_q_min: 0.2, peak_q_max: 6, shelf_q_min: 0.4, shelf_q_max: 1, shelf_split_hz: 1000 };
 
@@ -50,11 +41,8 @@ export interface Inputs {
 	measurement: Curve | null;
 	/** The DF of the rig the measurement was made on. Null when it's already compensated. */
 	measurementDf: Curve | null;
-	goalMode: GoalMode;
-	upper: Curve | null;
-	lower: Curve | null;
 	target: Curve | null;
-	/** The DF of the goal's rig, for the target or both bounds. Null when already compensated. */
+	/** The DF of the target's rig. Null when it's already compensated. */
 	goalDf: Curve | null;
 	profile: DeviceProfile | null;
 	fitMinHz: number;
@@ -76,20 +64,13 @@ export function buildRequest(inputs: Inputs): { request: SolveRequest } | { miss
 	if (!inputs.measurement) missing.push('a measurement');
 	if (!inputs.profile) missing.push('a device profile');
 	else if (slotsOf(inputs.profile).length === 0) missing.push('some filters');
-	const bounds = inputs.goalMode === 'bounds_center' || inputs.goalMode === 'keep_shape';
-	if (bounds && !inputs.upper) missing.push('an upper bound');
-	if (bounds && !inputs.lower) missing.push('a lower bound');
-	if (!bounds && !inputs.target) missing.push(inputs.goalMode === 'match' ? 'the other headphone' : 'a target');
-	if (missing.length > 0 || !inputs.measurement || !inputs.profile) return { missing };
+	if (!inputs.target) missing.push('a target');
+	if (missing.length > 0 || !inputs.measurement || !inputs.profile || !inputs.target) return { missing };
 
 	const measurement = withDomain(inputs.measurement, inputs.measurementDf ? 'raw' : 'compensated');
-	const goalDomain = inputs.goalDf ? 'raw' : 'compensated';
-	let goal: Goal;
-	if (inputs.goalMode === 'bounds_center' || inputs.goalMode === 'keep_shape') {
-		goal = { mode: inputs.goalMode, upper: withDomain(inputs.upper!, goalDomain), lower: withDomain(inputs.lower!, goalDomain) };
-	} else {
-		goal = { mode: inputs.goalMode, target: withDomain(inputs.target!, goalDomain), tolerance: DEFAULT_TOLERANCE };
-	}
+	// Match smooths the target like the measurement, so two measured headphones compare fairly.
+	// A target curve is already smooth, so it hardly changes.
+	const goal: Goal = { mode: 'match', target: withDomain(inputs.target, inputs.goalDf ? 'raw' : 'compensated'), tolerance: DEFAULT_TOLERANCE };
 	return {
 		request: {
 			measurement,

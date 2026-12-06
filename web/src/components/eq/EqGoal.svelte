@@ -21,7 +21,7 @@
 
 	const choiceOf = (item: LibraryItem, disabledId: string | null): Choice => ({ value: item.id, label: `c${item.tag} ${item.name}`, disabled: item.id === disabledId });
 	const measurementChoices = $derived(library.items.filter(isLine).map((item) => choiceOf(item, library.eq.targetId)));
-	const targetChoices = $derived([{ value: NO_TARGET, label: 'Pick a target', disabled: true }, ...library.items.map((item) => choiceOf(item, library.eq.measurementId))]);
+	const targetChoices = $derived([{ value: NO_TARGET, label: 'Pick a target', disabled: true }, ...library.items.filter(isLine).map((item) => choiceOf(item, library.eq.measurementId))]);
 </script>
 
 <Section title="Goal" help="goal">

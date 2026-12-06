@@ -20,8 +20,8 @@
 
 	const eqMode = $derived(library.eq.measurementId !== null);
 
-	const targetEntryIds = $derived(new Set(sources.searchEntries.filter((entry) => entry.kind === 'target' || entry.kind === 'bounds').map((entry) => entry.id)));
-	const looksLikeTarget = (item: LibraryItem) => item.kind === 'bounds' || (item.catalogId !== null && targetEntryIds.has(item.catalogId));
+	const targetEntryIds = $derived(new Set(sources.searchEntries.filter((entry) => entry.kind === 'target').map((entry) => entry.id)));
+	const looksLikeTarget = (item: LibraryItem) => item.catalogId !== null && targetEntryIds.has(item.catalogId);
 
 	/** The picked curve or the first headphone, toward the first target. */
 	const guess = $derived.by(() => {
@@ -29,7 +29,7 @@
 		const picked = library.find(library.selectedId);
 		const measurement = isLine(picked) && !looksLikeTarget(picked) ? picked : (lines.find((item) => !looksLikeTarget(item)) ?? lines[0]);
 		if (!measurement) return null;
-		const others = library.items.filter((item) => item.id !== measurement.id);
+		const others = lines.filter((item) => item.id !== measurement.id);
 		return { measurement, target: others.find(looksLikeTarget) ?? others[0] ?? null };
 	});
 

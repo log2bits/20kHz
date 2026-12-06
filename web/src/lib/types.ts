@@ -95,9 +95,7 @@ export interface Tolerance {
 
 export type Goal =
 	| { mode: 'target'; target: Curve; tolerance: Tolerance }
-	| { mode: 'match'; target: Curve; tolerance: Tolerance }
-	| { mode: 'bounds_center'; upper: Curve; lower: Curve }
-	| { mode: 'keep_shape'; upper: Curve; lower: Curve };
+	| { mode: 'match'; target: Curve; tolerance: Tolerance };
 
 /** Limits the solver puts on free filters on top of the device's. */
 export interface FitLimits {
@@ -171,7 +169,6 @@ export interface Report {
 	eq: number[];
 	center: number[];
 	half_width: number[];
-	is_bounds: boolean;
 	before_stats: ShapeStats;
 	after_stats: ShapeStats;
 	offset_before_db: number;

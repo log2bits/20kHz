@@ -254,10 +254,8 @@ export class Sources {
 		try {
 			const measurement = await fetchExampleCurve(example.measurement);
 			const df = example.compensation ?? NO_COMPENSATION;
-			const goal: NewItem =
-				example.goal.mode === 'bounds_center'
-					? { kind: 'bounds', name: 'Bounds', upper: await fetchExampleCurve([example.goal.upper]), lower: await fetchExampleCurve([example.goal.lower]) }
-					: await fetchExampleCurve([example.goal.target]).then((target): NewItem => ({ kind: 'curve', name: target.curve.meta.name, df, source: target }));
+			const target = await fetchExampleCurve([example.target]);
+			const goal: NewItem = { kind: 'curve', name: target.curve.meta.name, df, source: target };
 			this.setup.chooseProfile(example.profile);
 			const [measurementItem, goalItem] = this.library.replaceAll([{ kind: 'curve', name: measurement.curve.meta.name, df, source: measurement }, goal], {});
 			this.library.setEq({ measurementId: measurementItem.id, targetId: goalItem.id });

@@ -23,7 +23,6 @@ export const SMOOTHING_CHOICES: Smoothing[] = [0, 3, 6, 12, 24, 48, PSYCHOACOUST
 const DEFAULT_SMOOTHING = 24;
 
 /** Bounds pull the EQ toward their middle. */
-const BOUNDS_GOAL = 'bounds_center';
 export type Display = 'solid' | 'faint' | 'hidden';
 /** Clicking a curve's swatch steps through these. */
 export const DISPLAY_CYCLE: Display[] = ['solid', 'faint', 'hidden'];
@@ -186,8 +185,10 @@ export class Library {
 		return isLine(item) ? item : undefined;
 	}
 
-	get target(): LibraryItem | undefined {
-		return this.find(this.eq.targetId);
+	/** Bounds are only for comparing, so the target is always a line. */
+	get target(): LineItem | undefined {
+		const item = this.find(this.eq.targetId);
+		return isLine(item) ? item : undefined;
 	}
 
 	/** The DF curve an item is taken off by, with its conversion to the 5128 folded in, or null
@@ -497,7 +498,8 @@ export class Library {
 	}
 
 	setEq(change: Partial<EqChoice>): void {
-		Object.assign(this.eq, change);
+		const { targetId } = change;
+		Object.assign(this.eq, change, targetId && !isLine(this.find(targetId)) ? { targetId: null } : {});
 		this.sync();
 	}
 
@@ -514,22 +516,10 @@ export class Library {
 		const change: Partial<Inputs> = {
 			measurement: measurement ? snapshot(this.solverCurveOf(measurement)) : null,
 			measurementDf: measurement ? snapshot(this.dfCurve(measurement)) : null,
-			upper: null,
-			lower: null,
-			target: null,
+			// A measured target gets estimated like the measurement. A target curve is what it is.
+			target: goal ? snapshot(goal.kind === 'curve' && goal.measured ? this.solverCurveOf(goal) : this.curveOf(goal)) : null,
 			goalDf: goal ? snapshot(this.dfCurve(goal)) : null,
 		};
-		if (goal?.kind === 'bounds') {
-			const upper = snapshot(withAdjustments(goal.upper.curve, goal.adjust))!;
-			const lower = snapshot(withAdjustments(goal.lower.curve, goal.adjust))!;
-			Object.assign(change, { goalMode: BOUNDS_GOAL, upper, lower });
-		} else if (goal) {
-			// Match smooths the target like the measurement, so two measured headphones compare
-			// fairly. A target curve is already smooth, so it hardly changes.
-			// A measured target gets estimated like the measurement. A target curve is what it is.
-			const target = goal.measured ? this.solverCurveOf(goal) : this.curveOf(goal);
-			Object.assign(change, { goalMode: 'match', target: snapshot(target)! });
-		}
 		this.studio.update(change);
 	}
 }

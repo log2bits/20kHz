@@ -56,9 +56,6 @@ export function initialInputs(): Inputs {
 	return {
 		measurement: null,
 		measurementDf: null,
-		goalMode: 'bounds_center',
-		upper: null,
-		lower: null,
 		target: null,
 		goalDf: null,
 		profile: null,

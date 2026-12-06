@@ -24,7 +24,7 @@
 			{ label: 'Biggest boost', value: decibelText(report.max_eq_db), title: 'The highest point of the EQ, before the preamp.' },
 			{ label: 'Average', value: decibelText(report.eq_erb_mean_db), title: 'The EQ before the preamp, weighted like the volume change.' },
 			{ label: 'Filters in use', value: `${filters.filter((filter) => !isIdle(filter)).length} of ${filters.length}` },
-			{ label: report.is_bounds ? 'Outside bounds' : 'Outside tolerance', value: `${before.outside_percent.toFixed(0)}% to ${after.outside_percent.toFixed(1)}%`, title: 'Share of the fitted range, before and after the EQ.' },
+			{ label: 'Outside tolerance', value: `${before.outside_percent.toFixed(0)}% to ${after.outside_percent.toFixed(1)}%`, title: 'Share of the fitted range, before and after the EQ.' },
 			{ label: 'Error SD', value: `${before.error_sd_db.toFixed(2)} to ${after.error_sd_db.toFixed(2)} dB`, title: 'How far the curve sits from the target or the middle of the bounds, before and after.' },
 		);
 		const timing = studio.timing;
