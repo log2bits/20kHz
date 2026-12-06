@@ -52,9 +52,8 @@
 
 <script lang="ts">
 	import { untrack, type Snippet } from 'svelte';
-	import { curveMonotoneX, line } from 'd3-shape';
-	import { colorChannels, resolvedColor } from '../lib/canvasColor';
-	import { densityPixels, type DensityStrip } from '../lib/densityImage';
+	import { glColor, resolvedColor } from '../lib/canvasColor';
+	import { PlotRenderer, type PlotScene } from '../lib/gl/plotRenderer';
 	import { theme } from '../lib/theme.svelte';
 	import { FREQUENCY_GRID, FREQUENCY_RANGE, FREQUENCY_REGIONS, FREQUENCY_TICKS, COLORS, formatFrequency, frequencyScale, levelScale, nearestIndex } from '../lib/plot';
 
@@ -142,7 +141,6 @@
 	const DENSITY_MAX_PEAK = 0.8;
 	/** Lines are drawn this far past the plot's edges at most, so a wild value stays drawable. */
 	const OFF_PLOT_DB = 50;
-	const DASH_PATTERN = [8, 5];
 	const DEFAULT_LINE_WIDTH = 2.6;
 	/** Below this many pixels a region's name is left out rather than overlap its neighbors. */
 	const MIN_PX_PER_CHARACTER = 7.5;
@@ -248,76 +246,53 @@
 	const visibleBands = $derived(bands.filter((band) => !band.hidden && band.upper.length === frequencies.length));
 	const visibleDensities = $derived(densities.filter((density) => !density.hidden && density.center.length === frequencies.length));
 
-	// Curves, bands and error shades are drawn on canvases rather than as SVG paths, since
+	// Curves, bands and error shades are drawn on the GPU rather than as SVG paths, since
 	// dozens of long paths made the graph slow to redraw.
-	let lineCanvas = $state<HTMLCanvasElement | null>(null);
-	let densityCanvas = $state<HTMLCanvasElement | null>(null);
+	let plotCanvas = $state<HTMLCanvasElement | null>(null);
+	const renderer = $derived(plotCanvas && PlotRenderer.on(plotCanvas));
 	const pixelRatio = typeof window === 'undefined' ? 1 : window.devicePixelRatio;
 
 	$effect(() => {
 		void theme.current;
-		if (lineCanvas) drawLines(lineCanvas);
-	});
-	$effect(() => {
-		void theme.current;
-		if (densityCanvas) drawDensities(densityCanvas);
+		if (renderer && plotCanvas) renderer.draw(scene(getComputedStyle(plotCanvas)));
 	});
 
-	function drawLines(canvas: HTMLCanvasElement) {
-		const context = canvas.getContext('2d');
-		if (!context) return;
-		const style = getComputedStyle(canvas);
-		context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-		context.clearRect(0, 0, plotWidth, plotHeight);
-		for (const band of visibleBands) {
-			context.beginPath();
-			frequencies.forEach((frequency, index) => context.lineTo(x(frequency), onPlot(band.upper[index])));
-			for (let index = frequencies.length - 1; index >= 0; index--) context.lineTo(x(frequencies[index]), onPlot(band.lower[index]));
-			context.closePath();
-			context.globalAlpha = BAND_OPACITY * (band.opacity ?? 1);
-			context.fillStyle = resolvedColor(band.color, style);
-			context.fill();
-		}
-		const trace = line<number>()
-			.x((_, index) => x(frequencies[index]))
-			.y(onPlot)
-			.defined(Number.isFinite)
-			.curve(curveMonotoneX)
-			.context(context);
-		context.lineJoin = 'round';
-		for (const series of visibleSeries) {
-			if (series.values.length !== frequencies.length) continue;
-			const standsOut = series.id === nearId || series.id === pickedId;
-			context.beginPath();
-			trace(series.values);
-			context.globalAlpha = standsOut ? 1 : (series.opacity ?? 1);
-			context.lineWidth = (series.width ?? DEFAULT_LINE_WIDTH) + (standsOut ? PICKED_EXTRA_WIDTH : 0);
-			context.setLineDash(series.dashed ? DASH_PATTERN : []);
-			context.strokeStyle = resolvedColor(series.color, style);
-			context.stroke();
-		}
-		context.globalAlpha = 1;
-	}
-
-	function drawDensities(canvas: HTMLCanvasElement) {
-		const context = canvas.getContext('2d');
-		if (!context) return;
-		if (visibleDensities.length === 0) return context.clearRect(0, 0, canvas.width, canvas.height);
-		const pixels = densityPixels(densityStrips(getComputedStyle(canvas)), canvas.width, canvas.height, pixelRatio);
-		context.putImageData(new ImageData(pixels, canvas.width, canvas.height), 0, 0);
-	}
-
-	function densityStrips(style: CSSStyleDeclaration): DensityStrip[] {
+	function scene(style: CSSStyleDeclaration): PlotScene {
 		const xs = frequencies.map((frequency) => x(frequency));
 		const pixelsPerDb = plotHeight / (yDomain[1] - yDomain[0]);
-		return visibleDensities.map((density) => ({
-			xs,
-			centers: density.center.map(onPlot),
-			spreads: density.spread.map((spread) => spread * pixelsPerDb),
-			ink: DENSITY_PEAK_AT_ONE_DB * pixelsPerDb * (density.opacity ?? 1),
-			maxPeak: DENSITY_MAX_PEAK,
-			color: colorChannels(resolvedColor(density.color, style)),
-		}));
+		const colorOf = (color: string) => glColor(resolvedColor(color, style));
+		return {
+			width: plotWidth,
+			height: plotHeight,
+			densities: visibleDensities.map((density) => ({
+				xs,
+				centers: density.center.map(onPlot),
+				spreads: density.spread.map((spread) => spread * pixelsPerDb),
+				ink: DENSITY_PEAK_AT_ONE_DB * pixelsPerDb * (density.opacity ?? 1),
+				maxPeak: DENSITY_MAX_PEAK,
+				color: colorOf(density.color),
+			})),
+			bands: visibleBands.map((band) => ({
+				xs,
+				uppers: band.upper.map(onPlot),
+				lowers: band.lower.map(onPlot),
+				color: colorOf(band.color),
+				opacity: BAND_OPACITY * (band.opacity ?? 1),
+			})),
+			lines: visibleSeries
+				.filter((series) => series.values.length === frequencies.length)
+				.map((series) => {
+					const standsOut = series.id === nearId || series.id === pickedId;
+					return {
+						xs,
+						ys: series.values.map((value) => (Number.isFinite(value) ? onPlot(value) : NaN)),
+						color: colorOf(series.color),
+						opacity: standsOut ? 1 : (series.opacity ?? 1),
+						width: (series.width ?? DEFAULT_LINE_WIDTH) + (standsOut ? PICKED_EXTRA_WIDTH : 0),
+						dashed: series.dashed ?? false,
+					};
+				}),
+		};
 	}
 	/** Every region gets its stretch of the strip. Its name shows when it fits. */
 	const bandNames = $derived(
@@ -515,8 +490,10 @@
 		</g>
 	</svg>
 	<div class="canvases" style:left="{MARGIN.left}px" style:top="{plotTop}px" style:width="{plotWidth}px" style:height="{plotHeight}px">
-		<canvas bind:this={densityCanvas} width={Math.round(plotWidth * pixelRatio)} height={Math.round(plotHeight * pixelRatio)}></canvas>
-		<canvas bind:this={lineCanvas} width={Math.round(plotWidth * pixelRatio)} height={Math.round(plotHeight * pixelRatio)}></canvas>
+		<canvas bind:this={plotCanvas} width={Math.round(plotWidth * pixelRatio)} height={Math.round(plotHeight * pixelRatio)}></canvas>
+		{#if plotCanvas && !renderer}
+			<p class="no-gpu">This graph needs WebGL 2, which this browser has turned off.</p>
+		{/if}
 	</div>
 	<svg
 		class="front"
@@ -663,6 +640,11 @@
 	.canvases {
 		position: absolute;
 		pointer-events: none;
+	}
+	.no-gpu {
+		margin: 0;
+		padding: 16px;
+		color: var(--muted);
 	}
 	.canvases canvas {
 		position: absolute;

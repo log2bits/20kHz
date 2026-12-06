@@ -17,16 +17,23 @@
 	let loadFailed = $state('');
 	let draggingFile = $state(false);
 
-	loadCore()
-		.then(() => {
-			setup.profiles = builtinProfiles();
-			setup.compensations = builtinCompensations();
-			setup.chooseProfile(CUSTOM_PROFILE);
-			coreReady = true;
-			void sources.loadDatabase();
-			return loadCatalog().then((entries) => (sources.catalog = entries));
-		})
-		.catch((error) => (loadFailed = String(error)));
+	/** Phones and tablets, which have only touch. The app is made for a mouse and a big screen,
+	 *  so they get a note saying so instead. */
+	const TOUCH_ONLY = '(pointer: coarse) and (hover: none)';
+	const onPhone = typeof window !== 'undefined' && window.matchMedia(TOUCH_ONLY).matches;
+
+	if (!onPhone) {
+		loadCore()
+			.then(() => {
+				setup.profiles = builtinProfiles();
+				setup.compensations = builtinCompensations();
+				setup.chooseProfile(CUSTOM_PROFILE);
+				coreReady = true;
+				void sources.loadDatabase();
+				return loadCatalog().then((entries) => (sources.catalog = entries));
+			})
+			.catch((error) => (loadFailed = String(error)));
+	}
 
 	/** The filters only show while a curve is being EQ'd. */
 	const eqMode = $derived(library.eq.measurementId !== null);
@@ -74,6 +81,12 @@
 
 <svelte:window ondragover={dragOver} ondragleave={(event) => event.relatedTarget === null && (draggingFile = false)} ondrop={drop} />
 
+{#if onPhone}
+	<div class="desktop-only">
+		<h1>EQ Studio</h1>
+		<p>EQ Studio is made for a computer, with a mouse and a big screen. Open this page on a desktop browser to use it.</p>
+	</div>
+{:else}
 <div class="app">
 	<TopBar {library} {sources} />
 
@@ -99,11 +112,32 @@
 	</footer>
 </div>
 
+{/if}
+
 {#if draggingFile}
 	<div class="drop-hint" aria-hidden="true">Drop to add the curve</div>
 {/if}
 
 <style>
+	.desktop-only {
+		min-height: 100dvh;
+		display: grid;
+		place-content: center;
+		gap: 8px;
+		padding: 16px;
+		background: var(--background);
+		color: var(--text);
+		text-align: center;
+	}
+	.desktop-only h1 {
+		margin: 0;
+		font-size: var(--text-title);
+	}
+	.desktop-only p {
+		max-width: 32ch;
+		margin: 0;
+		color: var(--muted);
+	}
 	/* The app fits the window and never scrolls as a page. Long lists scroll inside their card. */
 	.app {
 		height: 100dvh;

@@ -44,6 +44,19 @@ export function resample(frequencies: number[], values: number[], at: number[] =
 	});
 }
 
+const resampledValues = new WeakMap<number[], number[]>();
+
+/** A curve on the display grid, worked out once per curve, since every redraw needs it and a
+ *  curve's points don't change. Callers mustn't change what it returns. */
+export function onDisplayGrid(curve: { frequencies: number[]; values: number[] }): number[] {
+	let values = resampledValues.get(curve.values);
+	if (!values) {
+		values = resample(curve.frequencies, curve.values);
+		resampledValues.set(curve.values, values);
+	}
+	return values;
+}
+
 /** The slope at each point that keeps a cubic through them from overshooting. */
 function monotoneSlopes(positions: number[], values: number[]): number[] {
 	const count = values.length;

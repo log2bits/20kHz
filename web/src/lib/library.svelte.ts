@@ -4,7 +4,7 @@
 // math on the others. The EQ picks one as its measurement and another as its target.
 
 import { colorsByStart } from './curveColors';
-import { applySmoothing, DISPLAY_GRID, fillGaps, levelOf, PSYCHOACOUSTIC, resample, shift, subtract, type Smoothing } from './curveMath';
+import { applySmoothing, DISPLAY_GRID, fillGaps, levelOf, onDisplayGrid, PSYCHOACOUSTIC, resample, shift, subtract, type Smoothing } from './curveMath';
 import { evaluate, ExpressionError, parse, references } from './expression';
 import type { LoadedCurve } from './loading';
 import { adjustmentCurve, hasAdjustments, NO_ADJUSTMENTS, type Adjustments } from './targetAdjust';
@@ -226,6 +226,24 @@ export class Library {
 		return this.compensationCurve(item.df, kind, this.convertToReference && item.convert);
 	}
 
+	/** The item's DF on the display grid. A converted DF is a new curve each time, so these are
+	 *  kept by what they're made from, until the DF list or the conversions change. */
+	private dfOnGrid(item: LibraryItem): number[] | null {
+		const kind = this.kindOf(item);
+		if (!kind) return null;
+		if (item.df === CUSTOM_COMPENSATION) return item.customDf ? onDisplayGrid(item.customDf.curve) : null;
+		const convert = this.convertToReference && item.convert;
+		const { compensations, conversions } = this.setup;
+		if (this.dfCache.compensations !== compensations || this.dfCache.conversions !== conversions) this.dfCache = { compensations, conversions, values: new Map() };
+		const key = `${item.df} ${kind} ${convert}`;
+		if (!this.dfCache.values.has(key)) {
+			const curve = this.compensationCurve(item.df, kind, convert);
+			this.dfCache.values.set(key, curve ? resample(curve.frequencies, curve.values) : null);
+		}
+		return this.dfCache.values.get(key)!;
+	}
+	private dfCache: { compensations: unknown; conversions: unknown; values: Map<string, number[] | null> } = { compensations: null, conversions: null, values: new Map() };
+
 	/** A DF from the list by id, converting to the 5128 when asked and it has a conversion. */
 	compensationCurve(df: string, kind: DeviceKind, convert: boolean): Curve | null {
 		const curve = this.setup.compensations.find((compensation) => compensation.id === df)?.curve ?? null;
@@ -289,11 +307,10 @@ export class Library {
 
 	/** A file or database curve, or bounds: DF off, smoothed, leveled. */
 	private drawSource(item: CurveItem | BoundsItem): DrawnItem {
-		const df = this.dfCurve(item);
-		const dfValues = df ? resample(df.frequencies, df.values) : null;
+		const dfValues = this.dfOnGrid(item);
 		const added = hasAdjustments(item.adjust) ? adjustmentCurve(item.adjust, DISPLAY_GRID) : null;
 		const prepare = (curve: Curve) => {
-			let values = resample(curve.frequencies, curve.values);
+			let values = onDisplayGrid(curve);
 			if (dfValues) values = subtract(values, dfValues);
 			if (added) values = values.map((value, index) => value + added[index]);
 			return applySmoothing(values, item.smoothing);
