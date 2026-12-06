@@ -125,13 +125,17 @@
 	});
 	const mainBands = $derived([
 		...drawnItems.flatMap(({ item, upper, lower }): Band[] =>
-			upper && lower ? [{ id: item.id, upper, lower, color: library.colorOf(item), hidden: item.display === 'hidden', opacity: opacityOf(item.display) }] : [],
+			upper && lower
+				? [{ id: item.id, label: item.name, upper, lower, color: library.colorOf(item), hidden: item.display === 'hidden', opacity: opacityOf(item.display) }]
+				: [],
 		),
 		...(estimateBand ? [estimateBand] : []),
 	]);
 
 	const mainSeries = $derived.by((): Series[] => {
-		const series: Series[] = drawnItems.map(({ item, values }) => {
+		// Bounds draw as a band only, so they get no middle line.
+		const lines = drawnItems.filter(({ upper, lower }) => !(upper && lower));
+		const series: Series[] = lines.map(({ item, values }) => {
 			const dashed = item.id === library.eq.targetId;
 			const series: Series = { id: item.id, label: item.name, color: library.colorOf(item), values, dashed, width: dashed ? 2.2 : 2.6 };
 			return { ...series, hidden: item.display === 'hidden', opacity: opacityOf(item.display) };
