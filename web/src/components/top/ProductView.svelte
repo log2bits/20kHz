@@ -4,8 +4,8 @@
 	import { plural } from '../../lib/numberText';
 	import IconButton from '../../ui/IconButton.svelte';
 	import Icon from '../../ui/Icon.svelte';
-	import Badge from '../../ui/Badge.svelte';
-	import { CATEGORY_LABELS, dfStatus, productName, type DfStatus } from '../../lib/database.svelte';
+	import DfMark from '../../ui/DfMark.svelte';
+	import { CATEGORY_LABELS, dfStatus, productName } from '../../lib/database.svelte';
 	import type { Library } from '../../lib/library.svelte';
 	import { averageable, databaseEntryId, type Sources } from '../../lib/sources.svelte';
 
@@ -14,12 +14,6 @@
 	const detail = $derived(sources.database.product(product));
 	const averaging = $derived(sources.loading.includes(`average-${product}`));
 	const toAverage = $derived(detail ? averageable(detail.measurement_list) : []);
-	const DF_BADGES: Record<DfStatus['kind'], { text: string; tone: 'muted' | 'faint' | 'warning' } | null> = {
-		verified: { text: 'DF', tone: 'muted' },
-		stand_in: null,
-		guessed: null,
-		unknown: { text: 'Raw', tone: 'warning' },
-	};
 </script>
 
 {#if detail}
@@ -49,14 +43,12 @@
 				{@const id = databaseEntryId(info.measurement)}
 				{@const added = library.isAdded(id)}
 				{@const loading = sources.loading.includes(id)}
-				{@const status = dfStatus(info)}
-				{@const badge = DF_BADGES[status.kind]}
 				<li>
 					<div class="who">
 						<span class="row-name">{info.measurer}{info.site !== info.measurer ? ` on ${info.site}` : ''}</span>
 						<span class="sub">{[info.rig === 'Unknown' ? 'Rig not stated' : info.rig, info.sample, info.left && info.right ? 'L and R' : info.average ? 'L and R averaged' : 'One channel'].filter(Boolean).join(', ')}</span>
 					</div>
-					<span class="badge-slot">{#if badge}<Badge {...badge} title={status.text} />{/if}</span>
+					<span class="badge-slot"><DfMark status={dfStatus(info)} /></span>
 					<a class="row-control source" href={info.url} target="_blank" rel="noopener noreferrer" title="Open it where it was published: {info.label}" aria-label="Source"><Icon name="link" size={12} /></a>
 					<button class="add" disabled={added || loading} onclick={() => sources.addMeasurement(detail, info)}>{loading ? 'Loading' : added ? 'Added' : 'Add'}</button>
 				</li>

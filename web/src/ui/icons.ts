@@ -25,6 +25,8 @@ export const ICONS = {
 	export: { path: 'M8 10V2.5M5 5.5l3-3 3 3M3 9.5v4h10v-4' },
 	similar: { path: 'M1.5 6.5c2-3.5 4-3.5 6.5 0s4.5 3.5 6.5 0M1.5 10.5c2-3.5 4-3.5 6.5 0s4.5 3.5 6.5 0' },
 	check: { path: 'M3.5 8.5l3 3 6-7' },
+	checkTwice: { path: 'M1 8.5l3 3 6-7M7.5 11.5l6.5-7.5' },
+	exclamation: { path: 'M8 3v6M8 12.5h.01' },
 	everyRow: { path: 'M2.5 4h11M2.5 8h11M2.5 12h11' },
 } as const satisfies Record<string, { path: string; thick?: boolean }>;
 

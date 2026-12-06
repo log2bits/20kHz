@@ -1,9 +1,12 @@
 <script lang="ts">
-	// The logo, the project menu, the search box that adds every curve, help and the theme.
+	// The logo, the project menu, what's being compared, the search box that adds every curve,
+	// help and the theme.
 	import IconButton from '../../ui/IconButton.svelte';
 	import Panel from '../../ui/Panel.svelte';
 	import HelpText from '../../ui/HelpText.svelte';
 	import SearchBox from './SearchBox.svelte';
+	import Segmented from '../../ui/Segmented.svelte';
+	import { DEVICE_MODE_CHOICES, deviceMode } from '../../lib/deviceMode.svelte';
 	import ProjectMenu from './ProjectMenu.svelte';
 	import type { Library } from '../../lib/library.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
@@ -23,6 +26,7 @@
 			<span>eq<span class="colons">::</span>studio</span>
 		</a>
 		<ProjectMenu {sources} />
+		<Segmented label="Compare" choices={DEVICE_MODE_CHOICES} value={deviceMode.current} onchange={(mode) => deviceMode.set(mode)} />
 	</div>
 	<div class="search-area"><SearchBox {library} {sources} /></div>
 	<div class="end">

@@ -51,15 +51,15 @@ Earbuds count as IEMs. Only 14 site folders file them apart, the same earbud oft
 
 ## Diffuse Fields
 
-Sites publish DF files, but a site's file doesn't decide anything. 65 sites ship squig.link's stock "Diffuse Field" whatever they measure on, and some publish a target as their "DF". So the app has one DF per rig, each from the best source I found:
+Sites publish DF files, but a site's file doesn't decide anything. 65 sites ship squig.link's stock "Diffuse Field" whatever they measure on, and some publish a target as their "DF". So the app has one DF per rig, each from the best source I found. Each name ends in (IE) for in-ear or (OE) for over-ear, the kind of headphone it was made for. ISO 11904-1 keeps (IE) where it stands in for over-ears.
 
 | DF | IEMs and earbuds on | Headphones on | Source |
 | --- | --- | --- | --- |
-| ISO 11904-1 DF | IEC 711, 43AG, 43AC, 45BC, KEMAR, HMS II.3 | KB006x pinna and HMS II.3, as a stand-in | The ISO 11904-1 eardrum average. squig.link's stock DF and AutoEQ's "Diffuse field ISO 11904-1" to 0.16 dB. |
-| B&K 5128 DF | none | 5128 | The 5128 community's DF, AutoEQ's "Diffuse field 5128" to 0.28 dB. |
-| JM-1 DF (5128) | 5128 | none | Crinacle's population-average DF for IEMs on a 5128, by Joel Merrifield. Fox Told Me So's copy matches to 0.16 dB. |
-| KEMAR KB50xx DF | none | KB50xx pinna, 43AG | Headphones.com's calculation from oratory1990's free-field measurements. |
-| KEMAR KB006x DF | none | none | As Gadgetry Tech, listener, JaRaBa and Filk publish it, all within 0.05 dB. None of them says who calculated it. Kept for picking by hand. |
+| ISO 11904-1 DF (IE) | IEC 711, 43AG, 43AC, 45BC, KEMAR, HMS II.3 | KB006x pinna and HMS II.3, as a stand-in | The ISO 11904-1 eardrum average. squig.link's stock DF and AutoEQ's "Diffuse field ISO 11904-1" to 0.16 dB. |
+| B&K 5128 DF (OE) | none | 5128 | The 5128 community's DF, AutoEQ's "Diffuse field 5128" to 0.28 dB. |
+| JM-1 5128 DF (IE) | 5128 | none | Crinacle's population-average DF for IEMs on a 5128, by Joel Merrifield. Fox Told Me So's copy matches to 0.16 dB. |
+| KEMAR KB50xx DF (OE) | none | KB50xx pinna, 43AG | Headphones.com's calculation from oratory1990's free-field measurements. |
+| KEMAR KB006x DF (OE) | none | none | As Gadgetry Tech, listener, JaRaBa and Filk publish it, all within 0.05 dB. None of them says who calculated it. Kept for picking by hand. |
 
 **Stand-ins.** Two rigs have no published DF that fits. For each site that states a rig, I compared how close each DF on the list brings its curves to other sites' measurements of the same products. On every site that names a KB006x pinna, the KB006x DF lost. ISO 11904-1 won on Gadgetry Tech (2.13 dB against 2.25), Filk and Super Review, and KB50xx won on listener and Kuulokenurkka. Most of those rigs are a 711 clone behind a KB006x-style pinna with no head, so ISO 11904-1 stands in. RTINGS' old HMS II.3 head has no DF on the list either. The guesser used to split its curves across four DFs, with 174 headphones left raw, and ISO 11904-1 beat that on every group of them. A learned HMS DF did 0.2 to 0.3 dB better again, but it would be learned from RTINGS alone and take on how they seat headphones, so I left it out. jaraba's "HMSii.3 DF (RTINGS)" has no known source and did worse than ISO 11904-1, at 2.71 dB against 2.54 for headphones.
 

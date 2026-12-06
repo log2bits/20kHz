@@ -7,6 +7,7 @@
 	import { CATEGORY_LABELS, productName, type ProductCategory } from '../../lib/database.svelte';
 	import { isLine, type Library, type LibraryItem } from '../../lib/library.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
+	import { deviceMode } from '../../lib/deviceMode.svelte';
 
 	let { library, sources, item, anchor, open = $bindable(false) }: { library: Library; sources: Sources; item: LibraryItem; anchor: HTMLElement | null; open?: boolean } = $props();
 
@@ -19,7 +20,7 @@
 		return kind === 'iem' ? 'iem' : 'headphones';
 	}
 
-	let category = $state<ProductCategory>(guessCategory());
+	let category = $state<ProductCategory>(deviceMode.category ?? guessCategory());
 	let openProduct = $state<number | null>(null);
 	const ownMeasurement = $derived.by(() => {
 		const match = item.catalogId ? DATABASE_ID.exec(item.catalogId) : null;

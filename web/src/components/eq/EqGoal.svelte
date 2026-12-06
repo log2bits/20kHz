@@ -4,6 +4,7 @@
 	import SelectField, { type Choice } from '../../ui/SelectField.svelte';
 	import Segmented from '../../ui/Segmented.svelte';
 	import { isLine, type Library, type LibraryItem } from '../../lib/library.svelte';
+	import { deviceMode } from '../../lib/deviceMode.svelte';
 
 	let { library }: { library: Library } = $props();
 
@@ -38,11 +39,13 @@
 <Section title="Goal" help="goal">
 	<SelectField label="EQ" value={library.eq.measurementId ?? ''} choices={lineChoices} onchange={pickMeasurement} />
 	<SelectField label="To" value={library.eq.targetId ?? NO_TARGET} choices={targetChoices} onchange={pickTarget} />
-	<Segmented
-		label="Measurement"
-		stretch
-		choices={MEASUREMENT_CHOICES}
-		value={library.eq.estimate ? ESTIMATED : AS_MEASURED}
-		onchange={(choice) => library.setEq({ estimate: choice === ESTIMATED })}
-	/>
+	{#if deviceMode.deviceKind}
+		<Segmented
+			label="Measurement"
+			stretch
+			choices={MEASUREMENT_CHOICES}
+			value={library.eq.estimate ? ESTIMATED : AS_MEASURED}
+			onchange={(choice) => library.setEq({ estimate: choice === ESTIMATED })}
+		/>
+	{/if}
 </Section>

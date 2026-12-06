@@ -12,6 +12,7 @@
 	import IconButton from '../../ui/IconButton.svelte';
 	import DfField from './DfField.svelte';
 	import SimilarPanel from './SimilarPanel.svelte';
+	import { deviceMode } from '../../lib/deviceMode.svelte';
 	import { PSYCHOACOUSTIC, type Smoothing } from '../../lib/curveMath';
 	import { curveText } from '../../lib/curveExport';
 	import { saveText } from '../../lib/imageExport';
@@ -190,7 +191,7 @@
 	{/if}
 
 	{#snippet actions()}
-		<IconButton bind:element={similarButton} icon="similar" label="Sounds like" title="Find headphones that sound like this" pressed={showSimilar} onclick={() => (showSimilar = !showSimilar)} />
+		{#if deviceMode.deviceKind}<IconButton bind:element={similarButton} icon="similar" label="Sounds like" title="Find headphones that sound like this" pressed={showSimilar} onclick={() => (showSimilar = !showSimilar)} />{/if}
 		<IconButton icon="download" label="Save" title="Save as a frequency and dB text file, as drawn" disabled={!drawn || !!drawn.error} onclick={save} />
 		<IconButton icon="trash" label="Remove {item.name}" title="Remove" onclick={() => library.remove(item.id)} />
 	{/snippet}

@@ -4,6 +4,7 @@
 	// it's drawn without, what it's for and a button for its settings.
 	import Icon from '../../ui/Icon.svelte';
 	import Badge from '../../ui/Badge.svelte';
+	import DfMark from '../../ui/DfMark.svelte';
 	import CurvePanel from './CurvePanel.svelte';
 	import { measureScrollbar } from '../../ui/scroll';
 	import { CUSTOM_COMPENSATION, DISPLAY_CYCLE, DISPLAY_LABELS, NO_COMPENSATION, type Library, type LibraryItem } from '../../lib/library.svelte';
@@ -28,7 +29,6 @@
 		if (item.id === library.flatId) badges.push({ text: 'Flat', tone: 'faint', title: 'Drawn flat, with the others relative to it' });
 		const error = item.kind === 'expression' ? library.drawn.get(item.id)?.error : undefined;
 		if (error) badges.push({ text: 'Error', tone: 'danger', title: error });
-		if (item.dfStatus?.kind === 'unknown' && item.dfStatus.df === item.df) badges.push({ text: 'Raw', tone: 'warning', title: item.dfStatus.text });
 		const converted = convertedTitle(item);
 		if (converted) badges.push({ text: 'As 5128', tone: 'muted', title: converted });
 		return badges;
@@ -105,6 +105,7 @@
 					</button>
 					<span class="details">
 						<Badge text="c{item.tag}" tone="faint" title="Its name in expressions" name />
+						{#if item.dfStatus && item.dfStatus.df === item.df}<DfMark status={item.dfStatus} />{/if}
 						{#if dfOf(item)}{@const df = dfOf(item)!}<Badge text={df.text} tone="faint" title={df.title} />{/if}
 						{#each badgesOf(item) as badge (badge.text)}<Badge {...badge} />{/each}
 					</span>

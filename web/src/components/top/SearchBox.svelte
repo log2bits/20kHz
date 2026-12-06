@@ -1,7 +1,9 @@
 <script lang="ts">
-	// The one place to add curves. Search the database, targets, bounds and DF curves, open a
-	// product to pick its measurements, or add your own from the row at the bottom.
+	// The one place to add curves. Search the database, targets, bounds and DF curves for the
+	// device mode's kind of headphone, open a product to pick its measurements, or add your own
+	// from the row at the bottom. Speakers leave the database out.
 	import Icon from '../../ui/Icon.svelte';
+	import DfMark from '../../ui/DfMark.svelte';
 	import Segmented from '../../ui/Segmented.svelte';
 	import ProductView from './ProductView.svelte';
 	import BoundsPanel from './BoundsPanel.svelte';
@@ -13,7 +15,7 @@
 	import type { Library } from '../../lib/library.svelte';
 	import { CURVE_FILE_TYPES } from '../../lib/loading';
 	import type { Sources } from '../../lib/sources.svelte';
-	import type { DeviceKind } from '../../lib/types';
+	import { deviceMode } from '../../lib/deviceMode.svelte';
 
 	let { library, sources }: { library: Library; sources: Sources } = $props();
 
@@ -25,19 +27,12 @@
 	const PAGE_SIZE = 60;
 	const LOAD_MORE_WITHIN_PX = 200;
 	const ALL = 'all';
-	/** IEMs and headphones are measured and EQ'd differently, so they're searched apart. */
-	type Filter = DeviceKind | Exclude<EntryKind, 'measurement'>;
-	const DEVICE_KINDS: DeviceKind[] = ['iem', 'over_ear'];
-	const FILTER_CHOICES: { value: Filter | typeof ALL; label: string }[] = [
-		{ value: ALL, label: 'All' },
-		{ value: 'iem', label: 'IEMs' },
-		{ value: 'over_ear', label: 'Headphones' },
-		{ value: 'target', label: 'Targets' },
-		{ value: 'bounds', label: 'Bounds' },
-		{ value: 'compensation', label: 'DF' },
-	];
-	const FILTER_PLURALS: Record<Filter, string> = { iem: 'IEMs', over_ear: 'headphones', target: 'targets', bounds: 'bounds', compensation: 'DF curves' };
-	const isDeviceKind = (filter: Filter | null): filter is DeviceKind => DEVICE_KINDS.includes(filter as DeviceKind);
+	const PRODUCTS = 'products';
+	/** Database products, of the device mode's kind, or one kind of entry. */
+	type Filter = typeof PRODUCTS | Exclude<EntryKind, 'measurement'>;
+	const ENTRY_KINDS = ['target', 'bounds', 'compensation'] as const;
+	const PRODUCT_PLURALS = { iem: 'IEMs', over_ear: 'headphones' };
+	const ENTRY_PLURALS = { target: 'targets', bounds: 'bounds', compensation: 'DF curves' };
 	const listId = `${SEARCH_INPUT_ID}-results`;
 
 	let query = $state('');
@@ -58,52 +53,69 @@
 
 	let shownCount = $state(PAGE_SIZE);
 	const database = $derived(sources.database);
+	/** The kind of headphone searched for. Null for speakers, which leave the database out. */
+	const deviceKind = $derived(deviceMode.deviceKind);
+	const filterChoices = $derived.by((): { value: Filter | typeof ALL; label: string }[] => [
+		{ value: ALL, label: 'All' },
+		...(deviceKind ? [{ value: PRODUCTS, label: deviceKind === 'iem' ? 'IEMs' : 'Headphones' } as const] : []),
+		{ value: 'target', label: 'Targets' },
+		{ value: 'bounds', label: 'Bounds' },
+		...(deviceKind ? [{ value: 'compensation', label: 'DF' } as const] : []),
+	]);
+	/** The search's entries for the mode. Speakers keep only the static index's own. */
+	const entries = $derived(
+		sources.searchEntries.filter((entry) =>
+			deviceKind ? (entry.deviceKind ?? deviceKind) === deviceKind : entry.deviceKind === undefined && entry.databaseTarget === undefined && entry.kind !== 'compensation',
+		),
+	);
+	const plural = (filter: Filter) => (filter === PRODUCTS ? PRODUCT_PLURALS[deviceKind ?? 'iem'] : ENTRY_PLURALS[filter]);
 	const productRow = (product: ProductSummary): Result => ({ type: 'product', id: `product-${product.product}`, product });
 	const entryRow = (entry: CatalogEntry): Result => ({ type: 'entry', id: entry.id, entry });
 
 	/** With nothing typed and nothing picked, a few of each. */
 	function overview(): Result[] {
 		const rows: Result[] = [];
-		for (const deviceKind of DEVICE_KINDS) {
+		if (deviceKind) {
 			rows.push(...database.search('', OVERVIEW_PER_KIND, deviceKind).map(productRow));
 			const productCount = database.totals?.products_by_kind[deviceKind] ?? 0;
-			if (productCount > OVERVIEW_PER_KIND) rows.push({ type: 'more', id: `more-${deviceKind}`, filter: deviceKind, count: productCount });
+			if (productCount > OVERVIEW_PER_KIND) rows.push({ type: 'more', id: `more-${PRODUCTS}`, filter: PRODUCTS, count: productCount });
 		}
-		for (const entryKind of ['target', 'bounds', 'compensation'] as const) {
-			const entries = search(sources.searchEntries, '', entryKind);
-			rows.push(...entries.slice(0, OVERVIEW_PER_KIND).map(entryRow));
-			if (entries.length > OVERVIEW_PER_KIND) rows.push({ type: 'more', id: `more-${entryKind}`, filter: entryKind, count: entries.length });
+		for (const entryKind of ENTRY_KINDS) {
+			const found = search(entries, '', entryKind);
+			rows.push(...found.slice(0, OVERVIEW_PER_KIND).map(entryRow));
+			if (found.length > OVERVIEW_PER_KIND) rows.push({ type: 'more', id: `more-${entryKind}`, filter: entryKind, count: found.length });
 		}
 		return rows;
 	}
 
-	/** Bundled measurements found by `text`, only of `deviceKind` when it's given. */
-	function measurementEntries(text: string, deviceKind: DeviceKind | null): CatalogEntry[] {
-		return search(sources.searchEntries, text, 'measurement').filter((entry) => deviceKind === null || (entry.deviceKind ?? 'over_ear') === deviceKind);
-	}
+	const products = (text: string, count: number) => (deviceKind ? database.search(text, count, deviceKind).map(productRow) : []);
 
 	const results = $derived.by((): Result[] => {
 		if (!query.trim() && filter === null) return overview();
 		const text = searchText(query);
-		if (isDeviceKind(filter)) {
-			const products = database.search(text, shownCount, filter);
-			return [...products.map(productRow), ...measurementEntries(text, filter).slice(0, shownCount).map(entryRow)];
-		}
-		if (filter !== null) return search(sources.searchEntries, text, filter).slice(0, shownCount).map(entryRow);
-		return [...database.search(text, MAX_PRODUCTS).map(productRow), ...search(sources.searchEntries, text, null).slice(0, MAX_RESULTS).map(entryRow)];
+		if (filter === PRODUCTS) return [...products(text, shownCount), ...search(entries, text, 'measurement').slice(0, shownCount).map(entryRow)];
+		if (filter !== null) return search(entries, text, filter).slice(0, shownCount).map(entryRow);
+		return [...products(text, MAX_PRODUCTS), ...search(entries, text, null).slice(0, MAX_RESULTS).map(entryRow)];
 	});
 
 	const placeholder = $derived.by(() => {
-		const counts = database.totals?.products_by_kind;
-		if (!counts) return 'Search IEMs, headphones, targets and more';
-		return `Search ${counts.iem.toLocaleString('en-US')} IEMs, ${counts.over_ear.toLocaleString('en-US')} headphones, targets...`;
+		if (!deviceKind) return 'Speakers use your own files. Add them below.';
+		const count = database.totals?.products_by_kind[deviceKind];
+		const kindPlural = PRODUCT_PLURALS[deviceKind];
+		return count ? `Search ${count.toLocaleString('en-US')} ${kindPlural}, targets and DF curves` : `Search ${kindPlural}, targets and DF curves`;
 	});
 	const hasMeasurements = $derived(database.status === 'ready' || sources.searchEntries.some((entry) => entry.kind === 'measurement'));
 
 	$effect(() => {
-		// A new query or filter starts from the top result.
+		// A filter the new mode doesn't have goes back to all.
+		if (filter !== null && !filterChoices.some((choice) => choice.value === filter)) filter = null;
+	});
+
+	$effect(() => {
+		// A new query, filter or mode starts from the top result.
 		void query;
 		void filter;
+		void deviceKind;
 		active = 0;
 		shownCount = PAGE_SIZE;
 		openProduct = null;
@@ -230,9 +242,11 @@
 					}}
 				/>
 			{:else}
-				<div class="kinds">
-					<Segmented label="Show only" stretch choices={FILTER_CHOICES} value={filter ?? ALL} onchange={pickFilter} />
-				</div>
+				{#if deviceKind || entries.length > 0}
+					<div class="kinds">
+						<Segmented label="Show only" stretch choices={filterChoices} value={filter ?? ALL} onchange={pickFilter} />
+					</div>
+				{/if}
 				<ul id={listId} class="scroll-list list" role="listbox" aria-label="Results" onscroll={loadMoreNearEnd}>
 					{#each results as result, index (result.id)}
 						<!-- The keys are handled by the search field, which points at the active option. -->
@@ -253,20 +267,25 @@
 								<span class="state">{result.product.measurements}</span>
 								<span class="detail">{result.product.measurements === 1 ? '1 measurement' : `${result.product.measurements} measurements`}, pick one to add</span>
 							{:else if result.type === 'more'}
-								<span class="name">All {result.count.toLocaleString('en-US')} {FILTER_PLURALS[result.filter]}</span>
+								<span class="name">All {result.count.toLocaleString('en-US')} {plural(result.filter)}</span>
 							{:else}
 								{@const entry = result.entry}
 								<span class="caps kind">{KIND_LABELS[entry.kind]}</span>
 								<span class="name">{entry.name}</span>
-								<span class="state">{sources.loading.includes(entry.id) ? 'Loading' : library.isAdded(entry.id) ? 'On the graph' : ''}</span>
+								<span class="state">
+									{#if entry.dfStatus}<DfMark status={entry.dfStatus} />{/if}
+									{sources.loading.includes(entry.id) ? 'Loading' : library.isAdded(entry.id) ? 'On the graph' : ''}
+								</span>
 								<span class="detail">{entryDetail(entry)}</span>
 							{/if}
 						</li>
 					{/each}
 				</ul>
-				{#if results.length === 0}<p class="panel-note">Nothing matches "{query}".</p>{/if}
-				{#if database.status === 'error'}<p class="panel-error">The headphone database didn't load: {database.error}</p>{/if}
-				{#if !hasMeasurements}
+				{#if results.length === 0}
+					<p class="panel-note">{deviceKind ? `Nothing matches "${query}".` : 'Speakers leave the headphone database out. Add your own curves from the row below, or drop files anywhere.'}</p>
+				{/if}
+				{#if deviceKind && database.status === 'error'}<p class="panel-error">The headphone database didn't load: {database.error}</p>{/if}
+				{#if deviceKind && !hasMeasurements}
 					<p class="panel-note">The headphone database isn't filled in yet. It only takes curves from measurers who say yes, with credit on every one.</p>
 				{/if}
 			{/if}
@@ -412,6 +431,10 @@
 		color: var(--muted);
 	}
 	.state {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 4px;
 		color: var(--faint);
 		font-size: var(--text-small);
 		font-variant-numeric: tabular-nums;

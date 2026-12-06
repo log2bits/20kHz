@@ -8,6 +8,8 @@
 	import { Sources } from './lib/sources.svelte';
 	import { CUSTOM_PROFILE, Setup } from './lib/setup.svelte';
 	import { STAGE_LABELS, Studio } from './lib/studio.svelte';
+	import { deviceMode } from './lib/deviceMode.svelte';
+	import { untrack } from 'svelte';
 
 	const studio = new Studio();
 	const setup = new Setup(studio);
@@ -35,6 +37,12 @@
 			})
 			.catch((error) => (loadFailed = String(error)));
 	}
+
+	$effect(() => {
+		// The mode's preference bounds go on the graph once the database is in.
+		const category = deviceMode.category;
+		if (sources.database.status === 'ready') untrack(() => sources.showPreferenceBounds(category));
+	});
 
 	/** The filters only show while a curve is being EQ'd. */
 	const eqMode = $derived(library.eq.measurementId !== null);

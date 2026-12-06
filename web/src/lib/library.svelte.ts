@@ -13,6 +13,7 @@ import type { Inputs } from './request';
 import type { Setup } from './setup.svelte';
 import type { Studio } from './studio.svelte';
 import type { DfStatus } from './database.svelte';
+import { deviceMode } from './deviceMode.svelte';
 import type { Curve, CurveMeta, DeviceKind, RigConversion } from './types';
 
 export const NO_COMPENSATION = 'none';
@@ -288,8 +289,9 @@ export class Library {
 	}
 
 	/** The model the item is estimated with and how many sites it averages, or null when it's
-	 *  used as measured. */
+	 *  used as measured. Speakers have no model. */
 	private estimatingWith(item: CurveItem): { model: ResponseModel; siteCount: number } | null {
+		if (!deviceMode.deviceKind) return null;
 		const kind = this.kindOf(item);
 		const model = kind && this.eq.estimate && this.inReferenceDomain(item) ? this.responseModels[categoryOf(kind)] : undefined;
 		return model ? { model, siteCount: item.average?.sites ?? 1 } : null;

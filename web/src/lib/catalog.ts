@@ -2,7 +2,7 @@
 // and bounds, and the static index under /catalog/. Every entry says where it came from, so
 // the graph can credit it.
 
-import type { DatabaseTarget } from "./database.svelte";
+import { targetDfStatus, type DatabaseTarget, type DfStatus } from "./database.svelte";
 import type { DeviceKind, NamedCurve, Rig } from "./types";
 
 export type EntryKind = "measurement" | "target" | "bounds" | "compensation";
@@ -52,6 +52,8 @@ export interface CatalogEntry {
   databaseTarget?: number;
   /** Drawn on a rig whose DF no one knows, so it's raw without a DF. */
   unknownDf?: boolean;
+  /** How far to trust its DF, for a database target. */
+  dfStatus?: DfStatus;
   /** Breaks ties in the results, like how many sites publish a target. */
   popularity?: number;
   /** Puts well-known targets first, in a hand-made order, lowest first. */
@@ -118,6 +120,7 @@ export function databaseTargetEntries(targets: DatabaseTarget[], dfId: (index: n
     databaseTarget: target.target,
     url: target.url,
     unknownDf: target.df_source === "unknown",
+    dfStatus: targetDfStatus(target),
     popularity: target.sites ?? 1,
     rank: target.rank,
   }));

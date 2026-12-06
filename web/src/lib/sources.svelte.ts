@@ -2,6 +2,7 @@
 // adds to the library with its DF picked and its source credited.
 
 import { compensationEntries, databaseTargetEntries, type CatalogEntry } from './catalog';
+import { deviceMode } from './deviceMode.svelte';
 import { averageCurves } from './core';
 import { averageOf, DISPLAY_GRID, levelOf, resample, shift, subtract } from './curveMath';
 import {
@@ -13,6 +14,7 @@ import {
 	MeasurementDb,
 	productName,
 	type MeasurementInfo,
+	type ProductCategory,
 	type ProductSummary,
 } from './database.svelte';
 import { plural } from './numberText';
@@ -22,8 +24,6 @@ import type { Setup } from './setup.svelte';
 import type { Curve, CurveMeta, DeviceKind, NamedCurve, RigConversion } from './types';
 import type { ResponseModel } from './responseEstimate';
 
-/** An uploaded curve is tried as each of these, and the likelier one wins. */
-const UPLOAD_KINDS: DeviceKind[] = ['iem', 'over_ear'];
 const PERCENT = 100;
 
 /** The search id of a database measurement, so the list knows it's on the graph. */
@@ -49,34 +49,49 @@ export class Sources {
 		...this.catalog,
 	]);
 
+	/** The search id of the preference bounds the device mode put on the graph. */
+	private preferenceBoundsId: string | null = null;
+
 	constructor(
 		private library: Library,
 		private setup: Setup,
 	) {}
 
 	/** The likeliest DF for a curve item, from the shape of its raw curve. Null until the
-	 *  database loads. */
+	 *  database loads, and for speakers. */
 	guessDf(item: LibraryItem): DfGuess | null {
-		if (item.kind !== 'curve' || this.database.status !== 'ready') return null;
+		if (item.kind !== 'curve' || this.database.status !== 'ready' || !deviceMode.deviceKind) return null;
 		const curve = item.source.curve;
 		return this.guessesFor(curve)[0] ?? null;
 	}
 
-	/** The likeliest kind and DF for an uploaded curve, trying it as an IEM and as headphones,
-	 *  or null when the database isn't loaded or it doesn't look like a measurement. */
-	private guessUpload(curve: Curve): { kind: DeviceKind; fields: Pick<NewItem & { kind: 'curve' }, 'df' | 'dfStatus'> } | null {
-		if (this.database.status !== 'ready') return null;
-		const best = UPLOAD_KINDS.map((kind) => ({ kind, guess: this.database.guessDf(curve.frequencies, curve.values, kind === 'iem' ? 'iem' : 'headphones')[0] }))
-			.filter((each): each is { kind: DeviceKind; guess: DfGuess } => each.guess !== undefined)
-			.sort((a, b) => b.guess.probability - a.guess.probability)[0];
-		if (!best || best.guess.looks === 'not_measurement') return null;
-		const sureness = Math.round(best.guess.probability * PERCENT);
-		const df = best.guess.looks === 'raw' ? best.guess.id : NO_COMPENSATION;
+	/** The likeliest DF for an uploaded curve, as the device mode's kind of headphone, or null
+	 *  for speakers, when the database isn't loaded or it doesn't look like a measurement. */
+	private guessUpload(curve: Curve): Pick<NewItem & { kind: 'curve' }, 'df' | 'dfStatus'> | null {
+		const category = deviceMode.category;
+		if (this.database.status !== 'ready' || !category) return null;
+		const guess = this.database.guessDf(curve.frequencies, curve.values, category)[0];
+		if (!guess || guess.looks === 'not_measurement') return null;
+		const sureness = Math.round(guess.probability * PERCENT);
+		const df = guess.looks === 'raw' ? guess.id : NO_COMPENSATION;
 		const text =
-			best.guess.looks === 'raw'
+			guess.looks === 'raw'
 				? `Guessed DF, ${sureness}% sure. A file doesn't say its rig, so an analysis of its shape picked one. Check it in its settings.`
 				: `Guessed, ${sureness}% sure. An analysis of its shape says this file is already compensated. Check it in its settings.`;
-		return { kind: best.kind, fields: { df, dfStatus: { kind: 'guessed', sureness, text, df } } };
+		return { df, dfStatus: { kind: 'guessed', sureness, text, df } };
+	}
+
+	/** Puts the preference bounds for `category` on the graph, and takes off the ones an
+	 *  earlier mode put there. Bounds taken off by hand stay off until the mode changes. */
+	showPreferenceBounds(category: ProductCategory | null): void {
+		const previous = this.preferenceBoundsId;
+		const bounds = category && this.database.targets.find((target) => target.kind === 'bounds' && target.category === category);
+		const entry = bounds ? this.searchEntries.find((each) => each.databaseTarget === bounds.target) : undefined;
+		this.preferenceBoundsId = entry?.id ?? null;
+		if (previous === this.preferenceBoundsId) return;
+		const shown = this.library.items.find((item) => previous !== null && item.catalogId === previous);
+		if (shown) this.library.remove(shown.id);
+		if (entry && !this.library.isAdded(entry.id)) void this.addEntry(entry);
 	}
 
 	private guessesFor(curve: Curve): DfGuess[] {
@@ -140,9 +155,9 @@ export class Sources {
 		this.library.error = '';
 		try {
 			const source = await curveFromFiles(files);
-			const guessed = this.guessUpload(source.curve);
-			if (guessed) source.curve.meta.kind = guessed.kind;
-			const item = this.library.add({ kind: 'curve', name: source.curve.meta.name, source, ...guessed?.fields });
+			const kind = deviceMode.deviceKind;
+			if (kind) source.curve.meta.kind = kind;
+			const item = this.library.add({ kind: 'curve', name: source.curve.meta.name, source, ...this.guessUpload(source.curve) });
 			this.library.openId = item.id;
 		} catch (error) {
 			this.library.error = `${files[0].name}: ${errorText(error)}`;
