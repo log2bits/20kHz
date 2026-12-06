@@ -34,11 +34,14 @@
 
 <div class="legend" class:dimmed={preview !== null}>
 	{#each library.items as item (item.id)}
-		<button class="item" class:open={item.id === openId} onclick={(event) => openSettings(item.id, event)}>
-			<Swatch color={library.colorOf(item)} dashed={item.id === library.eq.targetId} band={item.kind === 'bounds'} />
-			<span class="name">{item.name}</span>
-			{#if item.display !== 'solid'}<span class="quiet">{item.display}</span>{/if}
-		</button>
+		<div class="curve" class:open={item.id === openId}>
+			<button class="item" onclick={(event) => openSettings(item.id, event)}>
+				<Swatch color={library.colorOf(item)} dashed={item.id === library.eq.targetId} band={item.kind === 'bounds'} />
+				<span class="name">{item.name}</span>
+				{#if item.display !== 'solid'}<span class="quiet">{item.display}</span>{/if}
+			</button>
+			<button class="bare-icon remove" aria-label="Remove {item.name}" title="Remove {item.name}" onclick={() => library.remove(item.id)}><Icon name="close" size={13} /></button>
+		</div>
 	{/each}
 	<button class="item add" onclick={() => fileInput?.click()}><Icon name="file" size={14} />Add a file</button>
 	<input bind:this={fileInput} type="file" multiple accept={CURVE_FILE_TYPES} hidden onchange={(event) => sources.addFiles([...(event.currentTarget.files ?? [])])} />
@@ -93,9 +96,29 @@
 		background: none;
 		text-align: left;
 	}
-	button.item:hover,
-	.open {
+	.curve {
+		display: flex;
+		align-items: center;
+		padding-right: 8px;
+	}
+	.curve .item {
+		flex: 1;
+		min-width: 0;
+	}
+	.curve:hover,
+	.open,
+	.add:hover {
 		background: var(--surface-picked);
+	}
+	/* Always there, so it's easy to find, but quiet until its row is hovered. */
+	.remove {
+		color: var(--text-off);
+	}
+	.curve:hover .remove {
+		color: var(--text-quiet);
+	}
+	.curve .remove:hover {
+		color: var(--text-main);
 	}
 	.name {
 		white-space: nowrap;
