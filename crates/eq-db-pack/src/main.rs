@@ -10,6 +10,7 @@ mod grouping;
 mod input;
 mod matching;
 mod naming;
+mod population;
 mod rig_conversion;
 mod site_targets;
 mod spread;
@@ -27,7 +28,7 @@ use eq_db::grid::GRID_POINTS;
 use eq_db::similar;
 use rayon::prelude::*;
 
-use eq_db::catalog::{Compensation, RigConversion, Target, TargetDf, TargetKind, ERROR_QUANTILES, ERROR_SHAPES};
+use eq_db::catalog::{Category, Compensation, RigConversion, Target, TargetDf, TargetKind, ERROR_SHAPES};
 use eq_db::df_guess::GuessOutput;
 use input::Scrape;
 use spread::ErrorModel;
@@ -156,30 +157,29 @@ fn run() -> Result<(), String> {
 				spread.measurements,
 				error_report(&spread.error)
 			);
-			eprintln!("  {}", tail_report(spread));
 			let first_curve = push_error(&mut target_curves, &spread.error);
-			assert_eq!(spread.error.shapes.len(), ERROR_SHAPES, "a spread's curves are laid out for every shape");
-			spread.quantiles.iter().for_each(|quantile| {
-				target_curves.push(quantile.clone());
-			});
-			Target {
-				name: format!("{:?} measurement spread", spread.category),
-				kind: TargetKind::Spread,
-				category: spread.category,
-				credit: format!("{} products measured on two or more sites under one DF", spread.products),
-				url: String::new(),
-				first_curve,
-				df: None,
-				df_source: TargetDf::Compensated,
-				guess_sureness: 0,
-				sites: 1,
-				dev_only: false,
-				rig: None,
-				rank: None,
-			}
+			let credit = format!("{} products measured on two or more sites under one DF", spread.products);
+			model_target(format!("{:?} measurement spread", spread.category), TargetKind::Spread, spread.category, credit, first_curve)
 		})
 		.collect();
-	grouped.catalog.targets = listed.targets.into_iter().chain(from_sites.targets).chain(spreads).collect();
+	let populations: Vec<Target> = grouped
+		.populations
+		.iter()
+		.map(|population| {
+			eprintln!(
+				"{:?} population from {} products, {} measurements. How products differ: {}",
+				population.category,
+				population.products,
+				population.measurements,
+				error_report(&population.spread)
+			);
+			let first_curve = target_curves.push(population.mean.clone());
+			push_error(&mut target_curves, &population.spread);
+			let credit = format!("{} products, {} measurements", population.products, population.measurements);
+			model_target(format!("{:?} population", population.category), TargetKind::Population, population.category, credit, first_curve)
+		})
+		.collect();
+	grouped.catalog.targets = listed.targets.into_iter().chain(from_sites.targets).chain(spreads).chain(populations).collect();
 	let from_rig = grouped.catalog.measurements.compensation.iter().filter(|&&how| how == Compensation::Rig).count();
 	eprintln!("{from_rig} measurements take off the DF on the list for the rig their site states");
 	if let Some(training) = grouped.training.take() {
@@ -302,38 +302,35 @@ fn run() -> Result<(), String> {
 	Ok(())
 }
 
+/// A spread or population, which ships as a target so its curves load with the targets.
+fn model_target(name: String, kind: TargetKind, category: Category, credit: String, first_curve: u32) -> Target {
+	Target {
+		name,
+		kind,
+		category,
+		credit,
+		url: String::new(),
+		first_curve,
+		df: None,
+		df_source: TargetDf::Compensated,
+		guess_sureness: 0,
+		sites: 1,
+		dev_only: false,
+		rig: None,
+		rank: None,
+	}
+}
+
 /// Adds an error model's curves to the targets file, the whole spread, the leftover, then the
 /// shapes, and returns where they start.
 fn push_error(target_curves: &mut TargetCurves, error: &ErrorModel) -> u32 {
+	assert_eq!(error.shapes.len(), ERROR_SHAPES, "a model's curves are laid out for every shape");
 	let first_curve = target_curves.push(error.sd_db.clone());
 	target_curves.push(error.leftover_db.clone());
 	error.shapes.iter().for_each(|shape| {
 		target_curves.push(shape.clone());
 	});
 	first_curve
-}
-
-/// How wide the middle 95% and 99% of the real spread are against a normal spread's, at a few
-/// frequencies, to show where its tails are heavier.
-fn tail_report(spread: &spread::Spread) -> String {
-	const NORMAL_SDS: [(f64, f64, f64); 2] = [(0.025, 0.975, 1.96), (0.005, 0.995, 2.576)];
-	let at = |share: f64, point: usize| {
-		let index = ERROR_QUANTILES.iter().position(|&each| (each - share).abs() < 1e-9).expect("the share is one of the quantiles");
-		f64::from(spread.quantiles[index][point])
-	};
-	let report: Vec<String> = SPREAD_REPORT_HZ
-		.iter()
-		.map(|&hz| {
-			let point = eq_db::grid::index_below(hz);
-			let sd = f64::from(spread.error.sd_db[point]);
-			let ratios: Vec<String> = NORMAL_SDS
-				.iter()
-				.map(|&(low, high, sds)| format!("{:.2}", (at(high, point) - at(low, point)) / 2.0 / (sds * sd)))
-				.collect();
-			format!("{hz} Hz {}", ratios.join("/"))
-		})
-		.collect();
-	format!("Middle 95%/99% against a normal spread's width: {}", report.join(", "))
 }
 
 fn error_report(error: &ErrorModel) -> String {

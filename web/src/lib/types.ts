@@ -1,7 +1,5 @@
 // Mirrors of the eq-core types as serde writes them. Only the fields the UI uses are listed.
 
-import type { CurveError } from './curveError';
-
 export type Rig = 'bk5128' | 'iec711' | 'gras43ag' | 'gras45ca' | 'gras45cc' | 'other';
 export type Domain = 'raw' | 'compensated';
 export type DeviceKind = 'over_ear' | 'iem';
@@ -117,15 +115,8 @@ export interface TypeLimits {
 	high_shelf?: number | null;
 }
 
-/** How unsure a miss is, in dB SDs: the spread the error shapes leave over, and the shapes
- *  themselves, each one typical error of its kind. */
-export interface MissError {
-	leftover: Curve;
-	shapes: Curve[];
-}
-
-/** An error model as the database stores it: the whole SD, the part the shapes leave, and
- *  the shapes, in dB. */
+/** A covariance as the database stores it: the whole SD, the part the shapes leave, and the
+ *  shapes, in dB. */
 export interface ErrorCurves {
 	total: Curve;
 	leftover: Curve;
@@ -140,8 +131,6 @@ export interface SolveOptions {
 	fit_range?: [number, number];
 	volume?: Volume;
 	band_weight?: number;
-	/** Lets the fit ignore misses that look like error in the measurement or the goal. */
-	miss_error?: MissError;
 }
 
 export interface SolveRequest {

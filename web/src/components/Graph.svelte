@@ -1,6 +1,4 @@
 <script lang="ts" module>
-	import type { DensityTable, ErrorBounds } from '../lib/errorDistribution';
-	import { errorShade } from '../lib/errorShade';
 
 	export interface Series {
 		id: string;
@@ -19,18 +17,6 @@
 		id: string;
 		upper: number[];
 		lower: number[];
-		color: string;
-		hidden?: boolean;
-		opacity?: number;
-	}
-
-	/** How likely the truth is at each level around a curve, from a table with a column for
-	 *  each of the graph's frequencies, shaded out to `bounds` and outlined there. */
-	export interface Density {
-		id: string;
-		center: number[];
-		table: DensityTable;
-		bounds: ErrorBounds;
 		color: string;
 		hidden?: boolean;
 		opacity?: number;
@@ -67,7 +53,6 @@
 		frequencies: number[];
 		series: Series[];
 		bands?: Band[];
-		densities?: Density[];
 		thinLines?: ThinLine[];
 		handles?: Handle[];
 		selectedSlot?: number | null;
@@ -98,7 +83,6 @@
 		frequencies,
 		series,
 		bands = [],
-		densities = [],
 		thinLines = [],
 		handles = [],
 		selectedSlot = null,
@@ -142,8 +126,6 @@
 	/** Lines are drawn this far past the plot's edges at most, so a wild value stays drawable. */
 	const OFF_PLOT_DB = 50;
 	const DEFAULT_LINE_WIDTH = 2.6;
-	const BOUND_LINE_WIDTH = 1;
-	const BOUND_LINE_OPACITY = 0.45;
 	/** Below this many pixels a region's name is left out rather than overlap its neighbors. */
 	const MIN_PX_PER_CHARACTER = 7.5;
 	const HANDLE_RADIUS = 8;
@@ -246,9 +228,8 @@
 	});
 	const onPlot = (value: number) => y(Math.max(yDomain[0] - OFF_PLOT_DB, Math.min(yDomain[1] + OFF_PLOT_DB, value)));
 	const visibleBands = $derived(bands.filter((band) => !band.hidden && band.upper.length === frequencies.length));
-	const visibleDensities = $derived(densities.filter((density) => !density.hidden && density.center.length === frequencies.length));
 
-	// Curves, bands and error shades are drawn on the GPU rather than as SVG paths, since
+	// Curves and bands are drawn on the GPU rather than as SVG paths, since
 	// dozens of long paths made the graph slow to redraw.
 	let plotCanvas = $state<HTMLCanvasElement | null>(null);
 	const renderer = $derived(plotCanvas && PlotRenderer.on(plotCanvas));
@@ -261,22 +242,10 @@
 
 	function scene(style: CSSStyleDeclaration): PlotScene {
 		const xs = frequencies.map((frequency) => x(frequency));
-		const pixelsPerDb = plotHeight / (yDomain[1] - yDomain[0]);
 		const colorOf = (color: string) => glColor(resolvedColor(color, style));
 		return {
 			width: plotWidth,
 			height: plotHeight,
-			densities: visibleDensities.map((density) => ({
-				xs,
-				centers: density.center.map(onPlot),
-				// Fades to a band's fill at its bounds, so the two read as the same kind of thing.
-				table: errorShade(density.table, density.bounds, BAND_OPACITY),
-				lowerDbs: density.bounds.lower,
-				upperDbs: density.bounds.upper,
-				pixelsPerDb,
-				color: colorOf(density.color),
-				opacity: density.opacity ?? 1,
-			})),
 			bands: visibleBands.map((band) => ({
 				xs,
 				uppers: band.upper.map(onPlot),
@@ -284,19 +253,8 @@
 				color: colorOf(band.color),
 				opacity: BAND_OPACITY * (band.opacity ?? 1),
 			})),
-			lines: [...visibleDensities.flatMap((density) => boundLines(density, xs, colorOf)), ...seriesLines(xs, colorOf)],
+			lines: seriesLines(xs, colorOf),
 		};
-	}
-
-	function boundLines(density: Density, xs: number[], colorOf: (color: string) => Rgb): PlotLine[] {
-		return [density.bounds.lower, density.bounds.upper].map((offsets) => ({
-			xs,
-			ys: density.center.map((value, index) => onPlot(value + offsets[index])),
-			color: colorOf(density.color),
-			opacity: BOUND_LINE_OPACITY * (density.opacity ?? 1),
-			width: BOUND_LINE_WIDTH,
-			dashed: false,
-		}));
 	}
 
 	function seriesLines(xs: number[], colorOf: (color: string) => Rgb): PlotLine[] {

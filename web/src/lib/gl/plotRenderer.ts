@@ -1,10 +1,9 @@
-// Draws the graph's curves, bands and error shades with WebGL 2. Everything comes in CSS pixels
-// from the plot's top left, so the GPU only places and shades it. Shades go first, then bands,
-// then lines in order, so later lines sit on top.
+// Draws the graph's curves and bands with WebGL 2. Everything comes in CSS pixels from the
+// plot's top left, so the GPU only places and shades it. Bands go first, then lines in order,
+// so later lines sit on top.
 
-import { DENSITY_SHADERS, FILL_SHADERS, LAYER_SHADERS, LINE_SHADERS } from './plotShaders';
+import { FILL_SHADERS, LAYER_SHADERS, LINE_SHADERS } from './plotShaders';
 import { compiled, type Program } from './program';
-import type { DensityTable } from '../errorDistribution';
 
 /** Red, green and blue, 0 to 1. */
 export type Rgb = [number, number, number];
@@ -25,23 +24,10 @@ export interface PlotBand {
 	color: Rgb;
 	opacity: number;
 }
-/** A shade around a line out to its bounds, from a table of solidity with a point for each x. */
-export interface PlotDensity {
-	xs: number[];
-	centers: number[];
-	/** How far the shade reaches below and above each center, in dB. */
-	lowerDbs: number[];
-	upperDbs: number[];
-	table: DensityTable;
-	pixelsPerDb: number;
-	color: Rgb;
-	opacity: number;
-}
 export interface PlotScene {
 	/** The plot's size in CSS pixels. */
 	width: number;
 	height: number;
-	densities: PlotDensity[];
 	bands: PlotBand[];
 	lines: PlotLine[];
 }
@@ -50,8 +36,6 @@ const DASH_ON_PX = 8;
 const DASH_OFF_PX = 5;
 /** A segment's start and end, then how far along the line it starts. */
 const FLOATS_PER_SEGMENT = 5;
-/** x, center, grid point and which side. */
-const FLOATS_PER_DENSITY_CORNER = 4;
 const FLOATS_PER_POINT = 2;
 const BYTES_PER_FLOAT = 4;
 const QUAD_CORNERS = 4;
@@ -67,18 +51,14 @@ interface Strips {
 export class PlotRenderer {
 	private readonly fill: Program;
 	private readonly line: Program;
-	private readonly density: Program;
 	private readonly layer: Program;
 	private readonly stripBuffer: WebGLBuffer;
 	private readonly segmentBuffer: WebGLBuffer;
 	private readonly fillShape: WebGLVertexArrayObject;
-	private readonly densityShape: WebGLVertexArrayObject;
 	private readonly lineShape: WebGLVertexArrayObject;
 	private readonly layerShape: WebGLVertexArrayObject;
 	/** Where a faint line is drawn alone before it's laid over the plot. */
 	private layerTarget: { framebuffer: WebGLFramebuffer; texture: WebGLTexture; width: number; height: number } | null = null;
-	/** Each density table's shade, uploaded once. */
-	private shades = new WeakMap<DensityTable, WebGLTexture>();
 
 	/** Null when the browser has no WebGL 2. */
 	static on(canvas: HTMLCanvasElement): PlotRenderer | null {
@@ -90,7 +70,6 @@ export class PlotRenderer {
 	private constructor(private readonly gl: WebGL2RenderingContext) {
 		this.fill = compiled(gl, FILL_SHADERS);
 		this.line = compiled(gl, LINE_SHADERS);
-		this.density = compiled(gl, DENSITY_SHADERS);
 		this.layer = compiled(gl, LAYER_SHADERS);
 		this.stripBuffer = gl.createBuffer();
 		this.segmentBuffer = gl.createBuffer();
@@ -99,11 +78,6 @@ export class PlotRenderer {
 		gl.bindVertexArray(this.fillShape);
 		gl.bindBuffer(gl.ARRAY_BUFFER, this.stripBuffer);
 		this.pointer(this.fill.attribute('point'), 2, FLOATS_PER_POINT, 0);
-
-		this.densityShape = gl.createVertexArray();
-		gl.bindVertexArray(this.densityShape);
-		gl.bindBuffer(gl.ARRAY_BUFFER, this.stripBuffer);
-		['x', 'center', 'point', 'offset'].forEach((name, index) => this.pointer(this.density.attribute(name), 1, FLOATS_PER_DENSITY_CORNER, index));
 
 		this.lineShape = gl.createVertexArray();
 		gl.bindVertexArray(this.lineShape);
@@ -130,48 +104,8 @@ export class PlotRenderer {
 		gl.enable(gl.BLEND);
 		gl.blendEquation(gl.FUNC_ADD);
 		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-		for (const density of scene.densities) this.drawDensity(scene, density);
 		for (const band of scene.bands) this.drawBand(scene, band);
 		for (const line of scene.lines) this.drawLine(scene, line);
-	}
-
-	private drawDensity(scene: PlotScene, density: PlotDensity): void {
-		const { gl, density: program } = this;
-		const { xs, centers, lowerDbs, upperDbs, table } = density;
-		const strips = stripsOf(xs.length, FLOATS_PER_DENSITY_CORNER, (index) =>
-			Number.isFinite(centers[index]) ? [xs[index], centers[index], index, lowerDbs[index], xs[index], centers[index], index, upperDbs[index]] : null,
-		);
-		gl.useProgram(program.program);
-		gl.uniform2f(program.uniform('size'), scene.width, scene.height);
-		gl.uniform1f(program.uniform('pixelsPerDb'), density.pixelsPerDb);
-		gl.uniform1f(program.uniform('fromDb'), table.fromDb);
-		gl.uniform1f(program.uniform('toDb'), table.toDb);
-		gl.uniform1f(program.uniform('bins'), table.bins);
-		gl.uniform1f(program.uniform('points'), table.points);
-		gl.uniform3fv(program.uniform('color'), density.color);
-		gl.uniform1f(program.uniform('opacity'), density.opacity);
-		gl.activeTexture(gl.TEXTURE0);
-		gl.bindTexture(gl.TEXTURE_2D, this.shadeOf(table));
-		gl.uniform1i(program.uniform('shades'), 0);
-		this.drawStrips(this.densityShape, strips);
-	}
-
-	/** A table's shade as a texture, a row per grid point and a column per level. */
-	private shadeOf(table: DensityTable): WebGLTexture {
-		const { gl } = this;
-		const found = this.shades.get(table);
-		if (found) return found;
-		const texture = gl.createTexture();
-		gl.bindTexture(gl.TEXTURE_2D, texture);
-		gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-		// Half floats, since 8 bits left visible steps where the shade is faint.
-		gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, table.bins, table.points, 0, gl.RED, gl.FLOAT, table.density);
-		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-		this.shades.set(table, texture);
-		return texture;
 	}
 
 	private drawBand(scene: PlotScene, band: PlotBand): void {

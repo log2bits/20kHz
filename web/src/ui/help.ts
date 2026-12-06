@@ -77,7 +77,7 @@ export const HELP = {
 		title: 'Goal',
 		paragraphs: [
 			'The EQ moves the curve on the left toward the target on the right. The target can be a curve or a pair of bounds.',
-			"Allow for error doesn't chase misses that could just be error. A measurement's error is how far measurements of one headphone disagree across sites, measured once for IEMs and once for headphones from the whole database. The percentage is how much of that error a miss can sit inside and still count as fine, read off the real spread at each frequency. 95% gives the most benefit of the doubt, and Exact fits every bump of the target. The graph shades where the line with the EQ on should land around the target: the measurement's error, plus the target's own when the target is a measurement too. It's outlined at the chosen percentage, solid where a miss is most likely and fading toward the outline.",
+			"Measurement picks what the EQ fits. As measured fits the curve exactly. Estimated fits what the headphone most likely measures like, worked out from the whole database: how much real products differ at each frequency, and how much measurements of one product disagree there. Where products differ a lot and measurements agree, like the mids, the estimate is the measurement. Where measurements of one product disagree almost as much as products do, like the treble, part of a bump is put down to the measurement, so the EQ does less there. An average of several measurements is trusted more. A measured target is estimated the same way. It needs a curve on its kind's reference rig or converted to it, and leaves anything else as measured. After EQ is still drawn on the measurement, so it shows the bumps the EQ left alone.",
 		],
 	},
 	software: {

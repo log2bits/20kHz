@@ -156,7 +156,7 @@ fn error_sd_and_slope(problem: &Problem, values: &[f64]) -> (f64, f64) {
 }
 
 fn rms_z(problem: &Problem, eq: &[f64], offset: f64) -> f64 {
-	let z = problem.misses(eq, offset).z;
+	let z = problem.misses(eq, offset);
 	let fitted: Vec<usize> = problem.fitted_points().collect();
 	(fitted.iter().map(|&i| z[i].powi(2)).sum::<f64>() / fitted.len() as f64).sqrt()
 }
@@ -168,7 +168,7 @@ fn data_cost(problem: &Problem, eq: &[f64], offset: f64) -> f64 {
 	let band: f64 = problem
 		.fitted_points()
 		.map(|i| {
-			let z = misses.z[i];
+			let z = misses[i];
 			let weight = problem.point_weights[i].powi(2);
 			weight
 				* match problem.band_cost {
@@ -178,7 +178,7 @@ fn data_cost(problem: &Problem, eq: &[f64], offset: f64) -> f64 {
 				}
 		})
 		.sum();
-	band + problem.error_shapes.as_ref().map_or(0.0, |shapes| shapes.amounts_cost(&misses.shape_amounts))
+	band
 }
 
 /// Level offset that best aligns `response + eq` with the goal: a coarse scan, then golden section.

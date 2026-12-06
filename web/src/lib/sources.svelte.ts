@@ -8,6 +8,7 @@ import {
 	dfStatus,
 	targetDfStatus,
 	databaseDfId,
+	type DatabaseModel,
 	type DfGuess,
 	MeasurementDb,
 	productName,
@@ -15,11 +16,11 @@ import {
 	type ProductSummary,
 } from './database.svelte';
 import { plural } from './numberText';
-import { measurementErrorOnGrid } from './uncertainty';
 import { NO_COMPENSATION, type Library, type LibraryItem, type NewItem } from './library.svelte';
 import { curveFromFiles, fetchCurve, fetchExampleCurve, type Example, type LoadedCurve } from './loading';
 import type { Setup } from './setup.svelte';
-import type { Curve, CurveMeta, NamedCurve, RigConversion } from './types';
+import type { Curve, CurveMeta, DeviceKind, ErrorCurves, NamedCurve, RigConversion } from './types';
+import type { LowRankSpread, ResponseModel } from './responseEstimate';
 
 /** The search id of a database measurement, so the list knows it's on the graph. */
 export function databaseEntryId(measurement: number): string {
@@ -61,13 +62,14 @@ export class Sources {
 		return this.database.guessDf(curve.frequencies, curve.values, curve.meta.kind === 'iem' ? 'iem' : 'headphones');
 	}
 
-	/** Loads the database, adds its DFs and conversions to the DF list and hands its measurement errors to the library. */
+	/** Loads the database, adds its DFs and conversions to the DF list and hands its models of
+	 *  what products measure like to the library. */
 	async loadDatabase(): Promise<void> {
 		await this.database.load();
 		this.addDatabaseDfs();
 		this.addRigConversions();
-		const { iem, headphones } = this.database.spreads;
-		this.library.measurementErrors = { iem: iem && measurementErrorOnGrid(iem), headphones: headphones && measurementErrorOnGrid(headphones) };
+		const { iem, headphones } = this.database.models;
+		this.library.responseModels = { iem: iem && modelOnGrid(iem), headphones: headphones && modelOnGrid(headphones) };
 		this.library.sync();
 	}
 
@@ -219,12 +221,14 @@ export class Sources {
 			const convert = this.library.convertToReference;
 			const average = averageOf(curves.map(({ curve, df }) => this.leveledWithoutDf(curve, df, convert)));
 			const convertedDfs = curves.flatMap(({ curve, df }) => (convert && df && this.library.conversionAfter(df, curve.meta.kind) ? [df] : []));
+			const onReference = (df: string | null, kind: DeviceKind) => df !== null && df === this.library.referenceDfOf(kind);
+			const inReference = curves.every(({ curve, df }) => onReference(df, curve.meta.kind) || Boolean(convert && df && this.library.conversionAfter(df, curve.meta.kind)));
 			const converted = [...new Set(convertedDfs)].map((df) => ({ df, count: convertedDfs.filter((each) => each === df).length }));
 			const meta: CurveMeta = { ...curves[0].curve.meta, rig: 'other', domain: 'compensated', channel: 'average', source: '', measurer: '', date: '' };
 			const convertedNote = convertedDfs.length ? `, ${convertedDfs.length} of them converted to the B&K 5128` : '';
 			const note = `The average of ${plural(used.length, 'measurement')}, each with its own DF off${convertedNote}`;
 			const source: LoadedCurve = { curve: { frequencies: [...DISPLAY_GRID], values: average, meta, history: [] }, note, warnings: [] };
-			this.library.add({ kind: 'curve', name: `${name}, ${plural(used.length, 'measurement')}`, source, df: NO_COMPENSATION, average: { measurements: used.length, converted } });
+			this.library.add({ kind: 'curve', name: `${name}, ${plural(used.length, 'measurement')}`, source, df: NO_COMPENSATION, average: { measurements: used.length, converted, inReference } });
 		});
 	}
 
@@ -268,4 +272,11 @@ export class Sources {
 export function averageable(measurements: MeasurementInfo[]): MeasurementInfo[] {
 	const compensated = measurements.filter((info) => info.compensation !== 'none');
 	return compensated.length > 0 ? compensated : measurements;
+}
+
+/** A database model on the display grid. */
+function modelOnGrid(model: DatabaseModel): ResponseModel {
+	const onGrid = (curve: Curve) => resample(curve.frequencies, curve.values);
+	const spreadOnGrid = (spread: ErrorCurves): LowRankSpread => ({ total: onGrid(spread.total), leftover: onGrid(spread.leftover), shapes: spread.shapes.map(onGrid) });
+	return { mean: onGrid(model.mean), between: spreadOnGrid(model.between), within: spreadOnGrid(model.within) };
 }

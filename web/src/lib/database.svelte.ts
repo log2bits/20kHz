@@ -70,7 +70,7 @@ export interface DatabaseTarget {
 	/** How many sites publish it. */
 	sites?: number;
 	name: string;
-	kind: 'curve' | 'bounds' | 'spread';
+	kind: 'curve' | 'bounds' | 'spread' | 'population';
 	category: ProductCategory;
 	credit: string;
 	url?: string;
@@ -196,12 +196,14 @@ async function fetchBytes(name: string): Promise<Uint8Array | null> {
 	return new Uint8Array(await response.arrayBuffer());
 }
 
-/** How measurements of one headphone disagree: as an error model for the fit, and as where
- *  the headphone's average sits against one measurement at each of `shares`, per frequency. */
-export interface DatabaseSpread {
-	error: ErrorCurves;
-	shares: number[];
-	quantiles: Curve[];
+/** What a product of a category measures like, from the database. */
+export interface DatabaseModel {
+	/** The typical product, compensated in the category's reference domain and leveled. */
+	mean: Curve;
+	/** How products differ from it. */
+	between: ErrorCurves;
+	/** How measurements of one product differ from its average. */
+	within: ErrorCurves;
 }
 
 /** What a curve looks like and how likely that is, from 0 to 1: raw with a DF from the DF list,
@@ -218,8 +220,8 @@ export class MeasurementDb {
 	totals = $state<Totals | null>(null);
 	/** Targets and bounds. Dev-only ones, which can't ship yet, only show on the dev server. */
 	targets = $state.raw<DatabaseTarget[]>([]);
-	/** How measurements of one headphone disagree, per category. */
-	spreads = $state.raw<Partial<Record<ProductCategory, DatabaseSpread>>>({});
+	/** What products measure like and how much to trust one measurement, per category. */
+	models = $state.raw<Partial<Record<ProductCategory, DatabaseModel>>>({});
 	/** Every DF the sites publish, each distinct curve once. */
 	diffuseFields = $state.raw<DatabaseDf[]>([]);
 	/** What to add after each DF to read like a 5128, per category. */
@@ -242,15 +244,8 @@ export class MeasurementDb {
 			this.rigConversions = JSON.parse(this.database.rig_conversions());
 			const targets: DatabaseTarget[] = JSON.parse(this.database.targets());
 			const shipped = targets.filter((target) => import.meta.env.DEV || !target.dev_only);
-			this.targets = shipped.filter((target) => target.kind !== 'spread');
-			const layout: { shapes: number; quantiles: number[] } = JSON.parse(this.database.spread_layout());
-			const spreads: Partial<Record<ProductCategory, DatabaseSpread>> = {};
-			for (const target of shipped.filter((target) => target.kind === 'spread')) {
-				const [total, leftover, ...rest] = this.targetCurves(target.target).curves;
-				const error = { total, leftover, shapes: rest.slice(0, layout.shapes) };
-				spreads[target.category] = { error, shares: layout.quantiles, quantiles: rest.slice(layout.shapes) };
-			}
-			this.spreads = spreads;
+			this.targets = shipped.filter((target) => target.kind !== 'spread' && target.kind !== 'population');
+			this.models = this.modelsOf(shipped);
 			this.status = 'ready';
 		} catch (error) {
 			this.error = String(error);
@@ -263,6 +258,24 @@ export class MeasurementDb {
 	search(query: string, limit: number, kind: DeviceKind | null = null): ProductSummary[] {
 		if (!this.database) return [];
 		return JSON.parse(this.database.search(query, limit, kind ?? ''));
+	}
+
+	/** A model for each category with both a spread and a population. */
+	private modelsOf(targets: DatabaseTarget[]): Partial<Record<ProductCategory, DatabaseModel>> {
+		const spreadOf = ([total, leftover, ...shapes]: Curve[]): ErrorCurves => ({ total, leftover, shapes });
+		const curvesOf = (kind: DatabaseTarget['kind'], category: ProductCategory) => {
+			const target = targets.find((each) => each.kind === kind && each.category === category);
+			return target ? this.targetCurves(target.target).curves : null;
+		};
+		const models: Partial<Record<ProductCategory, DatabaseModel>> = {};
+		for (const category of Object.keys(CATEGORY_LABELS) as ProductCategory[]) {
+			const within = curvesOf('spread', category);
+			const population = curvesOf('population', category);
+			if (!within || !population) continue;
+			const [mean, ...between] = population;
+			models[category] = { mean, between: spreadOf(between), within: spreadOf(within) };
+		}
+		return models;
 	}
 
 	product(product: number): ProductDetail | null {

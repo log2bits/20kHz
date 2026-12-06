@@ -35,9 +35,6 @@ pub(crate) enum Slope {
 	Point { point: usize, per_eq: f64, per_offset: f64 },
 	/// `scale` times the ERB-weighted mean of the EQ.
 	ErbMean { scale: f64 },
-	/// Held still while the parameters move. A measurement error shape's priced amount is
-	/// refitted to the EQ every time, so it has no slope of its own worth following.
-	None,
 }
 
 /// The EQ residuals and their slopes, for scoring a change to the EQ before making it.
@@ -79,7 +76,6 @@ pub(crate) fn residuals_and_jacobian(
 			column.extend(slopes.iter().map(|slope| match *slope {
 				Slope::Point { point, per_eq, .. } => per_eq * derivative[point],
 				Slope::ErbMean { scale } => scale * derivative.iter().zip(&problem.erb_weights).map(|(d, w)| d * w).sum::<f64>(),
-				Slope::None => 0.0,
 			}));
 			column.resize(total, 0.0);
 		}
@@ -88,7 +84,7 @@ pub(crate) fn residuals_and_jacobian(
 	offset_column.clear();
 	offset_column.extend(slopes.iter().map(|slope| match *slope {
 		Slope::Point { per_offset, .. } => per_offset,
-		Slope::ErbMean { .. } | Slope::None => 0.0,
+		Slope::ErbMean { .. } => 0.0,
 	}));
 	offset_column.resize(total, 0.0);
 
@@ -135,20 +131,14 @@ fn eq_terms(problem: &Problem, eq: &[f64], offset: f64, out: &mut Vec<f64>, mut 
 	match problem.band_cost {
 		BandCost::Squared => {
 			let scale = (reg.band * problem.band_weight).sqrt();
-			for (i, (z, weight)) in misses.z.iter().zip(&problem.point_weights).enumerate() {
+			for (i, (z, weight)) in misses.iter().zip(&problem.point_weights).enumerate() {
 				let factor = weight * scale;
 				push(factor * z, point_slope(i, factor / problem.half_width[i], true));
-			}
-			if let Some(shapes) = &problem.error_shapes {
-				let amount_scale = scale * shapes.price.sqrt();
-				for amount in &misses.shape_amounts {
-					push(amount_scale * amount, Slope::None);
-				}
 			}
 		}
 		BandCost::KeepShape => {
 			let outside_scale = (KEEP_SHAPE_OUTSIDE_WEIGHT * problem.band_weight).sqrt();
-			for (i, (&z, weight)) in misses.z.iter().zip(&problem.point_weights).enumerate() {
+			for (i, (&z, weight)) in misses.iter().zip(&problem.point_weights).enumerate() {
 				let past = z.abs() - reg.keep_shape_margin;
 				let factor = weight * outside_scale;
 				let slope = if past > 0.0 { factor * z.signum() / problem.half_width[i] } else { 0.0 };
@@ -259,9 +249,7 @@ pub(crate) fn cost_with_eq(problem: &Problem, params: &[f64], eq: &[f64], scratc
 #[cfg(test)]
 mod tests {
 	use super::*;
-	use crate::curve::{Curve, Domain};
-	use crate::solver::tests::{example_params, small_problem, small_request};
-	use crate::solver::MissError;
+	use crate::solver::tests::{example_params, small_problem};
 
 	fn eq_of(problem: &Problem, params: &[f64]) -> Vec<f64> {
 		summed_eq(&problem.filter_curves(params), problem.frequencies.len())
@@ -313,37 +301,6 @@ mod tests {
 					assert!((numeric - exact).abs() < 1e-4 * numeric.abs().max(1e-2), "param {j} row {row}: {numeric} vs {exact}");
 				}
 			}
-		}
-	}
-
-	/// With error shapes the shape amounts are refitted on every call but held still in the
-	/// Jacobian. Their best fit makes that exact for the gradient, though not row by row.
-	#[test]
-	fn gradient_is_exact_with_error_shapes() {
-		let mut request = small_request(false);
-		let frequencies = crate::grid::log_grid(60, 20.0, 20000.0);
-		let curve = |value: &dyn Fn(f64) -> f64| {
-			let mut curve = Curve::from_pairs("error", frequencies.iter().map(|&f| (f, value(f))).collect());
-			curve.meta.domain = Domain::Compensated;
-			curve
-		};
-		request.options.miss_error = Some(MissError {
-			leftover: curve(&|_| 0.5),
-			shapes: vec![curve(&|f| if f < 200.0 { 2.0 } else { 0.0 }), curve(&|f| (f / 1000.0).log2().max(0.0))],
-		});
-		let problem = Problem::new(&request).unwrap();
-		let params = example_params(&problem);
-		let (values, jacobian) = jacobian_at(&problem, &params);
-		for (j, column) in jacobian.iter().enumerate() {
-			let exact: f64 = column.iter().zip(&values).map(|(slope, value)| slope * value).sum();
-			let step = 1e-5;
-			let at = |delta: f64| {
-				let mut nudged = params.clone();
-				nudged[j] += delta;
-				cost_of(&problem, &nudged)
-			};
-			let numeric = (at(step) - at(-step)) / (2.0 * step);
-			assert!((numeric - exact).abs() < 1e-4 * numeric.abs().max(1e-3), "param {j}: {numeric} vs {exact}");
 		}
 	}
 }

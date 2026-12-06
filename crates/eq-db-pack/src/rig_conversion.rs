@@ -58,8 +58,8 @@ struct Sides {
 /// states the rig count, so a wrong guess can't bend it.
 pub fn conversions(measurements: &Measurements, fields: &[DiffuseField], field_curves: &[Vec<f32>]) -> Vec<Conversion> {
 	let mut found = Vec::new();
-	for (category, reference_id) in REFERENCE_DFS {
-		let Some(reference) = fields.iter().position(|field| field.builtin.as_deref() == Some(reference_id)) else { continue };
+	for (category, _) in REFERENCE_DFS {
+		let Some(reference) = reference_df(category, fields).map(|index| index as usize) else { continue };
 		let same_rig = |field: usize| rig_of(&fields[field]).is_some() && rig_of(&fields[field]) == rig_of(&fields[reference]);
 		// The DFs this category's measurements take off, and any for the reference's rig, which
 		// a target may be drawn on.
@@ -84,6 +84,12 @@ pub fn conversions(measurements: &Measurements, fields: &[DiffuseField], field_c
 		}
 	}
 	found
+}
+
+/// The DF everything of `category` converts to, as an index into `fields`.
+pub fn reference_df(category: Category, fields: &[DiffuseField]) -> Option<u32> {
+	let (_, reference_id) = REFERENCE_DFS.iter().find(|(each, _)| *each == category)?;
+	fields.iter().position(|field| field.builtin.as_deref() == Some(*reference_id)).map(|index| index as u32)
 }
 
 fn rig_of(field: &DiffuseField) -> Option<eq_core::curve::Rig> {

@@ -77,47 +77,6 @@ void main() {
 }`,
 };
 
-/** How likely the truth is at each level around a curve. A strip around the curve out to its
- *  bounds, each corner carrying how far from the curve it is, in dB, and which grid point it's
- *  at, both blended straight across. Each pixel looks up how solid the shade is there in a
- *  table with a column per grid point. */
-export const DENSITY_SHADERS = {
-	vertex: `#version 300 es
-in float x;
-in float center;
-in float point;
-in float offset;
-uniform float pixelsPerDb;
-out float offsetDb;
-out float pointOut;
-${TO_CLIP}
-void main() {
-	offsetDb = offset;
-	pointOut = point;
-	gl_Position = clipOf(vec2(x, center - offsetDb * pixelsPerDb));
-}`,
-	fragment: `#version 300 es
-precision highp float;
-in float offsetDb;
-in float pointOut;
-uniform sampler2D shades;
-uniform float bins;
-uniform float points;
-uniform float fromDb;
-uniform float toDb;
-uniform vec3 color;
-uniform float opacity;
-out vec4 fragmentColor;
-void main() {
-	float level = (offsetDb - fromDb) / (toDb - fromDb) * (bins - 1.0);
-	float alpha = texture(shades, vec2((level + 0.5) / bins, (pointOut + 0.5) / points)).r * opacity;
-	// Noise smaller than one step of the 8-bit screen, so a slow fade doesn't show as bands.
-	float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
-	alpha = clamp(alpha + noise / 255.0, 0.0, 1.0);
-	fragmentColor = vec4(color * alpha, alpha);
-}`,
-};
-
 /** Lays a picture over the plot at some opacity. Each line is drawn on its own first, so its
  *  overlapping joins don't show darker, then laid on with this. */
 export const LAYER_SHADERS = {

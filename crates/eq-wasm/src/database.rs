@@ -5,7 +5,7 @@
 use eq_core::curve::{Channel, CurveMeta, DeviceKind, Domain, Rig};
 use eq_core::Curve;
 use eq_db::blob::CurveBlob;
-use eq_db::catalog::{self, Catalog, Category, Compensation, DiffuseField, RigConversion, Target, TargetDf, ERROR_QUANTILES, ERROR_SHAPES};
+use eq_db::catalog::{self, Catalog, Category, Compensation, DiffuseField, RigConversion, Target, TargetDf};
 use eq_db::df_guess::DfGuess;
 use eq_db::grid;
 use eq_db::search::SearchIndex;
@@ -180,12 +180,6 @@ impl MeasurementDatabase {
 
 	pub fn has_curves(&self) -> bool {
 		self.curves.is_some()
-	}
-
-	/// `{shapes, quantiles}`: how a spread target's curves after its whole spread and leftover
-	/// split into error shapes and quantile curves, and the share each quantile curve sits at.
-	pub fn spread_layout(&self) -> String {
-		to_json(&serde_json::json!({ "shapes": ERROR_SHAPES, "quantiles": ERROR_QUANTILES }))
 	}
 
 	/// `{products, measurements, sites, measurers}`

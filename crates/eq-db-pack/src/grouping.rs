@@ -14,6 +14,7 @@ use crate::df_training::{self, Training};
 use crate::diffuse_fields;
 use crate::input::{Record, SiteInfo};
 use crate::naming::{self, Brands, ParsedName};
+use crate::population::{self, Population};
 use crate::rig_conversion::{self, Conversion};
 use crate::spread::{self, Spread};
 use eq_db::df_guess::GuessOutput;
@@ -75,6 +76,8 @@ pub struct Grouped {
 	pub diffuse_field_curves: Vec<Vec<f32>>,
 	/// How much measurements of one product disagree, per category.
 	pub spreads: Vec<Spread>,
+	/// What a product of each category typically measures like, and how products differ.
+	pub populations: Vec<Population>,
 	/// Conversions to the 5128, by index into the DFs before unused ones are dropped.
 	pub conversions: Vec<Conversion>,
 }
@@ -271,6 +274,20 @@ pub fn group(records: &[Record], curves: &[[Option<Vec<f32>>; 3]], sites: &[Site
 		})
 		.collect();
 	let compensated = compensation::compensate(&measured, &measurement_dfs);
+	let in_reference = |category: Category, df: u32| {
+		Some(df) == rig_conversion::reference_df(category, &fields.list)
+			|| converted_dfs.iter().any(|(each, from, _)| *each == category && *from == df)
+	};
+	let reference_curves: Vec<Option<Vec<f64>>> = measured
+		.iter()
+		.zip(&measurement_df)
+		.zip(&measurement_dfs)
+		.map(|((entry, df), field)| {
+			let (df, field) = ((*df)?, (*field)?);
+			in_reference(entry.category, df).then(|| entry.curve.iter().zip(field).map(|(value, df)| f64::from(value - df)).collect())
+		})
+		.collect();
+	let populations = population::populations(&measured, &measurements.product, &reference_curves, &spreads);
 	measurements.df = measurement_df;
 	measurements.compensation = measurement_compensation;
 	measurements.guess_sureness = guess_sureness;
@@ -307,6 +324,7 @@ pub fn group(records: &[Record], curves: &[[Option<Vec<f32>>; 3]], sites: &[Site
 		site_categories,
 		diffuse_field_curves: fields.curves,
 		spreads,
+		populations,
 		conversions,
 		training,
 		flagged_sites,

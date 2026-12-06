@@ -6,15 +6,9 @@ use serde::{Deserialize, Serialize};
 use crate::df_guess::DfGuesser;
 use crate::DbError;
 
-pub const CATALOG_FORMAT: u32 = 17;
-/// How many measurement error shapes a spread carries.
+pub const CATALOG_FORMAT: u32 = 18;
+/// How many shapes a spread or a population carries.
 pub const ERROR_SHAPES: usize = 10;
-/// The shares a spread's quantile curves sit at. Denser in the tails, where a normal spread
-/// would get the shape most wrong.
-pub const ERROR_QUANTILES: [f64; 29] = [
-	0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9,
-	0.95, 0.975, 0.99, 0.995, 0.9975, 0.999,
-];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -194,10 +188,11 @@ pub enum TargetKind {
 	Curve,
 	Bounds,
 	/// How measurements of one headphone disagree. Its curves are the whole spread per
-	/// frequency, then the spread the shapes leave over, then `ERROR_SHAPES` error shapes, then
-	/// where the headphone's average sits against one measurement at each of
-	/// `ERROR_QUANTILES`, all in dB.
+	/// frequency, then the spread the shapes leave over, then `ERROR_SHAPES` shapes, all in dB.
 	Spread,
+	/// What a product of the category typically measures like, compensated in the reference
+	/// domain and leveled, then how products differ from it, laid out like a spread.
+	Population,
 }
 
 impl TargetKind {
@@ -205,7 +200,8 @@ impl TargetKind {
 		match self {
 			TargetKind::Curve => 1,
 			TargetKind::Bounds => 2,
-			TargetKind::Spread => 2 + ERROR_SHAPES + ERROR_QUANTILES.len(),
+			TargetKind::Spread => 2 + ERROR_SHAPES,
+			TargetKind::Population => 3 + ERROR_SHAPES,
 		}
 	}
 }

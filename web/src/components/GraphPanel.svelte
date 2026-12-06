@@ -3,7 +3,7 @@
 	import Panel from '../ui/Panel.svelte';
 	import IconButton from '../ui/IconButton.svelte';
 	import Toggle from '../ui/Toggle.svelte';
-	import Graph, { type Band, type Density, type Handle, type Series, type ThinLine } from './Graph.svelte';
+	import Graph, { type Band, type Handle, type Series, type ThinLine } from './Graph.svelte';
 	import { RIG_NAMES } from '../lib/catalog';
 	import { savePng, saveSvg } from '../lib/imageExport';
 	import { DISPLAY_GRID, fillGaps, levelOf, resample, shift, subtract } from '../lib/curveMath';
@@ -11,8 +11,7 @@
 	import { Tween } from 'svelte/motion';
 	import { cubicOut } from 'svelte/easing';
 	import type { Display, Library, LibraryItem } from '../lib/library.svelte';
-	import { goalSpread, measurementErrorOf } from '../lib/uncertainty';
-	import type { Setup } from '../lib/setup.svelte';
+		import type { Setup } from '../lib/setup.svelte';
 		import { isIdle, type Studio } from '../lib/studio.svelte';
 	import type { CurveMeta } from '../lib/types';
 
@@ -101,7 +100,7 @@
 	/** The measurement with the EQ on, leveled against the target like the target is drawn. */
 	const afterValues = $derived.by(() => {
 		if (!eqMode || !curves || !measurementItem) return null;
-		const after = onDisplayGrid(curves.after);
+		const after = library.measuredAfter(measurementItem, solverFrequencies, curves.after);
 		return relative(report ? shift(after, -targetLevel) : after);
 	});
 
@@ -110,19 +109,6 @@
 			upper && lower ? [{ id: item.id, upper, lower, color: library.colorOf(item), hidden: item.display === 'hidden', opacity: opacityOf(item.display) }] : [],
 		),
 	);
-
-	/** In EQ mode, where the EQ'd measurement should land around the target, given the error in
-	 *  both, out to as much of it as the fit allows for. */
-	const mainDensities = $derived.by((): Density[] => {
-		const coverage = library.eq.errorCoverage;
-		if (!eqMode || coverage <= 0 || !measurementItem) return [];
-		const targetDrawn = drawnItems.find(({ item }) => item.id === library.eq.targetId);
-		const measurementError = measurementErrorOf(library, measurementItem, true);
-		if (!targetDrawn || !measurementError) return [];
-		const { item, values } = targetDrawn;
-		const { table, bounds } = goalSpread(measurementError, measurementErrorOf(library, item, false), coverage);
-		return [{ id: item.id, center: values, table, bounds, color: library.colorOf(item), hidden: item.display === 'hidden', opacity: opacityOf(item.display) }];
-	});
 
 	const mainSeries = $derived.by((): Series[] => {
 		const series: Series[] = drawnItems.map(({ item, values }) => {
@@ -231,7 +217,6 @@
 			frequencies={DISPLAY_GRID}
 			series={mainSeries}
 			bands={mainBands}
-			densities={mainDensities}
 			{thinLines}
 			{handles}
 			selectedSlot={studio.selectedSlot}

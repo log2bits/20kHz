@@ -110,7 +110,6 @@ impl Linearized {
 					linearized.squared_slope[point] += per_eq * per_eq;
 				}
 				Slope::ErbMean { scale } => linearized.erb_mean_row = Some((value, scale)),
-				Slope::None => {}
 			}
 		}
 		linearized

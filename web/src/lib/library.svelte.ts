@@ -5,6 +5,7 @@
 
 import { colorsByStart } from './curveColors';
 import { applySmoothing, DISPLAY_GRID, fillGaps, levelOf, onDisplayGrid, PSYCHOACOUSTIC, resample, shift, subtract, type Smoothing } from './curveMath';
+import { estimatedResponse, type ResponseModel } from './responseEstimate';
 import { evaluate, ExpressionError, parse, references } from './expression';
 import type { LoadedCurve } from './loading';
 import { adjustmentCurve, hasAdjustments, NO_ADJUSTMENTS, type Adjustments } from './targetAdjust';
@@ -12,7 +13,6 @@ import type { Inputs } from './request';
 import type { Setup } from './setup.svelte';
 import type { Studio } from './studio.svelte';
 import type { DfStatus } from './database.svelte';
-import { fitError, measurementErrorOf, missError, type MeasurementError } from './uncertainty';
 import type { Curve, CurveMeta, DeviceKind, RigConversion } from './types';
 
 export const NO_COMPENSATION = 'none';
@@ -62,6 +62,8 @@ export interface AverageOf {
 	measurements: number;
 	/** How many of the measurements were converted to the 5128 after each DF. */
 	converted: { df: string; count: number }[];
+	/** Every one read like its kind's reference rig, on it or converted to it. */
+	inReference: boolean;
 }
 export interface SourceLink {
 	/** Who published it, like the site's name. */
@@ -106,9 +108,9 @@ export interface EqChoice {
 	measurementId: string | null;
 	/** A curve to match, or bounds to land inside. */
 	targetId: string | null;
-	/** How much of the error in the measurement and the goal the fit allows for, from 0 for
-	 *  fitting exactly to 0.95 for misses inside 95% of it. Also how wide the error shows. */
-	errorCoverage: number;
+	/** Fits the likeliest response of the headphone behind a measurement rather than the
+	 *  measurement itself, which trusts it less where measurements of one headphone disagree. */
+	estimate: boolean;
 }
 
 type SpreadCategory = 'iem' | 'headphones';
@@ -123,9 +125,6 @@ function convertedDf(df: Curve, conversion: RigConversion): Curve {
 	const gain = resample(conversion.curve.frequencies, conversion.curve.values, df.frequencies);
 	return { ...df, values: df.values.map((value, index) => value - gain[index]) };
 }
-
-/** One SD either side, which the error models are built in. */
-export const DEFAULT_ERROR_COVERAGE = 0.68;
 
 const BOUNDS_COLOR = 'var(--center)';
 const MADE_BY_EQ = 'Made from the EQ in this app';
@@ -144,9 +143,10 @@ function withAdjustments(curve: Curve, adjust: Adjustments): Curve {
 
 export class Library {
 	items = $state<LibraryItem[]>([]);
-	eq = $state<EqChoice>({ measurementId: null, targetId: null, errorCoverage: DEFAULT_ERROR_COVERAGE });
-	/** How unsure one measurement of a headphone is, per category, from the database. */
-	measurementErrors = $state.raw<Partial<Record<SpreadCategory, MeasurementError>>>({});
+	eq = $state<EqChoice>({ measurementId: null, targetId: null, estimate: true });
+	/** What products measure like and how much one measurement says, per category, on the
+	 *  display grid. */
+	responseModels = $state.raw<Partial<Record<SpreadCategory, ResponseModel>>>({});
 	/** The curve drawn as 0 dB, with every other curve shown relative to it. */
 	flatId = $state<string | null>(null);
 	/** The item whose settings are open, if any. */
@@ -235,6 +235,46 @@ export class Library {
 	/** Whether the item is drawn converted to the 5128 right now. */
 	isConverted(item: LibraryItem): boolean {
 		return this.convertToReference && item.convert && this.conversionOf(item) !== null;
+	}
+
+	/** The DF everything of a kind converts to, by id in the DF list. */
+	referenceDfOf(kind: DeviceKind): string | null {
+		return this.setup.conversions.find((conversion) => conversion.category === categoryOf(kind))?.to ?? null;
+	}
+
+	/** Whether the item reads like its kind's reference rig with its DF off, where the database's
+	 *  models live. */
+	private inReferenceDomain(item: CurveItem): boolean {
+		if (item.average) return item.average.inReference;
+		const kind = this.kindOf(item);
+		return kind !== null && (this.isConverted(item) || item.df === this.referenceDfOf(kind));
+	}
+
+	/** The item as the solver gets it: its likeliest response when estimating and the database
+	 *  has a model for it, otherwise the curve itself. */
+	solverCurveOf(item: LineItem): Curve {
+		const estimate = item.kind === 'curve' ? this.estimateOf(item) : null;
+		if (item.kind !== 'curve' || !estimate) return this.curveOf(item);
+		return withAdjustments({ ...item.source.curve, frequencies: [...DISPLAY_GRID], values: estimate }, item.adjust);
+	}
+
+	/** How far the measurement sits above what the solver gets for it, on the display grid, so a
+	 *  result fit to the estimate can be drawn on the measurement. Null when they're the same. */
+	estimateGapOf(item: LineItem): number[] | null {
+		const estimate = item.kind === 'curve' ? this.estimateOf(item) : null;
+		return item.kind === 'curve' && estimate ? subtract(onDisplayGrid(item.source.curve), estimate) : null;
+	}
+
+	/** The item's likeliest response with its DF back on, on the display grid, or null when not
+	 *  estimating or the database has no model for it. */
+	private estimateOf(item: CurveItem): number[] | null {
+		const kind = this.kindOf(item);
+		const model = kind && this.eq.estimate && this.inReferenceDomain(item) ? this.responseModels[categoryOf(kind)] : undefined;
+		if (!model) return null;
+		const df = this.dfOnGrid(item) ?? DISPLAY_GRID.map(() => 0);
+		const compensated = subtract(onDisplayGrid(item.source.curve), df);
+		const estimate = estimatedResponse(compensated, model, item.average?.measurements ?? 1);
+		return estimate.map((value, point) => value + df[point]);
 	}
 
 	setConvertToReference(on: boolean): void {
@@ -357,7 +397,7 @@ export class Library {
 		this.flatId = null;
 		this.selectedId = null;
 		const added = items.map((fields) => this.add(fields));
-		this.eq = { measurementId: null, targetId: null, errorCoverage: this.eq.errorCoverage, ...eq };
+		this.eq = { measurementId: null, targetId: null, estimate: this.eq.estimate, ...eq };
 		this.sync();
 		return added;
 	}
@@ -381,13 +421,23 @@ export class Library {
 		if (!curves || !frequencies || !measurement) return;
 		const name = which === 'after' ? `${measurement.name} with EQ` : `EQ for ${measurement.name}`;
 		const curve: Curve = {
-			frequencies: [...frequencies],
-			values: [...(which === 'after' ? curves.after : curves.eq)],
+			...(which === 'after'
+				? { frequencies: [...DISPLAY_GRID], values: this.measuredAfter(measurement, frequencies, curves.after) }
+				: { frequencies: [...frequencies], values: [...curves.eq] }),
 			meta: { ...$state.snapshot(this.curveOf(measurement).meta), name, domain: 'compensated' },
 			history: [],
 		};
 		// The EQ is a change in level, so it stays around 0 dB where it was made.
 		this.add({ kind: 'curve', name, source: { curve, note: MADE_BY_EQ, warnings: [] }, leveled: which !== 'eq' });
+	}
+
+	/** The measurement with the EQ on, on the display grid, from the solver's `after` on
+	 *  `frequencies`. When the solver fit an estimate, the measurement's own gap from it goes
+	 *  back on, so it shows what the EQ left alone. */
+	measuredAfter(measurement: LineItem, frequencies: number[], after: number[]): number[] {
+		const onGrid = resample(frequencies, after);
+		const gap = this.estimateGapOf(measurement);
+		return gap ? onGrid.map((value, point) => value + gap[point]) : onGrid;
 	}
 
 	remove(id: string): void {
@@ -445,16 +495,13 @@ export class Library {
 		const goal = this.target;
 		const snapshot = (curve: Curve | null | undefined) => (curve ? ($state.snapshot(curve) as Curve) : null);
 		const change: Partial<Inputs> = {
-			measurement: measurement ? snapshot(this.curveOf(measurement)) : null,
+			measurement: measurement ? snapshot(this.solverCurveOf(measurement)) : null,
 			measurementDf: measurement ? snapshot(this.dfCurve(measurement)) : null,
 			upper: null,
 			lower: null,
 			target: null,
 			goalDf: goal ? snapshot(this.dfCurve(goal)) : null,
 		};
-		const errors = [measurement ? measurementErrorOf(this, measurement, true) : null, goal ? measurementErrorOf(this, goal, false) : null];
-		const error = fitError(errors, this.eq.errorCoverage);
-		change.missError = error ? missError(error) : null;
 		if (goal?.kind === 'bounds') {
 			const upper = snapshot(withAdjustments(goal.upper.curve, goal.adjust))!;
 			const lower = snapshot(withAdjustments(goal.lower.curve, goal.adjust))!;
@@ -462,7 +509,9 @@ export class Library {
 		} else if (goal) {
 			// Match smooths the target like the measurement, so two measured headphones compare
 			// fairly. A target curve is already smooth, so it hardly changes.
-			Object.assign(change, { goalMode: 'match', target: snapshot(this.curveOf(goal))! });
+			// A measured target gets estimated like the measurement. A target curve is what it is.
+			const target = goal.measured ? this.solverCurveOf(goal) : this.curveOf(goal);
+			Object.assign(change, { goalMode: 'match', target: snapshot(target)! });
 		}
 		this.studio.update(change);
 	}
