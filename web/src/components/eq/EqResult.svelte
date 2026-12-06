@@ -23,7 +23,7 @@
 			{ label: 'Error', value: `${before.error_sd_db.toFixed(2)} to ${after.error_sd_db.toFixed(2)} dB`, title: 'How far the curve sits from the target, before and after' },
 			{ label: 'Outside', value: `${before.outside_percent.toFixed(0)}% to ${after.outside_percent.toFixed(1)}%`, title: report.is_bounds ? 'Share outside the bounds' : 'Share outside the target tolerance' },
 		];
-		if (studio.inputs.profile?.preamp) list.push({ label: 'Preamp', value: decibelText(report.preamp), title: 'What to set the app or device preamp to' });
+		if (studio.inputs.profile?.preamp) list.push({ label: 'Preamp', value: decibelText(report.preamp), title: "What to set the software's preamp to" });
 		list.push({ label: 'Volume', value: decibelText(report.volume_change_db), title: "The EQ's average change in loudness, with the preamp" });
 		return list;
 	});

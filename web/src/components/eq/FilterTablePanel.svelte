@@ -96,7 +96,7 @@
 
 <Panel floating title="Filters" help="filters" count="{rows.length} of {slots.length}" bind:open {anchor} placeKey="filter-table" width={640}>
 	{#if rows.length === 0}
-		<p class="panel-note">{slots.length === 0 ? 'No filters yet. Add one, or raise the most filters in the device settings.' : 'No filters in use yet.'}</p>
+		<p class="panel-note">{slots.length === 0 ? 'No filters yet. Add one, or raise the most filters under Constraints.' : 'No filters in use yet.'}</p>
 	{:else}
 		<div class="table" bind:this={body}>
 			<span></span>

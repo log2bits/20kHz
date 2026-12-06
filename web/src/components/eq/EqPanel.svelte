@@ -1,13 +1,13 @@
 <script lang="ts">
 	// The EQ, always on screen so it's easy to find. With nothing to EQ it offers to start one
 	// from its best guess. Otherwise it reads top to bottom in the order you'd set it up: what
-	// to EQ toward what, the device, the filters, and how well they fit.
+	// to EQ toward what, the software, the filters, and how well they fit.
 	import Panel from '../../ui/Panel.svelte';
 	import IconButton from '../../ui/IconButton.svelte';
 	import Icon from '../../ui/Icon.svelte';
 	import Section from '../../ui/Section.svelte';
 	import EqGoal from './EqGoal.svelte';
-	import EqDevice from './EqDevice.svelte';
+	import EqSoftware from './EqSoftware.svelte';
 	import EqFilters from './EqFilters.svelte';
 	import EqResult from './EqResult.svelte';
 	import ExportPanel from './ExportPanel.svelte';
@@ -68,13 +68,13 @@
 
 		{#if eqMode}
 			<EqGoal {library} />
-			<EqDevice {studio} {setup} />
+			<EqSoftware {studio} {setup} />
 			<EqFilters {studio} {setup} />
 			<EqResult {studio} {library} />
 		{:else}
 			<Section title="Goal" help="goal">
 				{#if guess}
-					<p class="panel-note">Fit filters that move one curve toward another, inside what your EQ app or device can do.</p>
+					<p class="panel-note">Fit filters that move one curve toward another, inside what your EQ software can do.</p>
 					<button class="primary keep-case" onclick={startEq} title="Fit an EQ that moves c{guess.measurement.tag} toward {guess.target ? `c${guess.target.tag}` : 'a target'}">
 						EQ c{guess.measurement.tag}{guess.target ? ` to c${guess.target.tag}` : ''}
 					</button>

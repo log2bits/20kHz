@@ -30,9 +30,9 @@
 
 <Section title="Filters" help="filters" count={slots.length > 0 ? `${inUse}/${slots.length}` : undefined}>
 	{#if !setup.profile}
-		<p class="panel-note">Pick a device or app above, and its filters show up here.</p>
+		<p class="panel-note">Pick EQ software above, and its filters show up here.</p>
 	{:else if rows.length === 0}
-		<p class="panel-note">{slots.length === 0 ? 'No filters yet. Add one, or pick a device with its own set.' : 'No filters in use yet.'}</p>
+		<p class="panel-note">{slots.length === 0 ? 'No filters yet. Add one, or pick software with its own set.' : 'No filters in use yet.'}</p>
 	{:else}
 		<ul class="row-list filter-rows">
 			{#each rows as slot (slot)}

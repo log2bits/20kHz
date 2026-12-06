@@ -49,7 +49,7 @@ export const STAGE_LABELS: Record<Stage, string> = {
 	fit: 'Fitting',
 	refine: 'Basin hopping',
 	polish: 'Polishing',
-	done: 'Snapped to the device',
+	done: 'Snapped to the software',
 };
 
 export function initialInputs(): Inputs {
@@ -74,7 +74,7 @@ export function initialInputs(): Inputs {
 
 function waitingMessage(inputs: Inputs, missing: string[]): string {
 	if (!inputs.measurement) return 'Pick a curve to EQ in the EQ panel.';
-	if (missing.includes('some filters')) return 'Pick a device or app in the EQ panel, or add a filter by hand.';
+	if (missing.includes('some filters')) return 'Pick EQ software in the EQ panel, or add a filter by hand.';
 	const goal = missing.filter((item) => item !== 'a device profile');
 	if (goal.length === 0) return `Still needs ${missing.join(', ')}.`;
 	return 'Pick a target in the EQ panel. Filters can be set by hand meanwhile.';
@@ -450,7 +450,7 @@ export class Studio {
 	 *  Returns warnings about values the device can't do. Throws if it can't be placed. */
 	importPreset(text: string): string[] {
 		const profile = this.inputs.profile;
-		if (!profile) throw new Error('Pick a device first.');
+		if (!profile) throw new Error('Pick EQ software first.');
 		const placement = placePreset(text, $state.snapshot(profile) as typeof profile);
 		const start: Progress = { stage: 'done', cost: 0, filters: placement.filters, offset_db: this.shown?.offset_db ?? 0 };
 		this.update({ profile: placement.profile }, { start, locks: placement.locks, settle: true });

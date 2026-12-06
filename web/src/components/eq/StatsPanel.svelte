@@ -19,7 +19,7 @@
 		const before = report.before_stats;
 		const after = report.after_stats;
 		const list: Readout[] = [{ label: 'Volume change', value: decibelText(report.volume_change_db), title: "The EQ's average change in loudness with the preamp, weighted the way hearing spreads over frequency." }];
-		if (profile?.preamp) list.push({ label: 'Preamp', value: decibelText(report.preamp), title: 'What to set the app or device preamp to.' });
+		if (profile?.preamp) list.push({ label: 'Preamp', value: decibelText(report.preamp), title: "What to set the software's preamp to." });
 		list.push(
 			{ label: 'Biggest boost', value: decibelText(report.max_eq_db), title: 'The highest point of the EQ, before the preamp.' },
 			{ label: 'Average', value: decibelText(report.eq_erb_mean_db), title: 'The EQ before the preamp, weighted like the volume change.' },

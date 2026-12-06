@@ -239,6 +239,9 @@
 		}),
 	);
 	const visibleSeries = $derived(series.filter((s) => !s.hidden));
+	/** A handle's ring and number take its filter's outline at the peak, so the two read as one. */
+	const filterOutlineColor = (picked: boolean) =>
+		`color-mix(in srgb, var(--text) ${(picked ? PICKED_FILTER_OUTLINE : FILTER_OUTLINE) * 100}%, transparent)`;
 	const selectedHandle = $derived(handles.find((handle) => handle.slot === selectedSlot));
 	/** Right of the handle, or left of it near the right edge, kept inside the plot. It's placed
 	 *  when a filter is picked, a drag ends or the graph resizes, and stays put while knobs turn
@@ -471,6 +474,7 @@
 			{#each handles as handle (handle.slot)}
 				{@const hx = x(handle.frequency)}
 				{@const hy = y(Math.max(yDomain[0], Math.min(yDomain[1], handle.gain)))}
+				{@const outline = filterOutlineColor(selectedSlot === handle.slot)}
 				<g
 					class="handle"
 					class:selected={selectedSlot === handle.slot}
@@ -489,11 +493,12 @@
 					<circle r={HANDLE_RADIUS + 8} fill="transparent" />
 					<circle
 						r={HANDLE_RADIUS}
+						class="filter-outline"
+						class:highlighted={selectedSlot === handle.slot}
 						style:fill={handle.locked ? COLORS.locked : 'var(--card)'}
-						style:stroke={selectedSlot === handle.slot ? 'var(--text)' : 'var(--text-secondary)'}
-						stroke-width="1.5"
+						style:stroke={outline}
 					/>
-					<text dy="0.35em" text-anchor="middle" style:fill={handle.locked ? 'var(--background)' : 'var(--text)'} font-size="9" font-weight="700">
+					<text dy="0.35em" text-anchor="middle" style:fill={handle.locked ? 'var(--background)' : outline} font-size="9" font-weight="700">
 						{handle.label}
 					</text>
 				</g>

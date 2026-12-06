@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Everything that limits the EQ, all editable: how many filters of which types, the range
-	// each can take, what the device does about volume, and how the fit runs. A device preset
-	// fills in the first three.
+	// each can take, what the software does, and how the fit runs. A software preset fills in
+	// most of it.
 	import Panel from '../../ui/Panel.svelte';
 	import Section from '../../ui/Section.svelte';
 	import SpecSections from '../../ui/SpecSections.svelte';
@@ -9,6 +9,7 @@
 	import RangeTable from './RangeTable.svelte';
 	import type { SectionSpec } from '../../ui/spec';
 	import { numberOrNull } from '../../lib/numberText';
+	import { FREQUENCY_RANGE } from '../../lib/plot';
 	import { rangeMax, rangeMin, sameSlot } from '../../lib/profileEdit';
 	import { VOLUME_HINTS, VOLUME_LABELS, type AppVolume } from '../../lib/request';
 	import type { Setup } from '../../lib/setup.svelte';
@@ -23,9 +24,6 @@
 		{ type: 'low_shelf', label: 'Low shelves' },
 		{ type: 'high_shelf', label: 'High shelves' },
 	];
-	const FIT_FLOORS_HZ = [20, 30, 50, 80, 100, 150, 200];
-	const FIT_CEILINGS_HZ = [20000, 16000, 10000, 8000];
-	const HZ_PER_KHZ = 1000;
 
 	const profile = $derived(setup.profile);
 	const slots = $derived(setup.slots);
@@ -47,6 +45,21 @@
 	function setFitLimit(key: keyof FitLimits, text: string) {
 		const value = numberOrNull(text);
 		if (value !== null && value > 0) studio.update({ fitLimits: { ...fitLimits, [key]: value } });
+	}
+
+	function setPositive(text: string, apply: (value: number) => void) {
+		const value = numberOrNull(text);
+		if (value !== null && value > 0) apply(value);
+	}
+
+	/** Typed ends stay inside what can be heard and can't cross each other. */
+	function setFitEnd(end: 'fitMinHz' | 'fitMaxHz', text: string) {
+		const value = numberOrNull(text);
+		if (value === null) return;
+		const [lowest, highest] = FREQUENCY_RANGE;
+		const { fitMinHz, fitMaxHz } = studio.inputs;
+		const clamped = end === 'fitMinHz' ? Math.max(lowest, Math.min(value, fitMaxHz)) : Math.min(highest, Math.max(value, fitMinHz));
+		if (clamped !== (end === 'fitMinHz' ? fitMinHz : fitMaxHz)) studio.update({ [end]: clamped });
 	}
 
 	const qRow = (label: string, min: keyof FitLimits, max: keyof FitLimits) => ({
@@ -91,12 +104,27 @@
 			],
 		},
 		{
-			title: 'Volume',
+			title: 'Software',
 			help: 'volume',
 			fields: [
 				{
+					kind: 'row',
+					fields: [
+						{ kind: 'number', label: 'Sample rate', unit: 'Hz', value: () => profile?.sample_rate ?? '', set: (text) => setPositive(text, (rate) => setup.editDevice({ sample_rate: rate })) },
+						{
+							kind: 'number',
+							label: 'Most boost',
+							unit: 'dB',
+							placeholder: 'any',
+							title: 'The highest the whole EQ may go. Empty is no limit.',
+							value: () => profile?.max_boost ?? '',
+							set: (text) => setup.editDevice({ max_boost: numberOrNull(text) ?? undefined }),
+						},
+					],
+				},
+				{
 					kind: 'select',
-					label: 'Aim',
+					label: 'Volume',
 					value: () => studio.inputs.volume,
 					choices: () => Object.entries(VOLUME_LABELS).map(([value, label]) => ({ value, label })),
 					set: (value) => studio.update({ volume: value as AppVolume }),
@@ -112,20 +140,8 @@
 				{
 					kind: 'row',
 					fields: [
-						{
-							kind: 'select',
-							label: 'From',
-							value: () => studio.inputs.fitMinHz,
-							choices: () => FIT_FLOORS_HZ.map((floor) => ({ value: String(floor), label: `${floor} Hz` })),
-							set: (value) => studio.update({ fitMinHz: Number(value) }),
-						},
-						{
-							kind: 'select',
-							label: 'Up to',
-							value: () => studio.inputs.fitMaxHz,
-							choices: () => FIT_CEILINGS_HZ.map((ceiling) => ({ value: String(ceiling), label: `${ceiling / HZ_PER_KHZ} kHz` })),
-							set: (value) => studio.update({ fitMaxHz: Number(value) }),
-						},
+						{ kind: 'number', label: 'From', unit: 'Hz', value: () => studio.inputs.fitMinHz, set: (text) => setFitEnd('fitMinHz', text) },
+						{ kind: 'number', label: 'Up to', unit: 'Hz', value: () => studio.inputs.fitMaxHz, set: (text) => setFitEnd('fitMaxHz', text) },
 					],
 				},
 				{
@@ -150,7 +166,7 @@
 	}
 </script>
 
-<Panel floating title="Constraints" help="device" bind:open {anchor} placeKey="device" width={400}>
+<Panel floating title="Constraints" help="software" bind:open {anchor} placeKey="constraints" width={400}>
 	{#if profile}
 		<SpecSections sections={filterSections} />
 		{#if slots.length > 0}

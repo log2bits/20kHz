@@ -10,7 +10,7 @@ export const HELP = {
 	about: {
 		title: 'About EQ Studio',
 		paragraphs: [
-			'Search for headphones and targets to compare them on the graph. The EQ panel fits filters that move one curve toward another, inside what your EQ app or device can do.',
+			'Search for headphones and targets to compare them on the graph. The EQ panel fits filters that move one curve toward another, inside what your EQ software can do.',
 			'The ? buttons around the app explain each setting.',
 			'[Diffuse fields](./diffuse-fields.html) explains the DF curves and how the database picks them.',
 		],
@@ -79,11 +79,11 @@ export const HELP = {
 			"Within error doesn't chase misses that look like the way measurements of one headphone disagree. Exactly fits every bump of the target.",
 		],
 	},
-	device: {
-		title: 'Device',
+	software: {
+		title: 'Software',
 		paragraphs: [
-			'The EQ app or device the filters are for. It sets how many filters there are, their types and the values each one can take.',
-			'Constraints opens every limit on the EQ, all editable: the filters, their ranges, their shapes, the volume and the fit. You can save the device part as a JSON file to load later.',
+			'The EQ software the filters are for. It sets how many filters there are, their types and the values each one can take.',
+			'Constraints opens every limit on the EQ, all editable: the filters, their ranges, their shapes, the volume and the fit. You can save the software part as a JSON file to load later.',
 		],
 	},
 	filters: {
@@ -100,7 +100,7 @@ export const HELP = {
 		paragraphs: [
 			'Error is how far the curve sits from the target, or the middle of the bounds, before and after the EQ.',
 			'Outside is the share of the fitted range that falls outside the target tolerance or the bounds.',
-			'Preamp is what to set the app or device preamp to, when it has one.',
+			'Preamp is what to set the software\'s preamp to, when it has one.',
 			'Stats has the rest, like the biggest boost and how long the solve took.',
 		],
 	},
@@ -129,8 +129,8 @@ export const HELP = {
 	fit: {
 		title: 'Filter shapes',
 		paragraphs: [
-			'These keep the filters the solver places sensible, inside the device\'s ranges. Narrow peaks chase measurement noise, shelves overshoot past Q 1, and the split keeps a low shelf low and a high shelf high.',
-			'Pinned filters only follow the device\'s ranges.',
+			'These keep the filters the solver places sensible, inside the software\'s ranges. Narrow peaks chase measurement noise, shelves overshoot past Q 1, and the split keeps a low shelf low and a high shelf high.',
+			'Pinned filters only follow the software\'s ranges.',
 		],
 	},
 	fitRange: {
