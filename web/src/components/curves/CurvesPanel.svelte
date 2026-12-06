@@ -1,6 +1,6 @@
 <script lang="ts">
-	// Everything on the graph, one row each: its line, its tag, its name, what it's for, and a
-	// button for its settings.
+	// Everything on the graph, one row each: its line, its tag, its name, what it's for, and
+	// buttons for its settings and to remove it.
 	import Panel from '../../ui/Panel.svelte';
 	import IconButton from '../../ui/IconButton.svelte';
 	import Icon from '../../ui/Icon.svelte';
@@ -84,6 +84,9 @@
 					>
 						<Icon name="sliders" size={12} />
 					</button>
+					<button class="row-button remove" onclick={() => library.remove(item.id)} aria-label="Remove {item.name}" title="Remove">
+						<Icon name="cross" size={12} />
+					</button>
 				</li>
 			{/each}
 		</ul>
@@ -99,7 +102,7 @@
 
 <style>
 	.curve-rows {
-		--row-columns: auto auto minmax(0, 1fr) auto auto;
+		--row-columns: auto auto minmax(0, 1fr) auto auto auto;
 		flex: 0 1 auto;
 		min-height: 0;
 	}
@@ -138,6 +141,9 @@
 	.tag {
 		color: var(--faint);
 		font-size: var(--text-small);
+	}
+	.remove:hover:not(:disabled) {
+		color: var(--danger);
 	}
 	.badges {
 		display: flex;
