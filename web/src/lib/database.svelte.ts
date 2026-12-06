@@ -215,14 +215,23 @@ export interface DatabaseModel {
 	withinSd: Curve;
 }
 
-/** What a curve looks like and how likely that is, from 0 to 1: raw with a DF from the DF list,
- *  already compensated, or not a measurement at all, like a target or an EQ curve. */
+/** What a curve looks like and how likely that is, from 0 to 1: a raw measurement or a target
+ *  with a DF from the DF list in it, either of those already compensated, or neither, like a
+ *  speaker or an EQ curve. */
 export type DfGuess =
-	| { looks: 'raw'; id: string; probability: number }
-	| { looks: 'compensated' | 'not_measurement'; probability: number };
+	| { looks: 'measurement' | 'target'; id: string; category: ProductCategory; probability: number }
+	| { looks: 'compensated_measurement' | 'compensated_target' | 'unknown'; probability: number };
+
+/** How likely a curve is to be from each kind of headphone, from 0 to 1. */
+export type KindShares = Record<ProductCategory, number>;
+
+/** Every guess for a curve, likeliest first, and which kind of headphone it looks like. The
+ *  kind is null when it looks like neither. */
+export type CurveGuess = { guesses: DfGuess[]; kind: KindShares | null };
 
 /** One output of the database's guesser, as the wasm side writes it. */
-type GuessOutput = { df: number } | 'compensated' | 'not_measurement';
+type WithDf = { df: number; category: ProductCategory };
+type GuessOutput = { measurement: WithDf } | { target: WithDf } | 'compensated_measurement' | 'compensated_target' | 'unknown';
 
 export class MeasurementDb {
 	status = $state<Status>('loading');
@@ -344,24 +353,27 @@ export class MeasurementDb {
 		return { curves: read.curves, df: this.dfId(read.df) };
 	}
 
-	/** What a curve looks like, likeliest first: raw with one of the DFs, compensated, or not a
-	 *  measurement. The probabilities are calibrated on sites the guesser never saw. */
-	guessDf(frequencies: number[], values: number[], category: ProductCategory): DfGuess[] {
-		if (!this.database) return [];
+	/** What a curve looks like, keeping only the DFs of `category` when there is one. The
+	 *  probabilities are calibrated on sites the guesser never saw. */
+	guessCurve(frequencies: number[], values: number[], category: ProductCategory | null): CurveGuess {
+		const nothing: CurveGuess = { guesses: [], kind: null };
+		if (!this.database) return nothing;
 		const real = values.map((value, index) => [frequencies[index], value]).filter(([, value]) => Number.isFinite(value));
-		if (real.length < 2) return [];
-		const guesses: { output: GuessOutput; probability: number }[] = JSON.parse(
-			this.database.guess_df(
+		if (real.length < 2) return nothing;
+		const read: { guesses: { output: GuessOutput; probability: number }[]; kind: KindShares | null } = JSON.parse(
+			this.database.guess_curve(
 				Float64Array.from(real, ([frequency]) => frequency),
 				Float64Array.from(real, ([, value]) => value),
-				category,
+				category ?? undefined,
 			),
 		);
-		return guesses.flatMap(({ output, probability }): DfGuess[] => {
+		const guesses = read.guesses.flatMap(({ output, probability }): DfGuess[] => {
 			if (typeof output === 'string') return [{ looks: output, probability }];
-			const id = this.dfId(output.df);
-			return id ? [{ looks: 'raw', id, probability }] : [];
+			const [looks, { df, category }] = 'measurement' in output ? (['measurement', output.measurement] as const) : (['target', output.target] as const);
+			const id = this.dfId(df);
+			return id ? [{ looks, id, category, probability }] : [];
 		});
+		return { guesses, kind: read.kind };
 	}
 
 	/** A DF's id in the DF list, from its index in the database. */

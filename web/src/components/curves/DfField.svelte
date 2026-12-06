@@ -8,7 +8,9 @@
 	import { CURVE_FILE_TYPES, type LoadedCurve } from '../../lib/loading';
 	import type { NamedCurve } from '../../lib/types';
 
-	export type DfGuessShown = { looks: 'raw'; id: string; name: string; probability: number } | { looks: 'compensated' | 'not_measurement'; probability: number };
+	export type DfGuessShown =
+		| { looks: 'measurement' | 'target'; id: string; name: string; probability: number }
+		| { looks: 'compensated_measurement' | 'compensated_target' | 'unknown'; probability: number };
 
 	let {
 		compensations,
@@ -24,7 +26,8 @@
 		customDf: LoadedCurve | null;
 		/** How far to trust the DF it came with, while that DF is still picked. */
 		status?: DfStatus | null;
-		/** What the curve's shape points to: raw with a DF, already compensated, or not a measurement. */
+		/** What the curve's shape points to: a measurement or target with a DF, either already
+		 *  compensated, or neither. */
 		guess?: DfGuessShown | null;
 		onchoose: (id: string) => void;
 		onupload: (files: File[]) => void;
@@ -49,18 +52,18 @@
 {#if status}
 	<p class="panel-note" class:warning={status.kind === 'unknown'} title={status.text}>{STATUS_LINES[status.kind](status)}</p>
 {/if}
-{#if guess?.looks === 'raw' && guess.id !== value}
+{#if guess && 'id' in guess && guess.id !== value}
 	<div class="suggestion">
-		<p class="panel-note">Looks like {guess.name}, {sureness} sure.</p>
+		<p class="panel-note">Looks like a {guess.looks} with {guess.name}, {sureness} sure.</p>
 		<button onclick={() => onchoose(guess.id)}>Use it</button>
 	</div>
-{:else if guess?.looks === 'compensated' && value !== NO_COMPENSATION}
+{:else if (guess?.looks === 'compensated_measurement' || guess?.looks === 'compensated_target') && value !== NO_COMPENSATION}
 	<div class="suggestion">
 		<p class="panel-note">Looks already compensated, {sureness} sure.</p>
 		<button onclick={() => onchoose(NO_COMPENSATION)}>Use none</button>
 	</div>
-{:else if guess?.looks === 'not_measurement'}
-	<p class="panel-note">Doesn't look like a measurement, {sureness} sure.</p>
+{:else if guess?.looks === 'unknown'}
+	<p class="panel-note">Doesn't look like a measurement or a target, {sureness} sure.</p>
 {/if}
 {#if value === CUSTOM_COMPENSATION}
 	<div class="suggestion">

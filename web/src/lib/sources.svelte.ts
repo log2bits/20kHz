@@ -26,6 +26,14 @@ import type { Curve, CurveMeta, DeviceKind, NamedCurve, RigConversion } from './
 import type { ResponseModel } from './responseEstimate';
 
 const PERCENT = 100;
+/** An upload whose kind of headphone is at least this likely to be another than the open
+ *  workspace's gets a prompt to move it. */
+const KIND_PROMPT_SHARE = 0.98;
+/** A guess is never shown as 100% sure, since even its surest guesses miss sometimes. */
+const MAX_SHOWN_PERCENT = 99;
+
+/** An upload that looks like it's from another kind of headphone than the workspace it's in. */
+export type UploadKind = { itemId: string; source: LoadedCurve; looksLike: ProductCategory; sureness: number };
 
 /** The search id of a database measurement, so the list knows it's on the graph. */
 export function databaseEntryId(measurement: number): string {
@@ -60,6 +68,10 @@ export class Sources {
 
 	private previews = new Map<string, ProductPreview>();
 
+	/** The last upload, when its shape says it's from another kind of headphone than the open
+	 *  workspace's, and how sure that is in percent. */
+	uploadKind = $state<UploadKind | null>(null);
+
 	/** The search id of the preference bounds the device mode put on the graph. */
 	private preferenceBoundsId: string | null = null;
 
@@ -74,26 +86,45 @@ export class Sources {
 		return this.dfGuesses(item)[0] ?? null;
 	}
 
-	/** Every guess for a curve item, likeliest first. Empty until the database loads, and in raw mode. */
+	/** Every guess for a curve item, as the device mode's kind of headphone, likeliest first.
+	 *  Empty until the database loads, and in raw mode. */
 	dfGuesses(item: LibraryItem): DfGuess[] {
-		if (item.kind !== 'curve' || this.database.status !== 'ready' || !deviceMode.deviceKind) return [];
-		return this.guessesFor(item.source.curve);
+		const category = deviceMode.category;
+		if (item.kind !== 'curve' || this.database.status !== 'ready' || !category) return [];
+		const { frequencies, values } = item.source.curve;
+		return this.database.guessCurve(frequencies, values, category).guesses;
 	}
 
-	/** The likeliest DF for an uploaded curve, as the device mode's kind of headphone, or null
-	 *  in raw mode, when the database isn't loaded or it doesn't look like a measurement. */
-	private guessUpload(curve: Curve): Pick<NewItem & { kind: 'curve' }, 'df' | 'dfStatus'> | null {
-		const category = deviceMode.category;
-		if (this.database.status !== 'ready' || !category) return null;
-		const guess = this.database.guessDf(curve.frequencies, curve.values, category)[0];
-		if (!guess || guess.looks === 'not_measurement') return null;
+	/** The DF for an uploaded curve from the likeliest guess, or null when it looks like
+	 *  neither a measurement nor a target. */
+	private dfFromGuess(guess: DfGuess | undefined): Pick<NewItem & { kind: 'curve' }, 'df' | 'dfStatus'> | null {
+		if (!guess || guess.looks === 'unknown') return null;
 		const sureness = Math.round(guess.probability * PERCENT);
-		const df = guess.looks === 'raw' ? guess.id : NO_COMPENSATION;
+		const df = 'id' in guess ? guess.id : NO_COMPENSATION;
+		const what = guess.looks === 'target' || guess.looks === 'compensated_target' ? 'target' : 'measurement';
 		const text =
-			guess.looks === 'raw'
-				? `Guessed DF, ${sureness}% sure. A file doesn't say its rig, so an analysis of its shape picked one. Check it in its settings.`
-				: `Guessed, ${sureness}% sure. An analysis of its shape says this file is already compensated. Check it in its settings.`;
+			'id' in guess
+				? `Guessed DF, ${sureness}% sure. A file doesn't say its rig, so an analysis of its shape picked one, and says it's a ${what}. Check it in its settings.`
+				: `Guessed, ${sureness}% sure. An analysis of its shape says this file is a ${what} that's already compensated. Check it in its settings.`;
 		return { df, dfStatus: { kind: 'guessed', sureness, text, df } };
+	}
+
+	/** Adds a curve from the user's files to the workspace that's open, with its DF guessed as
+	 *  this workspace's kind of headphone. When it looks like another kind, `uploadKind` says so. */
+	addUpload(source: LoadedCurve): void {
+		const kind = deviceMode.deviceKind;
+		if (kind) source.curve.meta.kind = kind;
+		const category = deviceMode.category;
+		const ready = this.database.status === 'ready';
+		const { guesses, kind: shares } = ready ? this.database.guessCurve(source.curve.frequencies, source.curve.values, category) : { guesses: [], kind: null };
+		const item = this.library.add({ kind: 'curve', name: source.curve.meta.name, source, ...(category ? this.dfFromGuess(guesses[0]) : null) });
+		this.library.openId = item.id;
+		this.uploadKind = null;
+		const looksMeasured = guesses[0] !== undefined && 'id' in guesses[0];
+		const likelier = shares && ((Object.keys(shares) as ProductCategory[]).find((each) => shares[each] >= KIND_PROMPT_SHARE) ?? null);
+		if (looksMeasured && likelier && likelier !== category) {
+			this.uploadKind = { itemId: item.id, source, looksLike: likelier, sureness: Math.min(MAX_SHOWN_PERCENT, Math.round(shares![likelier] * PERCENT)) };
+		}
 	}
 
 	/** Puts the preference bounds for `category` on the graph, and takes off the ones an
@@ -114,10 +145,6 @@ export class Sources {
 		const bounds = this.database.targets.find((target) => target.kind === 'bounds' && target.category === category);
 		const entry = bounds && this.searchEntries.find((each) => each.databaseTarget === bounds.target);
 		if (entry && !this.library.isAdded(entry.id)) void this.addEntry(entry);
-	}
-
-	private guessesFor(curve: Curve): DfGuess[] {
-		return this.database.guessDf(curve.frequencies, curve.values, curve.meta.kind === 'iem' ? 'iem' : 'headphones');
 	}
 
 	/** Loads the database, adds its DFs and conversions to the DF list and hands its models of
@@ -182,11 +209,7 @@ export class Sources {
 		if (files.length === 0) return;
 		this.library.error = '';
 		try {
-			const source = await curveFromFiles(files);
-			const kind = deviceMode.deviceKind;
-			if (kind) source.curve.meta.kind = kind;
-			const item = this.library.add({ kind: 'curve', name: source.curve.meta.name, source, ...this.guessUpload(source.curve) });
-			this.library.openId = item.id;
+			this.addUpload(await curveFromFiles(files));
 		} catch (error) {
 			this.library.error = `${files[0].name}: ${errorText(error)}`;
 		}

@@ -58,7 +58,7 @@
 	);
 	const dfGuess = $derived.by(() => {
 		const guess = sources.guessDf(item);
-		if (!guess || guess.looks !== 'raw') return guess;
+		if (!guess || !('id' in guess)) return guess;
 		const df = compensations.find((compensation) => compensation.id === guess.id);
 		return df ? { ...guess, name: df.name } : null;
 	});

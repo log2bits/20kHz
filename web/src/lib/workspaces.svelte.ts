@@ -18,10 +18,20 @@ export class Workspaces {
 
 	switchTo(mode: DeviceMode): void {
 		if (mode === deviceMode.current) return;
+		this.sources.uploadKind = null;
 		this.#saved.set(deviceMode.current, this.library.save());
 		deviceMode.set(mode);
 		this.library.restore(this.#saved.get(mode) ?? emptyLibrary());
 		this.start();
+	}
+
+	/** Takes the last upload out of this workspace and adds it to `mode`'s, which opens. */
+	moveUpload(mode: DeviceMode): void {
+		const upload = this.sources.uploadKind;
+		if (!upload) return;
+		this.library.remove(upload.itemId);
+		this.switchTo(mode);
+		this.sources.addUpload(upload.source);
 	}
 
 	/** Gives the mode shown its preference bounds the first time, once the database is in. */

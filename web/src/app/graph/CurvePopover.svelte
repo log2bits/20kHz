@@ -45,17 +45,20 @@
 		if (!top) return null;
 		const percent = (probability: number) => Math.round(probability * PERCENT);
 		const bestDf = guesses.flatMap((guess) => {
-			if (guess.looks !== 'raw') return [];
+			if (!('id' in guess)) return [];
 			const guessedId = guess.id;
 			const df = compensations.find((compensation) => compensation.id === guessedId);
 			return df ? [{ df, sureness: percent(guess.probability) }] : [];
 		})[0];
-		return { looks: top.looks, sureness: percent(top.probability), bestDf };
+		return { looks: top.looks, hasDf: 'id' in top, sureness: percent(top.probability), bestDf };
 	}
 	const guess = $derived(item.kind === 'curve' ? guessOf(item) : null);
 	const VERDICTS = {
-		compensated: 'already compensated',
-		not_measurement: "not a usual measurement, so its shape doesn't match any DF well",
+		measurement: 'a measurement',
+		target: 'a target',
+		compensated_measurement: 'a measurement that is already compensated',
+		compensated_target: 'a target that is already compensated',
+		unknown: "neither a measurement nor a target, like a speaker, so its shape doesn't match any DF well",
 	};
 </script>
 
@@ -103,9 +106,9 @@
 		{/if}
 		{#if guess}
 			<div class="guess">
-				{#if guess.looks === 'raw' && guess.bestDf}
-					<p class="note">The guesser thinks it's the {guess.bestDf.df.name}, {guess.bestDf.sureness}% sure.</p>
-				{:else if guess.looks !== 'raw'}
+				{#if guess.hasDf && guess.bestDf}
+					<p class="note">The guesser thinks it's {VERDICTS[guess.looks]} with the {guess.bestDf.df.name}, {guess.bestDf.sureness}% sure.</p>
+				{:else if !guess.hasDf}
 					<p class="note">
 						The guesser thinks it's {VERDICTS[guess.looks]}, {guess.sureness}% sure.{#if guess.bestDf}{' '}Its best DF pick is the {guess.bestDf.df.name}, {guess.bestDf.sureness}% sure.{/if}
 					</p>
