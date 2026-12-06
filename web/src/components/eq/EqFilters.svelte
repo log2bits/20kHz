@@ -38,7 +38,7 @@
 			{#each rows as slot (slot)}
 				{@const filter = filters[slot]}
 				{@const pinned = studio.isLocked(slot)}
-				<li class:selected={studio.selectedSlot === slot} class:idle={isIdle(filter)}>
+				<li class:selected={studio.selectedSlot === slot} class:idle={isIdle(filter)} class:pinned>
 					<button
 						class="row-hit"
 						onclick={() => pick(slot)}
@@ -87,6 +87,17 @@
 	}
 	.idle {
 		color: var(--faint);
+	}
+	/* A pinned filter's row is faintly the pin color, unless it's picked. */
+	.filter-rows > li.pinned:not(.selected) {
+		border-color: color-mix(in srgb, var(--locked) 28%, var(--line));
+		background: color-mix(in srgb, var(--locked) 7%, var(--field));
+	}
+	.filter-rows > li.pinned:not(.selected):hover {
+		background: color-mix(in srgb, var(--locked) 11%, var(--field));
+	}
+	.filter-rows .row-button[aria-pressed='true'] {
+		color: var(--locked);
 	}
 	/* A pinned filter's number takes the pin color, like its dot on the graph. */
 	.number {
