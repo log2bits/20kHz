@@ -252,12 +252,15 @@
 	}
 	/* A panel's own title is the first thing to read, so it's bigger and brighter. Trimmed to
 	   its capitals, so it centers with the help button beside it. */
+	/* A long title ends in an ellipsis. It clips with a small margin, since a caps title is
+	   trimmed to its capitals and its letters can reach a pixel past that box. */
 	.title {
 		min-width: 0;
 		font-size: var(--title-size);
 		font-weight: 600;
 		color: var(--text);
-		overflow: hidden;
+		overflow: clip;
+		overflow-clip-margin: 2px;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
@@ -308,6 +311,8 @@
 	}
 	/* Digits are as tall as capitals, so the count centers like the title beside it. */
 	.count {
+		flex: none;
+		white-space: nowrap;
 		text-box: trim-both cap alphabetic;
 		color: var(--faint);
 		font-size: var(--text-small);
