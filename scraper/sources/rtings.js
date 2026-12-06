@@ -159,7 +159,7 @@ function record(product, indexed, form, rig) {
     measurer: MEASURER,
     folder: `/${form}/${rig.rig}/`,
     ...rig,
-    model: tidyName(product.fullname, indexed),
+    model: tidyName(product.fullname.trim(), indexed),
     brand: "",
     url: SITE + (product.page?.url ?? ""),
   };
@@ -186,7 +186,7 @@ async function scrapeProduct(product, context) {
   const { directory, pagePath, gapMs, manifest, progress, sites, index } = context;
   const profile = await fetchGraph(product, SOUND_PROFILE_TEST, path.join(directory, `${product.id}.json`), pagePath, gapMs);
   if (!profile) return false;
-  const indexed = index.get(product.fullname);
+  const indexed = index.get(product.fullname.trim());
   if (indexed?.form === IGNORED_FORM) {
     progress.skip();
     return true;
