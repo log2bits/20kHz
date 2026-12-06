@@ -14,14 +14,14 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap};
 
-use eq_db::catalog::{Category, Target, TargetDf, TargetKind};
+use eq_db::catalog::{Category, Site, Target, TargetDf, TargetKind};
 use eq_db::df_guess::{DfGuesser, GuessOutput};
 use eq_db::grid::{self, GRID_POINTS};
 
-use crate::df_training::{self, MIN_GUESS_SURENESS};
+use crate::df_training::{self, TrainingTarget, MIN_GUESS_SURENESS};
 use crate::diffuse_fields;
 use crate::grouping::Grouped;
-use crate::input::{Scrape, TargetRecord};
+use crate::input::TargetRecord;
 use crate::matching::{leveled, rms_difference, SAME_CURVE_RMS_DB};
 use crate::target_registry::{Entry, Registry};
 use crate::targets::TargetCurves;
@@ -64,28 +64,30 @@ struct Settled {
 	compensated: Vec<f32>,
 }
 
-/// Adds every site's targets to `file`. Diffuse Fields are left out, since the database
-/// lists those on their own.
-pub fn collect(records: &[TargetRecord], grouped: &Grouped, scrape: &Scrape, registry: &Registry, file: &mut TargetCurves) -> SiteTargets {
-	let sites = &grouped.catalog.sites;
-	let site_of: HashMap<(&str, &str), usize> = sites
-		.iter()
-		.zip(&grouped.site_folders)
-		.enumerate()
-		.map(|(index, (site, folder))| ((site.source.as_str(), folder.as_str()), index))
-		.collect();
+/// Where each site sits in the catalog, by its source and folder.
+pub fn site_index<'a>(sites: &'a [Site], folders: &'a [String]) -> HashMap<(&'a str, &'a str), usize> {
+	sites.iter().zip(folders).enumerate().map(|(index, (site, folder))| ((site.source.as_str(), folder.as_str()), index)).collect()
+}
+
+/// Every site's target files by kind and name, with copies of the same file merged, and how
+/// many copies were merged. Diffuse Fields are left out, since the database lists those on
+/// their own. `curves` is parallel to `records`.
+fn copies(
+	records: &[TargetRecord],
+	curves: &[Option<Vec<f32>>],
+	site_of: &HashMap<(&str, &str), usize>,
+	site_categories: &[Category],
+) -> (BTreeMap<(Category, String), Vec<Copy>>, usize) {
 	let mut by_name: BTreeMap<(Category, String), Vec<Copy>> = BTreeMap::new();
 	let mut copies_merged = 0;
-	for record in records {
+	for (record, curve) in records.iter().zip(curves) {
 		let Some(&site) = site_of.get(&(record.source.as_str(), record.folder.as_str())) else { continue };
 		if diffuse_fields::is_plain_diffuse_field(&record.name) {
 			continue;
 		}
-		let Some(curve) = scrape.target(record).map(|curve| curve.values).filter(|values| values.len() == GRID_POINTS) else {
-			continue;
-		};
+		let Some(curve) = curve.clone().filter(|values| values.len() == GRID_POINTS) else { continue };
 		let raw = leveled(&curve);
-		let copies = by_name.entry((grouped.site_categories[site], record.name.trim().to_lowercase())).or_default();
+		let copies = by_name.entry((site_categories[site], record.name.trim().to_lowercase())).or_default();
 		match copies.iter_mut().find(|copy| rms_difference(&copy.raw, &raw) < SAME_CURVE_RMS_DB) {
 			Some(copy) => {
 				copy.sites.push(site);
@@ -94,6 +96,47 @@ pub fn collect(records: &[TargetRecord], grouped: &Grouped, scrape: &Scrape, reg
 			None => copies.push(Copy { name: record.name.trim().to_string(), curve, raw, sites: vec![site] }),
 		}
 	}
+	(by_name, copies_merged)
+}
+
+/// The site targets whose DF is certain without the guesser, one per file, for it to learn
+/// targets from: those already compensated, those that are a DF plus a smooth shape, and
+/// those whose sites agree on their DF. `measured_with` marks the DFs measurements take off.
+pub fn sure_for_training(
+	records: &[TargetRecord],
+	curves: &[Option<Vec<f32>>],
+	site_of: &HashMap<(&str, &str), usize>,
+	site_categories: &[Category],
+	df_curves: &[Vec<f32>],
+	measured_with: &[bool],
+	site_verified_df: &[Option<u32>],
+) -> Vec<TrainingTarget> {
+	let (by_name, _) = copies(records, curves, site_of, site_categories);
+	by_name
+		.into_iter()
+		.flat_map(|((category, _), copies)| copies.into_iter().map(move |copy| (category, copy)))
+		.filter_map(|(category, copy)| {
+			let df = if smooth_leftover(&copy.curve) < EXACT_FIT_DB {
+				None
+			} else {
+				Some(exact_df(&copy.curve, df_curves, measured_with).or_else(|| sites_df(&copy.sites, site_verified_df))?)
+			};
+			Some(TrainingTarget { site: copy.sites[0], category, curve: copy.curve, df })
+		})
+		.collect()
+}
+
+/// Adds every site's targets to `file`. `curves` is parallel to `records`.
+pub fn collect(
+	records: &[TargetRecord],
+	curves: &[Option<Vec<f32>>],
+	grouped: &Grouped,
+	registry: &Registry,
+	file: &mut TargetCurves,
+) -> SiteTargets {
+	let sites = &grouped.catalog.sites;
+	let site_of = site_index(sites, &grouped.site_folders);
+	let (by_name, mut copies_merged) = copies(records, curves, &site_of, &grouped.site_categories);
 
 	let guesser = grouped.training.as_ref().map(|training| &training.guesser);
 	let mut measured_with = vec![false; grouped.diffuse_field_curves.len()];
@@ -263,16 +306,15 @@ fn sites_df(sites: &[usize], site_verified_df: &[Option<u32>]) -> Option<u32> {
 }
 
 fn guessed(curve: &[f32], category: Category, guesser: Option<&DfGuesser>) -> (Option<u32>, TargetDf, u8) {
-	let Some(best) = guesser.and_then(|guesser| guesser.guess(curve, category).into_iter().next()) else {
+	let Some(best) = guesser.and_then(|guesser| guesser.guess_as(curve, category).into_iter().next()) else {
 		return (None, TargetDf::Unknown, 0);
 	};
 	if best.probability < MIN_GUESS_SURENESS {
 		return (None, TargetDf::Unknown, 0);
 	}
 	match best.output {
-		GuessOutput::Df(df) => (Some(df), TargetDf::Guessed, df_training::shown_sureness(best.probability)),
-		GuessOutput::Compensated => (None, TargetDf::Guessed, df_training::shown_sureness(best.probability)),
-		GuessOutput::NotMeasurement => (None, TargetDf::Unknown, 0),
+		GuessOutput::Unknown => (None, TargetDf::Unknown, 0),
+		output => (output.df(), TargetDf::Guessed, df_training::shown_sureness(best.probability)),
 	}
 }
 

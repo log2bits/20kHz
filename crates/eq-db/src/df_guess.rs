@@ -1,15 +1,17 @@
-//! Guesses which Diffuse Field a raw measurement was made with, from the curve alone. Rigs
-//! leave their own fingerprint on a curve, like where a coupler's resonance sits, so a small
-//! network trained on every measurement whose site names its DF can tell rigs apart. DFs for
-//! the same ear simulator look alike on a curve, so it tells those apart less well, and then
-//! it leans to the one most sites use.
+//! Guesses what a curve is from its shape alone: a raw measurement and the Diffuse Field in
+//! it, a target and the DF it was drawn with, either of those already compensated, or none of
+//! them, like a speaker, an EQ curve or noise. Rigs leave their own fingerprint on a curve,
+//! like where a coupler's resonance sits, so a small network trained on every measurement whose
+//! site names its DF can tell rigs apart. Targets are smooth where measurements aren't, which
+//! tells those apart. DFs for the same ear simulator look alike on a curve, so it tells those
+//! apart less well, and then it leans to the one most sites use.
 //!
-//! IEMs and headphones get their own networks, since a rig marks them differently. Each is a
+//! Each output with a DF is for one kind of headphone too, since a rig can measure both, like
+//! headphones on an IEM coupler. So the guess also says which kind a curve is from, and when
+//! the kind is known, `guess_as` keeps only that kind's outputs. The guess is a
 //! few networks trained from different random starts, averaged, which is steadier than one.
-//!
-//! Besides a DF, it can say a curve looks already compensated, or not like a measurement at
-//! all, like a target, an EQ curve or noise. Its probabilities are calibrated, so a guess at
-//! 80% is right about 80% of the time on curves from sites it never saw.
+//! Its probabilities are calibrated, so a guess at 80% is right about 80% of the time on curves
+//! from sites it never saw.
 
 use serde::{Deserialize, Serialize};
 
@@ -20,35 +22,47 @@ use crate::grid::GRID_POINTS;
 const SMOOTHING_REACH: usize = 2;
 /// Every this many grid points is one input, about 1/28 octave apart.
 const FEATURE_STEP: usize = 2;
-const CATEGORIES: [Category; 2] = [Category::Iem, Category::Headphones];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DfGuesser {
 	/// What each network output means.
 	pub outputs: Vec<GuessOutput>,
-	pub groups: Vec<NetworkGroup>,
+	pub networks: Vec<Network>,
+	/// The averaged probabilities are raised to this power and renormalized, which makes them
+	/// match how often guesses at each level were right on sites held out.
+	pub sharpness: f32,
 }
 
-/// What a curve looks like.
+/// What a curve looks like. DFs are indexes into the catalog's `diffuse_fields`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GuessOutput {
-	/// A raw measurement with this DF in it, as an index into the catalog's `diffuse_fields`.
-	Df(u32),
+	/// A raw measurement of this kind of headphone with this DF in it.
+	Measurement { df: u32, category: Category },
+	/// A target for this kind of headphone drawn with this DF in it.
+	Target { df: u32, category: Category },
 	/// A measurement with its DF already taken off.
-	Compensated,
-	/// Not a measurement, like a target, an EQ curve or noise.
-	NotMeasurement,
+	CompensatedMeasurement,
+	/// A target with no DF in it.
+	CompensatedTarget,
+	/// Neither a measurement nor a target, like a speaker, an EQ curve or noise.
+	Unknown,
 }
 
-/// The networks for some kinds of headphone, whose guesses are averaged.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct NetworkGroup {
-	pub categories: Vec<Category>,
-	pub networks: Vec<Network>,
-	/// The averaged probabilities are raised to this power and renormalized, which makes
-	/// them match how often guesses at each level were right on sites held out.
-	pub sharpness: f32,
+impl GuessOutput {
+	pub fn df(self) -> Option<u32> {
+		match self {
+			GuessOutput::Measurement { df, .. } | GuessOutput::Target { df, .. } => Some(df),
+			_ => None,
+		}
+	}
+
+	pub fn category(self) -> Option<Category> {
+		match self {
+			GuessOutput::Measurement { category, .. } | GuessOutput::Target { category, .. } => Some(category),
+			_ => None,
+		}
+	}
 }
 
 /// A one hidden layer network. Weights are row major, one row per output.
@@ -70,9 +84,9 @@ pub struct DfGuess {
 	pub probability: f32,
 }
 
-/// What the network reads from a raw curve on the grid: its shape, leveled to a mean of 0,
-/// the slope between neighbors, and the kind of headphone.
-pub fn inputs(curve: &[f32], category: Category) -> Vec<f32> {
+/// What the network reads from a curve on the grid: its shape, leveled to a mean of 0, and the
+/// slope between neighbors.
+pub fn inputs(curve: &[f32]) -> Vec<f32> {
 	let smoothed: Vec<f32> = (0..curve.len())
 		.map(|index| {
 			let from = index.saturating_sub(SMOOTHING_REACH);
@@ -84,13 +98,12 @@ pub fn inputs(curve: &[f32], category: Category) -> Vec<f32> {
 	let level = picked.iter().sum::<f32>() / picked.len() as f32;
 	let shape: Vec<f32> = picked.iter().map(|value| value - level).collect();
 	let slopes = shape.windows(2).map(|pair| pair[1] - pair[0]);
-	let kind = CATEGORIES.iter().map(|&each| if each == category { 1.0 } else { 0.0 });
-	shape.iter().copied().chain(slopes).chain(kind).collect()
+	shape.iter().copied().chain(slopes).collect()
 }
 
 pub fn input_count() -> usize {
 	let picked = GRID_POINTS.div_ceil(FEATURE_STEP);
-	picked + (picked - 1) + CATEGORIES.len()
+	picked + (picked - 1)
 }
 
 impl Network {
@@ -125,13 +138,6 @@ pub fn average_probabilities(networks: &[Network], inputs: &[f32]) -> Vec<f32> {
 	sums.iter().map(|sum| sum / networks.len() as f32).collect()
 }
 
-impl NetworkGroup {
-	/// Calibrated probabilities of each output for these inputs.
-	pub fn probabilities(&self, inputs: &[f32]) -> Vec<f32> {
-		sharpened(&average_probabilities(&self.networks, inputs), self.sharpness)
-	}
-}
-
 /// Probabilities raised to `sharpness` and renormalized. Above 1 makes them surer.
 pub fn sharpened(probabilities: &[f32], sharpness: f32) -> Vec<f32> {
 	let raised: Vec<f32> = probabilities.iter().map(|probability| probability.max(f32::MIN_POSITIVE).powf(sharpness)).collect();
@@ -139,12 +145,71 @@ pub fn sharpened(probabilities: &[f32], sharpness: f32) -> Vec<f32> {
 	raised.iter().map(|value| value / total).collect()
 }
 
+/// `probabilities` with the outputs `keep` turns down set to 0, renormalized.
+pub fn only(probabilities: &[f32], outputs: &[GuessOutput], keep: impl Fn(GuessOutput) -> bool) -> Vec<f32> {
+	let kept: Vec<f32> =
+		probabilities.iter().zip(outputs).map(|(&probability, &output)| if keep(output) { probability } else { 0.0 }).collect();
+	let total: f32 = kept.iter().sum::<f32>().max(f32::MIN_POSITIVE);
+	kept.iter().map(|probability| probability / total).collect()
+}
+
+/// `probabilities` without the outputs for another kind of headphone.
+pub fn only_category(probabilities: &[f32], outputs: &[GuessOutput], category: Category) -> Vec<f32> {
+	only(probabilities, outputs, |output| output.category().is_none_or(|output| output == category))
+}
+
+/// `probabilities` for a curve known to be a measurement of this kind of headphone: its raw
+/// outputs, compensated, or unknown.
+pub fn only_measurements(probabilities: &[f32], outputs: &[GuessOutput], category: Category) -> Vec<f32> {
+	only(probabilities, outputs, |output| match output {
+		GuessOutput::Measurement { category: measured, .. } => measured == category,
+		GuessOutput::CompensatedMeasurement | GuessOutput::Unknown => true,
+		GuessOutput::Target { .. } | GuessOutput::CompensatedTarget => false,
+	})
+}
+
+/// How likely a kind of headphone is from probabilities of every output: its outputs' sum as
+/// a share of every output with a kind. None when those have no weight at all.
+pub fn category_share(probabilities: &[f32], outputs: &[GuessOutput], category: Category) -> Option<f32> {
+	let sum = |wanted: &dyn Fn(Category) -> bool| -> f32 {
+		probabilities
+			.iter()
+			.zip(outputs)
+			.filter(|(_, output)| output.category().is_some_and(wanted))
+			.map(|(probability, _)| probability)
+			.sum()
+	};
+	let total = sum(&|_| true);
+	(total > 0.0).then(|| sum(&|output| output == category) / total)
+}
+
 impl DfGuesser {
-	/// Every output, likeliest first, for a curve on the grid. Empty for a kind of headphone
-	/// it has no networks for.
-	pub fn guess(&self, curve: &[f32], category: Category) -> Vec<DfGuess> {
-		let Some(group) = self.groups.iter().find(|group| group.categories.contains(&category)) else { return Vec::new() };
-		let probabilities = group.probabilities(&inputs(curve, category));
+	/// Calibrated probabilities of each output for a curve on the grid.
+	pub fn probabilities(&self, curve: &[f32]) -> Vec<f32> {
+		sharpened(&average_probabilities(&self.networks, &inputs(curve)), self.sharpness)
+	}
+
+	/// The same for a curve known to be from this kind of headphone.
+	pub fn probabilities_as(&self, curve: &[f32], category: Category) -> Vec<f32> {
+		only_category(&self.probabilities(curve), &self.outputs, category)
+	}
+
+	/// The same for a curve known to be a measurement of this kind of headphone.
+	pub fn measurement_probabilities(&self, curve: &[f32], category: Category) -> Vec<f32> {
+		only_measurements(&self.probabilities(curve), &self.outputs, category)
+	}
+
+	/// Every output, likeliest first.
+	pub fn guess(&self, curve: &[f32]) -> Vec<DfGuess> {
+		self.ranked(self.probabilities(curve))
+	}
+
+	/// Every output that fits this kind of headphone, likeliest first.
+	pub fn guess_as(&self, curve: &[f32], category: Category) -> Vec<DfGuess> {
+		self.ranked(self.probabilities_as(curve, category))
+	}
+
+	fn ranked(&self, probabilities: Vec<f32>) -> Vec<DfGuess> {
 		let mut guesses: Vec<DfGuess> =
 			self.outputs.iter().zip(probabilities).map(|(&output, probability)| DfGuess { output, probability }).collect();
 		guesses.sort_by(|a, b| b.probability.total_cmp(&a.probability));
@@ -179,8 +244,8 @@ mod tests {
 	fn inputs_have_the_promised_count_and_ignore_level() {
 		let curve: Vec<f32> = (0..GRID_POINTS).map(|index| (index as f32 / 40.0).sin()).collect();
 		let louder: Vec<f32> = curve.iter().map(|value| value + 20.0).collect();
-		let read = inputs(&curve, Category::Iem);
+		let read = inputs(&curve);
 		assert_eq!(read.len(), input_count());
-		inputs(&louder, Category::Iem).iter().zip(&read).for_each(|(a, b)| assert!((a - b).abs() < 1e-4));
+		inputs(&louder).iter().zip(&read).for_each(|(a, b)| assert!((a - b).abs() < 1e-4));
 	}
 }

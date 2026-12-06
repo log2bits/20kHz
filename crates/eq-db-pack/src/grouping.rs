@@ -12,7 +12,8 @@ use serde::Deserialize;
 use crate::compensation::{self, Measured};
 use crate::df_training::{self, Training};
 use crate::diffuse_fields;
-use crate::input::{Record, SiteInfo};
+use crate::input::{Record, SiteInfo, TargetRecord};
+use crate::site_targets;
 use crate::label_trust::{self, Trust};
 use crate::measured_at;
 use crate::naming::{self, Brands, ParsedName};
@@ -108,7 +109,15 @@ struct Entry {
 	average: Vec<f32>,
 }
 
-pub fn group(records: &[Record], curves: &[[Option<Vec<f32>>; 3]], sites: &[SiteInfo], aliases: &Aliases) -> Grouped {
+/// `target_curves` is parallel to `target_records`, the targets the sites publish.
+pub fn group(
+	records: &[Record],
+	curves: &[[Option<Vec<f32>>; 3]],
+	sites: &[SiteInfo],
+	aliases: &Aliases,
+	target_records: &[TargetRecord],
+	target_curves: &[Option<Vec<f32>>],
+) -> Grouped {
 	let site_info: HashMap<(&str, &str), &SiteInfo> =
 		sites.iter().map(|site| ((site.source.as_str(), site.folder.as_str()), site)).collect();
 	let brands =
@@ -259,7 +268,19 @@ pub fn group(records: &[Record], curves: &[[Option<Vec<f32>>; 3]], sites: &[Site
 	let site_verified_df = site_dfs(catalog_sites.len(), &measurements.site, &measurement_df);
 	let record_order = measured_at::order_keys(records);
 	let order: Vec<Option<f64>> = entries.iter().map(|entry| record_order[entry.record]).collect();
-	let held_out = df_training::held_out_guesses(&measured, &stated_df, &fields.curves);
+	let mut stated_with = vec![false; fields.curves.len()];
+	stated_df.iter().flatten().for_each(|&df| stated_with[df as usize] = true);
+	let site_of = site_targets::site_index(&catalog_sites, &site_folders);
+	let training_targets = site_targets::sure_for_training(
+		target_records,
+		target_curves,
+		&site_of,
+		&site_categories,
+		&fields.curves,
+		&stated_with,
+		&site_verified_df,
+	);
+	let held_out = df_training::held_out_guesses(&measured, &stated_df, &fields.curves, &training_targets);
 	let trust = held_out
 		.as_ref()
 		.map(|held_out| label_trust::check(&measured, &measurements.product, &order, &stated_df, &fields.curves, held_out));
@@ -269,7 +290,7 @@ pub fn group(records: &[Record], curves: &[[Option<Vec<f32>>; 3]], sites: &[Site
 			*df = None;
 		}
 	}
-	let training = df_training::train(&measured, &training_df, &fields.curves);
+	let training = df_training::train(&measured, &training_df, &fields.curves, &training_targets);
 	let mut flagged_sites = Vec::new();
 	let mut guess_sureness = vec![0u8; measured.len()];
 	let mut run_fallbacks = 0;

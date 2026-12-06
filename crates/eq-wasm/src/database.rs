@@ -6,7 +6,7 @@ use eq_core::curve::{Channel, CurveMeta, DeviceKind, Domain, Rig};
 use eq_core::Curve;
 use eq_db::blob::CurveBlob;
 use eq_db::catalog::{self, Catalog, Category, Compensation, DiffuseField, RigConversion, Target, TargetDf};
-use eq_db::df_guess::DfGuess;
+use eq_db::df_guess::{self, DfGuess};
 use eq_db::grid;
 use eq_db::search::SearchIndex;
 use eq_db::similar::{self, Shapes};
@@ -36,6 +36,18 @@ struct ProductSummary<'a> {
 	variant: &'a str,
 	category: Category,
 	measurements: usize,
+}
+
+#[derive(Serialize)]
+struct CurveGuess {
+	guesses: Vec<DfGuess>,
+	kind: Option<KindShares>,
+}
+
+#[derive(Serialize)]
+struct KindShares {
+	iem: f32,
+	headphones: f32,
 }
 
 #[derive(Serialize)]
@@ -366,16 +378,25 @@ impl MeasurementDatabase {
 		Ok(to_json(&found))
 	}
 
-	/// `[DfGuess]`: which Diffuse Field a raw curve was likely measured with, likeliest first,
-	/// for a curve of `category` ("iem" or "headphones"). Empty when the database
-	/// has no guesser.
-	pub fn guess_df(&self, frequencies: &[f64], values: &[f64], category: &str) -> JsResult<String> {
-		let category: Category = serde_json::from_value(serde_json::Value::String(category.into()))
-			.map_err(|_| JsError::new(&format!("no category {category}")))?;
-		let Some(guesser) = &self.catalog.df_guesser else { return Ok(to_json(&Vec::<DfGuess>::new())) };
+	/// `{guesses, kind}`: what a curve looks like, likeliest first, keeping only the DFs of
+	/// `category` ("iem" or "headphones") when there is one, and how likely each kind of
+	/// headphone is from the guess over every DF, as `{iem, headphones}`, or null when it looks
+	/// like neither. No guesses when the database has no guesser.
+	pub fn guess_curve(&self, frequencies: &[f64], values: &[f64], category: Option<String>) -> JsResult<String> {
+		let category: Option<Category> = category
+			.map(|name| serde_json::from_value(serde_json::Value::String(name.clone())).map_err(|_| JsError::new(&format!("no category {name}"))))
+			.transpose()?;
+		let Some(guesser) = &self.catalog.df_guesser else { return Ok(to_json(&CurveGuess { guesses: Vec::new(), kind: None })) };
 		let points: Vec<(f64, f64)> = frequencies.iter().copied().zip(values.iter().copied()).collect();
 		let resampled = grid::resample(&points).ok_or_else(|| JsError::new("the curve needs at least two points"))?;
-		Ok(to_json(&guesser.guess(&resampled.values, category)))
+		let every = guesser.probabilities(&resampled.values);
+		let share = |category: Category| df_guess::category_share(&every, &guesser.outputs, category);
+		let kind = share(Category::Iem).zip(share(Category::Headphones)).map(|(iem, headphones)| KindShares { iem, headphones });
+		let guesses = match category {
+			Some(category) => guesser.guess_as(&resampled.values, category),
+			None => guesser.guess(&resampled.values),
+		};
+		Ok(to_json(&CurveGuess { guesses, kind }))
 	}
 
 	/// `{left, right, average, df, compensation}`: each channel a `Curve` or null, and the

@@ -83,7 +83,9 @@ pub fn check(
 			probabilities: stated_df[index].and(held_out.probabilities[index].as_deref()),
 		})
 		.collect();
-	let output_of = |df: u32| held_out.outputs.iter().position(|output| *output == GuessOutput::Df(diffuse_fields::guess_class(df)));
+	let output_of = |df: u32, category: Category| {
+		held_out.outputs.iter().position(|output| *output == GuessOutput::Measurement { df: diffuse_fields::guess_class(df), category })
+	};
 	let references = references(measured, products, stated_df, df_curves);
 	let candidates = candidates(measured, stated_df);
 
@@ -91,7 +93,7 @@ pub fn check(
 		.into_iter()
 		.filter_map(|segment| {
 			let df = segment.stated_df?;
-			let own_output = output_of(df)?;
+			let own_output = output_of(df, segment.category)?;
 			let agreement = segment.vote[own_output];
 			let looks_like = held_out.outputs[segments::likeliest(&segment.vote)];
 			let fit = fit(&segment, df, measured, &references, df_curves, &candidates[&segment.category]);
@@ -105,7 +107,7 @@ pub fn check(
 	let mut training_df = vec![None; measured.len()];
 	let mut dissenting = 0;
 	for check in checks.iter().filter(|check| check.trusted) {
-		let own_output = output_of(check.segment.stated_df.unwrap_or_default());
+		let own_output = output_of(check.segment.stated_df.unwrap_or_default(), check.segment.category);
 		for &member in &check.segment.members {
 			let probabilities = held_out.probabilities[member].as_deref().unwrap_or_default();
 			let likeliest = segments::likeliest(probabilities);

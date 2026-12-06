@@ -126,7 +126,7 @@ pub fn drop_unused(catalog: &mut Catalog, curves: &mut Vec<Vec<f32>>) -> Vec<Opt
 	catalog.targets.iter_mut().for_each(|target| remap(&mut target.df));
 	if let Some(guesser) = &mut catalog.df_guesser {
 		for output in &mut guesser.outputs {
-			if let GuessOutput::Df(df) = output {
+			if let GuessOutput::Measurement { df, .. } | GuessOutput::Target { df, .. } = output {
 				*df = new_index[*df as usize].expect("the guesser only knows DFs that sites take off");
 			}
 		}

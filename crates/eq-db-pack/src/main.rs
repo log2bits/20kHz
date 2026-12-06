@@ -122,11 +122,12 @@ fn run() -> Result<(), String> {
 		Some(path) if path.exists() => grouping::Aliases::load(path)?,
 		_ => grouping::Aliases::default(),
 	};
-	let mut grouped = grouping::group(&records, &curves, &sites, &aliases);
+	let site_target_curves: Vec<Option<Vec<f32>>> = targets.par_iter().map(|record| scrape.target(record).map(|curve| curve.values)).collect();
+	let mut grouped = grouping::group(&records, &curves, &sites, &aliases, &targets, &site_target_curves);
 	let mut target_curves = TargetCurves::default();
 	let listed = targets::load(&options.targets, Path::new("."), options.include_dev_only, &mut target_curves)?;
 	let registry = target_registry::load(&options.registry, &grouped.catalog)?;
-	let from_sites = site_targets::collect(&targets, &grouped, &scrape, &registry, &mut target_curves);
+	let from_sites = site_targets::collect(&targets, &site_target_curves, &grouped, &registry, &mut target_curves);
 	eprintln!("{} well-known targets from {} copies", registry.entries.len() - from_sites.unmatched.len(), from_sites.copies_listed);
 	if !from_sites.unmatched.is_empty() {
 		eprintln!("  No site carries: {}", from_sites.unmatched.join(", "));
@@ -190,19 +191,38 @@ fn run() -> Result<(), String> {
 	);
 	print_label_checks(&grouped);
 	if let Some(training) = grouped.training.take() {
-		let df_count = training.guesser.outputs.iter().filter(|output| matches!(output, GuessOutput::Df(_))).count();
+		let df_count = training.guesser.outputs.iter().filter(|output| matches!(output, GuessOutput::Measurement { .. })).count();
 		eprintln!(
-			"DF guesser: {df_count} DFs from {} examples, real and made up. On held-out sites it guesses {:.0}% of raw curves right, against {:.0}% for always the commonest.",
+			"Curve guesser: {df_count} kinds of raw measurement from {} examples, real and made up, {} of them real targets. On held-out sites it guesses {:.0}% of raw measurements right among their kind's DFs and {:.0}% among every DF, against {:.0}% for always the commonest.",
 			training.examples,
+			training.real_targets,
 			training.held_out_accuracy * 100.0,
+			training.kind_blind_accuracy * 100.0,
 			training.commonest_accuracy * 100.0
 		);
 		eprintln!(
-			"  It calls {:.0}% of made-up compensated curves compensated and {:.0}% of made-up curves not a measurement, and {:.1}% of real raw curves one of those",
-			training.compensated_found * 100.0,
-			training.not_measurements_found * 100.0,
-			training.false_alarms * 100.0
+			"  It puts {:.0}% of raw measurements and {:.0}% of raw targets down as the right kind of headphone. It calls {:.0}% of real targets a target and gives {:.0}% of raw ones the right DF",
+			training.measurement_kind_right * 100.0,
+			training.target_kind_right * 100.0,
+			training.targets_found * 100.0,
+			training.target_dfs_right * 100.0
 		);
+		eprintln!(
+			"  It calls {:.0}% of made-up compensated measurements, {:.0}% of made-up compensated targets and {:.0}% of made-up unknowns that, and {:.1}% of real raw measurements something else, {:.1}% when it can call them a target",
+			training.compensated_measurements_found * 100.0,
+			training.compensated_targets_found * 100.0,
+			training.unknowns_found * 100.0,
+			training.false_alarms * 100.0,
+			training.kind_blind_false_alarms * 100.0
+		);
+		for &(category, sureness, caught, wrongly) in &training.kind_prompts {
+			eprintln!(
+				"  Asking at {:.0}% sure, uploaded to the other workspace {:.0}% of {category:?} measurements get asked to move, and in their own {:.1}% do when they shouldn't",
+				sureness * 100.0,
+				caught * 100.0,
+				wrongly * 100.0
+			);
+		}
 		for bin in &training.calibration {
 			eprintln!(
 				"  {:.0}% to {:.0}% sure: {} raw curves, it says {:.0}% on average and is right {:.0}%, each site counting the same",
@@ -221,8 +241,8 @@ fn run() -> Result<(), String> {
 			grouped.catalog.measurements.compensation.iter().filter(|&&how| how == Compensation::Guessed).count(),
 			grouped.catalog.measurements.df.iter().filter(|df| df.is_none()).count()
 		);
-		for &(df, right, sites) in &training.sites_right {
-			eprintln!("  {}: {right} of {sites} sites guessed right", grouped.catalog.diffuse_fields[df as usize].name);
+		for &(category, df, right, sites) in &training.sites_right {
+			eprintln!("  {category:?} on the {}: {right} of {sites} sites guessed right", grouped.catalog.diffuse_fields[df as usize].name);
 		}
 		for &(site, own, guess) in &training.sites_missed {
 			let entry = &grouped.catalog.sites[site];
@@ -236,11 +256,12 @@ fn run() -> Result<(), String> {
 			);
 		}
 		let output_name = |output: &GuessOutput| match output {
-			GuessOutput::Df(df) => grouped.catalog.diffuse_fields[*df as usize].name.clone(),
+			GuessOutput::Measurement { df, category } => format!("{category:?} on the {}", grouped.catalog.diffuse_fields[*df as usize].name),
+			GuessOutput::Target { df, category } => format!("{category:?} target on the {}", grouped.catalog.diffuse_fields[*df as usize].name),
 			other => format!("{other:?}"),
 		};
 		for confusion in &training.confusion {
-			eprintln!("  Held out, what {:?} curves taking off each DF get guessed as, each site counting the same:", confusion.categories);
+			eprintln!("  Held out, what {:?} curves taking off each DF get guessed as, each site counting the same:", confusion.category);
 			for (df, (row, curves)) in confusion.rows.iter().zip(&confusion.curves).enumerate() {
 				if *curves == 0 {
 					continue;
@@ -374,7 +395,7 @@ fn print_label_checks(grouped: &grouping::Grouped) {
 	let catalog = &grouped.catalog;
 	let df_name = |df: u32| catalog.diffuse_fields[df as usize].name.as_str();
 	let output_name = |output: GuessOutput| match output {
-		GuessOutput::Df(df) => df_name(df).to_string(),
+		GuessOutput::Measurement { df, category } => format!("{category:?} on the {}", df_name(df)),
 		other => format!("{other:?}"),
 	};
 	let site_name = |site: usize| format!("{} {}", catalog.sites[site].name, grouped.site_folders[site]);
