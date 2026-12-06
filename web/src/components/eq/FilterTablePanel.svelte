@@ -181,9 +181,10 @@
 		color: var(--faint);
 	}
 	/* A pinned filter's row is faintly the pin color, like in the EQ tab's list. The tint
-	   reaches a little past the fields so it reads as one band. */
+	   reaches a little past the fields so it reads as one band, with a 1px border outside it.
+	   The tint is solid so the border shadow under it only shows at its outer edge. */
 	.filter-row.pinned {
-		--pinned-tint: color-mix(in srgb, var(--locked) 9%, transparent);
+		--pinned-tint: color-mix(in srgb, var(--locked) 9%, var(--background-b));
 		border-radius: var(--r);
 		background: var(--pinned-tint);
 		box-shadow:
