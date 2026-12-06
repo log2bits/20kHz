@@ -37,8 +37,12 @@ export interface PlotDensity {
 /** How a density turns into shade. The same for every table, so each table's shade is worked
  *  out once. */
 export interface ShadeScale {
-	/** How solid the shade is per unit of density, per dB. */
-	solidity: number;
+	/** A density, per dB, that gets `referenceSolidity`. */
+	referenceDensity: number;
+	referenceSolidity: number;
+	/** Solidity goes as the density to this power. Below 1 lifts the faint tails, so the haze
+	 *  reaches as far out as the spread really does instead of fading next to the line. */
+	exponent: number;
 	/** The most solid it gets, so it never hides its line. */
 	maxPeak: number;
 }
@@ -168,7 +172,7 @@ export class PlotRenderer {
 		const { gl } = this;
 		const found = this.shades.get(table);
 		if (found) return found;
-		const alphas = Uint8Array.from(table.density, (density) => Math.round(Math.min(scale.maxPeak, scale.solidity * density) * OPAQUE));
+		const alphas = Uint8Array.from(table.density, (density) => Math.round(solidityOf(density, scale) * OPAQUE));
 		const texture = gl.createTexture();
 		gl.bindTexture(gl.TEXTURE_2D, texture);
 		gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
@@ -346,4 +350,9 @@ function boxOf(line: PlotLine, scene: PlotScene, pixelRatio: number) {
 	if (deviceRight <= deviceLeft || deviceBottom <= deviceTop) return null;
 	const deviceHeight = Math.round(scene.height * pixelRatio);
 	return { left: deviceLeft, bottom: deviceHeight - deviceBottom, width: deviceRight - deviceLeft, height: deviceBottom - deviceTop };
+}
+
+function solidityOf(density: number, scale: ShadeScale): number {
+	const solidity = scale.referenceSolidity * Math.pow(Math.max(0, density) / scale.referenceDensity, scale.exponent);
+	return Math.min(scale.maxPeak, solidity);
 }

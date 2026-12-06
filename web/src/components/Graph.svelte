@@ -137,10 +137,10 @@
 	const BAND_NAMES_ROW = 18;
 	const BAND_NAMES_GAP = 4;
 	const BAND_OPACITY = 0.2;
-	/** How solid an error shade is where the truth is as likely as on the line of a normal
-	 *  spread 1 dB wide. Twice as sure is twice as solid. */
-	const DENSITY_PEAK_AT_ONE_DB = 0.35;
-	const SHADE_SCALE = { solidity: DENSITY_PEAK_AT_ONE_DB * Math.sqrt(2 * Math.PI), maxPeak: 0.8 };
+	/** An error shade is this solid where the truth is as likely as on the line of a normal
+	 *  spread 1 dB wide. */
+	const SHADE_AT_ONE_DB_PEAK = 0.4;
+	const SHADE_SCALE = { referenceDensity: 1 / Math.sqrt(2 * Math.PI), referenceSolidity: SHADE_AT_ONE_DB_PEAK, exponent: 0.5, maxPeak: 0.8 };
 	/** Lines are drawn this far past the plot's edges at most, so a wild value stays drawable. */
 	const OFF_PLOT_DB = 50;
 	const DEFAULT_LINE_WIDTH = 2.6;
