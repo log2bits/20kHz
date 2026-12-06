@@ -77,14 +77,13 @@ export const HELP = {
 		paragraphs: [
 			'The EQ moves the curve on the left toward the target on the right. The target can be a curve or a pair of bounds.',
 			"Within error doesn't chase misses that look like the way measurements of one headphone disagree. Exactly fits every bump of the target.",
-			'The gear opens the fit settings: the frequency range, Q limits, volume and seed.',
 		],
 	},
 	device: {
 		title: 'Device',
 		paragraphs: [
 			'The EQ app or device the filters are for. It sets how many filters there are, their types and the values each one can take.',
-			'Every setting stays editable. Edit opens them all, and you can save the result as a JSON file to load later.',
+			'Constraints opens every limit on the EQ, all editable: the filters, their ranges, their shapes, the volume and the fit. You can save the device part as a JSON file to load later.',
 		],
 	},
 	filters: {
@@ -102,6 +101,7 @@ export const HELP = {
 			'Error is how far the curve sits from the target, or the middle of the bounds, before and after the EQ.',
 			'Outside is the share of the fitted range that falls outside the target tolerance or the bounds.',
 			'Preamp is what to set the app or device preamp to, when it has one.',
+			'Stats has the rest, like the biggest boost and how long the solve took.',
 		],
 	},
 	filterCount: {
@@ -118,11 +118,25 @@ export const HELP = {
 			'When the filters have their own ranges, these show the span of them all.',
 		],
 	},
+	volume: {
+		title: 'Volume',
+		paragraphs: [
+			'Keep the volume the same holds the EQ\'s average loudness at 0 dB. With a preamp, the preamp makes up the difference. Without one, the filters are fitted to average 0 dB.',
+			'Avoid clipping keeps anything from ending up louder than it was. With a preamp, the preamp takes the EQ\'s highest point down to 0 dB. Without one, the filters only cut.',
+			'Do nothing leaves loudness alone, so boosts can clip.',
+		],
+	},
 	fit: {
-		title: 'Fit settings',
+		title: 'Filter shapes',
 		paragraphs: [
 			'These keep the filters the solver places sensible, inside the device\'s ranges. Narrow peaks chase measurement noise, shelves overshoot past Q 1, and the split keeps a low shelf low and a high shelf high.',
 			'Pinned filters only follow the device\'s ranges.',
+		],
+	},
+	fitRange: {
+		title: 'Fit',
+		paragraphs: [
+			'The EQ only tries to match the target between these frequencies.',
 			'The seed picks which random starts the search tries. The same inputs and seed always give the same EQ.',
 		],
 	},

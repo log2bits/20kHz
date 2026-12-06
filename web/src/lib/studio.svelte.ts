@@ -293,7 +293,7 @@ export class Studio {
 	/** Matches the core: with no preamp to make room, avoiding clipping means filters only cut. */
 	get cutsOnly(): boolean {
 		const profile = this.inputs.profile;
-		return !!profile && (profile.cuts_only || (this.inputs.volume === 'avoid_clipping' && !profile.preamp));
+		return !!profile && this.inputs.volume === 'avoid_clipping' && !profile.preamp;
 	}
 
 	/** A filter the solver left unused, which the list leaves out. Only once there's a target,

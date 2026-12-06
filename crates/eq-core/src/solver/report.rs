@@ -101,7 +101,7 @@ fn build_with_offset(problem: &Problem, filters: &[Filter], eq: Vec<f64>, offset
 	let max_eq = eq.iter().copied().fold(f64::NEG_INFINITY, f64::max);
 	let eq_erb_mean: f64 = eq.iter().zip(&problem.erb_weights).map(|(e, w)| e * w).sum();
 	let preamp = match (problem.has_preamp, problem.volume) {
-		(false, _) => 0.0,
+		(false, _) | (true, Volume::Unchanged) => 0.0,
 		(true, Volume::KeepVolume) => -eq_erb_mean,
 		(true, _) => -max_eq.max(0.0),
 	};

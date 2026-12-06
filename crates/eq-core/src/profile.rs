@@ -152,8 +152,6 @@ pub struct DeviceProfile {
 	/// Highest the summed EQ may go, in dB.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub max_boost: Option<f64>,
-	#[serde(default)]
-	pub cuts_only: bool,
 	/// Types the user may switch any slot to, for apps that let you pick a filter's type.
 	/// Empty when every slot's type is fixed.
 	#[serde(default, skip_serializing_if = "Vec::is_empty")]

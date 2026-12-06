@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Which EQ app or device the filters are for. Picking one fills in the filters and their
-	// limits, and Edit opens all of them.
+	// limits, and Constraints opens them, along with how the fit runs.
 	import Section from '../../ui/Section.svelte';
 	import SelectField, { type Choice, type ChoiceGroup } from '../../ui/SelectField.svelte';
 	import DevicePanel from './DevicePanel.svelte';
@@ -20,7 +20,7 @@
 	];
 
 	let showDevice = $state(false);
-	let editButton = $state<HTMLButtonElement | null>(null);
+	let constraintsButton = $state<HTMLButtonElement | null>(null);
 
 	const choices = $derived.by((): (Choice | ChoiceGroup)[] => [
 		{ value: NO_DEVICE, label: 'Pick a device or app', disabled: true },
@@ -32,12 +32,12 @@
 <Section title="Device" help="device">
 	<div class="device">
 		<SelectField label="For" value={setup.profileName} {choices} onchange={(name) => setup.chooseProfile(name)} />
-		<button bind:this={editButton} onclick={() => (showDevice = !showDevice)} aria-expanded={showDevice} disabled={!setup.profile}>Edit</button>
+		<button bind:this={constraintsButton} onclick={() => (showDevice = !showDevice)} aria-expanded={showDevice} disabled={!setup.profile}>Constraints</button>
 	</div>
 	{#if setup.loadError}<p class="panel-error">{setup.loadError}</p>{/if}
 </Section>
 
-<DevicePanel {studio} {setup} anchor={editButton} bind:open={showDevice} />
+<DevicePanel {studio} {setup} anchor={constraintsButton} bind:open={showDevice} />
 
 <style>
 	.device {

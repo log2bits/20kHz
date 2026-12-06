@@ -212,6 +212,8 @@ pub enum Volume {
 	/// Average loudness stays the same. A preamp makes up whatever the filters add or take
 	/// away. Without one, the filters are fitted to average 0 dB.
 	KeepVolume,
+	/// Nothing is done about loudness. Boosts are allowed and a preamp stays at 0 dB.
+	Unchanged,
 }
 
 /// Limits the solver puts on free filters on top of the device's, because past them filters

@@ -33,9 +33,9 @@ OPTIONS:
   --profile NAME|FILE.json       device profile (default \"Equalizer APO\")
   --filters N                    filter count for uniform profiles
   --seed N                       seed for the random reseeds (default 0)
-  --volume MODE                  free (default), avoid-clipping or keep-volume. Keep volume
-                                 holds the EQ's ERB-weighted average at 0 dB, or sets the
-                                 preamp to cancel it
+  --volume MODE                  free (default), avoid-clipping, keep-volume or unchanged.
+                                 Keep volume holds the EQ's ERB-weighted average at 0 dB, or
+                                 sets the preamp to cancel it. Unchanged leaves the preamp at 0
   --boost-penalty X              cost on positive EQ (default 0.1 with a preamp, else 0)
   --fit-min HZ  --fit-max HZ     fit range
   --smoothing-erb WIDTH          ERB smoothing of the measurement (default 1, 0 is off)
@@ -180,7 +180,8 @@ fn job_from_flags(flags: &mut Flags, needs_preset: bool) -> Result<Job, String> 
 		None | Some("free") => Volume::Free,
 		Some("avoid-clipping") => Volume::AvoidClipping,
 		Some("keep-volume") => Volume::KeepVolume,
-		Some(other) => return Err(format!("--volume takes free, avoid-clipping or keep-volume, not {other}")),
+		Some("unchanged") => Volume::Unchanged,
+		Some(other) => return Err(format!("--volume takes free, avoid-clipping, keep-volume or unchanged, not {other}")),
 	};
 	options.boost_penalty = flags.number("--boost-penalty")?;
 	options.fit_range =

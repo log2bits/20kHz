@@ -5,7 +5,7 @@ export type Domain = 'raw' | 'compensated';
 export type DeviceKind = 'over_ear' | 'iem';
 
 /** What the EQ does to loudness. The app offers the last two. Free is the core's default. */
-export type Volume = 'free' | 'avoid_clipping' | 'keep_volume';
+export type Volume = 'free' | 'avoid_clipping' | 'keep_volume' | 'unchanged';
 
 export interface CurveMeta {
 	name: string;
@@ -75,7 +75,6 @@ export interface DeviceProfile {
 	sample_rate: number;
 	preamp: boolean;
 	max_boost?: number;
-	cuts_only: boolean;
 	/** Types any slot may switch to. Missing when every slot's type is fixed. */
 	type_choices?: SlotType[];
 	/** Keep filters in slot order instead of listing same-limit slots by frequency. */

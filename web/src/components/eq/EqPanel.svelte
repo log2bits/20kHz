@@ -67,7 +67,7 @@
 		{/snippet}
 
 		{#if eqMode}
-			<EqGoal {studio} {library} />
+			<EqGoal {library} />
 			<EqDevice {studio} {setup} />
 			<EqFilters {studio} {setup} />
 			<EqResult {studio} {library} />

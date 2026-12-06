@@ -174,7 +174,8 @@ impl Problem {
 
 		let slots = profile.slots();
 		let filter_types: Vec<FilterType> = slots.iter().map(|s| s.slot_type.into()).collect();
-		let only_cuts = profile.cuts_only || (options.volume == Volume::AvoidClipping && !profile.preamp);
+		// With no preamp to make room, avoiding clipping means the filters only cut.
+		let only_cuts = options.volume == Volume::AvoidClipping && !profile.preamp;
 		let (device_lower, device_upper) = parameter_bounds(&slots, only_cuts);
 		let (lower, upper) = fit_bounds(&slots, &device_lower, &device_upper, &options.fit_limits);
 		let mut offsets: Vec<f64> = center.iter().zip(&response).map(|(c, r): (&f64, &f64)| c - r).collect();

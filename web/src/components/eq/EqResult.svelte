@@ -1,16 +1,16 @@
 <script lang="ts">
-	// How well the EQ fits, and what to set the preamp to. Numbers has the rest.
+	// How well the EQ fits, and what to set the preamp to. Stats has the rest.
 	import Section from '../../ui/Section.svelte';
 	import Readouts, { type Readout } from '../../ui/Readouts.svelte';
-	import NumbersPanel from './NumbersPanel.svelte';
+	import StatsPanel from './StatsPanel.svelte';
 	import type { Library } from '../../lib/library.svelte';
 	import { decibelText } from '../../lib/numberText';
 	import type { Studio } from '../../lib/studio.svelte';
 
 	let { studio, library }: { studio: Studio; library: Library } = $props();
 
-	let showNumbers = $state(false);
-	let numbersButton = $state<HTMLButtonElement | null>(null);
+	let showStats = $state(false);
+	let statsButton = $state<HTMLButtonElement | null>(null);
 
 	const report = $derived(studio.report);
 	const canAdd = $derived(studio.curves !== null && library.measurement !== undefined && library.target !== undefined);
@@ -36,10 +36,10 @@
 		<p class="panel-note">Pick a target to see how well the EQ fits.</p>
 	{/if}
 	<div class="button-row">
-		<button bind:this={numbersButton} onclick={() => (showNumbers = !showNumbers)} aria-expanded={showNumbers} disabled={!report}>Numbers</button>
+		<button bind:this={statsButton} onclick={() => (showStats = !showStats)} aria-expanded={showStats} disabled={!report}>Stats</button>
 		<button onclick={() => library.addFromEq('after')} disabled={!canAdd} title="Add the curve after this EQ to the curve list">Add result</button>
 		<button onclick={() => library.addFromEq('eq')} disabled={!canAdd} title="Add the EQ's own curve to the curve list">Add EQ</button>
 	</div>
 </Section>
 
-<NumbersPanel {studio} anchor={numbersButton} bind:open={showNumbers} />
+<StatsPanel {studio} anchor={statsButton} bind:open={showStats} />

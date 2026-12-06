@@ -23,11 +23,9 @@
 	/** Every slot, minus filters the solver left unused. */
 	const rows = $derived(slots.map((_, slot) => slot).filter((slot) => !filters[slot] || !studio.isSpare(slot, filters[slot])));
 	const cutsOnlyNote = $derived(
-		!studio.cutsOnly
-			? ''
-			: studio.inputs.profile?.cuts_only
-				? 'This device only cuts, so gains stay at 0 dB or below.'
-				: 'No preamp and the volume aims to avoid clipping, so gains stay at 0 dB or below. Aim to keep the volume the same in the fit settings to allow boosts.',
+		studio.cutsOnly
+			? 'No preamp and the volume is set to avoid clipping, so gains stay at 0 dB or below. Pick another volume setting under Constraints to allow boosts.'
+			: '',
 	);
 
 	let limitsSlot = $state<number | null>(null);

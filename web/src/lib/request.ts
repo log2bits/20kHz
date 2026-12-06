@@ -6,11 +6,13 @@ import { slotsOf } from './profileEdit';
 
 export type GoalMode = 'bounds_center' | 'keep_shape' | 'target' | 'match';
 
+/** The app's choices. Free is the CLI's old default and isn't offered. */
 export type AppVolume = Exclude<Volume, 'free'>;
 
 export const VOLUME_LABELS: Record<AppVolume, string> = {
-	avoid_clipping: 'Avoid clipping',
 	keep_volume: 'Keep the volume the same',
+	avoid_clipping: 'Avoid clipping',
+	unchanged: 'Do nothing',
 };
 
 /** What each volume mode does, with and without a preamp. */
@@ -22,6 +24,10 @@ export const VOLUME_HINTS: Record<AppVolume, { preamp: string; none: string }> =
 	keep_volume: {
 		preamp: 'The preamp makes up what the filters add or take away.',
 		none: 'No preamp, so the filters are fitted to average 0 dB.',
+	},
+	unchanged: {
+		preamp: 'The preamp stays at 0 dB, so boosts can clip.',
+		none: 'Boosts can clip.',
 	},
 };
 

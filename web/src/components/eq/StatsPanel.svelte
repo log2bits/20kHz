@@ -33,11 +33,11 @@
 	});
 </script>
 
-<Panel floating title="Numbers" bind:open {anchor} placeKey="numbers" width={300}>
+<Panel floating title="Stats" bind:open {anchor} placeKey="stats" width={300}>
 	{#if readouts.length > 0}
 		<Readouts {readouts} />
 	{:else}
-		<p class="panel-note">Pick a curve and a target, and add filters, to see numbers about the EQ.</p>
+		<p class="panel-note">Pick a curve and a target, and add filters, to see stats about the EQ.</p>
 	{/if}
 	{#if hint}<p class="panel-note">{hint}</p>{/if}
 </Panel>
