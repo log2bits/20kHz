@@ -24,7 +24,7 @@
 	const rows = $derived(slots.map((_, slot) => slot).filter((slot) => !filters[slot] || !studio.isSpare(slot, filters[slot])));
 	const cutsOnlyNote = $derived(
 		studio.cutsOnly
-			? 'No preamp and the volume is set to avoid clipping, so gains stay at 0 dB or below. Pick another volume setting under Constraints to allow boosts.'
+			? 'No preamp and the volume is set to avoid clipping, so gains stay at 0 dB or below. Pick another volume setting under Edit constraints to allow boosts.'
 			: '',
 	);
 
@@ -96,7 +96,7 @@
 
 <Panel floating title="Filters" help="filters" count="{rows.length} of {slots.length}" bind:open {anchor} placeKey="filter-table" width={640}>
 	{#if rows.length === 0}
-		<p class="panel-note">{slots.length === 0 ? 'No filters yet. Add one, or raise the most filters under Constraints.' : 'No filters in use yet.'}</p>
+		<p class="panel-note">{slots.length === 0 ? 'No filters yet. Add one, or raise the most filters under Edit constraints.' : 'No filters in use yet.'}</p>
 	{:else}
 		<div class="table" bind:this={body}>
 			<span></span>

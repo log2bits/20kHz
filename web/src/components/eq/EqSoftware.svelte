@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Which EQ software the filters are for. Picking one fills in the filters and their
-	// limits, and Constraints opens them, along with how the fit runs.
+	// limits, and Edit constraints opens them, along with how the fit runs.
 	import Section from '../../ui/Section.svelte';
 	import SelectField, { type Choice, type ChoiceGroup } from '../../ui/SelectField.svelte';
 	import ConstraintsPanel from './ConstraintsPanel.svelte';
@@ -32,7 +32,7 @@
 <Section title="Software" help="software">
 	<SelectField label="For" value={setup.profileName} {choices} onchange={(name) => setup.chooseProfile(name)} />
 	<div class="button-row">
-		<button bind:this={constraintsButton} onclick={() => (showConstraints = !showConstraints)} aria-expanded={showConstraints} disabled={!setup.profile}>Constraints</button>
+		<button bind:this={constraintsButton} onclick={() => (showConstraints = !showConstraints)} aria-expanded={showConstraints} disabled={!setup.profile}>Edit constraints</button>
 	</div>
 	{#if setup.loadError}<p class="panel-error">{setup.loadError}</p>{/if}
 </Section>

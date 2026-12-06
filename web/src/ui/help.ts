@@ -83,7 +83,7 @@ export const HELP = {
 		title: 'Software',
 		paragraphs: [
 			'The EQ software the filters are for. It sets how many filters there are, their types and the values each one can take.',
-			'Constraints opens every limit on the EQ, all editable: the filters, their ranges, their shapes, the volume and the fit. You can save the software part as a JSON file to load later.',
+			'Edit constraints opens every limit on the EQ, all editable: the filters, their ranges, their shapes, the volume and the fit. You can save the software part as a JSON file to load later.',
 		],
 	},
 	filters: {
