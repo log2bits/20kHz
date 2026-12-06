@@ -8,20 +8,34 @@ vec4 clipOf(vec2 point) {
 	return vec4(clip.x, -clip.y, 0.0, 1.0);
 }`;
 
-/** A shape filled with one color, like a pair of bounds, drawn as a triangle strip. */
+/** A shape filled with one color, like a pair of bounds, drawn as a triangle strip. A hatched
+ *  one is filled with diagonal stripes instead, laid out in CSS pixels so they keep their
+ *  spacing on any screen. */
 export const FILL_SHADERS = {
 	vertex: `#version 300 es
 in vec2 point;
+out vec2 pixel;
 ${TO_CLIP}
 void main() {
+	pixel = point;
 	gl_Position = clipOf(point);
 }`,
 	fragment: `#version 300 es
 precision mediump float;
+in vec2 pixel;
 uniform vec4 color;
+uniform float hatchPeriod;
+uniform float hatchWidth;
 out vec4 fragmentColor;
 void main() {
-	fragmentColor = color;
+	float coverage = 1.0;
+	if (hatchPeriod > 0.0) {
+		// Distance across the stripes, which run at 45 degrees.
+		float across = mod((pixel.x + pixel.y) * 0.70710678, hatchPeriod);
+		float fromMiddle = abs(across - hatchPeriod * 0.5);
+		coverage = clamp(hatchWidth * 0.5 - fromMiddle + 0.5, 0.0, 1.0);
+	}
+	fragmentColor = color * coverage;
 }`,
 };
 

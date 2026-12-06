@@ -35,6 +35,8 @@ interface ItemCommon {
 	tag: number;
 	name: string;
 	display: Display;
+	/** Drawn dashed, or for bounds, filled with diagonal lines. */
+	dashed: boolean;
 	/** NO_COMPENSATION, a DF's id in the list, or CUSTOM_COMPENSATION. */
 	df: string;
 	customDf: LoadedCurve | null;
@@ -91,7 +93,7 @@ export interface ExpressionItem extends ItemCommon {
 export type LibraryItem = CurveItem | BoundsItem | ExpressionItem;
 /** Anything that can be a measurement or a target curve. */
 export type LineItem = CurveItem | ExpressionItem;
-export type ItemSettings = Partial<Pick<ItemCommon, 'name' | 'display' | 'convert' | 'smoothing' | 'leveled' | 'adjust'>> & { expression?: string };
+export type ItemSettings = Partial<Pick<ItemCommon, 'name' | 'display' | 'dashed' | 'convert' | 'smoothing' | 'leveled' | 'adjust'>> & { expression?: string };
 
 type KindFields = Omit<CurveItem, keyof ItemCommon> | Omit<BoundsItem, keyof ItemCommon> | Omit<ExpressionItem, keyof ItemCommon>;
 /** What a new item needs. The rest gets defaults. */
@@ -390,6 +392,7 @@ export class Library {
 		const tag = this.nextTag++;
 		const item = {
 			display: 'solid',
+			dashed: false,
 			df: NO_COMPENSATION,
 			customDf: null,
 			convert: true,

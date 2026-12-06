@@ -1,51 +1,75 @@
 <script lang="ts">
-	// A curve's settings, opened from the legend. The basics come first. Its DF sits below them,
-	// since only people who know what a DF is will want to change it.
+	// A curve's settings, opened from the legend. How it's drawn comes first. Its DF sits below,
+	// since only people who know what a DF is will want to change it. Which curve the EQ fits and
+	// aims for is picked on the EQ page.
 	import Segmented from '../ui/Segmented.svelte';
 	import Swatch from '../ui/Swatch.svelte';
 	import DfMark from '../ui/DfMark.svelte';
 	import { PSYCHOACOUSTIC, type Smoothing } from '../../lib/curveMath';
-	import { DISPLAY_CYCLE, DISPLAY_LABELS, isLine, NO_COMPENSATION, SMOOTHING_CHOICES, type Display, type Library, type LibraryItem } from '../../lib/library.svelte';
+	import { NO_COMPENSATION, SMOOTHING_CHOICES, type CurveItem, type Display, type Library, type LibraryItem } from '../../lib/library.svelte';
+	import type { Sources } from '../../lib/sources.svelte';
 	import type { NamedCurve } from '../../lib/types';
 
-	type Role = 'show' | 'measurement' | 'target';
-	const ROLE_CHOICES: { value: Role; label: string }[] = [
-		{ value: 'show', label: 'Just show' },
-		{ value: 'measurement', label: 'EQ this' },
-		{ value: 'target', label: 'Target' },
+	const PERCENT = 100;
+	const SHOW_CHOICES: { value: Display; label: string }[] = [
+		{ value: 'solid', label: 'Normal' },
+		{ value: 'faint', label: 'Faint' },
+		{ value: 'hidden', label: 'Hidden' },
 	];
-	const DISPLAY_CHOICES = DISPLAY_CYCLE.map((display) => ({ value: display, label: DISPLAY_LABELS[display] }));
+	type LineStyle = 'solid' | 'dashed';
 
-	let { item, library, compensations }: { item: LibraryItem; library: Library; compensations: NamedCurve[] } = $props();
+	let { item, library, sources, compensations }: { item: LibraryItem; library: Library; sources: Sources; compensations: NamedCurve[] } = $props();
 
-	const role = $derived<Role>(library.eq.measurementId === item.id ? 'measurement' : library.eq.targetId === item.id ? 'target' : 'show');
-	const isFlat = $derived(library.flatId === item.id);
+	const isBounds = $derived(item.kind === 'bounds');
+	const styleChoices = $derived<{ value: LineStyle; label: string }[]>([
+		{ value: 'solid', label: isBounds ? 'Shaded' : 'Solid' },
+		{ value: 'dashed', label: isBounds ? 'Hatched' : 'Dashed' },
+	]);
 
 	function smoothingLabel(smoothing: Smoothing): string {
 		if (smoothing === PSYCHOACOUSTIC) return 'Psychoacoustic';
 		return smoothing === 0 ? 'None' : `1/${smoothing} octave`;
 	}
 
-	function setRole(next: Role) {
-		const clearIfMine = (id: string | null) => (id === item.id ? null : id);
-		const measurementId = next === 'measurement' ? item.id : clearIfMine(library.eq.measurementId);
-		const targetId = next === 'target' ? item.id : clearIfMine(library.eq.targetId);
-		library.setEq({ measurementId, targetId });
-	}
-
 	function setSmoothing(text: string) {
 		library.change(item.id, { smoothing: text === PSYCHOACOUSTIC ? PSYCHOACOUSTIC : Number(text) });
 	}
+
+	/** What the guesser makes of a curve with no DF: its top verdict, and the DF it likes best
+	 *  even when that isn't its top verdict, so there's always one to try. */
+	function guessOf(curve: CurveItem) {
+		if (curve.df !== NO_COMPENSATION || curve.average) return null;
+		const guesses = sources.dfGuesses(curve);
+		const top = guesses[0];
+		if (!top) return null;
+		const percent = (probability: number) => Math.round(probability * PERCENT);
+		const bestDf = guesses.flatMap((guess) => {
+			if (guess.looks !== 'raw') return [];
+			const guessedId = guess.id;
+			const df = compensations.find((compensation) => compensation.id === guessedId);
+			return df ? [{ df, sureness: percent(guess.probability) }] : [];
+		})[0];
+		return { looks: top.looks, sureness: percent(top.probability), bestDf };
+	}
+	const guess = $derived(item.kind === 'curve' ? guessOf(item) : null);
+	const VERDICTS = {
+		compensated: 'already compensated',
+		not_measurement: "not a usual measurement, so its shape doesn't match any DF well",
+	};
 </script>
 
 <div class="title">
-	<Swatch color={library.colorOf(item)} dashed={role === 'target'} band={item.kind === 'bounds'} />
+	<Swatch color={library.colorOf(item)} dashed={item.dashed} band={isBounds} />
 	<span class="name">{item.name}</span>
 </div>
 
 <div class="field">
-	<span class="label">Line</span>
-	<Segmented value={item.display} choices={DISPLAY_CHOICES} label="Line" onchange={(display: Display) => library.change(item.id, { display })} />
+	<span class="label">Show</span>
+	<Segmented value={item.display} choices={SHOW_CHOICES} label="Show" onchange={(display: Display) => library.change(item.id, { display })} />
+</div>
+<div class="field">
+	<span class="label">{isBounds ? 'Fill' : 'Line'}</span>
+	<Segmented value={item.dashed ? 'dashed' : 'solid'} choices={styleChoices} label={isBounds ? 'Fill' : 'Line'} onchange={(style: LineStyle) => library.change(item.id, { dashed: style === 'dashed' })} />
 </div>
 <div class="field">
 	<span class="label">Smoothing</span>
@@ -55,15 +79,9 @@
 		{/each}
 	</select>
 </div>
-{#if isLine(item)}
-	<div class="field">
-		<span class="label">Use as</span>
-		<Segmented value={role} choices={ROLE_CHOICES} label="Use as" onchange={setRole} />
-	</div>
-{/if}
-<label class="field check">
+<label class="field" title="Draws every other curve relative to this one, so this one lies flat at 0 dB">
 	<span class="label">Flat</span>
-	<span><input type="checkbox" checked={isFlat} onchange={() => library.toggleFlat(item.id)} /> Draw the others against this one</span>
+	<span class="check"><input type="checkbox" checked={library.flatId === item.id} onchange={() => library.toggleFlat(item.id)} />Others relative to this</span>
 </label>
 
 {#if item.kind === 'curve'}
@@ -77,8 +95,24 @@
 				{/each}
 			</select>
 		</div>
-		{#if item.dfStatus && item.dfStatus.df === item.df}
-			<p class="status"><DfMark status={item.dfStatus} /><span>{item.dfStatus.text}</span></p>
+		{#if item.average && item.df === NO_COMPENSATION}
+			<p class="note">Already compensated, so None is correct. Each measurement had its own DF taken off before they were averaged.</p>
+		{:else if item.dfStatus && item.dfStatus.df === item.df}
+			<p class="note"><DfMark status={item.dfStatus} /><span>{item.dfStatus.text}</span></p>
+		{/if}
+		{#if guess}
+			<div class="guess">
+				{#if guess.looks === 'raw' && guess.bestDf}
+					<p class="note">The guesser thinks it's the {guess.bestDf.df.name}, {guess.bestDf.sureness}% sure.</p>
+				{:else if guess.looks !== 'raw'}
+					<p class="note">
+						The guesser thinks it's {VERDICTS[guess.looks]}, {guess.sureness}% sure.{#if guess.bestDf}{' '}Its best DF pick is the {guess.bestDf.df.name}, {guess.bestDf.sureness}% sure.{/if}
+					</p>
+				{/if}
+				{#if guess.bestDf}
+					<button class="text-button" onclick={() => library.chooseDf(item.id, guess.bestDf!.df.id)}>Use the {guess.bestDf.df.name} anyway</button>
+				{/if}
+			</div>
 		{/if}
 	</div>
 {/if}
@@ -112,10 +146,11 @@
 	.label {
 		color: var(--text-quiet);
 	}
-	.check span:last-child {
+	.check {
 		display: flex;
 		align-items: center;
 		gap: 6px;
+		white-space: nowrap;
 	}
 	select {
 		height: 26px;
@@ -130,13 +165,23 @@
 		padding-top: 6px;
 		border-top: 1px solid var(--line-strong);
 	}
-	.status {
+	.note {
 		display: flex;
 		gap: 8px;
 		margin: 6px 0 0;
 		color: var(--text-quiet);
 		font-size: var(--size-small);
 		line-height: 1.4;
+	}
+	.guess {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 2px;
+	}
+	.guess .text-button {
+		margin-left: -8px;
+		color: var(--amber);
 	}
 	.actions {
 		display: flex;

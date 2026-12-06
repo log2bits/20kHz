@@ -22,6 +22,8 @@
 		color: string;
 		hidden?: boolean;
 		opacity?: number;
+		/** Filled with diagonal lines instead of a flat shade. */
+		hatched?: boolean;
 	}
 
 	/** One filter's own curve. The graph draws just its top, fading out toward 0 dB. */
@@ -125,6 +127,8 @@
 	const BAND_NAMES_ROW = 18;
 	const BAND_NAMES_GAP = 4;
 	const BAND_OPACITY = 0.2;
+	/** Stripes cover less of a band than a flat shade, so each one is drawn stronger. */
+	const HATCH_OPACITY = 0.55;
 	const BAND_OUTLINE_OPACITY = 0.5;
 	const BAND_OUTLINE_WIDTH = 1;
 	/** Lines are drawn this far past the plot's edges at most, so a wild value stays drawable. */
@@ -256,7 +260,8 @@
 				uppers: band.upper.map(onPlot),
 				lowers: band.lower.map(onPlot),
 				color: colorOf(band.color),
-				opacity: BAND_OPACITY * (band.opacity ?? 1),
+				opacity: (band.hatched ? HATCH_OPACITY : BAND_OPACITY) * (band.opacity ?? 1),
+				hatched: band.hatched ?? false,
 			})),
 			lines: [...bandOutlines(xs, colorOf), ...seriesLines(xs, colorOf)],
 		};

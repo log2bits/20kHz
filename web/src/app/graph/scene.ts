@@ -52,11 +52,11 @@ export function compareScene(library: Library, preview: ShownPreview | null): Sc
 		const opacity = opacityOf(item.display) * backdropOpacity;
 		const color = library.colorOf(item);
 		if (drawn.upper && drawn.lower) {
-			bands.push({ id: item.id, label: item.name, upper: relative(drawn.upper), lower: relative(drawn.lower), color, hidden, opacity });
+			bands.push({ id: item.id, label: item.name, upper: relative(drawn.upper), lower: relative(drawn.lower), color, hidden, opacity, hatched: item.dashed });
 			continue;
 		}
 		const isTarget = item.id === library.eq.targetId;
-		series.push({ id: item.id, label: item.name, color, values: relative(drawn.values), dashed: isTarget, width: isTarget ? TARGET_WIDTH : LINE_WIDTH, hidden, opacity });
+		series.push({ id: item.id, label: item.name, color, values: relative(drawn.values), dashed: isTarget || item.dashed, width: isTarget ? TARGET_WIDTH : LINE_WIDTH, hidden, opacity });
 	}
 	if (preview) series.push(...previewSeries(preview, relative));
 	return { series, bands };

@@ -36,7 +36,7 @@
 	{#each library.items as item (item.id)}
 		<div class="curve" class:open={item.id === openId}>
 			<button class="item" onclick={(event) => openSettings(item.id, event)}>
-				<Swatch color={library.colorOf(item)} dashed={item.id === library.eq.targetId} band={item.kind === 'bounds'} />
+				<Swatch color={library.colorOf(item)} dashed={item.dashed || item.id === library.eq.targetId} band={item.kind === 'bounds'} />
 				<span class="name">{item.name}</span>
 				{#if item.display !== 'solid'}<span class="quiet">{item.display}</span>{/if}
 			</button>
@@ -60,7 +60,7 @@
 {/if}
 
 <Popover bind:open={popoverOpen} {anchor} label="Curve settings" width={320}>
-	{#if openItem}<CurvePopover item={openItem} {library} {compensations} />{/if}
+	{#if openItem}<CurvePopover item={openItem} {library} {sources} {compensations} />{/if}
 </Popover>
 
 <style>

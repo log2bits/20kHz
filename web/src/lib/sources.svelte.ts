@@ -71,9 +71,13 @@ export class Sources {
 	/** The likeliest DF for a curve item, from the shape of its raw curve. Null until the
 	 *  database loads, and for speakers. */
 	guessDf(item: LibraryItem): DfGuess | null {
-		if (item.kind !== 'curve' || this.database.status !== 'ready' || !deviceMode.deviceKind) return null;
-		const curve = item.source.curve;
-		return this.guessesFor(curve)[0] ?? null;
+		return this.dfGuesses(item)[0] ?? null;
+	}
+
+	/** Every guess for a curve item, likeliest first. Empty until the database loads, and for speakers. */
+	dfGuesses(item: LibraryItem): DfGuess[] {
+		if (item.kind !== 'curve' || this.database.status !== 'ready' || !deviceMode.deviceKind) return [];
+		return this.guessesFor(item.source.curve);
 	}
 
 	/** The likeliest DF for an uploaded curve, as the device mode's kind of headphone, or null
