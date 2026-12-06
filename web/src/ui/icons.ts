@@ -19,6 +19,14 @@ export const ICONS = {
 	expand: { path: 'M10 3.5 5.5 8l4.5 4.5' },
 	upload: { path: 'M8 13.5v-8M4.5 9 8 5.5 11.5 9M3 2.5h10' },
 	folder: { path: 'M2 4.5h4l1.5 1.5H14v7H2z' },
+	trash: { path: 'M3 4.5h10M6.5 4.5V2.5h3v2M4.5 4.5l.7 9h5.6l.7-9' },
+	copy: { path: 'M6 6h7v7H6zM3.5 10V3.5H10' },
+	refresh: { path: 'M13 8a5 5 0 1 1-1.5-3.55M11.5 1.5v3h3' },
+	unpin: { path: 'M5.5 2.5h5M6.5 2.5v4l-2 2.5h7l-2-2.5v-4M8 9v4.5M2.5 2.5l11 11' },
+	export: { path: 'M8 10V2.5M5 5.5l3-3 3 3M3 9.5v4h10v-4' },
+	similar: { path: 'M1.5 6.5c2-3.5 4-3.5 6.5 0s4.5 3.5 6.5 0M1.5 10.5c2-3.5 4-3.5 6.5 0s4.5 3.5 6.5 0' },
+	check: { path: 'M3.5 8.5l3 3 6-7' },
+	everyRow: { path: 'M2.5 4h11M2.5 8h11M2.5 12h11' },
 } as const satisfies Record<string, { path: string; thick?: boolean }>;
 
 export type IconName = keyof typeof ICONS;

@@ -197,6 +197,18 @@
 
 <Panel {title} name flush>
 	{#snippet actions()}
+		{#if eqMode || flatItem}
+			<div class="view-toggles">
+				{#if eqMode}
+					<Toggle pressed={!hiddenOverlays.has(AFTER_ID)} title="The measurement with the EQ on" onchange={() => toggleOverlay(AFTER_ID)}>After EQ</Toggle>
+					<Toggle pressed={!hiddenOverlays.has(EQ_ID)} title="The EQ's own curve" onchange={() => toggleOverlay(EQ_ID)}>EQ curve</Toggle>
+				{/if}
+				{#if flatItem}
+					<Toggle pressed title="Back to drawing every curve as measured" onchange={() => library.toggleFlat(flatItem.id)}>Flat <span class="keep-case">c{flatItem.tag}</span></Toggle>
+				{/if}
+			</div>
+			<span class="icon-divider" aria-hidden="true"></span>
+		{/if}
 		<IconButton bind:element={saveButton} icon="download" label="Save the graph as an image" pressed={showSave} onclick={() => (showSave = !showSave)} />
 	{/snippet}
 	{#if subtitle}<p class="credit" title={subtitle}>{subtitle}</p>{/if}
@@ -222,16 +234,6 @@
 			onPick={(id) => (library.selectedId = library.find(id) ? id : null)}
 		/>
 	</div>
-	{#snippet footer()}
-		{#if eqMode}
-			<Toggle pressed={!hiddenOverlays.has(AFTER_ID)} title="The measurement with the EQ on" onchange={() => toggleOverlay(AFTER_ID)}>After EQ</Toggle>
-			<Toggle pressed={!hiddenOverlays.has(EQ_ID)} title="The EQ's own curve" onchange={() => toggleOverlay(EQ_ID)}>EQ curve</Toggle>
-		{/if}
-		{#if flatItem}
-			<Toggle pressed title="Back to drawing every curve as measured" onchange={() => library.toggleFlat(flatItem.id)}>Flat <span class="keep-case">c{flatItem.tag}</span></Toggle>
-		{/if}
-		{#if !eqMode}<span class="hint">Click a line to pick its curve. Drop files anywhere to add them.</span>{/if}
-	{/snippet}
 </Panel>
 
 <Panel title="Save the graph" floating transient bind:open={showSave} anchor={saveButton} width={SAVE_MENU_WIDTH}>
@@ -260,10 +262,11 @@
 		display: flex;
 		flex-direction: column;
 	}
-	.hint {
-		padding: 0 var(--pad);
-		color: var(--faint);
-		font-size: var(--text-small);
+	/* What the graph shows, beside its save button. */
+	.view-toggles {
+		display: flex;
+		gap: 4px;
+		margin-right: 4px;
 	}
 	.save {
 		display: grid;

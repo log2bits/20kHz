@@ -1,5 +1,6 @@
 <script lang="ts">
-	// A square button holding one icon, as tall as every other control.
+	// One icon with no box around it, as tall as every other control. Hover brightens it and a
+	// pressed one, like a pin, turns the accent color.
 	import Icon from './Icon.svelte';
 	import type { IconName } from './icons';
 
@@ -32,14 +33,18 @@
 		place-items: center;
 		width: var(--row);
 		padding: 0;
+		border-color: transparent;
+		background: transparent;
 		color: var(--muted);
 	}
 	.icon-button:hover:not(:disabled) {
+		background: transparent;
 		color: var(--text);
 	}
+	.icon-button:focus-visible {
+		border-color: var(--focus-border);
+	}
 	.icon-button[aria-pressed='true'] {
-		border-color: var(--selected-border);
-		background: var(--selected);
 		color: var(--accent);
 	}
 </style>

@@ -2,6 +2,7 @@
 	// Bounds from two files of your own, an upper and a lower curve.
 	import Panel from '../../ui/Panel.svelte';
 	import FileButton from '../../ui/FileButton.svelte';
+	import IconButton from '../../ui/IconButton.svelte';
 	import { CURVE_FILE_TYPES } from '../../lib/loading';
 	import type { Sources } from '../../lib/sources.svelte';
 
@@ -29,8 +30,8 @@
 		<FileButton label="Lower" accept={CURVE_FILE_TYPES} onfiles={(files) => (lower = files)} />
 		<span class="file-name" class:muted={lower.length === 0}>{names(lower)}</span>
 	</div>
-	{#snippet footer()}
-		<button class="primary add" onclick={add} disabled={upper.length === 0 || lower.length === 0}>Add</button>
+	{#snippet actions()}
+		<IconButton icon="plus" label="Add the bounds" disabled={upper.length === 0 || lower.length === 0} onclick={add} />
 	{/snippet}
 </Panel>
 
@@ -48,8 +49,5 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-	}
-	.add {
-		margin-left: auto;
 	}
 </style>

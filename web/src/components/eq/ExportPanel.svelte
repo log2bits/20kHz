@@ -2,6 +2,7 @@
 	// The EQ as text for an EQ app, to copy or download.
 	import Panel from '../../ui/Panel.svelte';
 	import SelectField from '../../ui/SelectField.svelte';
+	import IconButton from '../../ui/IconButton.svelte';
 	import { exportPreset, type ExportFormat } from '../../lib/core';
 	import { isIdle, type Studio } from '../../lib/studio.svelte';
 
@@ -50,9 +51,9 @@
 	{:else}
 		<p class="panel-note">The export shows up here once there's a solve.</p>
 	{/if}
-	{#snippet footer()}
-		<button onclick={download} disabled={!text}>Download</button>
-		<button class="primary copy" onclick={copy} disabled={!text}>{copied ? 'Copied' : 'Copy'}</button>
+	{#snippet actions()}
+		<IconButton icon={copied ? 'check' : 'copy'} label={copied ? 'Copied' : 'Copy'} disabled={!text} onclick={copy} />
+		<IconButton icon="download" label="Download" title="Download as a file" disabled={!text} onclick={download} />
 	{/snippet}
 </Panel>
 
@@ -60,8 +61,5 @@
 	textarea {
 		font-size: var(--text-small);
 		white-space: pre;
-	}
-	.copy {
-		margin-left: auto;
 	}
 </style>

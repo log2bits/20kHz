@@ -321,6 +321,14 @@ button {
 	position: relative;
 	pointer-events: auto;
 }
+/* A thin line between a header's actions and the icons that close or leave it. */
+.icon-divider {
+	flex: none;
+	width: 1px;
+	height: 14px;
+	margin: 0 4px;
+	background: var(--line);
+}
 /* A small round button at a row's end, as tall as a pill. */
 .row-button {
 	display: grid;

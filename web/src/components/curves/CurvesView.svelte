@@ -1,13 +1,10 @@
 <script lang="ts">
-	// Everything on the graph, one two-line row each. The first line has its line, its tag, its
-	// name and buttons for its settings and to remove it. The second has the DF it's drawn
-	// without and what it's for.
-	import Panel from '../../ui/Panel.svelte';
-	import IconButton from '../../ui/IconButton.svelte';
+	// The side panel's Curves tab: everything on the graph, one two-line row each. The first
+	// line has its line, its tag, its name and buttons for its settings and to remove it. The
+	// second has the DF it's drawn without and what it's for.
 	import Icon from '../../ui/Icon.svelte';
 	import Badge from '../../ui/Badge.svelte';
 	import CurvePanel from './CurvePanel.svelte';
-	import { focusSearch } from '../top/searchBox';
 	import { measureScrollbar } from '../../ui/scroll';
 	import { CUSTOM_COMPENSATION, DISPLAY_CYCLE, DISPLAY_LABELS, NO_COMPENSATION, type Library, type LibraryItem } from '../../lib/library.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
@@ -60,10 +57,6 @@
 	const openItem = $derived(library.find(library.openId));
 </script>
 
-<Panel title="Curves" help="curves" count={library.items.length}>
-	{#snippet actions()}
-		<IconButton icon="plus" label="Add a curve" title="Add a curve from the search box" onclick={focusSearch} />
-	{/snippet}
 	{#if library.items.length === 0}
 		<p class="panel-note">Search above for headphones, targets and DF curves, or drop your own files anywhere.</p>
 	{:else}
@@ -103,7 +96,6 @@
 		</ul>
 	{/if}
 	{#if library.error}<p class="panel-error">{library.error}</p>{/if}
-</Panel>
 
 {#if openItem}
 	{#key openItem.id}

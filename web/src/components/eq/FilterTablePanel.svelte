@@ -141,10 +141,10 @@
 		</div>
 		{#if cutsOnlyNote}<p class="panel-note">{cutsOnlyNote}</p>{/if}
 	{/if}
-	{#snippet footer()}
-		<button onclick={() => setup.addFilter()} disabled={!setup.profile} title="Add a peak by hand. It's pinned, so drag it where you want it.">Add</button>
-		<button onclick={() => studio.unlockAll()} disabled={studio.locks.length === 0}>Unpin all</button>
-		<button onclick={() => studio.solveFromScratch()} disabled={!studio.request} title="Search again from scratch, with any pins held. Filters may move a lot.">Re-solve</button>
+	{#snippet actions()}
+		<IconButton icon="plus" label="Add a filter" title="Add a peak by hand. It's pinned, so drag it where you want it." disabled={!setup.profile} onclick={() => setup.addFilter()} />
+		<IconButton icon="unpin" label="Unpin all" disabled={studio.locks.length === 0} onclick={() => studio.unlockAll()} />
+		<IconButton icon="refresh" label="Re-solve" title="Search again from scratch, with any pins held. Filters may move a lot." disabled={!studio.request} onclick={() => studio.solveFromScratch()} />
 	{/snippet}
 </Panel>
 

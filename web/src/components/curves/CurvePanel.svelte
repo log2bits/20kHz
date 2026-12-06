@@ -9,6 +9,7 @@
 	import Toggle from '../../ui/Toggle.svelte';
 	import KnobField from '../../ui/KnobField.svelte';
 	import Icon from '../../ui/Icon.svelte';
+	import IconButton from '../../ui/IconButton.svelte';
 	import DfField from './DfField.svelte';
 	import SimilarPanel from './SimilarPanel.svelte';
 	import { PSYCHOACOUSTIC, type Smoothing } from '../../lib/curveMath';
@@ -178,10 +179,10 @@
 		</Section>
 	{/if}
 
-	{#snippet footer()}
-		<button bind:this={similarButton} onclick={() => (showSimilar = !showSimilar)} aria-expanded={showSimilar} title="Find headphones that sound like this">Sounds like</button>
-		<button onclick={save} disabled={!drawn || !!drawn.error} title="Save as a frequency and dB text file, as drawn">Save</button>
-		<button class="danger remove" onclick={() => library.remove(item.id)}>Remove</button>
+	{#snippet actions()}
+		<IconButton bind:element={similarButton} icon="similar" label="Sounds like" title="Find headphones that sound like this" pressed={showSimilar} onclick={() => (showSimilar = !showSimilar)} />
+		<IconButton icon="download" label="Save" title="Save as a frequency and dB text file, as drawn" disabled={!drawn || !!drawn.error} onclick={save} />
+		<IconButton icon="trash" label="Remove {item.name}" title="Remove" onclick={() => library.remove(item.id)} />
 	{/snippet}
 </Panel>
 
@@ -205,8 +206,5 @@
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: var(--space-stack) var(--space-inline);
-	}
-	.remove {
-		margin-left: auto;
 	}
 </style>

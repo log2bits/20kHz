@@ -6,6 +6,7 @@
 	import Section from '../../ui/Section.svelte';
 	import SpecSections from '../../ui/SpecSections.svelte';
 	import FileButton from '../../ui/FileButton.svelte';
+	import IconButton from '../../ui/IconButton.svelte';
 	import RangeTable from './RangeTable.svelte';
 	import type { SectionSpec } from '../../ui/spec';
 	import { numberOrNull } from '../../lib/numberText';
@@ -186,8 +187,8 @@
 	{:else}
 		<p class="panel-note">Pick a device or app first.</p>
 	{/if}
-	{#snippet footer()}
-		<FileButton label="Load JSON" accept=".json,application/json" onfiles={(files) => files.forEach((file) => setup.uploadProfile(file))} />
-		<button onclick={download} disabled={!profile}>Save JSON</button>
+	{#snippet actions()}
+		<FileButton icon="upload" label="Load software settings from a JSON file" accept=".json,application/json" onfiles={(files) => files.forEach((file) => setup.uploadProfile(file))} />
+		<IconButton icon="download" label="Save the software settings as a JSON file" disabled={!profile} onclick={download} />
 	{/snippet}
 </Panel>
