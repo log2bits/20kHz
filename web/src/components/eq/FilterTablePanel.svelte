@@ -147,7 +147,7 @@
 	{#snippet actions()}
 		<IconButton icon="plus" label="Add a filter" title="Add a peak by hand. It's pinned, so drag it where you want it." disabled={!setup.profile} onclick={() => setup.addFilter()} />
 		<IconButton icon="unpin" label="Unpin all" disabled={studio.locks.length === 0} onclick={() => studio.unlockAll()} />
-		<IconButton icon="refresh" label="Re-solve" title="Search again from scratch, with any pins held. Filters may move a lot." disabled={!studio.request} onclick={() => studio.solveFromScratch()} />
+		<IconButton icon="refresh" label="Re-solve" title="Search again from scratch with a new seed, with any pins held. Each press can give a different EQ." disabled={!studio.request} onclick={() => studio.solveFromScratch()} />
 	{/snippet}
 </Panel>
 

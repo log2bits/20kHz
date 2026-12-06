@@ -24,9 +24,14 @@ export function isIdle(filter: Filter): boolean {
 interface Carry {
 	start: Progress;
 	locks: Lock[];
-	settle: boolean;
+	/** Settle where the filters are, search again keeping them as a candidate, or search
+	 *  again without them so the search can land somewhere new. */
+	then: 'settle' | 'search' | 'fresh search';
 	selected?: number | null;
 }
+
+/** Re-solve picks a seed below this, which JSON and the core's u64 both hold exactly. */
+const SEED_RANGE = 2 ** 32;
 
 /** A pin for a filter. It holds the type too, which matters when the solver picks types. */
 function lockFor(slot: number, filter: Pick<Filter, 'frequency' | 'gain' | 'q' | 'type'>): Lock {
@@ -125,7 +130,7 @@ export class Studio {
 		if (sameRequest && !carry) return;
 		const profileChanged = JSON.stringify(inputs.profile) !== profileBefore;
 		const onScreen = this.session !== null && !profileChanged && this.shown ? ($state.snapshot(this.shown) as Progress) : null;
-		const resume = carry ?? (onScreen && { start: onScreen, locks: $state.snapshot(this.locks) as Lock[], settle: false });
+		const resume = carry ?? (onScreen && { start: onScreen, locks: $state.snapshot(this.locks) as Lock[], then: 'search' as const });
 		this.solver.cancel();
 		this.selectedSlot = resume?.selected ?? null;
 		if (!sameRequest) {
@@ -167,7 +172,8 @@ export class Studio {
 				return;
 			}
 			this.drawShown();
-			this.solve(resume.settle ? { kind: 'settle', start: resume.start } : { kind: 'full', warmStart: resume.start });
+			if (resume.then === 'settle') this.solve({ kind: 'settle', start: resume.start });
+			else this.solve({ kind: 'full', warmStart: resume.then === 'search' ? resume.start : null });
 			return;
 		}
 		this.clearResults();
@@ -434,7 +440,7 @@ export class Studio {
 		};
 		if (added && addedSlot >= 0) locks.push(lockFor(addedSlot, added));
 		if (start) {
-			this.update({ profile }, { start, locks, settle: mode === 'settle', selected });
+			this.update({ profile }, { start, locks, then: mode === 'settle' ? 'settle' : 'search', selected });
 			return;
 		}
 		this.update({ profile });
@@ -449,7 +455,7 @@ export class Studio {
 		if (!profile) throw new Error('Pick EQ software first.');
 		const placement = placePreset(text, $state.snapshot(profile) as typeof profile);
 		const start: Progress = { stage: 'done', cost: 0, filters: placement.filters, offset_db: this.shown?.offset_db ?? 0 };
-		this.update({ profile: placement.profile }, { start, locks: placement.locks, settle: true });
+		this.update({ profile: placement.profile }, { start, locks: placement.locks, then: 'settle' });
 		return placement.warnings;
 	}
 
@@ -463,10 +469,13 @@ export class Studio {
 		this.solveFromScratch();
 	}
 
-	/** A full search with the locks held, for when settling left a worse answer than a fresh
-	 *  start would find. Filters may move a lot. */
+	/** A full search with the locks held and a new seed, so each press can land on a different
+	 *  EQ. The EQ on screen isn't kept as a candidate, or it would win whenever it's the best
+	 *  found so far. The seed shows in the constraints, so an EQ can be found again. */
 	solveFromScratch(): void {
-		this.solve({ kind: 'full', warmStart: this.shown });
+		const seed = Math.floor(Math.random() * SEED_RANGE);
+		const shown = this.shown && ($state.snapshot(this.shown) as Progress);
+		this.update({ seed }, shown ? { start: shown, locks: $state.snapshot(this.locks) as Lock[], then: 'fresh search' } : undefined);
 	}
 
 	private settleFromShown(): void {

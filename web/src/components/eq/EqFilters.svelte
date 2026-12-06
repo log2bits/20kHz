@@ -69,7 +69,7 @@
 		<button bind:this={importButton} onclick={() => (showImport = !showImport)} aria-expanded={showImport}>Import</button>
 	</div>
 	<div class="button-row">
-		<button onclick={() => studio.solveFromScratch()} disabled={!studio.request} title="Search again from scratch, with any pins held. Filters may move a lot.">Re-solve</button>
+		<button onclick={() => studio.solveFromScratch()} disabled={!studio.request} title="Search again from scratch with a new seed, with any pins held. Each press can give a different EQ.">Re-solve</button>
 		<button onclick={() => studio.unlockAll()} disabled={studio.locks.length === 0} title="Let the solver move every filter again">Unpin all</button>
 	</div>
 </Section>
