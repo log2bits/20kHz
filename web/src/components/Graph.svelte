@@ -1,4 +1,6 @@
 <script lang="ts" module>
+	import type { DensityTable } from '../lib/errorDistribution';
+
 	export interface Series {
 		id: string;
 		label: string;
@@ -21,12 +23,12 @@
 		opacity?: number;
 	}
 
-	/** How likely a curve is to be at each level, a normal spread around it at each point. */
+	/** How likely the truth is at each level around a curve, from a table with a column for
+	 *  each of the graph's frequencies. */
 	export interface Density {
 		id: string;
 		center: number[];
-		/** One SD at each point, in dB. */
-		spread: number[];
+		table: DensityTable;
 		color: string;
 		hidden?: boolean;
 		opacity?: number;
@@ -135,10 +137,10 @@
 	const BAND_NAMES_ROW = 18;
 	const BAND_NAMES_GAP = 4;
 	const BAND_OPACITY = 0.2;
-	/** How solid an error shade is on its curve where its SD is 1 dB. Twice as sure is twice as
-	 *  solid and half as wide. */
+	/** How solid an error shade is where the truth is as likely as on the line of a normal
+	 *  spread 1 dB wide. Twice as sure is twice as solid. */
 	const DENSITY_PEAK_AT_ONE_DB = 0.35;
-	const DENSITY_MAX_PEAK = 0.8;
+	const SHADE_SCALE = { solidity: DENSITY_PEAK_AT_ONE_DB * Math.sqrt(2 * Math.PI), maxPeak: 0.8 };
 	/** Lines are drawn this far past the plot's edges at most, so a wild value stays drawable. */
 	const OFF_PLOT_DB = 50;
 	const DEFAULT_LINE_WIDTH = 2.6;
@@ -267,11 +269,12 @@
 			densities: visibleDensities.map((density) => ({
 				xs,
 				centers: density.center.map(onPlot),
-				spreads: density.spread.map((spread) => spread * pixelsPerDb),
-				ink: DENSITY_PEAK_AT_ONE_DB * pixelsPerDb * (density.opacity ?? 1),
-				maxPeak: DENSITY_MAX_PEAK,
+				table: density.table,
+				pixelsPerDb,
 				color: colorOf(density.color),
+				opacity: density.opacity ?? 1,
 			})),
+			shadeScale: SHADE_SCALE,
 			bands: visibleBands.map((band) => ({
 				xs,
 				uppers: band.upper.map(onPlot),

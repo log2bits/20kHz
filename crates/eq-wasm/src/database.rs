@@ -5,7 +5,7 @@
 use eq_core::curve::{Channel, CurveMeta, DeviceKind, Domain, Rig};
 use eq_core::Curve;
 use eq_db::blob::CurveBlob;
-use eq_db::catalog::{self, Catalog, Category, Compensation, DiffuseField, RigConversion, Target, TargetDf};
+use eq_db::catalog::{self, Catalog, Category, Compensation, DiffuseField, RigConversion, Target, TargetDf, ERROR_QUANTILES, ERROR_SHAPES};
 use eq_db::df_guess::DfGuess;
 use eq_db::grid;
 use eq_db::search::SearchIndex;
@@ -104,17 +104,6 @@ struct RigConversionCurve<'a> {
 	entry: &'a RigConversion,
 	/// The dB to add. `curve` is its place in the targets file.
 	points: Curve,
-	/// How far one product's gap is from it, for a measured conversion.
-	#[serde(skip_serializing_if = "Option::is_none")]
-	uncertainty: Option<ErrorModelCurves>,
-}
-
-/// An error model: the whole spread, the part the shapes leave, and the shapes, in dB.
-#[derive(Serialize)]
-struct ErrorModelCurves {
-	total: Curve,
-	leftover: Curve,
-	shapes: Vec<Curve>,
 }
 
 #[derive(Serialize)]
@@ -176,6 +165,12 @@ impl MeasurementDatabase {
 		self.curves.is_some()
 	}
 
+	/// `{shapes, quantiles}`: how a spread target's curves after its whole spread and leftover
+	/// split into error shapes and quantile curves, and the share each quantile curve sits at.
+	pub fn spread_layout(&self) -> String {
+		to_json(&serde_json::json!({ "shapes": ERROR_SHAPES, "quantiles": ERROR_QUANTILES }))
+	}
+
 	/// `{products, measurements, sites, measurers}`
 	pub fn totals(&self) -> String {
 		to_json(&Totals {
@@ -229,11 +224,7 @@ impl MeasurementDatabase {
 			.iter()
 			.map(|entry| {
 				let meta = CurveMeta { name: "Conversion to the B&K 5128".into(), domain: Domain::Compensated, ..Default::default() };
-				let uncertainty = match entry.error {
-					Some(error) => Some(self.error_model(error.first_curve, error.shapes)?),
-					None => None,
-				};
-				Ok(RigConversionCurve { entry, points: self.target_curve(entry.curve, meta)?, uncertainty })
+				Ok(RigConversionCurve { entry, points: self.target_curve(entry.curve, meta)? })
 			})
 			.collect::<JsResult<Vec<_>>>()?;
 		Ok(to_json(&all))
@@ -370,15 +361,6 @@ impl MeasurementDatabase {
 }
 
 impl MeasurementDatabase {
-	fn error_model(&mut self, first_curve: u32, shapes: u32) -> JsResult<ErrorModelCurves> {
-		let meta = |name: &str| CurveMeta { name: name.into(), domain: Domain::Compensated, ..Default::default() };
-		Ok(ErrorModelCurves {
-			total: self.target_curve(first_curve, meta("Error"))?,
-			leftover: self.target_curve(first_curve + 1, meta("Leftover error"))?,
-			shapes: (0..shapes).map(|shape| self.target_curve(first_curve + 2 + shape, meta("Error shape"))).collect::<JsResult<_>>()?,
-		})
-	}
-
 	fn target_curve(&mut self, index: u32, meta: CurveMeta) -> JsResult<Curve> {
 		let values = self.target_curves.curve(index as usize).map_err(fail)?;
 		Ok(Curve { frequencies: grid::frequencies(), values: values.into_iter().map(f64::from).collect(), meta, history: Vec::new() })

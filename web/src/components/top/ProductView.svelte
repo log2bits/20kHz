@@ -35,8 +35,8 @@
 					disabled={averaging}
 					onclick={() => sources.addAverage(detail, detail.measurement_list)}
 					title={toAverage.length < detail.measurements
-						? `Adds the average of the ${toAverage.length} measurements with a DF, shaded by how sure it is. The rest have no DF to compensate them with.`
-						: 'Adds the average of every measurement, shaded by how sure it is'}
+						? `Adds the average of the ${toAverage.length} measurements with a DF, as one line. The rest have no DF to compensate them with.`
+						: 'Adds the average of every measurement, as one line'}
 				>
 					{averaging ? 'Adding' : `Average ${toAverage.length}`}
 				</button>

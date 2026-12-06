@@ -27,10 +27,10 @@ use eq_db::grid::GRID_POINTS;
 use eq_db::similar;
 use rayon::prelude::*;
 
-use eq_db::catalog::{Compensation, ErrorCurves, RigConversion, Target, TargetDf, TargetKind};
-use spread::ErrorModel;
+use eq_db::catalog::{Compensation, RigConversion, Target, TargetDf, TargetKind, ERROR_QUANTILES, ERROR_SHAPES};
 use eq_db::df_guess::GuessOutput;
 use input::Scrape;
+use spread::ErrorModel;
 use targets::TargetCurves;
 
 const DEFAULT_STEP_DB: f32 = 0.2;
@@ -156,7 +156,12 @@ fn run() -> Result<(), String> {
 				spread.measurements,
 				error_report(&spread.error)
 			);
+			eprintln!("  {}", tail_report(spread));
 			let first_curve = push_error(&mut target_curves, &spread.error);
+			assert_eq!(spread.error.shapes.len(), ERROR_SHAPES, "a spread's curves are laid out for every shape");
+			spread.quantiles.iter().for_each(|quantile| {
+				target_curves.push(quantile.clone());
+			});
 			Target {
 				name: format!("{:?} measurement spread", spread.category),
 				kind: TargetKind::Spread,
@@ -245,15 +250,14 @@ fn run() -> Result<(), String> {
 			SPREAD_REPORT_HZ.iter().map(|&hz| format!("{hz} Hz {:+.1}", conversion.gain[eq_db::grid::index_below(hz)])).collect();
 		let basis = if conversion.products == 0 { "the same rig".to_string() } else { format!("{} products", conversion.products) };
 		eprintln!("{:?} {} to {} from {basis}, in dB: {}", conversion.category, name(from), name(to), report.join(", "));
-		if let Some(error) = &conversion.error {
-			eprintln!("  Its error: {}", error_report(error));
-		}
 		let curve = target_curves.push(conversion.gain.clone());
-		let error = conversion
-			.error
-			.as_ref()
-			.map(|error| ErrorCurves { first_curve: push_error(&mut target_curves, error), shapes: error.shapes.len() as u32 });
-		grouped.catalog.rig_conversions.push(RigConversion { category: conversion.category, from, to, curve, products: conversion.products, error });
+		grouped.catalog.rig_conversions.push(RigConversion {
+			category: conversion.category,
+			from,
+			to,
+			curve,
+			products: conversion.products,
+		});
 	}
 	eprintln!(
 		"{} measurements in {} products ({} models), {} peqDB and AutoEQ copies of other sources dropped",
@@ -307,6 +311,29 @@ fn push_error(target_curves: &mut TargetCurves, error: &ErrorModel) -> u32 {
 		target_curves.push(shape.clone());
 	});
 	first_curve
+}
+
+/// How wide the middle 95% and 99% of the real spread are against a normal spread's, at a few
+/// frequencies, to show where its tails are heavier.
+fn tail_report(spread: &spread::Spread) -> String {
+	const NORMAL_SDS: [(f64, f64, f64); 2] = [(0.025, 0.975, 1.96), (0.005, 0.995, 2.576)];
+	let at = |share: f64, point: usize| {
+		let index = ERROR_QUANTILES.iter().position(|&each| (each - share).abs() < 1e-9).expect("the share is one of the quantiles");
+		f64::from(spread.quantiles[index][point])
+	};
+	let report: Vec<String> = SPREAD_REPORT_HZ
+		.iter()
+		.map(|&hz| {
+			let point = eq_db::grid::index_below(hz);
+			let sd = f64::from(spread.error.sd_db[point]);
+			let ratios: Vec<String> = NORMAL_SDS
+				.iter()
+				.map(|&(low, high, sds)| format!("{:.2}", (at(high, point) - at(low, point)) / 2.0 / (sds * sd)))
+				.collect();
+			format!("{hz} Hz {}", ratios.join("/"))
+		})
+		.collect();
+	format!("Middle 95%/99% against a normal spread's width: {}", report.join(", "))
 }
 
 fn error_report(error: &ErrorModel) -> String {

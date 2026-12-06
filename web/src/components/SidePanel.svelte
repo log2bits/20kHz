@@ -12,11 +12,10 @@
 	import type { Sources } from '../lib/sources.svelte';
 	import type { Studio } from '../lib/studio.svelte';
 
-	let { studio, setup, library, sources }: { studio: Studio; setup: Setup; library: Library; sources: Sources } = $props();
-
 	type Tab = 'curves' | 'eq';
+	/** The open tab. The graph shows only the EQ's lines while it's on EQ. */
+	let { studio, setup, library, sources, tab = $bindable('curves') }: { studio: Studio; setup: Setup; library: Library; sources: Sources; tab?: Tab } = $props();
 
-	let tab = $state<Tab>('curves');
 	let showExport = $state(false);
 	let exportButton = $state<HTMLButtonElement | null>(null);
 

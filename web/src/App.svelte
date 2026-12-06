@@ -16,6 +16,7 @@
 	let coreReady = $state(false);
 	let loadFailed = $state('');
 	let draggingFile = $state(false);
+	let sideTab = $state<'curves' | 'eq'>('curves');
 
 	/** Phones and tablets, which have only touch. The app is made for a mouse and a big screen,
 	 *  so they get a note saying so instead. */
@@ -93,12 +94,12 @@
 	<main>
 		<div class="side-slot">
 			{#if coreReady}
-				<SidePanel {studio} {setup} {library} {sources} />
+				<SidePanel {studio} {setup} {library} {sources} bind:tab={sideTab} />
 			{:else}
 				<p class="loading">{loadFailed ? 'The solver failed to load.' : 'Loading the solver...'}</p>
 			{/if}
 		</div>
-		<div class="graph-slot"><GraphPanel {studio} {setup} {library} {eqMode} /></div>
+		<div class="graph-slot"><GraphPanel {studio} {setup} {library} eqMode={eqMode && sideTab === 'eq'} /></div>
 	</main>
 
 

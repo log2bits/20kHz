@@ -256,8 +256,6 @@ export interface RigConversion {
 	/** Products measured both ways it comes from. Zero when both DFs are for the 5128. */
 	products: number;
 	curve: Curve;
-	/** How far one product's gap is from it, on the display grid. Null when it's exact. */
-	uncertainty: CurveError | null;
 }
 
 export interface NamedCurve {

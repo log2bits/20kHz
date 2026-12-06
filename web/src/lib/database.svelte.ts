@@ -111,8 +111,6 @@ export interface DatabaseRigConversion {
 	to: number;
 	products: number;
 	points: Curve;
-	/** How far one product's gap is from it. Missing when it's exact. */
-	uncertainty?: ErrorCurves;
 }
 
 /** A database DF's id in the DF list. One that matches a built-in is the built-in. */
@@ -196,9 +194,13 @@ async function fetchBytes(name: string): Promise<Uint8Array | null> {
 	return new Uint8Array(await response.arrayBuffer());
 }
 
-/** How measurements of one headphone disagree. `total` is the whole spread per frequency, in
- *  dB, for drawing. `error` is the same spread split into shapes, for the solver. */
-
+/** How measurements of one headphone disagree: as an error model for the fit, and as where
+ *  the headphone's average sits against one measurement at each of `shares`, per frequency. */
+export interface DatabaseSpread {
+	error: ErrorCurves;
+	shares: number[];
+	quantiles: Curve[];
+}
 
 /** What a curve looks like and how likely that is, from 0 to 1: raw with a DF from the DF list,
  *  already compensated, or not a measurement at all, like a target or an EQ curve. */
@@ -215,7 +217,7 @@ export class MeasurementDb {
 	/** Targets and bounds. Dev-only ones, which can't ship yet, only show on the dev server. */
 	targets = $state.raw<DatabaseTarget[]>([]);
 	/** How measurements of one headphone disagree, per category. */
-	spreads = $state.raw<Partial<Record<ProductCategory, ErrorCurves>>>({});
+	spreads = $state.raw<Partial<Record<ProductCategory, DatabaseSpread>>>({});
 	/** Every DF the sites publish, each distinct curve once. */
 	diffuseFields = $state.raw<DatabaseDf[]>([]);
 	/** What to add after each DF to read like a 5128, per category. */
@@ -239,10 +241,12 @@ export class MeasurementDb {
 			const targets: DatabaseTarget[] = JSON.parse(this.database.targets());
 			const shipped = targets.filter((target) => import.meta.env.DEV || !target.dev_only);
 			this.targets = shipped.filter((target) => target.kind !== 'spread');
-			const spreads: Partial<Record<ProductCategory, ErrorCurves>> = {};
+			const layout: { shapes: number; quantiles: number[] } = JSON.parse(this.database.spread_layout());
+			const spreads: Partial<Record<ProductCategory, DatabaseSpread>> = {};
 			for (const target of shipped.filter((target) => target.kind === 'spread')) {
-				const [total, leftover, ...shapes] = this.targetCurves(target.target).curves;
-				spreads[target.category] = { total, leftover, shapes };
+				const [total, leftover, ...rest] = this.targetCurves(target.target).curves;
+				const error = { total, leftover, shapes: rest.slice(0, layout.shapes) };
+				spreads[target.category] = { error, shares: layout.quantiles, quantiles: rest.slice(layout.shapes) };
 			}
 			this.spreads = spreads;
 			this.status = 'ready';

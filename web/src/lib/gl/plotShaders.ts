@@ -77,44 +77,42 @@ void main() {
 }`,
 };
 
-/** How likely a curve is to be at each level. A strip around the curve, each corner carrying
- *  the curve's center and SD there, both blended straight across each column. Each pixel is as
- *  dark as the normal spread's density at its distance from the center. Every column holds the
- *  same amount of shade, so a sure stretch is narrow and dark and an unsure one wide and faint,
- *  and the strip reaches out to where the shade can't be seen. */
+/** How likely the truth is at each level around a curve. A strip around the curve that reaches
+ *  as far as the spread does, each corner carrying how far from the curve it is, in dB, and
+ *  which grid point it's at, both blended straight across. Each pixel looks up how solid the
+ *  shade is there in a table of the real spread, one column per grid point. */
 export const DENSITY_SHADERS = {
 	vertex: `#version 300 es
 in float x;
-in float centerIn;
-in float spreadIn;
+in float center;
+in float point;
 in float side;
-uniform float ink;
-uniform float maxPeak;
-uniform float invisible;
-out float y;
-out float center;
-out float spread;
-out float peak;
+uniform float pixelsPerDb;
+uniform float fromDb;
+uniform float toDb;
+out float offsetDb;
+out float pointOut;
 ${TO_CLIP}
 void main() {
-	center = centerIn;
-	spread = max(spreadIn, 0.0001);
-	peak = min(maxPeak, ink / spread);
-	float reach = peak > invisible ? spread * sqrt(2.0 * log(peak / invisible)) : 0.0;
-	y = center + side * reach;
-	gl_Position = clipOf(vec2(x, y));
+	offsetDb = side > 0.0 ? toDb : fromDb;
+	pointOut = point;
+	gl_Position = clipOf(vec2(x, center - offsetDb * pixelsPerDb));
 }`,
 	fragment: `#version 300 es
 precision highp float;
-in float y;
-in float center;
-in float spread;
-in float peak;
+in float offsetDb;
+in float pointOut;
+uniform sampler2D shades;
+uniform float bins;
+uniform float points;
+uniform float fromDb;
+uniform float toDb;
 uniform vec3 color;
+uniform float opacity;
 out vec4 fragmentColor;
 void main() {
-	float sds = (y - center) / spread;
-	float alpha = peak * exp(-0.5 * sds * sds);
+	float level = (offsetDb - fromDb) / (toDb - fromDb) * (bins - 1.0);
+	float alpha = texture(shades, vec2((level + 0.5) / bins, (pointOut + 0.5) / points)).r * opacity;
 	fragmentColor = vec4(color * alpha, alpha);
 }`,
 };

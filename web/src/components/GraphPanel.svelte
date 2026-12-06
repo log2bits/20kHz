@@ -11,12 +11,14 @@
 	import { Tween } from 'svelte/motion';
 	import { cubicOut } from 'svelte/easing';
 	import type { Display, Library, LibraryItem } from '../lib/library.svelte';
+	import { measurementErrorOf } from '../lib/uncertainty';
 	import type { Setup } from '../lib/setup.svelte';
 		import { isIdle, type Studio } from '../lib/studio.svelte';
 	import type { CurveMeta } from '../lib/types';
 
-	/** The graph panel. Comparing, it draws the curves. In EQ mode it adds the EQ's lines and
-	 *  filter handles, and the picked filter's knobs float beside its handle. */
+	/** The graph panel. Comparing, it draws the curves. In EQ mode it draws only the target,
+	 *  the measurement with the EQ on and its error, plus the original if it's switched on, and
+	 *  the filter handles, with the picked filter's knobs floating beside its handle. */
 	let { studio, setup, library, eqMode }: { studio: Studio; setup: Setup; library: Library; eqMode: boolean } = $props();
 
 	/** The graph always shows at least -20 to +20 dB, and only grows past it in whole 5 dB steps
@@ -28,14 +30,14 @@
 	const PLOT_ASPECT_RATIO = 1740 / 927;
 	const RANGE_EASE_MS = 300;
 	const AFTER_ID = 'after';
-	const EQ_ID = 'eq';
 	const SAVE_MENU_WIDTH = 200;
 	let showSave = $state(false);
 	let saveButton = $state<HTMLButtonElement | null>(null);
 
 	let mainPlot = $state<HTMLDivElement | null>(null);
-	/** The EQ's own lines on the main graph that are switched off. The EQ curve starts off. */
-	let hiddenOverlays = $state<Set<string>>(new Set([EQ_ID]));
+	/** The measurement as it was, before the EQ. Off at first, since the EQ view is about where
+	 *  the EQ lands against the target. */
+	let showOriginal = $state(false);
 
 	const report = $derived(studio.report);
 	const curves = $derived(studio.curves);
@@ -84,14 +86,24 @@
 	});
 	const relative = (values: number[]) => subtract(values, reference.current);
 
+	/** In EQ mode, only the target and, when it's on, the original measurement. */
+	const shownInEq = (item: LibraryItem) => item.id === library.eq.targetId || (showOriginal && item.id === library.eq.measurementId);
 	const drawnItems = $derived(
-		placedItems.map(({ item, values, upper, lower }) => ({
-			item,
-			values: relative(values),
-			upper: upper && relative(upper),
-			lower: lower && relative(lower),
-		})),
+		placedItems
+			.filter(({ item }) => !eqMode || shownInEq(item))
+			.map(({ item, values, upper, lower }) => ({
+				item,
+				values: relative(values),
+				upper: upper && relative(upper),
+				lower: lower && relative(lower),
+			})),
 	);
+	/** The measurement with the EQ on, leveled against the target like the target is drawn. */
+	const afterValues = $derived.by(() => {
+		if (!eqMode || !curves || !measurementItem) return null;
+		const after = onDisplayGrid(curves.after);
+		return relative(report ? shift(after, -targetLevel) : after);
+	});
 
 	const mainBands = $derived(
 		drawnItems.flatMap(({ item, upper, lower }): Band[] =>
@@ -99,13 +111,21 @@
 		),
 	);
 
-	/** The EQ's curves and product averages, shaded by how sure they are. */
-	const mainDensities = $derived(
-		drawnItems.flatMap(({ item, values }): Density[] => {
-			const spread = library.errorSpreads.get(item.id);
-			return spread ? [{ id: item.id, center: values, spread, color: library.colorOf(item), hidden: item.display === 'hidden', opacity: opacityOf(item.display) }] : [];
-		}),
-	);
+	/** In EQ mode, where the measurement's error puts the truth around the EQ'd line, and the
+	 *  target's around it when the target is a measurement too. */
+	const mainDensities = $derived.by((): Density[] => {
+		if (!eqMode) return [];
+		const densities: Density[] = [];
+		const measurementError = measurementItem && measurementErrorOf(library, measurementItem, true);
+		if (afterValues && measurementError) densities.push({ id: AFTER_ID, center: afterValues, table: measurementError.densities, color: COLORS.after });
+		const targetDrawn = drawnItems.find(({ item }) => item.id === library.eq.targetId);
+		const targetError = targetDrawn && measurementErrorOf(library, targetDrawn.item, false);
+		if (targetDrawn && targetError) {
+			const { item, values } = targetDrawn;
+			densities.push({ id: item.id, center: values, table: targetError.densities, color: library.colorOf(item), hidden: item.display === 'hidden', opacity: opacityOf(item.display) });
+		}
+		return densities;
+	});
 
 	const mainSeries = $derived.by((): Series[] => {
 		const series: Series[] = drawnItems.map(({ item, values }) => {
@@ -113,21 +133,9 @@
 			const series: Series = { id: item.id, label: item.name, color: library.colorOf(item), values, dashed, width: dashed ? 2.2 : 2.6 };
 			return { ...series, hidden: item.display === 'hidden', opacity: opacityOf(item.display) };
 		});
-		if (!eqMode) return series;
-		if (curves && measurementItem) {
-			const after = onDisplayGrid(curves.after);
-			series.push({ id: AFTER_ID, label: 'After EQ', color: COLORS.after, values: relative(report ? shift(after, -targetLevel) : after), width: 3, hidden: hiddenOverlays.has(AFTER_ID) });
-		}
-		if (curves) series.push({ id: EQ_ID, label: 'EQ', color: COLORS.eq, values: onDisplayGrid(curves.eq), width: 2.4, hidden: hiddenOverlays.has(EQ_ID) });
+		if (afterValues) series.push({ id: AFTER_ID, label: 'After EQ', color: COLORS.after, values: afterValues, width: 3 });
 		return series;
 	});
-
-	function toggleOverlay(id: string) {
-		const next = new Set(hiddenOverlays);
-		if (next.has(id)) next.delete(id);
-		else next.add(id);
-		hiddenOverlays = next;
-	}
 
 	const shownFilters = $derived(eqMode ? (studio.shown?.filters ?? []) : []);
 	const thinLines = $derived(
@@ -209,8 +217,7 @@
 					>
 				{/if}
 				{#if eqMode}
-					<Toggle pressed={!hiddenOverlays.has(AFTER_ID)} title="The measurement with the EQ on" onchange={() => toggleOverlay(AFTER_ID)}>After EQ</Toggle>
-					<Toggle pressed={!hiddenOverlays.has(EQ_ID)} title="The EQ's own curve" onchange={() => toggleOverlay(EQ_ID)}>EQ curve</Toggle>
+					<Toggle pressed={showOriginal} title="The measurement as it was, before the EQ" onchange={(on) => (showOriginal = on)}>Original</Toggle>
 				{/if}
 				{#if flatItem}
 					<Toggle pressed title="Back to drawing every curve as measured" onchange={() => library.toggleFlat(flatItem.id)}>Flat <span class="keep-case">c{flatItem.tag}</span></Toggle>

@@ -6,6 +6,9 @@
 //! an error covariance: the per-frequency spread, and the few shapes most of it comes in.
 //! That's what nobody can pin down for one listener, so an EQ shouldn't chase it.
 //!
+//! The spread isn't normal. Most measurements agree closely and a few miss by a lot, so it
+//! also comes as quantiles at each frequency, which give its real shape.
+//!
 //! Level is arbitrary, so each curve is leveled before comparing. Pinning curves to one
 //! frequency or band would make the error look small there and nowhere else. Instead each
 //! curve is leveled by its mean over the whole range, weighted by how steady each frequency
@@ -14,7 +17,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use eq_db::catalog::{Category, ERROR_SHAPES};
+use eq_db::catalog::{Category, ERROR_QUANTILES, ERROR_SHAPES};
 use eq_db::grid::GRID_POINTS;
 
 use crate::compensation::Measured;
@@ -48,25 +51,12 @@ pub struct ErrorModel {
 	pub explained: f64,
 }
 
-impl ErrorModel {
-	/// The covariance it stands for: the shapes' outer products plus the leftover's variance.
-	pub fn covariance(&self) -> Vec<Vec<f64>> {
-		let mut covariance = vec![vec![0.0; GRID_POINTS]; GRID_POINTS];
-		for shape in &self.shapes {
-			for (i, row) in covariance.iter_mut().enumerate() {
-				row.iter_mut().zip(shape).for_each(|(cell, value)| *cell += f64::from(shape[i]) * f64::from(*value));
-			}
-		}
-		for (i, leftover) in self.leftover_db.iter().enumerate() {
-			covariance[i][i] += f64::from(leftover * leftover);
-		}
-		covariance
-	}
-}
-
 pub struct Spread {
 	pub category: Category,
 	pub error: ErrorModel,
+	/// Where the headphone's average sits against one measurement, in dB, at each share in
+	/// `ERROR_QUANTILES`. Each is a curve on the grid.
+	pub quantiles: Vec<Vec<f32>>,
 	pub products: usize,
 	pub measurements: usize,
 }
@@ -116,12 +106,48 @@ fn spread_of(category: Category, products: &[Vec<Vec<f64>>]) -> Spread {
 		});
 		variance = mean_square(&deviations);
 	}
-	Spread { category, error: error_model(&covariance_of(&deviations)), products: products.len(), measurements: deviations.len() }
+	Spread {
+		category,
+		error: error_model(&covariance_of(&deviations)),
+		quantiles: quantiles_of(&deviations),
+		products: products.len(),
+		measurements: deviations.len(),
+	}
 }
 
-/// The top shapes of a covariance, with what they leave on the diagonal as leftover. Only
-/// the positive part counts, for a covariance that had another one taken off it.
-pub fn error_model(covariance: &[Vec<f64>]) -> ErrorModel {
+/// At each frequency, where the truth sits against a measurement, the opposite of how far the
+/// measurement sits from the truth, at each share. Each curve is smoothed like the leftover,
+/// since the far tails rest on only a few measurements.
+fn quantiles_of(deviations: &[Vec<f64>]) -> Vec<Vec<f32>> {
+	let sorted: Vec<Vec<f64>> = (0..GRID_POINTS)
+		.map(|point| {
+			let mut values: Vec<f64> = deviations.iter().map(|deviation| -deviation[point]).collect();
+			values.sort_by(f64::total_cmp);
+			values
+		})
+		.collect();
+	ERROR_QUANTILES
+		.iter()
+		.map(|&share| {
+			let curve: Vec<f64> = sorted.iter().map(|values| quantile(values, share)).collect();
+			smoothed(&curve).iter().map(|&value| value as f32).collect()
+		})
+		.collect()
+}
+
+/// The value `share` of the way through sorted `values`, between the two nearest.
+fn quantile(values: &[f64], share: f64) -> f64 {
+	if values.is_empty() {
+		return 0.0;
+	}
+	let position = share * (values.len() - 1) as f64;
+	let below = position.floor() as usize;
+	let above = (below + 1).min(values.len() - 1);
+	values[below] + (position - below as f64) * (values[above] - values[below])
+}
+
+/// The top shapes of a covariance, with what they leave on the diagonal as leftover.
+fn error_model(covariance: &[Vec<f64>]) -> ErrorModel {
 	let variance: Vec<f64> = (0..GRID_POINTS).map(|point| covariance[point][point].max(0.0)).collect();
 	let shapes = top_shapes(covariance, ERROR_SHAPES);
 	let explained_by_shapes: Vec<f64> =
@@ -162,7 +188,7 @@ fn mean_square(deviations: &[Vec<f64>]) -> Vec<f64> {
 	(0..GRID_POINTS).map(|point| deviations.iter().map(|deviation| deviation[point] * deviation[point]).sum::<f64>() / count).collect()
 }
 
-pub fn covariance_of(deviations: &[Vec<f64>]) -> Vec<Vec<f64>> {
+fn covariance_of(deviations: &[Vec<f64>]) -> Vec<Vec<f64>> {
 	let count = deviations.len().max(1) as f64;
 	let mut covariance = vec![vec![0.0; GRID_POINTS]; GRID_POINTS];
 	for deviation in deviations {
@@ -216,6 +242,12 @@ mod tests {
 		let expected = 2.0 * 2f32.sqrt();
 		assert!((found[0].error.sd_db[GRID_POINTS - 1] - expected).abs() < 0.05, "{}", found[0].error.sd_db[GRID_POINTS - 1]);
 		assert!(found[0].error.explained > 0.95, "one shape explains it all");
+		// Half the measurements sit 2 sqrt(2) dB above their average up high and half below,
+		// so the truth is as far the other way for each, and the middle quantile is near 0.
+		let quantiles = &found[0].quantiles;
+		assert_eq!(quantiles.len(), ERROR_QUANTILES.len());
+		assert!((quantiles[0][GRID_POINTS - 1] + expected).abs() < 0.05, "{}", quantiles[0][GRID_POINTS - 1]);
+		assert!((quantiles[ERROR_QUANTILES.len() - 1][GRID_POINTS - 1] - expected).abs() < 0.05);
 		assert!(spreads(&measured[..2], &product_of[..2], &measurement_df[..2], &field_curves).is_empty(), "one product is too few");
 	}
 }

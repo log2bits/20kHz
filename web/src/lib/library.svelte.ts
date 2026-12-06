@@ -12,9 +12,7 @@ import type { Inputs } from './request';
 import type { Setup } from './setup.svelte';
 import type { Studio } from './studio.svelte';
 import type { DfStatus } from './database.svelte';
-import type { CurveError } from './curveError';
-import { errorOf, missError } from './uncertainty';
-import { addErrors, scaleError, sdsCovering } from './curveError';
+import { fitError, measurementErrorOf, missError, type MeasurementError } from './uncertainty';
 import type { Curve, CurveMeta, DeviceKind, RigConversion } from './types';
 
 export const NO_COMPENSATION = 'none';
@@ -47,8 +45,6 @@ interface ItemCommon {
 	measured: boolean;
 	/** For a product's average, what it was made from. */
 	average: AverageOf | null;
-	/** For a guessed DF, everything the guesser thought it might be, the pick included. */
-	dfGuesses: DfGuessShare[];
 	smoothing: Smoothing;
 	/** Shifted so it averages 0 dB from 200 Hz to 2 kHz, to line up with the others. */
 	leveled: boolean;
@@ -64,18 +60,8 @@ interface ItemCommon {
 /** What a product's average was made from. */
 export interface AverageOf {
 	measurements: number;
-	/** How many sites measured it, each independently of the others. */
-	sites: number;
 	/** How many of the measurements were converted to the 5128 after each DF. */
 	converted: { df: string; count: number }[];
-	/** How far the measurements spread around the average at each point of the display grid,
-	 *  one sample SD in dB. */
-	scatter: number[];
-}
-/** One thing the DF guesser thought a curve might take off, NO_COMPENSATION for nothing. */
-export interface DfGuessShare {
-	df: string;
-	probability: number;
 }
 export interface SourceLink {
 	/** Who published it, like the site's name. */
@@ -160,7 +146,7 @@ export class Library {
 	items = $state<LibraryItem[]>([]);
 	eq = $state<EqChoice>({ measurementId: null, targetId: null, errorCoverage: DEFAULT_ERROR_COVERAGE });
 	/** How unsure one measurement of a headphone is, per category, from the database. */
-	measurementErrors = $state.raw<Partial<Record<SpreadCategory, CurveError>>>({});
+	measurementErrors = $state.raw<Partial<Record<SpreadCategory, MeasurementError>>>({});
 	/** The curve drawn as 0 dB, with every other curve shown relative to it. */
 	flatId = $state<string | null>(null);
 	/** The item whose settings are open, if any. */
@@ -176,22 +162,6 @@ export class Library {
 	readonly colors = $derived.by(() => {
 		const lines = this.items.filter((item) => item.kind !== 'bounds').map((item) => ({ id: item.id, values: this.drawn.get(item.id)?.values ?? NO_VALUES }));
 		return colorsByStart(lines);
-	});
-	/** One SD of each curve's error as drawn, by id: the EQ's measurement and target, which the
-	 *  fit allows for, and every product average. */
-	readonly errorSpreads = $derived.by(() => {
-		const spreads = new Map<string, number[]>();
-		const shown: [LibraryItem | undefined, boolean][] = [
-			[this.measurement, true],
-			[this.target, false],
-		];
-		for (const item of this.items) if (item.average) shown.push([item, false]);
-		for (const [item, asMeasurement] of shown) {
-			if (!item || !isLine(item) || spreads.has(item.id)) continue;
-			const error = errorOf(this, item, asMeasurement);
-			if (error) spreads.set(item.id, error.total);
-		}
-		return spreads;
 	});
 	private nextTag = 1;
 
@@ -365,7 +335,6 @@ export class Library {
 			convert: true,
 			measured: false,
 			average: null,
-			dfGuesses: [],
 			smoothing: fields.kind === 'expression' ? 0 : DEFAULT_SMOOTHING,
 			leveled: true,
 			adjust: { ...NO_ADJUSTMENTS },
@@ -470,15 +439,6 @@ export class Library {
 		this.flatId = this.flatId === id ? null : id;
 	}
 
-	/** The measurement's error and the goal's together, as many SDs as cover the chosen share
-	 *  of it, or null when the fit is exact. */
-	private missError(measurement: LineItem | undefined, goal: LibraryItem | undefined): CurveError | null {
-		if (this.eq.errorCoverage <= 0) return null;
-		const parts = [measurement && errorOf(this, measurement, true), goal && errorOf(this, goal, false)];
-		const error = addErrors(parts.filter((part): part is CurveError => !!part));
-		return error && scaleError(error, sdsCovering(this.eq.errorCoverage));
-	}
-
 	/** Hands the EQ's picks to the solver. */
 	sync(): void {
 		const measurement = this.measurement;
@@ -492,7 +452,8 @@ export class Library {
 			target: null,
 			goalDf: goal ? snapshot(this.dfCurve(goal)) : null,
 		};
-		const error = this.missError(measurement, goal);
+		const errors = [measurement ? measurementErrorOf(this, measurement, true) : null, goal ? measurementErrorOf(this, goal, false) : null];
+		const error = fitError(errors, this.eq.errorCoverage);
 		change.missError = error ? missError(error) : null;
 		if (goal?.kind === 'bounds') {
 			const upper = snapshot(withAdjustments(goal.upper.curve, goal.adjust))!;

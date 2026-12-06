@@ -4,6 +4,7 @@
 
 import { DENSITY_SHADERS, FILL_SHADERS, LAYER_SHADERS, LINE_SHADERS } from './plotShaders';
 import { compiled, type Program } from './program';
+import type { DensityTable } from '../errorDistribution';
 
 /** Red, green and blue, 0 to 1. */
 export type Rgb = [number, number, number];
@@ -24,33 +25,39 @@ export interface PlotBand {
 	color: Rgb;
 	opacity: number;
 }
+/** How likely the truth is at each level around a line, from a table with a point for each x. */
 export interface PlotDensity {
 	xs: number[];
 	centers: number[];
-	/** One SD at each point. */
-	spreads: number[];
-	/** How much shade each column holds: how solid it is on the line times its SD. */
-	ink: number;
-	/** The most solid a very sure stretch gets, so it never hides its line. */
-	maxPeak: number;
+	table: DensityTable;
+	pixelsPerDb: number;
 	color: Rgb;
+	opacity: number;
+}
+/** How a density turns into shade. The same for every table, so each table's shade is worked
+ *  out once. */
+export interface ShadeScale {
+	/** How solid the shade is per unit of density, per dB. */
+	solidity: number;
+	/** The most solid it gets, so it never hides its line. */
+	maxPeak: number;
 }
 export interface PlotScene {
 	/** The plot's size in CSS pixels. */
 	width: number;
 	height: number;
 	densities: PlotDensity[];
+	shadeScale: ShadeScale;
 	bands: PlotBand[];
 	lines: PlotLine[];
 }
 
 const DASH_ON_PX = 8;
 const DASH_OFF_PX = 5;
-/** Below half a step of an 8-bit channel, a shade can't be seen, so its strip stops there. */
-const INVISIBLE = 0.5 / 255;
+const OPAQUE = 255;
 /** A segment's start and end, then how far along the line it starts. */
 const FLOATS_PER_SEGMENT = 5;
-/** x, center, SD and which side. */
+/** x, center, grid point and which side. */
 const FLOATS_PER_DENSITY_CORNER = 4;
 const FLOATS_PER_POINT = 2;
 const BYTES_PER_FLOAT = 4;
@@ -77,6 +84,8 @@ export class PlotRenderer {
 	private readonly layerShape: WebGLVertexArrayObject;
 	/** Where a faint line is drawn alone before it's laid over the plot. */
 	private layerTarget: { framebuffer: WebGLFramebuffer; texture: WebGLTexture; width: number; height: number } | null = null;
+	/** Each density table's shade, uploaded once. */
+	private shades = new WeakMap<DensityTable, WebGLTexture>();
 
 	/** Null when the browser has no WebGL 2. */
 	static on(canvas: HTMLCanvasElement): PlotRenderer | null {
@@ -101,7 +110,7 @@ export class PlotRenderer {
 		this.densityShape = gl.createVertexArray();
 		gl.bindVertexArray(this.densityShape);
 		gl.bindBuffer(gl.ARRAY_BUFFER, this.stripBuffer);
-		['x', 'centerIn', 'spreadIn', 'side'].forEach((name, index) => this.pointer(this.density.attribute(name), 1, FLOATS_PER_DENSITY_CORNER, index));
+		['x', 'center', 'point', 'side'].forEach((name, index) => this.pointer(this.density.attribute(name), 1, FLOATS_PER_DENSITY_CORNER, index));
 
 		this.lineShape = gl.createVertexArray();
 		gl.bindVertexArray(this.lineShape);
@@ -128,25 +137,48 @@ export class PlotRenderer {
 		gl.enable(gl.BLEND);
 		gl.blendEquation(gl.FUNC_ADD);
 		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-		for (const density of scene.densities) this.drawDensity(scene, density);
+		for (const density of scene.densities) this.drawDensity(scene, density, scene.shadeScale);
 		for (const band of scene.bands) this.drawBand(scene, band);
 		for (const line of scene.lines) this.drawLine(scene, line);
 	}
 
-	private drawDensity(scene: PlotScene, density: PlotDensity): void {
+	private drawDensity(scene: PlotScene, density: PlotDensity, scale: ShadeScale): void {
 		const { gl, density: program } = this;
-		const { xs, centers, spreads } = density;
-		const strips = stripsOf(xs.length, FLOATS_PER_DENSITY_CORNER, (index) => {
-			const finite = Number.isFinite(centers[index]) && Number.isFinite(spreads[index]) && spreads[index] > 0;
-			return finite ? [xs[index], centers[index], spreads[index], -1, xs[index], centers[index], spreads[index], 1] : null;
-		});
+		const { xs, centers, table } = density;
+		const strips = stripsOf(xs.length, FLOATS_PER_DENSITY_CORNER, (index) =>
+			Number.isFinite(centers[index]) ? [xs[index], centers[index], index, -1, xs[index], centers[index], index, 1] : null,
+		);
 		gl.useProgram(program.program);
 		gl.uniform2f(program.uniform('size'), scene.width, scene.height);
-		gl.uniform1f(program.uniform('ink'), density.ink);
-		gl.uniform1f(program.uniform('maxPeak'), density.maxPeak);
-		gl.uniform1f(program.uniform('invisible'), INVISIBLE);
+		gl.uniform1f(program.uniform('pixelsPerDb'), density.pixelsPerDb);
+		gl.uniform1f(program.uniform('fromDb'), table.fromDb);
+		gl.uniform1f(program.uniform('toDb'), table.toDb);
+		gl.uniform1f(program.uniform('bins'), table.bins);
+		gl.uniform1f(program.uniform('points'), table.points);
 		gl.uniform3fv(program.uniform('color'), density.color);
+		gl.uniform1f(program.uniform('opacity'), density.opacity);
+		gl.activeTexture(gl.TEXTURE0);
+		gl.bindTexture(gl.TEXTURE_2D, this.shadeOf(table, scale));
+		gl.uniform1i(program.uniform('shades'), 0);
 		this.drawStrips(this.densityShape, strips);
+	}
+
+	/** A table's shade as a texture, a row per grid point and a column per level. */
+	private shadeOf(table: DensityTable, scale: ShadeScale): WebGLTexture {
+		const { gl } = this;
+		const found = this.shades.get(table);
+		if (found) return found;
+		const alphas = Uint8Array.from(table.density, (density) => Math.round(Math.min(scale.maxPeak, scale.solidity * density) * OPAQUE));
+		const texture = gl.createTexture();
+		gl.bindTexture(gl.TEXTURE_2D, texture);
+		gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+		gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, table.bins, table.points, 0, gl.RED, gl.UNSIGNED_BYTE, alphas);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+		this.shades.set(table, texture);
+		return texture;
 	}
 
 	private drawBand(scene: PlotScene, band: PlotBand): void {
