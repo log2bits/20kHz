@@ -2,5 +2,7 @@
 	"name": "Logitech G Hub",
 	"sample_rate": 48000,
 	"preamp": false,
+	"volume": "keep_volume",
+	"notes": "10 peaks and no preamp. The volume starts at keep the same, so the filters average 0 dB and the headset doesn't get quieter.",
 	"slots": { "count": 10, "type": "peak", "fc": [20, 20000], "gain": [-6, 6], "q": [0.2, 6] }
 }
