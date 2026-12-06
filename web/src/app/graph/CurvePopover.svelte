@@ -9,6 +9,7 @@
 	import { NO_COMPENSATION, SMOOTHING_CHOICES, type CurveItem, type Display, type Library, type LibraryItem } from '../../lib/library.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
 	import type { NamedCurve } from '../../lib/types';
+	import { deviceMode } from '../../lib/deviceMode.svelte';
 
 	const PERCENT = 100;
 	const SHOW_CHOICES: { value: Display; label: string }[] = [
@@ -84,7 +85,7 @@
 	<span class="check"><input type="checkbox" checked={library.flatId === item.id} onchange={() => library.toggleFlat(item.id)} />Others relative to this</span>
 </label>
 
-{#if item.kind === 'curve'}
+{#if item.kind === 'curve' && deviceMode.current !== 'raw'}
 	<div class="advanced">
 		<div class="field">
 			<span class="label">DF</span>

@@ -12,15 +12,16 @@
 	import type { Library } from '../../lib/library.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
 	import type { Preview } from './preview.svelte';
+	import type { Workspaces } from '../../lib/workspaces.svelte';
 
 	const PLACEHOLDERS = {
 		headphones: 'Search headphones, brands, targets',
 		iem: 'Search in-ears, brands, targets',
-		speakers: 'Search targets',
+		raw: 'Search targets',
 	};
 	const MODE_NOUNS = { headphones: 'headphones', iem: 'in-ear' };
 
-	let { library, sources, preview }: { library: Library; sources: Sources; preview: Preview } = $props();
+	let { library, sources, preview, workspaces }: { library: Library; sources: Sources; preview: Preview; workspaces: Workspaces } = $props();
 
 	let query = $state('');
 	/** A query whose switch prompt was turned down, so it stays hidden for that query. */
@@ -47,12 +48,12 @@
 
 <aside class="dock" aria-label="Library">
 	<div class="top">
-		<ModeSwitch />
+		<ModeSwitch onswitch={(mode) => workspaces.switchTo(mode)} />
 		<SearchField bind:query placeholder={PLACEHOLDERS[deviceMode.current]} />
 	</div>
 	<div class="results" role="list" onpointerleave={() => preview.clear()}>
 		{#if prompt}
-			<SwitchPrompt match={prompt} query={query.trim()} onstay={() => (stayedFor = text)} />
+			<SwitchPrompt match={prompt} query={query.trim()} onswitch={(mode) => workspaces.switchTo(mode)} onstay={() => (stayedFor = text)} />
 		{/if}
 		{#if !ready && deviceKind}
 			<p class="note">{database.status === 'loading' ? 'Loading the database...' : "The measurement database didn't load."}</p>
@@ -60,8 +61,8 @@
 		{#each groups as group (group.brand)}
 			<BrandGroupView {group} {browsing} deviceKind={deviceKind!} {database} {library} {sources} {preview} />
 		{/each}
-		{#if alsoFound && alsoFound.mode !== 'speakers'}
-			<button class="also text-button" onclick={() => deviceMode.set(alsoFound.mode)}>
+		{#if alsoFound && alsoFound.mode !== 'raw'}
+			<button class="also text-button" onclick={() => workspaces.switchTo(alsoFound.mode)}>
 				Also {alsoFound.count} {MODE_NOUNS[alsoFound.mode]} matches. Switch to {MODE_NOUNS[alsoFound.mode]}
 			</button>
 		{/if}
@@ -75,7 +76,7 @@
 			<p class="note">Nothing matches "{query.trim()}".</p>
 		{/if}
 		{#if browsing && !deviceKind}
-			<p class="note">Speakers use your own files. Drop one on the graph, or search for a target.</p>
+			<p class="note">Raw is for speakers and anything else from your own files, drawn as they are with no DF. Drop a file on the graph, or search for a target.</p>
 		{/if}
 	</div>
 </aside>

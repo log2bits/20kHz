@@ -12,6 +12,7 @@
 	import { CUSTOM_PROFILE, Setup } from '../lib/setup.svelte';
 	import { Studio } from '../lib/studio.svelte';
 	import { deviceMode } from '../lib/deviceMode.svelte';
+	import { Workspaces } from '../lib/workspaces.svelte';
 	import { untrack } from 'svelte';
 
 	const studio = new Studio();
@@ -19,6 +20,7 @@
 	const library = new Library(studio, setup);
 	const sources = new Sources(library, setup);
 	const preview = new Preview(sources);
+	const workspaces = new Workspaces(library, sources);
 
 	let workspace = $state<Workspace>('compare');
 	let loadFailed = $state('');
@@ -35,9 +37,8 @@
 		.catch((error) => (loadFailed = String(error)));
 
 	$effect(() => {
-		// The mode's preference bounds go on the graph once the database is in.
-		const category = deviceMode.category;
-		if (sources.database.status === 'ready') untrack(() => sources.showPreferenceBounds(category));
+		// The first mode's preference bounds go on the graph once the database is in.
+		if (sources.database.status === 'ready') untrack(() => workspaces.start());
 	});
 
 	$effect(() => {
@@ -76,7 +77,7 @@
 	<Header bind:workspace />
 	<div class="body">
 		{#if workspace === 'compare'}
-			<LibraryDock {library} {sources} {preview} />
+			<LibraryDock {library} {sources} {preview} {workspaces} />
 			<CompareView {library} {sources} {preview} compensations={setup.compensations} />
 		{:else}
 			<p class="not-yet">

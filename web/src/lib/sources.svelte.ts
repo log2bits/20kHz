@@ -69,19 +69,19 @@ export class Sources {
 	) {}
 
 	/** The likeliest DF for a curve item, from the shape of its raw curve. Null until the
-	 *  database loads, and for speakers. */
+	 *  database loads, and in raw mode. */
 	guessDf(item: LibraryItem): DfGuess | null {
 		return this.dfGuesses(item)[0] ?? null;
 	}
 
-	/** Every guess for a curve item, likeliest first. Empty until the database loads, and for speakers. */
+	/** Every guess for a curve item, likeliest first. Empty until the database loads, and in raw mode. */
 	dfGuesses(item: LibraryItem): DfGuess[] {
 		if (item.kind !== 'curve' || this.database.status !== 'ready' || !deviceMode.deviceKind) return [];
 		return this.guessesFor(item.source.curve);
 	}
 
 	/** The likeliest DF for an uploaded curve, as the device mode's kind of headphone, or null
-	 *  for speakers, when the database isn't loaded or it doesn't look like a measurement. */
+	 *  in raw mode, when the database isn't loaded or it doesn't look like a measurement. */
 	private guessUpload(curve: Curve): Pick<NewItem & { kind: 'curve' }, 'df' | 'dfStatus'> | null {
 		const category = deviceMode.category;
 		if (this.database.status !== 'ready' || !category) return null;
@@ -106,6 +106,13 @@ export class Sources {
 		if (previous === this.preferenceBoundsId) return;
 		const shown = this.library.items.find((item) => previous !== null && item.catalogId === previous);
 		if (shown) this.library.remove(shown.id);
+		if (entry && !this.library.isAdded(entry.id)) void this.addEntry(entry);
+	}
+
+	/** Puts the preference bounds for `category` on the graph, unless they're on it already. */
+	addPreferenceBounds(category: ProductCategory): void {
+		const bounds = this.database.targets.find((target) => target.kind === 'bounds' && target.category === category);
+		const entry = bounds && this.searchEntries.find((each) => each.databaseTarget === bounds.target);
 		if (entry && !this.library.isAdded(entry.id)) void this.addEntry(entry);
 	}
 
@@ -148,13 +155,19 @@ export class Sources {
 		});
 	}
 
-	/** Runs `work` with `id` marked as loading. A failure goes to the library's error line. */
-	private async fetching<T>(id: string, label: string, work: () => Promise<T>): Promise<T | undefined> {
+	/** Runs `work` with `id` marked as loading. A failure goes to the library's error line. Work
+	 *  adds through the `add` it's handed, which drops the curve if the mode changed while it
+	 *  loaded, so a curve only lands in the workspace it was asked for in. */
+	private async fetching<T>(id: string, label: string, work: (add: (item: NewItem) => void) => Promise<T>): Promise<T | undefined> {
 		if (this.loading.includes(id)) return undefined;
+		const mode = deviceMode.current;
+		const add = (item: NewItem) => {
+			if (deviceMode.current === mode) this.library.add(item);
+		};
 		this.library.error = '';
 		this.loading = [...this.loading, id];
 		try {
-			return await work();
+			return await work(add);
 		} catch (error) {
 			this.library.error = `${label}: ${errorText(error)}`;
 			return undefined;
@@ -201,7 +214,7 @@ export class Sources {
 
 	/** Adds a search result, with its DF picked and its source credited. */
 	async addEntry(entry: CatalogEntry): Promise<void> {
-		await this.fetching(entry.id, entry.name, async () => {
+		await this.fetching(entry.id, entry.name, async (add) => {
 			const credited = (loaded: LoadedCurve): LoadedCurve => {
 				const meta = loaded.curve.meta;
 				Object.assign(meta, { name: entry.name, source: entry.source ?? meta.source, measurer: entry.measurer ?? meta.measurer });
@@ -210,25 +223,27 @@ export class Sources {
 				return loaded;
 			};
 			const link = entry.url ? { label: entry.source ?? entry.name, url: entry.url } : null;
-			const fromEntry = { name: entry.name, catalogId: entry.id, df: entry.df ?? NO_COMPENSATION, link };
+			// Raw takes no DF off anything.
+			const df = deviceMode.current === 'raw' ? NO_COMPENSATION : (entry.df ?? NO_COMPENSATION);
+			const fromEntry = { name: entry.name, catalogId: entry.id, df, link };
 			if (entry.databaseTarget !== undefined) {
 				const { curves, df } = this.database.targetCurves(entry.databaseTarget);
 				const loaded = curves.map((curve) => credited({ curve, note: entry.source ?? '', warnings: [] }));
 				const target = this.database.targets.find((target) => target.target === entry.databaseTarget);
 				const dfOrNone = df ?? NO_COMPENSATION;
 				const fromDatabase = { ...fromEntry, df: dfOrNone, dfStatus: target ? { ...targetDfStatus(target), df: dfOrNone } : null };
-				if (entry.kind === 'bounds') this.library.add({ ...fromDatabase, kind: 'bounds', upper: loaded[0], lower: loaded[1] });
-				else this.library.add({ ...fromDatabase, kind: 'curve', source: loaded[0] });
+				if (entry.kind === 'bounds') add({ ...fromDatabase, kind: 'bounds', upper: loaded[0], lower: loaded[1] });
+				else add({ ...fromDatabase, kind: 'curve', source: loaded[0] });
 			} else if (entry.kind === 'bounds') {
 				const [upper, lower] = await Promise.all([fetchCurve([entry.upper!]), fetchCurve([entry.lower!])]);
-				this.library.add({ ...fromEntry, kind: 'bounds', upper: credited(upper), lower: credited(lower) });
+				add({ ...fromEntry, kind: 'bounds', upper: credited(upper), lower: credited(lower) });
 			} else if (entry.kind === 'compensation') {
 				const compensation = this.setup.compensations.find((compensation) => compensation.id === entry.compensationId);
 				if (!compensation) throw new Error(`${entry.name} isn't in the DF list`);
 				const source = { curve: structuredClone($state.snapshot(compensation.curve)) as Curve, note: compensation.note ?? '', warnings: [] };
-				this.library.add({ name: entry.name, catalogId: entry.id, kind: 'curve', source: credited(source) });
+				add({ name: entry.name, catalogId: entry.id, kind: 'curve', source: credited(source) });
 			} else {
-				this.library.add({ ...fromEntry, kind: 'curve', source: credited(await fetchCurve(entry.files ?? [])) });
+				add({ ...fromEntry, kind: 'curve', source: credited(await fetchCurve(entry.files ?? [])) });
 			}
 		});
 	}
@@ -262,14 +277,14 @@ export class Sources {
 	async addMeasurement(product: ProductSummary, info: MeasurementInfo): Promise<void> {
 		const id = databaseEntryId(info.measurement);
 		if (this.library.isAdded(id)) return;
-		await this.fetching(id, productName(product), async () => this.library.add(await this.measurementItem(product, info)));
+		await this.fetching(id, productName(product), async (add) => add(await this.measurementItem(product, info)));
 	}
 
 	/** A product's measurements as one curve, their average. Each comes off by its own DF,
 	 *  converted to the 5128 when that's on, and is leveled first, so rigs and loudness line up. */
 	async addAverage(product: ProductSummary, measurements: MeasurementInfo[]): Promise<void> {
 		const name = productName(product);
-		await this.fetching(`average-${product.product}`, name, async () => {
+		await this.fetching(`average-${product.product}`, name, async (add) => {
 			const used = averageable(measurements);
 			const curves = await Promise.all(used.map((info) => this.measurementCurve(info, name)));
 			const convert = this.library.convertToReference;
@@ -282,7 +297,7 @@ export class Sources {
 			const convertedNote = convertedDfs.length ? `, ${convertedDfs.length} of them converted to the B&K 5128` : '';
 			const note = `The average of ${plural(used.length, 'measurement')}, each with its own DF off${convertedNote}`;
 			const source: LoadedCurve = { curve: { frequencies: [...DISPLAY_GRID], values: average, meta, history: [] }, note, warnings: [] };
-			this.library.add({ kind: 'curve', name: `${name}, ${plural(used.length, 'measurement')}`, source, df: NO_COMPENSATION, average: { measurements: used.length, sites: new Set(used.map((info) => info.site)).size, converted, inReference } });
+			add({ kind: 'curve', name: `${name}, ${plural(used.length, 'measurement')}`, source, df: NO_COMPENSATION, average: { measurements: used.length, sites: new Set(used.map((info) => info.site)).size, converted, inReference } });
 		});
 	}
 

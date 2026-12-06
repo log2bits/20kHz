@@ -4,10 +4,12 @@
 	import { DEVICE_MODE_CHOICES, deviceMode, type DeviceMode } from '../../lib/deviceMode.svelte';
 	import type { DeviceIconName } from '../ui/icons';
 
-	const MODE_ICONS: Record<DeviceMode, DeviceIconName> = { headphones: 'headphones', iem: 'inEar', speakers: 'speakers' };
+	const MODE_ICONS: Record<DeviceMode, DeviceIconName> = { headphones: 'headphones', iem: 'inEar', raw: 'speakers' };
 	/** Headphones first, since most people start there. */
-	const ORDER: DeviceMode[] = ['headphones', 'iem', 'speakers'];
+	const ORDER: DeviceMode[] = ['headphones', 'iem', 'raw'];
 	const choices = ORDER.map((mode) => DEVICE_MODE_CHOICES.find((choice) => choice.value === mode)!);
+
+	let { onswitch }: { onswitch: (mode: DeviceMode) => void } = $props();
 </script>
 
 <div class="mode-switch" role="radiogroup" aria-label="What you're listening on">
@@ -17,7 +19,7 @@
 			aria-checked={deviceMode.current === choice.value}
 			class:on={deviceMode.current === choice.value}
 			title={choice.title}
-			onclick={() => deviceMode.set(choice.value)}
+			onclick={() => onswitch(choice.value)}
 		>
 			<Icon name={MODE_ICONS[choice.value]} device size={20} />
 			{choice.label}

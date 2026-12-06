@@ -120,6 +120,18 @@ export interface EqChoice {
 
 type SpreadCategory = 'iem' | 'headphones';
 
+/** Everything about the curves on the graph that a workspace keeps while another is shown. */
+export interface LibraryState {
+	items: LibraryItem[];
+	eq: EqChoice;
+	flatId: string | null;
+	selectedId: string | null;
+}
+
+export function emptyLibrary(): LibraryState {
+	return { items: [], eq: { measurementId: null, targetId: null, estimate: true }, flatId: null, selectedId: null };
+}
+
 /** Spreads and rig conversions come per IEMs or everything that sits on the pinna. */
 function categoryOf(kind: DeviceKind): SpreadCategory {
 	return kind === 'iem' ? 'iem' : 'headphones';
@@ -511,6 +523,22 @@ export class Library {
 	/** Makes a curve the flat reference, or turns that off when it already is. */
 	toggleFlat(id: string): void {
 		this.flatId = this.flatId === id ? null : id;
+	}
+
+	/** The curves and picks as they are, to bring back later with `restore`. Tags keep counting
+	 *  across every state, so an id never means two curves. */
+	save(): LibraryState {
+		return { items: this.items, eq: this.eq, flatId: this.flatId, selectedId: this.selectedId };
+	}
+
+	restore(state: LibraryState): void {
+		this.items = state.items;
+		this.eq = state.eq;
+		this.flatId = state.flatId;
+		this.selectedId = state.selectedId;
+		this.openId = null;
+		this.error = '';
+		this.sync();
 	}
 
 	/** Hands the EQ's picks to the solver. */

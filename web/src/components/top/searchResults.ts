@@ -26,7 +26,7 @@ export interface SearchSources {
 	database: MeasurementDb;
 	/** The search's entries for the device mode. */
 	entries: CatalogEntry[];
-	/** The kind of headphone searched for. Null for speakers, which leave the database out. */
+	/** The kind of headphone searched for. Null for raw, which leaves the database out. */
 	deviceKind: DeviceKind | null;
 }
 

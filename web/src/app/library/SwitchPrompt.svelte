@@ -8,10 +8,10 @@
 	const MODE_WORDS: Record<DeviceMode, { noun: string; product: string; icon: DeviceIconName }> = {
 		headphones: { noun: 'headphones', product: 'headphone', icon: 'headphones' },
 		iem: { noun: 'in-ear', product: 'in-ear product', icon: 'inEar' },
-		speakers: { noun: 'speakers', product: 'speaker', icon: 'speakers' },
+		raw: { noun: 'raw', product: 'raw curve', icon: 'speakers' },
 	};
 
-	let { match, query, onstay }: { match: OtherMatch; query: string; onstay: () => void } = $props();
+	let { match, query, onswitch, onstay }: { match: OtherMatch; query: string; onswitch: (mode: DeviceMode) => void; onstay: () => void } = $props();
 	const words = $derived(MODE_WORDS[match.mode]);
 	const current = $derived(MODE_WORDS[deviceMode.current]);
 	const found = $derived(`${match.count}${match.count >= PRODUCT_LIMIT ? '+' : ''} ${match.count === 1 ? words.product : `${words.product}s`}`);
@@ -20,11 +20,11 @@
 <div class="prompt" role="status">
 	<div class="heading"><Icon name={words.icon} device size={20} />Looking for {words.noun}?</div>
 	<p>
-		{deviceMode.current === 'speakers' ? 'Speakers use your own files' : `No ${current.noun} match "${query}"`}, but {found}
+		{deviceMode.current === 'raw' ? 'Raw uses your own files' : `No ${current.noun} match "${query}"`}, but {found}
 		{match.count === 1 ? 'does' : 'do'}. Switching changes the targets, DF curves and preference bounds too.
 	</p>
 	<div class="actions">
-		<button class="main-button" onclick={() => deviceMode.set(match.mode)}>Switch to {words.noun}</button>
+		<button class="main-button" onclick={() => onswitch(match.mode)}>Switch to {words.noun}</button>
 		<button class="text-button" onclick={onstay}>Stay on {current.noun}</button>
 	</div>
 </div>
