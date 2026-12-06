@@ -4,7 +4,7 @@ RTINGS gave us permission to use their measurements. Before this, everything we 
 
 ## What's there
 
-Their headphone graph tool lists 939 products on test bench 2.3. Every one went through on the first run with no refusals or retries.
+Their headphone graph tool lists 939 products on test bench 2.3. In-ears and earbuds are in the same list, since RTINGS has one graph tool for all of them, and AutoEQ has only renamed copies of 4 products that aren't on it. Every one went through on the first run with no refusals or retries.
 
 | What | Products |
 |---|---|
@@ -37,7 +37,7 @@ Each site is scored against the other sites that measured the same products, in 
 | RTINGS HMS II.3 (AutoEQ), in-ears | 71 | 1.68 | 144 of 145 |
 
 - **Headphones are fine.** With their steady offset taken out, the scatter is 0.98 times typical, and 2% of products look like a different unit or mode.
-- **Their 5128 reads hot in the treble.** It's 3.3 dB above everyone else at 10 kHz on average. Their own published 5128 DF is 2.6 dB above ours at 10 kHz and 3.4 at 12 kHz, so their unit or fit likely differs from other 5128s there. Taking their own DF off their curves would probably fix it. The pack uses one DF per rig on purpose, so I haven't changed that.
+- **Their 5128 reads hot in the treble.** It's 3.7 dB above the other sites at 10 kHz, at the median of 89 shared over-ears. Their own published 5128 DF doesn't fix it. Taken off instead of ours, it cuts 10 kHz to 1.9 dB but adds 1.5 dB at 3 kHz and pulls 12 to 15 kHz 1 to 2 dB low, so the RMS offset only goes from 0.77 to 0.74 dB. Their in-ear JM-1 DF matches ours within 0.5 dB.
 - **In-ears are weak.** The miss is mostly below 2 kHz (2.1 times typical from 200 Hz to 2 kHz), and 13% look like a different fit outright, like the AirPods 5 and Galaxy Buds 3. Many are earbuds and true wireless sets whose seal on a 5128 varies.
 - **Reseats** move a single over-ear about 1.0 dB from 2 to 10 kHz and 2.3 dB above 10 kHz. In-ears move 0.3 dB through the mids and 1.4 dB above 10 kHz.
 
@@ -51,7 +51,6 @@ RTINGS lists two of them, "Life Q20 Wireless" (2019) and "Life Q20 2024". The cu
 
 ## Left to do
 
-- Pull the IEM side of RTINGS if they keep in-ears on a separate graph tool page. Their headphone list already includes 92 in-ears and earbuds.
 - Decide whether RTINGS' treble offset should be taken out, for example by a per-site correction learned from shared products.
 - The AirPods Max 2 and Dan Clark Audio Aeon 2 Noire are filed as IEMs, since more sites list them under IEMs than headphones. That came before RTINGS, but it puts two RTINGS over-ears on the IEM DF. A product's category could weigh sites that state the form, like RTINGS, over a site's catch-all list.
 - The DF trainer's held-out check guesses RTINGS' in-ear folders as ISO 11904-1 rather than JM-1, the same miss it makes on HypetheSonics' 5128 in-ears.
