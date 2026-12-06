@@ -14,6 +14,7 @@
 	import type { Library } from '../../lib/library.svelte';
 	import { CURVE_FILE_TYPES } from '../../lib/loading';
 	import type { Sources } from '../../lib/sources.svelte';
+	import type { DeviceKind } from '../../lib/types';
 
 	let { library, sources }: { library: Library; sources: Sources } = $props();
 
@@ -25,18 +26,23 @@
 	const PAGE_SIZE = 60;
 	const LOAD_MORE_WITHIN_PX = 200;
 	const ALL = 'all';
-	const KIND_CHOICES: { value: EntryKind | typeof ALL; label: string }[] = [
+	/** IEMs and headphones are measured and EQ'd differently, so they're searched apart. */
+	type Filter = DeviceKind | Exclude<EntryKind, 'measurement'>;
+	const DEVICE_KINDS: DeviceKind[] = ['iem', 'over_ear'];
+	const FILTER_CHOICES: { value: Filter | typeof ALL; label: string }[] = [
 		{ value: ALL, label: 'All' },
-		{ value: 'measurement', label: 'Headphones' },
+		{ value: 'iem', label: 'IEMs' },
+		{ value: 'over_ear', label: 'Headphones' },
 		{ value: 'target', label: 'Targets' },
 		{ value: 'bounds', label: 'Bounds' },
 		{ value: 'compensation', label: 'DF' },
 	];
-	const KIND_PLURALS: Record<EntryKind, string> = { measurement: 'headphones and IEMs', target: 'targets', bounds: 'bounds', compensation: 'DF curves' };
+	const FILTER_PLURALS: Record<Filter, string> = { iem: 'IEMs', over_ear: 'headphones', target: 'targets', bounds: 'bounds', compensation: 'DF curves' };
+	const isDeviceKind = (filter: Filter | null): filter is DeviceKind => DEVICE_KINDS.includes(filter as DeviceKind);
 	const listId = `${SEARCH_INPUT_ID}-results`;
 
 	let query = $state('');
-	let kind = $state<EntryKind | null>(null);
+	let filter = $state<Filter | null>(null);
 	/** A database product opened from the results. */
 	let openProduct = $state<number | null>(null);
 	let open = $state(false);
@@ -49,42 +55,56 @@
 	type Result =
 		| { type: 'product'; id: string; product: ProductSummary }
 		| { type: 'entry'; id: string; entry: CatalogEntry }
-		| { type: 'more'; id: string; kind: EntryKind; count: number };
+		| { type: 'more'; id: string; filter: Filter; count: number };
 
 	let shownCount = $state(PAGE_SIZE);
 	const database = $derived(sources.database);
 	const productRow = (product: ProductSummary): Result => ({ type: 'product', id: `product-${product.product}`, product });
 	const entryRow = (entry: CatalogEntry): Result => ({ type: 'entry', id: entry.id, entry });
 
-	/** With nothing typed and no kind picked, a few of each kind. */
+	/** With nothing typed and nothing picked, a few of each. */
 	function overview(): Result[] {
-		const rows: Result[] = database.search('', OVERVIEW_PER_KIND).map(productRow);
-		const productCount = database.totals?.products ?? 0;
-		if (productCount > OVERVIEW_PER_KIND) rows.push({ type: 'more', id: 'more-measurement', kind: 'measurement', count: productCount });
-		for (const entryKind of ['target', 'bounds', 'compensation'] as EntryKind[]) {
+		const rows: Result[] = [];
+		for (const deviceKind of DEVICE_KINDS) {
+			rows.push(...database.search('', OVERVIEW_PER_KIND, deviceKind).map(productRow));
+			const productCount = database.totals?.products_by_kind[deviceKind] ?? 0;
+			if (productCount > OVERVIEW_PER_KIND) rows.push({ type: 'more', id: `more-${deviceKind}`, filter: deviceKind, count: productCount });
+		}
+		for (const entryKind of ['target', 'bounds', 'compensation'] as const) {
 			const entries = search(sources.searchEntries, '', entryKind);
 			rows.push(...entries.slice(0, OVERVIEW_PER_KIND).map(entryRow));
-			if (entries.length > OVERVIEW_PER_KIND) rows.push({ type: 'more', id: `more-${entryKind}`, kind: entryKind, count: entries.length });
+			if (entries.length > OVERVIEW_PER_KIND) rows.push({ type: 'more', id: `more-${entryKind}`, filter: entryKind, count: entries.length });
 		}
 		return rows;
 	}
 
+	/** Bundled measurements found by `text`, only of `deviceKind` when it's given. */
+	function measurementEntries(text: string, deviceKind: DeviceKind | null): CatalogEntry[] {
+		return search(sources.searchEntries, text, 'measurement').filter((entry) => deviceKind === null || (entry.deviceKind ?? 'over_ear') === deviceKind);
+	}
+
 	const results = $derived.by((): Result[] => {
-		if (!query.trim() && kind === null) return overview();
-		const productLimit = kind === 'measurement' ? shownCount : MAX_PRODUCTS;
+		if (!query.trim() && filter === null) return overview();
 		const text = searchText(query);
-		const products = kind === null || kind === 'measurement' ? database.search(text, productLimit) : [];
-		const entryLimit = kind === null ? MAX_RESULTS : shownCount;
-		return [...products.map(productRow), ...search(sources.searchEntries, text, kind).slice(0, entryLimit).map(entryRow)];
+		if (isDeviceKind(filter)) {
+			const products = database.search(text, shownCount, filter);
+			return [...products.map(productRow), ...measurementEntries(text, filter).slice(0, shownCount).map(entryRow)];
+		}
+		if (filter !== null) return search(sources.searchEntries, text, filter).slice(0, shownCount).map(entryRow);
+		return [...database.search(text, MAX_PRODUCTS).map(productRow), ...search(sources.searchEntries, text, null).slice(0, MAX_RESULTS).map(entryRow)];
 	});
 
-	const placeholder = $derived(database.totals ? `Search ${database.totals.products.toLocaleString('en-US')} headphones, targets...` : 'Search headphones, targets and more');
+	const placeholder = $derived.by(() => {
+		const counts = database.totals?.products_by_kind;
+		if (!counts) return 'Search IEMs, headphones, targets and more';
+		return `Search ${counts.iem.toLocaleString('en-US')} IEMs, ${counts.over_ear.toLocaleString('en-US')} headphones, targets...`;
+	});
 	const hasMeasurements = $derived(database.status === 'ready' || sources.searchEntries.some((entry) => entry.kind === 'measurement'));
 
 	$effect(() => {
 		// A new query or filter starts from the top result.
 		void query;
-		void kind;
+		void filter;
 		active = 0;
 		shownCount = PAGE_SIZE;
 		openProduct = null;
@@ -98,7 +118,7 @@
 	function choose(result: Result | undefined) {
 		if (!result) return;
 		if (result.type === 'product') openProduct = result.product.product;
-		else if (result.type === 'more') kind = result.kind;
+		else if (result.type === 'more') filter = result.filter;
 		else if (!library.isAdded(result.entry.id)) sources.addEntry(result.entry);
 	}
 
@@ -141,8 +161,8 @@
 		input?.focus();
 	}
 
-	function pickKind(next: string) {
-		kind = next === ALL ? null : (next as EntryKind);
+	function pickFilter(next: string) {
+		filter = next === ALL ? null : (next as Filter);
 		input?.focus();
 	}
 
@@ -204,7 +224,7 @@
 				/>
 			{:else}
 				<div class="kinds">
-					<Segmented label="Show only" stretch choices={KIND_CHOICES} value={kind ?? ALL} onchange={pickKind} />
+					<Segmented label="Show only" stretch choices={FILTER_CHOICES} value={filter ?? ALL} onchange={pickFilter} />
 				</div>
 				<ul id={listId} class="scroll-list list" role="listbox" aria-label="Results" onscroll={loadMoreNearEnd}>
 					{#each results as result, index (result.id)}
@@ -226,7 +246,7 @@
 								<span class="state">{result.product.measurements}</span>
 								<span class="detail">{result.product.measurements === 1 ? '1 measurement' : `${result.product.measurements} measurements`}, pick one to add</span>
 							{:else if result.type === 'more'}
-								<span class="name">All {result.count.toLocaleString('en-US')} {KIND_PLURALS[result.kind]}</span>
+								<span class="name">All {result.count.toLocaleString('en-US')} {FILTER_PLURALS[result.filter]}</span>
 							{:else}
 								{@const entry = result.entry}
 								<span class="caps kind">{KIND_LABELS[entry.kind]}</span>

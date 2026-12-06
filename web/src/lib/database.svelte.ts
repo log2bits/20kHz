@@ -3,7 +3,7 @@
 // the first time someone adds a measurement.
 
 import { MeasurementDatabase } from '../wasm/eq_wasm.js';
-import type { Curve, ErrorCurves } from './types';
+import type { Curve, DeviceKind, ErrorCurves } from './types';
 
 const DATABASE_URL = `${import.meta.env.BASE_URL}db/`;
 const CATALOG_FILE = 'catalog.json.zst';
@@ -170,6 +170,8 @@ export function targetDfStatus(target: DatabaseTarget): DfStatus {
 
 export interface Totals {
 	products: number;
+	/** Products by how they're worn. Earbuds count as IEMs. */
+	products_by_kind: Record<DeviceKind, number>;
 	measurements: number;
 	sites: number;
 	measurers: number;
@@ -256,10 +258,11 @@ export class MeasurementDb {
 		}
 	}
 
-	/** An empty query lists every product, most measured first. */
-	search(query: string, limit: number): ProductSummary[] {
+	/** Products named like `query`, only of `kind` when it's given. An empty query lists every
+	 *  product, most measured first. */
+	search(query: string, limit: number, kind: DeviceKind | null = null): ProductSummary[] {
 		if (!this.database) return [];
-		return JSON.parse(this.database.search(query, limit));
+		return JSON.parse(this.database.search(query, limit, kind ?? ''));
 	}
 
 	product(product: number): ProductDetail | null {

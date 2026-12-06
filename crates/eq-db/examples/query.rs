@@ -20,7 +20,7 @@ fn main() {
 	println!("loaded in {:?}", started.elapsed());
 	let query = arguments[2..].join(" ");
 	let started = Instant::now();
-	let found = index.search(&query, 12);
+	let found = index.search(&query, 12, |_| true);
 	println!("search {:?} in {:?}", query, started.elapsed());
 	let by_product = catalog.measurements_by_product();
 	let first_curves = catalog.first_curves();

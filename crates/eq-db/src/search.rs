@@ -45,9 +45,9 @@ impl SearchIndex {
 		SearchIndex { entries, by_popularity }
 	}
 
-	/// Up to `limit` products, best match first. An empty query lists every product, most
-	/// measured first.
-	pub fn search(&self, query: &str, limit: usize) -> Vec<usize> {
+	/// Up to `limit` products that `keep` lets through, best match first. An empty query lists
+	/// every product, most measured first.
+	pub fn search(&self, query: &str, limit: usize, keep: impl Fn(usize) -> bool) -> Vec<usize> {
 		let terms: Vec<String> = query
 			.split_whitespace()
 			.map(|term| {
@@ -56,10 +56,15 @@ impl SearchIndex {
 			.filter(|term| !term.is_empty())
 			.collect();
 		if terms.is_empty() {
-			return self.by_popularity.iter().copied().take(limit).collect();
+			return self.by_popularity.iter().copied().filter(|&product| keep(product)).take(limit).collect();
 		}
-		let mut scored: Vec<(f64, usize)> =
-			self.entries.iter().enumerate().filter_map(|(product, entry)| entry.score(&terms).map(|score| (score, product))).collect();
+		let mut scored: Vec<(f64, usize)> = self
+			.entries
+			.iter()
+			.enumerate()
+			.filter(|&(product, _)| keep(product))
+			.filter_map(|(product, entry)| entry.score(&terms).map(|score| (score, product)))
+			.collect();
 		scored.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
 		scored.into_iter().take(limit).map(|(_, product)| product).collect()
 	}
@@ -120,22 +125,29 @@ mod tests {
 	#[test]
 	fn spacing_in_the_query_doesnt_matter() {
 		let index = SearchIndex::new(&catalog());
-		assert_eq!(index.search("hd650", 10), vec![0, 1]);
-		assert_eq!(index.search("HD 650", 10), vec![0, 1]);
-		assert_eq!(index.search("sennheiser 6", 10), vec![0, 2, 1]);
+		assert_eq!(index.search("hd650", 10, |_| true), vec![0, 1]);
+		assert_eq!(index.search("HD 650", 10, |_| true), vec![0, 1]);
+		assert_eq!(index.search("sennheiser 6", 10, |_| true), vec![0, 2, 1]);
 	}
 
 	#[test]
 	fn every_word_has_to_match() {
 		let index = SearchIndex::new(&catalog());
-		assert_eq!(index.search("650 dekoni", 10), vec![1]);
-		assert!(index.search("650 moondrop", 10).is_empty());
+		assert_eq!(index.search("650 dekoni", 10, |_| true), vec![1]);
+		assert!(index.search("650 moondrop", 10, |_| true).is_empty());
 	}
 
 	#[test]
 	fn an_empty_query_lists_the_most_measured_first() {
 		let index = SearchIndex::new(&catalog());
-		assert_eq!(index.search("  ", 10), vec![0, 2, 3, 1]);
-		assert_eq!(index.search("", 2), vec![0, 2]);
+		assert_eq!(index.search("  ", 10, |_| true), vec![0, 2, 3, 1]);
+		assert_eq!(index.search("", 2, |_| true), vec![0, 2]);
+	}
+
+	#[test]
+	fn a_filter_leaves_out_other_products() {
+		let index = SearchIndex::new(&catalog());
+		assert_eq!(index.search("hd", 10, |product| product != 0), vec![2, 1]);
+		assert_eq!(index.search("", 10, |product| product == 3), vec![3]);
 	}
 }

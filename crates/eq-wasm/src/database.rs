@@ -119,9 +119,26 @@ struct TargetSummary<'a> {
 #[derive(Serialize)]
 struct Totals {
 	products: usize,
+	/// Products by how they're worn, `iem` (earbuds too) and `over_ear`.
+	products_by_kind: ProductsByKind,
 	measurements: usize,
 	sites: usize,
 	measurers: usize,
+}
+
+#[derive(Serialize)]
+struct ProductsByKind {
+	iem: usize,
+	over_ear: usize,
+}
+
+/// Earbuds sit in the ear like IEMs and are measured on the same couplers.
+fn device_kind_of(category: Category) -> DeviceKind {
+	if category == Category::Headphones {
+		DeviceKind::OverEar
+	} else {
+		DeviceKind::Iem
+	}
 }
 
 #[wasm_bindgen]
@@ -173,18 +190,27 @@ impl MeasurementDatabase {
 
 	/// `{products, measurements, sites, measurers}`
 	pub fn totals(&self) -> String {
+		let iems = self.catalog.products.iter().filter(|product| device_kind_of(product.category) == DeviceKind::Iem).count();
 		to_json(&Totals {
 			products: self.catalog.products.len(),
+			products_by_kind: ProductsByKind { iem: iems, over_ear: self.catalog.products.len() - iems },
 			measurements: self.catalog.measurement_count(),
 			sites: self.catalog.sites.len(),
 			measurers: self.catalog.measurers.len(),
 		})
 	}
 
-	/// `[ProductSummary]`, best match first.
-	pub fn search(&self, query: &str, limit: usize) -> String {
-		let found: Vec<ProductSummary> = self.index.search(query, limit).into_iter().map(|product| self.summary(product)).collect();
-		to_json(&found)
+	/// `[ProductSummary]`, best match first. `kind` is "iem" (earbuds too) or "over_ear" for
+	/// only those, or empty for every product.
+	pub fn search(&self, query: &str, limit: usize, kind: &str) -> JsResult<String> {
+		let only: Option<DeviceKind> = if kind.is_empty() {
+			None
+		} else {
+			Some(serde_json::from_value(serde_json::Value::String(kind.into())).map_err(|_| JsError::new(&format!("no kind {kind}")))?)
+		};
+		let keep = |product: usize| only.is_none_or(|only| device_kind_of(self.catalog.products[product].category) == only);
+		let found: Vec<ProductSummary> = self.index.search(query, limit, keep).into_iter().map(|product| self.summary(product)).collect();
+		Ok(to_json(&found))
 	}
 
 	/// `ProductSummary` plus `measurement_list`, each with its credit and source link.
@@ -262,7 +288,7 @@ impl MeasurementDatabase {
 		let first = entry.first_curve as usize;
 		let meta = CurveMeta {
 			name: entry.name.clone(),
-			kind: if entry.category == Category::Headphones { DeviceKind::OverEar } else { DeviceKind::Iem },
+			kind: device_kind_of(entry.category),
 			domain: if entry.df.is_some() || entry.df_source == TargetDf::Unknown { Domain::Raw } else { Domain::Compensated },
 			source: entry.credit.clone(),
 			..Default::default()
@@ -400,7 +426,7 @@ impl MeasurementDatabase {
 			meta: CurveMeta {
 				name,
 				rig: Rig::from_scraper_id(&self.catalog.rigs[measurements.rig[measurement] as usize].id),
-				kind: if entry.category == Category::Headphones { DeviceKind::OverEar } else { DeviceKind::Iem },
+				kind: device_kind_of(entry.category),
 				channel,
 				coupling: entry.variant.clone(),
 				source: measurements.url[measurement].clone(),
