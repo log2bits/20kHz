@@ -3,24 +3,24 @@
 	// the legend that opens each curve's settings.
 	import Graph from '../../components/Graph.svelte';
 	import Legend from './Legend.svelte';
-	import { compareScene, fittedDomain, type ShownPreview } from './scene';
+	import { BASE_DOMAIN_DB, compareScene, fittedDomain, type ShownPreview } from './scene';
 	import { DISPLAY_GRID } from '../../lib/curveMath';
 	import { productName } from '../../lib/database.svelte';
 	import type { Library } from '../../lib/library.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
-	import type { NamedCurve } from '../../lib/types';
+	import type { DeviceKind, NamedCurve } from '../../lib/types';
 	import type { Preview } from '../library/preview.svelte';
+	import { Tween } from 'svelte/motion';
+	import { cubicOut } from 'svelte/easing';
+	import { deviceMode } from '../../lib/deviceMode.svelte';
 
-	/** The plot keeps a shape between these, filling the room it has. */
-	const MIN_ASPECT = 1.3;
-	const MAX_ASPECT = 2.6;
-	/** Room the graph's axes take around the plot. */
-	const AXES_PX = 60;
+	/** The plot area's width over its height, 20 Hz to 20 kHz against the dB range. It never
+	 *  changes, so curves keep the same slopes at any window size. */
+	const PLOT_ASPECT_RATIO = 1740 / 927;
+	const RANGE_EASE_MS = 300;
+	const EMPTY_NOUNS: Record<DeviceKind, string> = { over_ear: 'a headphone', iem: 'an in-ear' };
 
 	let { library, sources, preview, compensations }: { library: Library; sources: Sources; preview: Preview; compensations: NamedCurve[] } = $props();
-
-	let width = $state(0);
-	let height = $state(0);
 
 	const shown = $derived.by((): ShownPreview | null => {
 		const current = preview.shown;
@@ -29,25 +29,28 @@
 		return { name: productName(current.product), curves: current.curves, highlighted: preview.highlighted, backdrop: preview.backdrop, measurers };
 	});
 	const scene = $derived(compareScene(library, shown));
-	const domain = $derived(fittedDomain(scene));
-	const aspectRatio = $derived(height > AXES_PX ? Math.min(MAX_ASPECT, Math.max(MIN_ASPECT, (width - AXES_PX) / (height - AXES_PX))) : MAX_ASPECT);
+	/** Eases to a new range rather than jumping, since a preview can grow it on every hover. */
+	const domain = new Tween<[number, number]>(BASE_DOMAIN_DB, { duration: RANGE_EASE_MS, easing: cubicOut });
+	$effect(() => {
+		domain.target = fittedDomain(scene);
+	});
 	const title = $derived(library.items.length === 0 ? 'Nothing on the graph yet' : `Comparing ${library.items.length} curves`);
 </script>
 
-<main class="compare" bind:clientWidth={width} bind:clientHeight={height}>
+<main class="compare">
 	<Graph
 		{title}
 		frequencies={DISPLAY_GRID}
 		series={scene.series}
 		bands={scene.bands}
-		yDomain={domain}
-		{aspectRatio}
+		yDomain={domain.current}
+		aspectRatio={PLOT_ASPECT_RATIO}
 		pickedId={library.selectedId}
 		onPick={(id) => (library.selectedId = library.find(id) ? id : null)}
 	/>
 	<Legend {library} {sources} {compensations} preview={shown} />
 	{#if library.items.length === 0 && !shown}
-		<p class="empty">Search on the left and hover a headphone to see it here. The + adds it.</p>
+		<p class="empty">{deviceMode.deviceKind ? `Search on the left and hover ${EMPTY_NOUNS[deviceMode.deviceKind]} to see it here. The + adds it.` : 'Drop a file here, or search for a target.'}</p>
 	{/if}
 </main>
 

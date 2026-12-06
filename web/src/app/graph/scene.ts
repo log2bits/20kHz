@@ -17,7 +17,7 @@ const PREVIEW_LINE = { color: 'var(--preview-line)', width: 1, opacity: 0.7 };
 const PREVIEW_PICKED = { color: 'var(--preview-picked)', width: 1.75 };
 const PREVIEW_AVERAGE = { color: 'var(--preview)', width: 2.75 };
 /** The graph shows at least this range, and grows in whole steps past it. */
-const BASE_DOMAIN_DB: [number, number] = [-20, 20];
+export const BASE_DOMAIN_DB: [number, number] = [-20, 20];
 const DOMAIN_STEP_DB = 5;
 const NOTHING = DISPLAY_GRID.map(() => NaN);
 
