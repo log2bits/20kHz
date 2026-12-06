@@ -1,18 +1,28 @@
 <script lang="ts">
 	// A short sample of a curve as drawn: its line in its color and style, or a strip for bounds,
-	// shaded or hatched with diagonal lines.
+	// shaded or hatched with diagonal lines as wide as the gaps between them.
 	const BAND_OPACITY = 0.3;
-	const HATCH_OPACITY = 0.8;
-	const HATCH_LINES = 'M2 7 7 2M6 7 11 2M10 7 15 2M14 7 17 4';
+	const HATCH_WIDTH = 1.5;
+	/** Stripes run at 45 degrees, so this far apart across the swatch puts a gap as wide as a
+	 *  stripe between each. */
+	const HATCH_STEP = HATCH_WIDTH * 2 * Math.SQRT2;
+	const SWATCH_WIDTH = 18;
+	const SWATCH_HEIGHT = 8;
+	const hatchLines = Array.from({ length: Math.ceil((SWATCH_WIDTH + SWATCH_HEIGHT) / HATCH_STEP) }, (_, index) => {
+		const start = index * HATCH_STEP - SWATCH_HEIGHT;
+		return `M${start.toFixed(2)} ${SWATCH_HEIGHT}l${SWATCH_HEIGHT} -${SWATCH_HEIGHT}`;
+	}).join('');
+	const clipId = `swatch-clip-${Math.random().toString(36).slice(2)}`;
 
 	let { color, dashed = false, thick = false, band = false }: { color: string; dashed?: boolean; thick?: boolean; band?: boolean } = $props();
 </script>
 
-<svg width="18" height="8" viewBox="0 0 18 8" aria-hidden="true">
+<svg width={SWATCH_WIDTH} height={SWATCH_HEIGHT} viewBox="0 0 {SWATCH_WIDTH} {SWATCH_HEIGHT}" aria-hidden="true">
 	{#if band && dashed}
-		<path d={HATCH_LINES} stroke={color} stroke-opacity={HATCH_OPACITY} stroke-width="1.2" />
+		<clipPath id={clipId}><rect x="1" y="1" width={SWATCH_WIDTH - 2} height={SWATCH_HEIGHT - 2} /></clipPath>
+		<path d={hatchLines} stroke={color} stroke-opacity={BAND_OPACITY} stroke-width={HATCH_WIDTH} clip-path="url(#{clipId})" />
 	{:else if band}
-		<rect x="1" y="1" width="16" height="6" fill={color} fill-opacity={BAND_OPACITY} />
+		<rect x="1" y="1" width={SWATCH_WIDTH - 2} height={SWATCH_HEIGHT - 2} fill={color} fill-opacity={BAND_OPACITY} />
 	{:else}
 		<path d="M1 4H17" stroke={color} stroke-width={thick ? 3 : 2} stroke-linecap="round" stroke-dasharray={dashed ? '3 3' : undefined} />
 	{/if}

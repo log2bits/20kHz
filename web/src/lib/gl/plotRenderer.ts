@@ -23,8 +23,9 @@ export interface PlotBand {
 	lowers: number[];
 	color: Rgb;
 	opacity: number;
-	/** Filled with diagonal stripes instead of flat color. */
-	hatched: boolean;
+	/** The width of diagonal stripes to fill it with, as wide as the gaps between them, or 0
+	 *  for flat color. */
+	hatchWidth: number;
 }
 export interface PlotScene {
 	/** The plot's size in CSS pixels. */
@@ -36,8 +37,6 @@ export interface PlotScene {
 
 const DASH_ON_PX = 8;
 const DASH_OFF_PX = 5;
-const HATCH_PERIOD_PX = 7;
-const HATCH_WIDTH_PX = 1.5;
 /** A segment's start and end, then how far along the line it starts. */
 const FLOATS_PER_SEGMENT = 5;
 const FLOATS_PER_POINT = 2;
@@ -121,8 +120,9 @@ export class PlotRenderer {
 		gl.useProgram(program.program);
 		gl.uniform2f(program.uniform('size'), scene.width, scene.height);
 		gl.uniform4f(program.uniform('color'), ...premultiplied(band.color, band.opacity));
-		gl.uniform1f(program.uniform('hatchPeriod'), band.hatched ? HATCH_PERIOD_PX : 0);
-		gl.uniform1f(program.uniform('hatchWidth'), HATCH_WIDTH_PX);
+		// A stripe and the gap after it are the same width.
+		gl.uniform1f(program.uniform('hatchPeriod'), band.hatchWidth * 2);
+		gl.uniform1f(program.uniform('hatchWidth'), band.hatchWidth);
 		this.drawStrips(this.fillShape, strips);
 	}
 

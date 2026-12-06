@@ -52,7 +52,7 @@ export function compareScene(library: Library, preview: ShownPreview | null): Sc
 		const opacity = opacityOf(item.display) * backdropOpacity;
 		const color = library.colorOf(item);
 		if (drawn.upper && drawn.lower) {
-			bands.push({ id: item.id, label: item.name, upper: relative(drawn.upper), lower: relative(drawn.lower), color, hidden, opacity, hatched: item.dashed });
+			bands.push({ id: item.id, label: item.name, upper: relative(drawn.upper), lower: relative(drawn.lower), color, hidden, opacity, hatchWidth: item.dashed ? LINE_WIDTH : 0 });
 			continue;
 		}
 		const isTarget = item.id === library.eq.targetId;
