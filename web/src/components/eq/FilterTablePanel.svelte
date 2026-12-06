@@ -116,6 +116,7 @@
 					class="filter-row"
 					class:selected={studio.selectedSlot === slot}
 					class:idle={!filter || isIdle(filter)}
+					class:pinned
 					class:moving={moving?.from === slot}
 					class:drop-above={line === 'above'}
 					class:drop-below={line === 'below'}
@@ -133,7 +134,9 @@
 					{:else}
 						<span class="missing">-</span>
 					{/if}
-					<IconButton icon="pin" label="{pinned ? 'Unpin' : 'Pin'} filter {slot + 1}" title={pinned ? PIN_TITLE.pinned : PIN_TITLE.loose} pressed={pinned} disabled={!filter} onclick={() => studio.togglePin(slot)} />
+					<span class="pin">
+						<IconButton icon="pin" label="{pinned ? 'Unpin' : 'Pin'} filter {slot + 1}" title={pinned ? PIN_TITLE.pinned : PIN_TITLE.loose} pressed={pinned} disabled={!filter} onclick={() => studio.togglePin(slot)} />
+					</span>
 					<IconButton icon="sliders" label="Limits for filter {slot + 1}" pressed={limitsSlot === slot} onclick={(event) => openLimits(slot, event.currentTarget as HTMLElement)} />
 					<IconButton icon="cross" label="Remove filter {slot + 1}" onclick={() => remove(slot)} />
 				</div>
@@ -176,6 +179,25 @@
 	.filter-row.idle .number,
 	.filter-row.idle .knockout {
 		color: var(--faint);
+	}
+	/* A pinned filter's row is faintly the pin color, like in the EQ tab's list. The tint
+	   reaches a little past the fields so it reads as one band. */
+	.filter-row.pinned {
+		--pinned-tint: color-mix(in srgb, var(--locked) 9%, transparent);
+		border-radius: var(--r);
+		background: var(--pinned-tint);
+		box-shadow:
+			0 0 0 3px var(--pinned-tint),
+			0 0 0 4px color-mix(in srgb, var(--locked) 28%, transparent);
+	}
+	.filter-row.pinned .number:not([aria-pressed='true']) {
+		color: var(--locked);
+	}
+	.pin {
+		display: grid;
+	}
+	.pin :global(.icon-button[aria-pressed='true']) {
+		color: var(--locked);
 	}
 	.filter-row.moving {
 		opacity: 0.5;
