@@ -75,6 +75,8 @@ export interface DeviceProfile {
 	sample_rate: number;
 	preamp: boolean;
 	max_boost?: number;
+	/** The volume setting that suits it, for software that handles loudness itself. */
+	volume?: Volume;
 	/** Types any slot may switch to. Missing when every slot's type is fixed. */
 	type_choices?: SlotType[];
 	/** Keep filters in slot order instead of listing same-limit slots by frequency. */

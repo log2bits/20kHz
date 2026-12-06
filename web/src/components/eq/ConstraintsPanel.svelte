@@ -19,6 +19,8 @@
 	let { studio, setup, anchor, open = $bindable(false) }: { studio: Studio; setup: Setup; anchor: HTMLElement | null; open?: boolean } = $props();
 
 	const MAX_FILTERS = 31;
+	/** Wide enough for the three type limits side by side to show "any". */
+	const PANEL_WIDTH = 440;
 	const TYPE_LIMITS: { type: SlotType; label: string }[] = [
 		{ type: 'peak', label: 'Peaks' },
 		{ type: 'low_shelf', label: 'Low shelves' },
@@ -70,7 +72,12 @@
 		],
 	});
 
-	const volumeHint = () => (profile ? VOLUME_HINTS[studio.inputs.volume][profile.preamp ? 'preamp' : 'none'] : '');
+	/** Software that asks for its own volume setting handles loudness itself, so it says that instead. */
+	const volumeHint = () => {
+		if (!profile) return '';
+		if (profile.volume === studio.inputs.volume) return 'The software handles the volume itself.';
+		return VOLUME_HINTS[studio.inputs.volume][profile.preamp ? 'preamp' : 'none'];
+	};
 
 	const filterSections: SectionSpec[] = [
 		{
@@ -166,7 +173,7 @@
 	}
 </script>
 
-<Panel floating title="Constraints" help="software" bind:open {anchor} placeKey="constraints" width={400}>
+<Panel floating title="Constraints" help="software" bind:open {anchor} placeKey="constraints" width={PANEL_WIDTH}>
 	{#if profile}
 		<SpecSections sections={filterSections} />
 		{#if slots.length > 0}

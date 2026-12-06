@@ -9,6 +9,9 @@ export type GoalMode = 'bounds_center' | 'keep_shape' | 'target' | 'match';
 /** The app's choices. Free is the CLI's old default and isn't offered. */
 export type AppVolume = Exclude<Volume, 'free'>;
 
+/** Where volume starts, unless the software asks for its own. */
+export const DEFAULT_VOLUME: AppVolume = 'avoid_clipping';
+
 export const VOLUME_LABELS: Record<AppVolume, string> = {
 	keep_volume: 'Keep the volume the same',
 	avoid_clipping: 'Avoid clipping',

@@ -1,0 +1,13 @@
+{
+	"name": "Fractal Scape",
+	"sample_rate": 48000,
+	"preamp": false,
+	"volume": "unchanged",
+	"type_choices": [
+		"peak",
+		"low_shelf",
+		"high_shelf"
+	],
+	"notes": "5 bands, each a peak or a shelf. It has no preamp but keeps the output from clipping itself, so the volume starts at do nothing.",
+	"slots": {"count": 5, "type": "peak", "fc": [20, 20000], "gain": [-10, 10, 0.1], "q": [0.5, 10, 0.01]}
+}

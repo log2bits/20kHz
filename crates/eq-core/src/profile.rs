@@ -1,6 +1,7 @@
 //! Device profiles: the filter limits an EQ app imposes, like Nothing X's 8 fixed bands.
 
 use crate::filter::FilterType;
+use crate::solver::Volume;
 use serde::{Deserialize, Serialize};
 
 /// Allowed values for one filter parameter. In JSON: `[min, max]` is continuous,
@@ -152,6 +153,10 @@ pub struct DeviceProfile {
 	/// Highest the summed EQ may go, in dB.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub max_boost: Option<f64>,
+	/// The volume setting that suits the software, for one that handles loudness itself. The
+	/// solver goes by the request's own volume option, so this is only a starting choice.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub volume: Option<Volume>,
 	/// Types the user may switch any slot to, for apps that let you pick a filter's type.
 	/// Empty when every slot's type is fixed.
 	#[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -257,6 +262,7 @@ impl DeviceProfile {
 const BUILTIN_PROFILES: &[&str] = &[
 	include_str!("../assets/profiles/equalizer_apo.json"),
 	include_str!("../assets/profiles/peace.json"),
+	include_str!("../assets/profiles/fractal_scape.json"),
 	include_str!("../assets/profiles/nothing_x.json"),
 	include_str!("../assets/profiles/logitech_g_hub.json"),
 	include_str!("../assets/profiles/aunbandeq.json"),
@@ -309,6 +315,9 @@ mod tests {
 		assert_eq!(slots[0].gain, ValueRange::Stepped { min: -6.0, max: 6.0, step: 0.5 });
 		assert_eq!(builtin_profile("logitech").unwrap().slots().len(), 10);
 		assert_eq!(builtin_profile("equalizer apo").unwrap().name, "Equalizer APO");
+		let fractal = builtin_profile("fractal scape").unwrap();
+		assert_eq!(fractal.slots().len(), 5);
+		assert_eq!(fractal.volume, Some(Volume::Unchanged));
 	}
 
 	#[test]

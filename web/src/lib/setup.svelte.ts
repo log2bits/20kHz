@@ -4,11 +4,17 @@
 import { checkProfile } from './core';
 import type { Studio } from './studio.svelte';
 import { blankProfile, editableProfile, filterForNewSlot, moveItem, presetTypeLimits, slotLike, slotsOf, withSlots } from './profileEdit';
+import { DEFAULT_VOLUME, type AppVolume } from './request';
 import type { DeviceProfile, Filter, NamedCurve, Slot, ValueRange } from './types';
 
 /** The device menu's entry for a profile built or changed by hand. */
 export const CUSTOM_PROFILE = 'custom';
 const EDITED_SUFFIX = ' (edited)';
+
+/** The software's own volume setting, or the app's default. Free is the CLI's, not offered here. */
+function presetVolume(profile: DeviceProfile): AppVolume {
+	return profile.volume && profile.volume !== 'free' ? profile.volume : DEFAULT_VOLUME;
+}
 
 function errorText(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
@@ -45,7 +51,7 @@ export class Setup {
 			return;
 		}
 		const profile = structuredClone($state.snapshot(chosen)) as DeviceProfile;
-		this.studio.update({ profile: editableProfile(profile), typeLimits: presetTypeLimits(profile) });
+		this.studio.update({ profile: editableProfile(profile), typeLimits: presetTypeLimits(profile), volume: presetVolume(profile) });
 	}
 
 	/** Applies a hand edit. `sources[i]` is the old slot new slot i came from, or null. */
