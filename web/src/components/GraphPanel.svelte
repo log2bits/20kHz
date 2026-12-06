@@ -6,7 +6,7 @@
 	import Graph, { type Band, type Handle, type Series, type ThinLine } from './Graph.svelte';
 	import { RIG_NAMES } from '../lib/catalog';
 	import { savePng, saveSvg } from '../lib/imageExport';
-	import { applySmoothing, DISPLAY_GRID, fillGaps, levelOf, resample, shift, subtract } from '../lib/curveMath';
+	import { DISPLAY_GRID, fillGaps, levelOf, resample, shift, subtract } from '../lib/curveMath';
 	import { COLORS } from '../lib/plot';
 	import { Tween } from 'svelte/motion';
 	import { cubicOut } from 'svelte/easing';
@@ -29,10 +29,7 @@
 	const PLOT_ASPECT_RATIO = 1740 / 927;
 	const RANGE_EASE_MS = 300;
 	const AFTER_ID = 'after';
-	const ESTIMATE_ID = 'estimate';
 	const ESTIMATE_BAND_ID = 'estimate-band';
-	/** The estimate sits back behind the curves the EQ is about. */
-	const ESTIMATE_OPACITY = 0.7;
 	const SAVE_MENU_WIDTH = 200;
 	let showSave = $state(false);
 	let saveButton = $state<HTMLButtonElement | null>(null);
@@ -111,26 +108,21 @@
 
 	/** How unsure the estimate is at each frequency, as an SD in dB, when it's estimated. */
 	const estimateSd = $derived(eqMode && measurementItem ? library.estimateSdOf(measurementItem) : null);
-	/** What the EQ fits instead of the measurement, drawn where the measurement is. */
-	const estimateValues = $derived.by(() => {
-		if (!estimateSd || !showEstimate || !measurementItem) return null;
+	/** Where the real headphone likely lands with the EQ on: the estimate with the EQ, plus or
+	 *  minus one SD, about 68% of the time. After EQ less the measurement's gap from the estimate. */
+	const estimateBand = $derived.by((): Band | null => {
+		if (!estimateSd || !showEstimate || !afterValues || !measurementItem) return null;
 		const gap = library.estimateGapOf(measurementItem);
-		const placed = placedItems.find(({ item }) => item.id === measurementItem.id);
-		return gap && placed ? relative(subtract(placed.values, applySmoothing(gap, measurementItem.smoothing))) : null;
+		if (!gap) return null;
+		const center = subtract(afterValues, gap);
+		return {
+			id: ESTIMATE_BAND_ID,
+			label: 'Likely after EQ',
+			upper: center.map((value, point) => value + estimateSd[point]),
+			lower: center.map((value, point) => value - estimateSd[point]),
+			color: COLORS.after,
+		};
 	});
-
-	/** Where the real headphone likely is: the estimate plus or minus one SD, about 68%. */
-	const estimateBand = $derived<Band | null>(
-		estimateValues && estimateSd && measurementItem
-			? {
-					id: ESTIMATE_BAND_ID,
-					upper: estimateValues.map((value, point) => value + estimateSd[point]),
-					lower: estimateValues.map((value, point) => value - estimateSd[point]),
-					color: library.colorOf(measurementItem),
-					opacity: ESTIMATE_OPACITY,
-				}
-			: null,
-	);
 	const mainBands = $derived([
 		...drawnItems.flatMap(({ item, upper, lower }): Band[] =>
 			upper && lower ? [{ id: item.id, upper, lower, color: library.colorOf(item), hidden: item.display === 'hidden', opacity: opacityOf(item.display) }] : [],
@@ -144,7 +136,6 @@
 			const series: Series = { id: item.id, label: item.name, color: library.colorOf(item), values, dashed, width: dashed ? 2.2 : 2.6 };
 			return { ...series, hidden: item.display === 'hidden', opacity: opacityOf(item.display) };
 		});
-		if (estimateValues && measurementItem) series.push({ id: ESTIMATE_ID, label: 'Estimate', color: library.colorOf(measurementItem), values: estimateValues, spread: estimateSd ?? undefined, dashed: true, width: 1.6, opacity: ESTIMATE_OPACITY });
 		if (afterValues) series.push({ id: AFTER_ID, label: 'After EQ', color: COLORS.after, values: afterValues, width: 3 });
 		return series;
 	});
@@ -231,7 +222,7 @@
 				{#if eqMode}
 					<Toggle pressed={showOriginal} title="The measurement as it was, before the EQ" onchange={(on) => (showOriginal = on)}>Original</Toggle>
 					{#if estimateSd}
-						<Toggle pressed={showEstimate} title="What the EQ fits instead of the measurement: its likeliest response, from the database, with a band where the real headphone likely is" onchange={(on) => (showEstimate = on)}>Estimate</Toggle>
+						<Toggle pressed={showEstimate} title="Where the real headphone likely lands with the EQ on, worked out from the database, about 68% of the time" onchange={(on) => (showEstimate = on)}>Estimate</Toggle>
 					{/if}
 				{/if}
 				{#if flatItem}

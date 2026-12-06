@@ -10,13 +10,13 @@
 		/** Under 1 for a curve that sits back, like one that goes into an average. */
 		opacity?: number;
 		hidden?: boolean;
-		/** An SD in dB at each point, read out after the value as plus or minus. */
-		spread?: number[];
 	}
 
 	/** A shaded area between two curves, like a pair of bounds. */
 	export interface Band {
 		id: string;
+		/** Named, it's read out in the hover box as its middle plus or minus its half width. */
+		label?: string;
 		upper: number[];
 		lower: number[];
 		color: string;
@@ -125,6 +125,8 @@
 	const BAND_NAMES_ROW = 18;
 	const BAND_NAMES_GAP = 4;
 	const BAND_OPACITY = 0.2;
+	const BAND_OUTLINE_OPACITY = 0.5;
+	const BAND_OUTLINE_WIDTH = 1;
 	/** Lines are drawn this far past the plot's edges at most, so a wild value stays drawable. */
 	const OFF_PLOT_DB = 50;
 	const DEFAULT_LINE_WIDTH = 2.6;
@@ -230,6 +232,7 @@
 	});
 	const onPlot = (value: number) => y(Math.max(yDomain[0] - OFF_PLOT_DB, Math.min(yDomain[1] + OFF_PLOT_DB, value)));
 	const visibleBands = $derived(bands.filter((band) => !band.hidden && band.upper.length === frequencies.length));
+	const labeledBands = $derived(visibleBands.filter((band) => band.label));
 
 	// Curves and bands are drawn on the GPU rather than as SVG paths, since
 	// dozens of long paths made the graph slow to redraw.
@@ -255,8 +258,22 @@
 				color: colorOf(band.color),
 				opacity: BAND_OPACITY * (band.opacity ?? 1),
 			})),
-			lines: seriesLines(xs, colorOf),
+			lines: [...bandOutlines(xs, colorOf), ...seriesLines(xs, colorOf)],
 		};
+	}
+
+	/** A faint line along each edge of a band, under the curves. */
+	function bandOutlines(xs: number[], colorOf: (color: string) => Rgb): PlotLine[] {
+		return visibleBands.flatMap((band) =>
+			[band.upper, band.lower].map((edge) => ({
+				xs,
+				ys: edge.map((value) => (Number.isFinite(value) ? onPlot(value) : NaN)),
+				color: colorOf(band.color),
+				opacity: BAND_OUTLINE_OPACITY * (band.opacity ?? 1),
+				width: BAND_OUTLINE_WIDTH,
+				dashed: false,
+			})),
+		);
 	}
 
 	function seriesLines(xs: number[], colorOf: (color: string) => Rgb): PlotLine[] {
@@ -551,7 +568,7 @@
 				{@const flip = hx > plotWidth - hoverBoxWidth - 8}
 				<line x1={hx} x2={hx} y1="0" y2={plotHeight} style:stroke="var(--muted)" stroke-width="1" pointer-events="none" />
 				<g transform="translate({flip ? hx - 8 - hoverBoxWidth : hx + 8},4)" pointer-events="none">
-					<rect width={hoverBoxWidth} height={18 + 15 * visibleSeries.length} rx="4" style:fill="var(--panel)" style:stroke="var(--border)" />
+					<rect width={hoverBoxWidth} height={18 + 15 * (visibleSeries.length + labeledBands.length)} rx="4" style:fill="var(--panel)" style:stroke="var(--border)" />
 					<g bind:this={hoverText}>
 						<text x={HOVER_BOX_PADDING} y="14" style:fill="var(--text)" font-size="10.5" font-weight="700">
 							{frequencies[hoverIndex] >= 1000
@@ -560,7 +577,13 @@
 						</text>
 						{#each visibleSeries as s, row (s.id)}
 							<text x={HOVER_BOX_PADDING} y={29 + 15 * row} style:fill={s.color} font-size="10.5">
-								{s.label}: {readout(s.values[hoverIndex] ?? NaN)}{s.spread ? ` +/- ${s.spread[hoverIndex].toFixed(1)}` : ''}
+								{s.label}: {readout(s.values[hoverIndex] ?? NaN)}
+							</text>
+						{/each}
+						{#each labeledBands as band, row (band.id)}
+							{@const middle = (band.upper[hoverIndex] + band.lower[hoverIndex]) / 2}
+							<text x={HOVER_BOX_PADDING} y={29 + 15 * (visibleSeries.length + row)} style:fill={band.color} font-size="10.5">
+								{band.label}: {readout(middle)} +/- {(band.upper[hoverIndex] - middle).toFixed(1)}
 							</text>
 						{/each}
 					</g>
