@@ -86,7 +86,8 @@ export const HELP = {
 		title: 'Goal',
 		paragraphs: [
 			'The EQ moves the curve on the left toward the target curve on the right.',
-			"Curve picks what the EQ fits. As is fits the curve exactly. Best guess fits what the headphone most likely measures like, worked out from the whole database: how much real products differ at each frequency, and how much sites measuring one product disagree there. Where products differ a lot and sites agree, like the mids, the estimate is the measurement. Where sites disagree almost as much as products do, like the treble, part of a bump is put down to the measurement, so the EQ does less there. How much is believed depends only on the frequency, never on the curve. An average from several sites is trusted more. A measured target is estimated the same way. It needs a curve on its kind's reference rig or converted to it, and leaves anything else as measured. After EQ is still drawn on the measurement, so it shows the bumps the EQ left alone. In EQ mode the Likely range toggle draws a band in the After EQ color where the real headphone likely lands with the EQ on, one SD each side of the estimate, about 68% of the time. It's narrow where the database is sure and wide in the treble, where you'll land somewhere around the target rather than on it.",
+			"For each curve the EQ uses, you can have it account for ear anatomy differences. Ears move a headphone's peaks and dips, bigger ears putting them lower, so the curve is averaged over how 1042 measured ears move them. A sharp treble peak becomes the wider, lower bump most people hear. Say no for a curve measured in your own ears. Only over-ear headphones get this, since in-ears skip the outer ear. Otherwise the EQ fits the curve as measured, taking it as the most accurate one you have.",
+
 		],
 	},
 	software: {

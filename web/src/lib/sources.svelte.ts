@@ -11,7 +11,6 @@ import {
 	withDf,
 	targetDfStatus,
 	databaseDfId,
-	type DatabaseModel,
 	type DfGuess,
 	MeasurementDb,
 	productName,
@@ -26,7 +25,6 @@ import { earCurve } from './ears';
 import { curveFromFiles, fetchCurve, fetchExampleCurve, type Example, type LoadedCurve } from './loading';
 import type { Setup } from './setup.svelte';
 import type { Curve, CurveMeta, DeviceKind, NamedCurve, RigConversion } from './types';
-import type { ResponseModel } from './responseEstimate';
 
 const PERCENT = 100;
 /** An upload whose kind of headphone is at least this likely to be another than the open
@@ -162,14 +160,11 @@ export class Sources {
 		if (entry && !this.library.isAdded(entry.id)) void this.addEntry(entry);
 	}
 
-	/** Loads the database, adds its DFs and conversions to the DF list and hands its models of
-	 *  what products measure like to the library. */
+	/** Loads the database and adds its DFs and conversions to the DF list. */
 	async loadDatabase(): Promise<void> {
 		await this.database.load();
 		this.addDatabaseDfs();
 		this.addRigConversions();
-		const { iem, headphones } = this.database.models;
-		this.library.responseModels = { iem: iem && modelOnGrid(iem), headphones: headphones && modelOnGrid(headphones) };
 		this.library.sync();
 	}
 
@@ -358,7 +353,3 @@ export class Sources {
  *  line up. All of them when none has one. */
 
 /** A database model on the display grid. */
-function modelOnGrid(model: DatabaseModel): ResponseModel {
-	const onGrid = (curve: Curve) => resample(curve.frequencies, curve.values);
-	return { mean: onGrid(model.mean), betweenSd: onGrid(model.betweenSd), withinSd: onGrid(model.withinSd) };
-}

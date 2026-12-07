@@ -131,14 +131,10 @@ export class Averages {
 		const groupAverages = groups.map((group) => averageOf(group.map((curve) => curve.values)));
 		const convert = this.library.convertToReference;
 		const convertedDfs = curves.flatMap(({ df, meta }) => (convert && df && this.library.conversionAfter(df, meta.kind) ? [df] : []));
-		const onReference = ({ df, meta }: Leveled) =>
-			(df !== null && df === this.library.referenceDfOf(meta.kind)) || Boolean(convert && df && this.library.conversionAfter(df, meta.kind));
 		const average: AverageOf = {
 			measurements: curves.length,
 			products,
-			sites: new Set(curves.map(({ info }) => info.site)).size,
 			converted: [...new Set(convertedDfs)].map((df) => ({ df, count: convertedDfs.filter((each) => each === df).length })),
-			inReference: curves.every(onReference),
 		};
 		const meta: CurveMeta = { ...curves[0].meta, name, rig: 'other', domain: 'compensated', channel: 'average', source: '', measurer: '', date: '' };
 		const what = products === null ? plural(curves.length, 'measurement') : plural(products, 'product');
