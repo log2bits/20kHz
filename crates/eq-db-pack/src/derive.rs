@@ -31,7 +31,15 @@ pub fn derive(
 	columns: &DfColumns,
 	fields: &DiffuseFields,
 ) -> Derived {
-	let family_of: Vec<u32> = measurement_products.iter().map(|&product| products[product as usize].family).collect();
+	// Variations stay out of what's averaged over a family, so ANC off or other pads don't
+	// blur the product as it ships.
+	let family_of: Vec<Option<u32>> = measurement_products
+		.iter()
+		.map(|&product| {
+			let product = &products[product as usize];
+			product.variant_of.is_none().then_some(product.family)
+		})
+		.collect();
 	let rig_columns = rig_conversion::Measurements { measured, family: &family_of, df: &columns.df, compensation: &columns.compensation };
 	let conversions = rig_conversion::conversions(&rig_columns, &fields.list, &fields.curves);
 	// Shapes compare curves as the app draws them, converted to the 5128.
@@ -67,24 +75,28 @@ pub fn derive(
 		.collect();
 	let by_product = spread::product_sites(measured, measurement_products, &reference_curves);
 	let spreads = spread::spreads(&by_product);
-	let populations = population::populations(&by_product, &spreads);
+	let listed_curves: Vec<Option<Vec<f64>>> =
+		reference_curves.iter().zip(&family_of).map(|(curve, family)| family.and(curve.clone())).collect();
+	let listed_products = spread::product_sites(measured, measurement_products, &listed_curves);
+	let populations = population::populations(&listed_products, &spreads);
 	let mut family_measurements = vec![0; family_count];
-	family_of.iter().for_each(|&family| family_measurements[family as usize] += 1);
+	family_of.iter().flatten().for_each(|&family| family_measurements[family as usize] += 1);
 	Derived {
 		conversions,
 		spreads,
 		populations,
-		shapes: mean_shapes(products.len(), measurement_products, &compensated),
+		shapes: mean_shapes(products.len(), &measurement_products.iter().copied().map(Some).collect::<Vec<_>>(), &compensated),
 		family_shapes: mean_shapes(family_count, &family_of, &compensated),
 		family_measurements,
 	}
 }
 
 /// Each group's shape: the average of its members' shapes, when any have one.
-fn mean_shapes(group_count: usize, group_of: &[u32], shapes: &[Option<Vec<f32>>]) -> Vec<Option<Vec<f32>>> {
+/// Measurements in no group, None in `group_of`, are left out.
+fn mean_shapes(group_count: usize, group_of: &[Option<u32>], shapes: &[Option<Vec<f32>>]) -> Vec<Option<Vec<f32>>> {
 	let mut sums: Vec<Option<(Vec<f32>, usize)>> = vec![None; group_count];
 	for (&group, shape) in group_of.iter().zip(shapes) {
-		let Some(shape) = shape else { continue };
+		let (Some(group), Some(shape)) = (group, shape) else { continue };
 		let (sum, count) = sums[group as usize].get_or_insert_with(|| (vec![0.0; shape.len()], 0));
 		sum.iter_mut().zip(shape).for_each(|(total, value)| *total += value);
 		*count += 1;

@@ -129,13 +129,13 @@ impl Shapes {
 		self.nearest_to(catalog, &reference, entry.category, Some(entry.family), count)
 	}
 
-	/// The `count` products of `category` closest to `shape`, from `shape_of`, leaving out
-	/// `skip_family`.
+	/// The `count` listed products of `category` closest to `shape`, from `shape_of`, leaving
+	/// out `skip_family` and variations, which their product stands for.
 	pub fn nearest_to(&self, catalog: &Catalog, shape: &[f32], category: Category, skip_family: Option<u32>, count: usize) -> Vec<Match> {
 		let mut matches: Vec<Match> = (0..self.len())
 			.filter(|&other| {
 				let entry = &catalog.products[other];
-				self.present[other] && entry.category == category && Some(entry.family) != skip_family
+				self.present[other] && entry.category == category && Some(entry.family) != skip_family && entry.variant_of.is_none()
 			})
 			.map(|other| {
 				let squared: f32 =
@@ -163,7 +163,7 @@ mod tests {
 			brands: vec!["Brand".into()],
 			products: products
 				.into_iter()
-				.map(|(family, category)| Product { brand: 0, model: "M".into(), variant: String::new(), family, category })
+				.map(|(family, category)| Product { brand: 0, model: "M".into(), variant: String::new(), variant_kind: None, variant_of: None, family, category })
 				.collect(),
 			measurements: Measurements::default(),
 			targets: vec![],

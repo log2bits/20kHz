@@ -33,6 +33,7 @@ mod site_targets;
 mod spread;
 mod target_registry;
 mod targets;
+mod variants;
 
 use std::collections::BTreeMap;
 use std::fs;

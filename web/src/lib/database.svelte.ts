@@ -58,6 +58,8 @@ export interface MeasurementInfo {
 
 export interface ProductDetail extends ProductSummary {
 	measurement_list: MeasurementInfo[];
+	/** Products listed under this one, like ANC off or other pads. Left out when there are none. */
+	variations?: ProductDetail[];
 }
 
 export interface DatabaseTarget {

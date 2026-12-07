@@ -41,7 +41,8 @@ pub struct Conversion {
 /// Every measurement, as columns parallel to `measured`.
 pub struct Measurements<'a> {
 	pub measured: &'a [Measured<'a>],
-	pub family: &'a [u32],
+	/// None for a variation, which another product of its family stands for.
+	pub family: &'a [Option<u32>],
 	pub df: &'a [Option<u32>],
 	pub compensation: &'a [Compensation],
 }
@@ -104,12 +105,12 @@ fn measured_gap(category: Category, from: u32, to: u32, measurements: &Measureme
 		if entry.category != category || !matches!(measurements.compensation[index], Compensation::Rig | Compensation::StandIn) {
 			continue;
 		}
-		let Some(df) = measurements.df[index] else { continue };
+		let (Some(df), Some(family)) = (measurements.df[index], measurements.family[index]) else { continue };
 		if df != from && df != to {
 			continue;
 		}
 		let curve: Vec<f64> = entry.curve.iter().zip(&field_curves[df as usize]).map(|(value, df)| f64::from(value - df)).collect();
-		let sides = by_family.entry(measurements.family[index]).or_default();
+		let sides = by_family.entry(family).or_default();
 		if df == from {
 			sides.from.push(curve)
 		} else {
@@ -195,7 +196,7 @@ mod tests {
 		for family in 0..MIN_PRODUCTS as u32 {
 			measured.push(Measured { site: 0, category: Category::Iem, curve: &coupler });
 			measured.push(Measured { site: 1, category: Category::Iem, curve: &head });
-			family_of.extend([family, family]);
+			family_of.extend([Some(family), Some(family)]);
 			measurement_df.extend([Some(0), Some(1)]);
 		}
 		let compensation = vec![Compensation::Rig; measured.len()];
@@ -218,7 +219,7 @@ mod tests {
 		let field_curves = vec![vec![2.0f32; GRID_POINTS], vec![0.5f32; GRID_POINTS]];
 		let curve = vec![0.0f32; GRID_POINTS];
 		let measured = [Measured { site: 0, category: Category::Iem, curve: &curve }];
-		let one = Measurements { measured: &measured, family: &[0], df: &[Some(0)], compensation: &[Compensation::Guessed] };
+		let one = Measurements { measured: &measured, family: &[Some(0)], df: &[Some(0)], compensation: &[Compensation::Guessed] };
 		let found = conversions(&one, &fields, &field_curves);
 		// IEMs go from the 5128 DF to JM-1, and headphones the other way.
 		let iem = found.iter().find(|conversion| conversion.category == Category::Iem).unwrap();

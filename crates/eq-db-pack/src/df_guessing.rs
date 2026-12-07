@@ -1,7 +1,7 @@
 //! Each measurement's DF and how it was found: from its stated rig, from the guesser when no
 //! rig says, or from a rig change the trust check found.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use eq_db::catalog::{Category, Compensation};
 use eq_db::df_guess::GuessOutput;
@@ -57,12 +57,59 @@ pub struct Guessing {
 	pub split_runs: Vec<RunSummary>,
 }
 
-/// Guesses a DF for every measurement without one: its own guess when it's sure, or else its
-/// run's when that's sure. `order` is per measurement, when it's dated.
-pub fn guess_unstated(training: &Training, measured: &[Measured], order: &[Option<f64>], columns: &mut DfColumns, site_count: usize) -> Guessing {
+/// Per measurement, a number shared by every measurement one measurer took of one model on one
+/// site, which were taken on one rig whatever variation each is of.
+pub fn same_rig_groups(sites: &[u16], measurers: &[u16], families: &[u32]) -> Vec<usize> {
+	let mut groups: BTreeMap<(u16, u16, u32), usize> = BTreeMap::new();
+	let mut next = 0;
+	sites
+		.iter()
+		.zip(measurers)
+		.zip(families)
+		.map(|((&site, &measurer), &family)| {
+			*groups.entry((site, measurer, family)).or_insert_with(|| {
+				next += 1;
+				next - 1
+			})
+		})
+		.collect()
+}
+
+/// Each measurement's probabilities replaced by its group's geometric mean, so ANC on and off
+/// of one headphone get one guess, as sure as its curves agree on it.
+fn pooled(probabilities: &[Option<Vec<f32>>], same_rig: &[usize]) -> Vec<Option<Vec<f32>>> {
+	let mut log_sums: BTreeMap<usize, (Vec<f64>, usize)> = BTreeMap::new();
+	for (own, &group) in probabilities.iter().zip(same_rig) {
+		let Some(own) = own else { continue };
+		let (sums, count) = log_sums.entry(group).or_insert_with(|| (vec![0.0; own.len()], 0));
+		sums.iter_mut().zip(own).for_each(|(sum, &probability)| *sum += f64::from(probability.max(f32::MIN_POSITIVE)).ln());
+		*count += 1;
+	}
+	let means: BTreeMap<usize, Vec<f32>> = log_sums
+		.into_iter()
+		.map(|(group, (sums, count))| {
+			let unnormalized: Vec<f64> = sums.iter().map(|sum| (sum / count as f64).exp()).collect();
+			let total: f64 = unnormalized.iter().sum();
+			(group, unnormalized.iter().map(|value| (value / total) as f32).collect())
+		})
+		.collect();
+	probabilities.iter().zip(same_rig).map(|(own, group)| own.as_ref().map(|_| means[group].clone())).collect()
+}
+
+/// Guesses a DF for every measurement without one: its group's guess when it's sure, or else
+/// its run's when that's sure. `order` is per measurement, when it's dated, and `same_rig` is
+/// from `same_rig_groups`.
+pub fn guess_unstated(
+	training: &Training,
+	measured: &[Measured],
+	order: &[Option<f64>],
+	same_rig: &[usize],
+	columns: &mut DfColumns,
+	site_count: usize,
+) -> Guessing {
 	let flagged_sites = df_training::flag_sites(&training.guesser, measured, &columns.df, site_count);
 	let outputs = &training.guesser.outputs;
-	let probabilities = df_training::probabilities(&training.guesser, measured, &columns.df);
+	let probabilities = pooled(&df_training::probabilities(&training.guesser, measured, &columns.df), same_rig);
 	let members: Vec<segments::Member> = measured
 		.iter()
 		.enumerate()
@@ -100,9 +147,39 @@ pub fn guess_unstated(training: &Training, measured: &[Measured], order: &[Optio
 }
 
 /// The DFs of runs the trust check found came off another rig. A model that changed kind was
-/// checked as the other one, so it's left out. `reweighed` is per measurement.
-pub fn apply_rig_changes(trust: &Trust, reweighed: &[bool], columns: &mut DfColumns) {
+/// checked as the other one, so it's left out. `reweighed` is per measurement. A run can hold
+/// some of a group and not the rest, so each group then takes the DF most of it has.
+pub fn apply_rig_changes(trust: &Trust, reweighed: &[bool], same_rig: &[usize], columns: &mut DfColumns) {
 	for &(member, df, sureness) in trust.rig_changes.iter().filter(|(member, _, _)| !reweighed[*member]) {
 		columns.guessed(member, df, sureness);
+	}
+	share_within_groups(same_rig, columns);
+}
+
+/// Every unstated measurement of a group gets the DF most of its guessed members have, ties
+/// going to the surer guess. Groups with a stated rig already share it.
+fn share_within_groups(same_rig: &[usize], columns: &mut DfColumns) {
+	let unstated = |compensation: Compensation| matches!(compensation, Compensation::Guessed | Compensation::None);
+	let mut members: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+	same_rig.iter().enumerate().for_each(|(measurement, &group)| members.entry(group).or_default().push(measurement));
+	for group in members.values().filter(|group| group.len() > 1) {
+		if !group.iter().all(|&member| unstated(columns.compensation[member])) {
+			continue;
+		}
+		let mut counts: BTreeMap<u32, (usize, u8)> = BTreeMap::new();
+		for &member in group.iter().filter(|&&member| columns.compensation[member] == Compensation::Guessed) {
+			let Some(df) = columns.df[member] else { continue };
+			let (count, sureness) = counts.entry(df).or_default();
+			*count += 1;
+			*sureness = (*sureness).max(columns.sureness[member]);
+		}
+		let Some((&df, &(_, sureness))) = counts.iter().max_by_key(|(&df, &(count, sureness))| (count, sureness, std::cmp::Reverse(df))) else {
+			continue;
+		};
+		for &member in group {
+			columns.df[member] = Some(df);
+			columns.compensation[member] = Compensation::Guessed;
+			columns.sureness[member] = sureness;
+		}
 	}
 }

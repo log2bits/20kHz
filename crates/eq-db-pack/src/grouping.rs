@@ -24,6 +24,7 @@ use crate::measured_at;
 use crate::population::Population;
 use crate::rig_conversion::Conversion;
 use crate::spread::Spread;
+use crate::variants;
 use eq_db::df_guess::GuessOutput;
 
 pub struct Grouped {
@@ -133,6 +134,9 @@ pub fn group(
 	for product in &mut products {
 		product.category = votes.models[product.family as usize].kind;
 	}
+	let mut product_measurements = vec![0; products.len()];
+	measurements.product.iter().for_each(|&product| product_measurements[product as usize] += 1);
+	variants::link(&mut products, &product_measurements);
 
 	// A site that doesn't say what kind it holds goes with most of its products.
 	let site_categories: Vec<Category> = site_stated_kinds
@@ -208,9 +212,12 @@ pub fn group(
 		}
 		None => (None, Vec::new(), vec![false; measured.len()]),
 	};
-	let guessing = training.as_ref().map(|training| df_guessing::guess_unstated(training, &measured, &order, &mut columns, catalog_sites.len()));
+	let measurement_families: Vec<u32> = measurements.product.iter().map(|&product| products[product as usize].family).collect();
+	let same_rig = df_guessing::same_rig_groups(&measurements.site, &measurements.measurer, &measurement_families);
+	let guessing =
+		training.as_ref().map(|training| df_guessing::guess_unstated(training, &measured, &order, &same_rig, &mut columns, catalog_sites.len()));
 	if let Some(trust) = &trust {
-		df_guessing::apply_rig_changes(trust, &reweighed, &mut columns);
+		df_guessing::apply_rig_changes(trust, &reweighed, &same_rig, &mut columns);
 	}
 	let derived = derive::derive(&measured, &measurements.product, &products, family_keys.len(), &columns, &fields);
 	measurements.df = columns.df;

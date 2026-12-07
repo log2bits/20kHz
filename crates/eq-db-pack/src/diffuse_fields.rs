@@ -230,6 +230,8 @@ mod tests {
 				brand: 0,
 				model: "HD 600".into(),
 				variant: String::new(),
+				variant_kind: None,
+				variant_of: None,
 				family: 0,
 				category: Category::Headphones,
 			}],

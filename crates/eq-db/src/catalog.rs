@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::df_guess::DfGuesser;
 use crate::DbError;
 
-pub const CATALOG_FORMAT: u32 = 21;
+pub const CATALOG_FORMAT: u32 = 22;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -80,6 +80,24 @@ pub enum Compensation {
 	None,
 }
 
+/// What a product's variant text changes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VariantKind {
+	/// ANC on or off, wired or wireless, a DSP or EQ mode.
+	Mode,
+	/// The source impedance it was driven from.
+	Impedance,
+	/// Tuning switches, like "on-off" or "UUDD".
+	Switches,
+	/// Pads, tips, nozzles, filters or insertion depth.
+	Fit,
+	/// A revision, year or custom build, which sounds different enough to list on its own.
+	Version,
+	/// Anything else in the parentheses.
+	Other,
+}
+
 /// A brand and model, with a variant like tips or pads when there is one. Variants of one
 /// model share a family.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -88,6 +106,12 @@ pub struct Product {
 	pub model: String,
 	#[serde(default, skip_serializing_if = "String::is_empty")]
 	pub variant: String,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub variant_kind: Option<VariantKind>,
+	/// The product this is a variation of, which stands for it in lists and averages. None
+	/// for a product that's listed on its own.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub variant_of: Option<u32>,
 	pub family: u32,
 	pub category: Category,
 }
@@ -303,7 +327,7 @@ mod tests {
 			sites: vec![],
 			measurers: vec![],
 			brands: vec!["Moondrop".into()],
-			products: vec![Product { brand: 0, model: "Aria".into(), variant: "foam".into(), family: 0, category: Category::Iem }],
+			products: vec![Product { brand: 0, model: "Aria".into(), variant: "foam".into(), variant_kind: None, variant_of: None, family: 0, category: Category::Iem }],
 			measurements: Measurements { product: vec![0, 0, 0], channels: vec![LEFT | RIGHT, LEFT, RIGHT], ..Default::default() },
 			targets: vec![Target {
 				name: "Bounds".into(),

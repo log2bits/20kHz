@@ -173,6 +173,8 @@ pub fn identify(records: &[Record], curves: &[[Option<Vec<f32>>; 3]], sites: &[S
 				brand: brand as u32,
 				model: model_names[&entry.family_key].clone(),
 				variant: variant_names[&entry.product_key].clone(),
+				variant_kind: None,
+				variant_of: None,
 				family: family as u32,
 				category: Category::Iem,
 			});
