@@ -279,8 +279,8 @@ export class Library {
 	/** The item on the display grid with its DF off, its adjustments and smoothing on, and when
 	 *  `adjusted`, what the data knows about it. */
 	private compensatedOf(item: LineItem, adjusted: boolean): number[] {
-		const averaging = adjusted && this.averagesEars(item);
-		const adjust = (values: number[]) => (averaging ? averagedOverShifts(values, EAR_SHIFT_SD_STEPS, EDGE_FIT_STEPS) : values);
+		const earKind = adjusted && this.averagesEars(item) ? this.earKind() : null;
+		const adjust = (values: number[]) => (earKind ? averagedOverShifts(values, EAR_SHIFT_SD_STEPS[earKind], EDGE_FIT_STEPS) : values);
 		if (item.kind !== 'curve') return adjust(fillGaps(this.drawn.get(item.id)?.values ?? NO_VALUES));
 		const df = this.dfOnGrid(item);
 		let values = adjust(df ? subtract(onDisplayGrid(item.source.curve), df) : onDisplayGrid(item.source.curve));
@@ -297,16 +297,17 @@ export class Library {
 	 *  ear like any headphone's. Not for a curve measured in the listener's own ears, which
 	 *  already has their ears in it. */
 	averagesEars(item: LineItem): boolean {
-		if (!item.answers.accountsForEars || !this.earsMatter()) return false;
+		if (!item.answers.accountsForEars || this.earKind() === null) return false;
 		return item.id === this.eq.measurementId || item.id === this.eq.targetId;
 	}
 
-	/** Whether listeners' ears change how the headphone being EQ'd sounds, as far as the ear
-	 *  data knows. It's about the outer ear, so in-ears, which skip it, don't count, and Raw has
-	 *  no device kind. */
-	earsMatter(): boolean {
+	/** Whose ears the EQ averages over: the kind of the headphone being EQ'd, since its goal is
+	 *  heard through the same ears, or the mode's until one is picked. Over-ears go by the outer
+	 *  ear and in-ears by the canal past the tip. Raw draws curves as measured, so it has none. */
+	earKind(): DeviceKind | null {
+		if (deviceMode.deviceKind === null) return null;
 		const measurement = this.measurement;
-		return deviceMode.deviceKind !== null && measurement !== undefined && this.likelyKindOf(measurement) === 'over_ear';
+		return measurement ? this.likelyKindOf(measurement) : deviceMode.deviceKind;
 	}
 
 	setConvertToReference(on: boolean): void {

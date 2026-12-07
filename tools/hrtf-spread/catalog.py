@@ -1,4 +1,4 @@
-"""Puts the ear curves spread.py made into the web app's static catalog, for the Raw workspace.
+"""Puts the ear curves spread.py made into the web app's static catalog, for the Headphones workspace.
 
 Writes every ear into one file, web/public/catalog/ears/all.json, so the app can draw them all at
 once, plus the median ear and the 10th to 90th percentile band as text files. Then it replaces the
@@ -17,7 +17,8 @@ CURVES = HERE / "data/curves.csv"
 SPREAD = HERE.parents[1] / "crates/eq-core/assets/tolerance/hrtf_spread.csv"
 CATALOG = HERE.parents[1] / "web/public/catalog"
 EARS = CATALOG / "ears"
-PACK = EARS / "all.json"
+PACK_NAME = "all.json"
+PACK = EARS / PACK_NAME
 ENTRY_PREFIX = "ear-"
 SOFA_FOLDER_URL = "https://sofacoustics.org/data/database/{}/"
 SEARCH_WORDS = ["hrtf", "ear", "listener", "diffuse field", "blocked canal"]
@@ -71,7 +72,8 @@ def ear_entries(frequencies: np.ndarray, labels: list[str], curves: np.ndarray) 
 			"name": f"{info['name']} {subject}, {side} ear",
 			"keywords": [info["name"], subject, side, *SEARCH_WORDS],
 			"source": info["credit"],
-			"earPack": True,
+			"deviceKind": "over_ear",
+			"earPack": PACK_NAME,
 			"url": SOFA_FOLDER_URL.format(info["folder"]),
 		})
 	PACK.write_text(json.dumps({"frequencies": [round(float(f), 1) for f in frequencies], "ears": packed}, separators=(",", ":")))
@@ -96,6 +98,7 @@ def spread_entries() -> list[dict]:
 			"name": "Median ear",
 			"keywords": ["median", "average", *SEARCH_WORDS],
 			"source": source,
+			"deviceKind": "over_ear",
 			"files": ["ears/median.txt"],
 		},
 		{
@@ -104,6 +107,7 @@ def spread_entries() -> list[dict]:
 			"name": "Ear spread, 10th to 90th percentile",
 			"keywords": ["spread", "percentile", "variance", *SEARCH_WORDS],
 			"source": source,
+			"deviceKind": "over_ear",
 			"upper": "ears/p90.txt",
 			"lower": "ears/p10.txt",
 		},

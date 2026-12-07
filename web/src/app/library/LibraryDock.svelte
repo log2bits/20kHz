@@ -64,8 +64,8 @@
 		{#if !ready && deviceKind}
 			<p class="note">{database.status === 'loading' ? 'Loading the database...' : "The measurement database didn't load."}</p>
 		{/if}
-		{#if browsing && !deviceKind}
-			<EarGroup {library} {sources} {preview} />
+		{#if browsing && deviceKind}
+			<EarGroup {library} {sources} {preview} kind={deviceKind} />
 		{/if}
 		{#each builtGroups.items as group (group.brand)}
 			<BrandGroupView {group} {browsing} deviceKind={deviceKind!} {database} {library} {sources} {preview} />

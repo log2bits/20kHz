@@ -19,3 +19,6 @@
 # HRTF spread script: downloaded SOFA files (about 2.5 GB) and its Python environment
 /tools/hrtf-spread/data
 /tools/hrtf-spread/.venv
+
+# IEM spread script: downloaded Hearpiece driver responses (about 69 MB)
+/tools/iem-spread/data

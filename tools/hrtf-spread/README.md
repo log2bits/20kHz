@@ -1,7 +1,7 @@
 # HRTF spread
 
 How much real ears differ, from 1042 ears in 8 public HRTF databases. The `sd` column is the
-listener SD for over-ear EQ tolerance, and the Raw workspace lists the ears.
+listener SD for over-ear EQ tolerance, and the Headphones workspace lists the ears.
 
 ```bash
 cd tools/hrtf-spread && python -m venv .venv && .venv/bin/pip install -r requirements.txt

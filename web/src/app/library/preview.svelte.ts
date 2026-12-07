@@ -5,7 +5,8 @@
 import { untrack } from 'svelte';
 import { productName, type ProductDetail } from '../../lib/database.svelte';
 import type { AveragePreview } from '../../lib/averages';
-import { EARS_GROUP_NAME, earsPreview } from '../../lib/ears';
+import { EAR_GROUPS, earsPreview } from '../../lib/ears';
+import { deviceMode } from '../../lib/deviceMode.svelte';
 import type { Sources } from '../../lib/sources.svelte';
 import type { DeviceKind } from '../../lib/types';
 
@@ -26,7 +27,10 @@ export function brandKey(brand: string): string {
 	return `brand-${brand}`;
 }
 
-export const EARS_KEY = 'ears';
+/** The ears group's preview key. Each kind has its own ears, so its own key. */
+export function earsKey(kind: DeviceKind): string {
+	return `ears-${kind}`;
+}
 
 export class Preview {
 	/** What's being previewed, once its curves are in. */
@@ -148,7 +152,9 @@ export class Preview {
 	}
 
 	private earsTarget(): PreviewTarget {
-		return { key: EARS_KEY, name: EARS_GROUP_NAME, load: () => earsPreview(this.sources.earEntries) };
+		const kind = deviceMode.deviceKind ?? 'over_ear';
+		const entries = this.sources.earEntries;
+		return { key: earsKey(kind), name: EAR_GROUPS[kind].name, load: () => earsPreview(entries) };
 	}
 
 	/** Starts loading right away. While one loads, only the latest one hovered waits its turn,

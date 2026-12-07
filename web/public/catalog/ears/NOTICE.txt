@@ -23,3 +23,13 @@ Aachen (ITA, RWTH Aachen) and RIEC databases. Those two aren't shared here as cu
 licenses don't allow it.
 
 All files came from https://sofacoustics.org/data/database/.
+
+canals.json and canal-median.txt come from the Hearpiece database by Florian Denk and Birger
+Kollmeier, University of Oldenburg, Medizinische Physik, by tools/iem-spread. CC BY-SA 4.0, and
+these derived curves are shared under the same license.
+https://creativecommons.org/licenses/by-sa/4.0/
+F. Denk and B. Kollmeier (2021), "The Hearpiece database of individual transfer functions of an
+in-the-ear earpiece for hearing device research," Acta Acustica 5 (2).
+Each curve is one ear's eardrum response to the Hearpiece's inner driver, averaged over up to 5
+insertions, smoothed to 1/12 octave, minus a KEMAR's and leveled to its 500 Hz to 1 kHz mean.
+From https://zenodo.org/records/4280526.

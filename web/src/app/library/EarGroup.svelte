@@ -1,17 +1,19 @@
 <script lang="ts">
-	// Every human ear response as one group, listed like a brand. Hovering it draws all of them
-	// and their average, opening it lists each ear, and + adds the median ear.
+	// Every human ear response for the kind of headphone shown, as one group listed like a brand.
+	// Hovering it draws all of them and their average, opening it lists each ear, and + adds the
+	// median ear.
 	import Icon from '../ui/Icon.svelte';
 	import EntryRow from './EntryRow.svelte';
 	import { builtInSteps } from '../../lib/builtInSteps.svelte';
-	import { EARS_GROUP_NAME } from '../../lib/ears';
+	import { EAR_GROUPS } from '../../lib/ears';
+	import type { DeviceKind } from '../../lib/types';
 	import type { Library } from '../../lib/library.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
-	import { EARS_KEY, type Preview } from './preview.svelte';
+	import { earsKey, type Preview } from './preview.svelte';
 
-	const MEDIAN_ID = 'ear-median';
+	let { library, sources, preview, kind }: { library: Library; sources: Sources; preview: Preview; kind: DeviceKind } = $props();
 
-	let { library, sources, preview }: { library: Library; sources: Sources; preview: Preview } = $props();
+	const group = $derived(EAR_GROUPS[kind]);
 
 	let open = $state(false);
 	const ears = $derived(sources.earEntries);
@@ -19,22 +21,22 @@
 	const EAR_ROW_PX = 30;
 	const NOTHING_BUILT: typeof ears = [];
 	const builtEars = builtInSteps(() => (open ? ears : NOTHING_BUILT), EAR_ROW_PX);
-	const median = $derived(sources.catalog.find((entry) => entry.id === MEDIAN_ID));
+	const median = $derived(sources.catalog.find((entry) => entry.id === group.medianId));
 	const added = $derived(!median || library.isAdded(median.id));
-	const loading = $derived(sources.loading.includes(MEDIAN_ID));
+	const loading = $derived(sources.loading.includes(group.medianId));
 	const addLabel = 'Add the median ear';
 	// Opened, it stays on the graph until it's closed or leaves the list, like a brand.
 	$effect(() => {
 		if (open) return preview.pinEars();
 	});
-	const showingEars = $derived(preview.shown?.target.key === EARS_KEY);
+	const showingEars = $derived(preview.shown?.target.key === earsKey(kind));
 	const previewing = $derived(showingEars && preview.highlighted === null);
 </script>
 
 <div class="group-row" class:previewing role="listitem" onpointerenter={() => preview.hoverEars()}>
 	<button class="toggle" aria-expanded={open} onclick={() => (open = !open)}>
 		<span class="chevron"><Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} /></span>
-		<span class="name" class:open>{EARS_GROUP_NAME}</span>
+		<span class="name" class:open>{group.name}</span>
 	</button>
 	<span class="numbers count">{ears.length}</span>
 	{#if added}

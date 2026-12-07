@@ -75,7 +75,8 @@ export class Sources {
 		...this.catalog,
 	]);
 	/** Every ear response in the one file of them, in the catalog's order. */
-	readonly earEntries = $derived(this.catalog.filter((entry) => entry.earPack));
+	/** The ears for the kind of headphone shown. Raw has none. */
+	readonly earEntries = $derived(this.catalog.filter((entry) => entry.earPack && entry.deviceKind === deviceMode.deviceKind));
 
 
 	/** The last upload, when its shape says it's from another kind of headphone than the open

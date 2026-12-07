@@ -86,7 +86,7 @@ export const HELP = {
 		title: 'Goal',
 		paragraphs: [
 			'The EQ moves the curve on the left toward the target curve on the right.',
-			"For each curve the EQ uses, you can have it account for ear anatomy differences. Ears move a headphone's peaks and dips, bigger ears putting them lower, so the curve is averaged over how 1042 measured ears move them. A sharp treble peak becomes the wider, lower bump most people hear. Say no for a curve measured in your own ears. Only over-ear headphones get this, since in-ears skip the outer ear. Otherwise the EQ fits the curve as measured, taking it as the most accurate one you have.",
+			"For each curve the EQ uses, you can have it account for ear anatomy differences. Ears move a headphone's peaks and dips, bigger ears putting them lower, so the curve is averaged over how 1042 measured ears move them. A sharp treble peak becomes the wider, lower bump most people hear. For in-ears, it's how ear canals and insertion depth move the treble instead, from one in-ear measured at 25 people's eardrums, reinserted 5 times each. Say no for a curve measured in your own ears. Raw doesn't do this. Otherwise the EQ fits the curve as measured, taking it as the most accurate one you have.",
 
 		],
 	},
