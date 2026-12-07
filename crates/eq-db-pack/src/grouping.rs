@@ -116,6 +116,8 @@ pub struct KindCheck {
 	pub kind_shares: Vec<Option<kind_model::KindShares>>,
 	/// Families whose hand correction disagrees with the seed.
 	pub seed_conflicts: Vec<usize>,
+	/// Seeded families the sites' vote puts down as the other kind, with that vote.
+	pub sites_against_seed: Vec<(usize, kinds::ModelKind)>,
 	pub unused_seed_rules: Vec<String>,
 }
 
@@ -277,12 +279,18 @@ pub fn group(
 		.filter(|&index| kind_votes.models[index].settled == kinds::Settled::Corrected)
 		.filter(|&index| seed_kinds[index].is_some_and(|kind| kind != kind_votes.models[index].kind))
 		.collect();
+	let sites_against_seed: Vec<(usize, kinds::ModelKind)> = (0..family_keys.len())
+		.filter(|&index| !matches!(kind_votes.models[index].settled, kinds::Settled::Corrected | kinds::Settled::Unlabeled))
+		.filter(|&index| seed_kinds[index].is_some_and(|kind| kind != kind_votes.models[index].kind))
+		.map(|index| (index, kind_votes.models[index]))
+		.collect();
 	let sites_doubted = kinds::settle_with_checks(&mut kind_votes, &seed_kinds, &kind_shares);
 	let kind_check = KindCheck {
 		report: kind_training.map(|trained| trained.report),
 		sites_doubted,
 		kind_shares,
 		seed_conflicts,
+		sites_against_seed,
 		unused_seed_rules: kind_seed.unused_rules(&family_keys),
 	};
 	for product in &mut products {

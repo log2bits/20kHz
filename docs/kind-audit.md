@@ -85,3 +85,78 @@ Kinds were the point of the audit, but 13 of the 50 names are off. That's the ne
 - **Brand and model mixed up:** "XENNS Mangird UP" is the XENNS UP. Mangird is the old brand name.
 - **Junk left on the end:** "qdc Anole V14 0000", "KZ ZS12 Pro X UUUD", "Sound Rhyme DTE900 Switch 1-2", "Twistura SIGMA IMP", "ivipQ Star Dragon Stock Tip", "Letshuoer S12 Eru".
 - **Variants or mods inside the model name:** "Hisenior Mega5 EST Retune", "Vision Ears VE2 clone", "Hidizs MS3 SILVER".
+
+# Seed audit, 50 more models
+
+The seed is the hand-checked list in [kind_seed.json](../crates/eq-db-pack/kind_seed.json). It's what the curve model trains on, and it overrides the sites' votes. The audit above mostly checked site votes, so I checked the seed on its own too.
+
+The weak spot is that 2,835 of the 3,011 seed models get their kind from a rule covering a whole brand or line, like "KZ makes IEMs" or "Beyerdynamic DT is headphones". A lookup confirmed the brand, not each model. So I did three things.
+
+## Exceptions under brand and line rules
+
+- **Beyerdynamic DTX 101 iE and DTX 11 iE** are in-ears ([B&H](https://www.bhphotovideo.com/c/product/823779-REG/Beyerdynamic_714046_DTX_101_iE_In_Ear.html), [Adorama](https://www.adorama.com/bddtx11iea.html)). The "beyerdynamic/dt" rule called them headphones. Both are fixed.
+- **Names that hint at the other kind.** I listed seed models under brand rules with words like "ie", "buds", "headset" or "over-ear" in the name. All 12 hits were IEMs with "Studio" or "Gaming" in the name.
+- **Odd names under the big brand rules.** I looked up the KZ, TRN, CCA and Simgot models I didn't recognize. KZ Thunder, Phantom, Gale, Vibe X and Shadow Wing are IEMs, Sora is true wireless, CCA HM20 and Simgot EG280 are IEMs, and TRN Atoll is an IEM.
+- **Sites against the seed.** The pack now lists seed models whose sites vote the other kind. There are 10, and in every one the seed is right and the site is wrong. KZ T10 and H10, Kiwi Ears Ellipse, HD 650 and HD 590 are headphones filed as IEMs. Yuin G1A and G2A and VE Zen are earbuds filed as headphones.
+- **Left out of the seed** because I couldn't find them: KZ Starbit, TRN H2, 7Hz Zero Mecha and Tin HiFi Flatland. "KZ Unknown" and "KZ QKZ" aren't real models, so they're out too.
+
+## 50 random seed models
+
+Drawn with seed 20261207 from the 3,007 seed models. All 50 are the kind the seed says. 2 couldn't be found online and were dropped from the seed.
+
+| # | Model | Seed | What it is |
+| --- | --- | --- | --- |
+| 1 | FiiO FD7 | in-ear | Beryllium DD IEM ([audio46](https://audio46.com/blogs/headphones/fiio-fd7-review)) |
+| 2 | CCA Polaris DDUU | in-ear | IEM with 4 switches ([linsoul](https://www.linsoul.com/products/cca-polaris)) |
+| 3 | Unique Melody 3DT | in-ear | Tri DD IEM ([headphonesty](https://www.headphonesty.com/2021/05/review-unique-melody-3dt/)) |
+| 4 | Etymotic hf2 | in-ear | In-ear headset ([stereophile](https://www.stereophile.com/headphones/etymotic_research_hf2_amp_hf5_in-ear_headphones/index.html)) |
+| 5 | Etymotic ER4XR Foam | in-ear | IEM ([etymotic](https://etymotic.com/products/er4xr-earphones)) |
+| 6 | Tin HiFi C5 | in-ear | Planar hybrid IEM ([head-fi](https://www.head-fi.org/showcase/tinhifi-c5.26355/)) |
+| 7 | KZ Castor Pro Improved Bass UUUU | in-ear | Dual DD IEM with switches ([headphonezone](https://headphonezone.in/products/kz-castor-pro)) |
+| 8 | KZ AS24 MainAuxiliary1234 | in-ear | 12 BA IEM with switches ([headphonesty](https://www.headphonesty.com/2023/08/review-kz-as24/)) |
+| 9 | K's Earphone K64 | in-ear | Earbud ([head-fi](https://www.head-fi.org/threads/earbuds-round-up.441400/page-1177)) |
+| 10 | Campfire Audio Solaris OG | in-ear | Hybrid IEM ([head-fi](https://head-fi.org/showcase/campfire-audio-solaris-2020.24559/)) |
+| 11 | 7Hz Zero Mecha | in-ear | Not found, dropped from the seed |
+| 12 | Campfire Audio Polaris | in-ear | Hybrid IEM ([head-fi](https://head-fi.org/showcase/campfire-audio-polaris.22663/)) |
+| 13 | Tangzu Shimin Li Encounter | in-ear | IEM ([head-fi](https://www.head-fi.org/showcase/tangzu-x-see-audio-shimin-li-encounter-edition.26425/reviews)) |
+| 14 | Tanchjim Origin | in-ear | DD IEM ([headphones.com](https://headphones.com/blogs/reviews/tanchjim-origin)) |
+| 15 | KZ Castor Bass All Off | in-ear | Dual DD IEM ([head-fi](https://Head-fi.org/showcase/review-reply/442743/)) |
+| 16 | ThieAudio Valhalla | in-ear | 19 BA IEM ([linsoul](https://www.linsoul.com/products/thieaudio-valhalla)) |
+| 17 | FAAEAL Snow Lotus | in-ear | Earbud ([conceptkart](https://conceptkart.com/products/faaeal-snow-lotus-spc-version-earbuds)) |
+| 18 | Simgot EW300 x HBB | in-ear | Tribrid IEM ([linsoul](https://www.linsoul.com/products/simgot-ew300)) |
+| 19 | Simgot EW300 Standard | in-ear | Same |
+| 20 | ThieAudio Monarch MK4 | in-ear | Tribrid IEM ([bloom](https://bloomaudio.com/blogs/articles/youre-gonna-flip-out-thieaudio-monarch-mk4-review)) |
+| 21 | Hifiman HE400se V2 | headphones | Open planar ([rtings](https://rtings.com/headphones/reviews/hifiman/he400se)) |
+| 22 | 64 Audio U4S | in-ear | Hybrid IEM ([64audio](https://64audio.com/products/u4s)) |
+| 23 | TRN BAX Pro Low Frequency | in-ear | Hybrid IEM ([linsoul](https://www.linsoul.com/products/trn-bax-pro)) |
+| 24 | Hidizs MP145 Balanced | in-ear | Planar IEM ([head-fi](https://www.head-fi.org/showcase/hidizs-mp145.26656)) |
+| 25 | KZ ZSA | in-ear | Hybrid IEM ([head-fi](https://www.head-fi.org/showcase/kz-zsa.23180/)) |
+| 26 | Moondrop Blessing 3 Aqua | in-ear | Hybrid IEM ([iemranking](https://www.iemranking.com/show/moondrop-blessing-3-aqua)) |
+| 27 | Dunu Falcon Ultra Titanium | in-ear | DD IEM ([head-fi](https://www.head-fi.org/showcase/dunu-falcon-ultra.26587/)) |
+| 28 | Hidizs MS3 Silver High Freq | in-ear | Hybrid IEM ([headfonics](https://headfonics.com/hidizs-ms3-review/)) |
+| 29 | Hidizs MP145 Pro Gold | in-ear | Planar IEM, same line |
+| 30 | Hifiman Sundara Silver | headphones | Open planar ([audiophonics](https://www.audiophonics.fr/en/audio-headphones/hifiman-sundara-silver-p-19267.html)) |
+| 31 | KZ T10 ANC On | headphones | Over-ear ANC ([head-fi](https://www.head-fi.org/showcase/kz-t10.25561/)) |
+| 32 | Tanchjim Origin LM | in-ear | DD IEM, same line as 14 |
+| 33 | ThieAudio Voyager 14 | in-ear | 14 BA IEM ([linsoul](https://linsoul.com/products/thieaudio-voyager-14)) |
+| 34 | Tangzu Wan'er S.G | in-ear | DD IEM ([head-fi](https://www.head-fi.org/showcase/tangzu-waner-s-g.26236)) |
+| 35 | Sennheiser HD25 Plus | headphones | On-ear ([sennheiser](https://www.sennheiser.com/en-in/catalog/products/headphones/hd-25-plus)) |
+| 36 | Tin HiFi Flatland | in-ear | Not found, dropped from the seed |
+| 37 | Sennheiser HD595 | headphones | Open over-ear ([whathifi](https://www.whathifi.com/sennheiser/hd595/review)) |
+| 38 | Kinera Celest Wyvern Black Remaster | in-ear | DD IEM ([linsoul](https://www.linsoul.com/products/celest-wyvern-black-remaster)) |
+| 39 | KZ ZS12 Pro X DUDD | in-ear | Hybrid IEM ([newegg](https://www.newegg.com/p/0ZK-0G4B-00DC5)) |
+| 40 | Dunu Luna | in-ear | DD IEM ([headphones.com](https://headphones.com/blogs/reviews/dunu-luna-review-beryllium-flagship-iem)) |
+| 41 | ThieAudio Oracle MK1 | in-ear | The original Oracle, a hybrid IEM ([linsoul](https://linsoul.com/products/thieaudio-oracle)) |
+| 42 | ZiiGaat Arete II | in-ear | IEM ([iemranking](https://www.iemranking.com/compare/thieaudio-monarch-mk-4--vs--ziigaat-x-fresh-reviews-arete-ii)) |
+| 43 | Kiwi Ears Airoso | in-ear | Hybrid IEM ([pragmaticaudio](https://www.pragmaticaudio.com/reviews/2025/03/kiwi-ears-airoso/)) |
+| 44 | Tangzu Xue Tao AE101 | in-ear | Gaming IEM ([linsoul](https://www.linsoul.com/products/tangzu-xue-tao)) |
+| 45 | Kiwi Ears Quartet DD | in-ear | Hybrid IEM ([head-fi](https://www.Head-Fi.org/showcase/kiwi-ears-quartet.26511/)) |
+| 46 | Tin HiFi Huo | in-ear | Hybrid IEM ([iemranking](https://www.iemranking.com/show/tin-hifi-huo)) |
+| 47 | KBEar Pecker | in-ear | Hybrid IEM ([primeaudio](https://primeaudio.org/kbear-pecker-review/)) |
+| 48 | Tin HiFi T2+ pre-retail | in-ear | DD IEM ([crinacle](https://crinacle.com/2020/10/31/tin-hifi-t2-plus-review-value-added/)) |
+| 49 | Beyerdynamic DT109 | headphones | Closed broadcast headset ([beyerdynamic](https://global.beyerdynamic.com/p/dt-109-series)) |
+| 50 | Tin HiFi T6 Black | in-ear | Hybrid IEM ([headfonics](https://headfonics.com/tinhifi-t6-review/)) |
+
+## After the fixes
+
+The seed went from 3,011 to 3,005 models. On sites it never saw, the curve model gets 94% of headphones and 93% of in-ears right, against 94% and 94% before. Runs move by a point or two on their own, so that's no change. Only the two Beyerdynamic in-ears changed kind in the database. The DTX 11 iE still measures like a headphone to the model (8% in-ear), so the label is right and the curve just doesn't show it.

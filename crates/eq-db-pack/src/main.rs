@@ -488,6 +488,10 @@ fn print_kind_model(grouped: &grouping::Grouped) {
 	for &model in &check.seed_conflicts {
 		eprintln!("  Hand correction disagrees with the seed: {}", name(model));
 	}
+	eprintln!("  Seed models the sites file as the other kind, {}:", check.sites_against_seed.len());
+	for (model, vote) in &check.sites_against_seed {
+		eprintln!("    {}: sites say {:?}, {:?}", name(*model), vote.kind, vote.settled);
+	}
 	if !check.unused_seed_rules.is_empty() {
 		eprintln!("  Seed rules matching no model: {}", check.unused_seed_rules.join(", "));
 	}
