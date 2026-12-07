@@ -48,15 +48,12 @@
 			setup.profiles = builtinProfiles();
 			setup.compensations = builtinCompensations();
 			setup.chooseProfile(CUSTOM_PROFILE);
-			void sources.loadDatabase();
+			// The first mode's preference bounds wait for the database's DFs and rig conversions,
+			// so the reference rig's DF can go on them for Raw.
+			void sources.loadDatabase().then(() => workspaces.start());
 			return loadCatalog().then((entries) => (sources.catalog = entries));
 		})
 		.catch((error) => (loadFailed = String(error)));
-
-	$effect(() => {
-		// The first mode's preference bounds go on the graph once the database is in.
-		if (sources.database.status === 'ready') untrack(() => workspaces.start());
-	});
 
 	$effect(() => {
 		// A preview from the other mode's search would be stale.
