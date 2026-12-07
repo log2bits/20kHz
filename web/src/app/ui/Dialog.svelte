@@ -27,7 +27,7 @@
 	dialog {
 		width: min(400px, calc(100vw - 32px));
 		padding: 16px 18px 14px;
-		background: var(--surface-2);
+		background: var(--surface-1);
 		color: var(--text-main);
 		border: 1px solid var(--line-strong);
 		border-radius: var(--radius-floating);

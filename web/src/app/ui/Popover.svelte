@@ -124,7 +124,7 @@
 		position: fixed;
 		z-index: 50;
 		padding: 12px 14px;
-		background: var(--surface-2);
+		background: var(--surface-1);
 		border: 1px solid var(--line-strong);
 		border-radius: var(--radius-floating);
 		box-shadow: var(--shadow-floating);
