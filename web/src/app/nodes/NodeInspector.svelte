@@ -129,7 +129,6 @@
 		flex-direction: column;
 		overflow-y: auto;
 		background: var(--surface-1);
-		border-left: 1px solid var(--line-soft);
 		--field-label-width: 74px;
 	}
 	.inspector :global(section) {

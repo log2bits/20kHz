@@ -71,8 +71,8 @@
 	--size-body: 14px;
 	--size-heading: 15px;
 	--row-height: 30px;
-	--header-height: 40px;
-	--toolbar-height: 44px;
+	--rail-width: 64px;
+	--tabs-height: 40px;
 	/* The left column every workspace has: the library, the EQ panel or the node list. */
 	--dock-width: 330px;
 	--status-height: 24px;
@@ -133,7 +133,7 @@ select {
 	min-width: 0;
 	padding: 0 6px;
 	background: var(--field);
-	border: 1px solid var(--line-strong);
+	border: 0;
 	border-radius: var(--radius-control);
 }
 
@@ -212,7 +212,7 @@ a {
 	width: var(--highlight-width);
 	height: var(--highlight-height);
 	border-radius: var(--highlight-radius, var(--radius-control));
-	background: var(--accent-soft);
+	background: var(--surface-picked);
 }
 .sliding-highlight-ready::before {
 	transition:

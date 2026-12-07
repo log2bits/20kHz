@@ -1,8 +1,7 @@
 <script lang="ts">
 	// The app in its new layout. The engine underneath is shared with the old one until this
 	// one does everything it did.
-	import Header, { type Workspace } from './shell/Header.svelte';
-	import Toolbar from './shell/Toolbar.svelte';
+	import Rail, { type Workspace } from './shell/Rail.svelte';
 	import LibraryDock from './library/LibraryDock.svelte';
 	import CompareView from './graph/CompareView.svelte';
 	import EqWorkspace from './eq/EqWorkspace.svelte';
@@ -88,28 +87,34 @@
 	}}
 	ondrop={drop}
 >
-	<Header bind:workspace />
-	<Toolbar {workspace} {workspaces} bind:query />
-	{#key workspace}
-		<div class="body" in:fly={{ y: WORKSPACE_RISE_PX, duration: reducedMotion ? 0 : WORKSPACE_IN_MS, easing: cubicOut }}>
-			{#if workspace === 'compare'}
-				<LibraryDock {library} {sources} {preview} {workspaces} {query} />
-				<CompareView {library} {sources} {preview} compensations={setup.compensations} />
-			{:else if workspace === 'eq'}
-				<EqWorkspace {studio} {setup} {library} {sources} bind:shown={eqShown} />
-			{:else}
-				<NodesWorkspace {library} {sources} {studio} {setup} view={nodeView} onworkspace={(next) => (workspace = next)} />
-			{/if}
-		</div>
-	{/key}
-	<footer class:error={status !== ''}>
-		<span>{status || (draggingFile ? 'Drop to add the file' : 'Untitled project')}</span>
-	</footer>
+	<Rail bind:workspace />
+	<div class="main">
+		{#key workspace}
+			<div class="body" in:fly={{ y: WORKSPACE_RISE_PX, duration: reducedMotion ? 0 : WORKSPACE_IN_MS, easing: cubicOut }}>
+				{#if workspace === 'compare'}
+					<LibraryDock {library} {sources} {preview} {workspaces} bind:query />
+					<CompareView {library} {sources} {preview} compensations={setup.compensations} />
+				{:else if workspace === 'eq'}
+					<EqWorkspace {studio} {setup} {library} {sources} {workspaces} bind:shown={eqShown} />
+				{:else}
+					<NodesWorkspace {library} {sources} {studio} {setup} {workspaces} view={nodeView} onworkspace={(next) => (workspace = next)} />
+				{/if}
+			</div>
+		{/key}
+		<footer class:error={status !== ''}>
+			<span>{status || (draggingFile ? 'Drop to add the file' : 'Untitled project')}</span>
+		</footer>
+	</div>
 </div>
 
 <style>
 	.app {
 		height: 100%;
+		display: flex;
+	}
+	.main {
+		flex: 1;
+		min-width: 0;
 		display: flex;
 		flex-direction: column;
 	}
@@ -125,7 +130,6 @@
 		align-items: center;
 		padding: 0 10px;
 		background: var(--surface-1);
-		border-top: 1px solid var(--line-soft);
 		color: var(--text-quiet);
 		font-size: 12px;
 	}

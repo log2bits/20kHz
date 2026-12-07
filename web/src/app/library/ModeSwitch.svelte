@@ -1,8 +1,7 @@
 <script lang="ts">
-	// What the graph is drawn for. It picks the DF and ears every curve is drawn with, and what
-	// the search finds.
+	// What the graph is drawn for, as tabs across the top of the left column. It picks the DF
+	// and ears every curve is drawn with, and what the search finds.
 	import Icon from '../ui/Icon.svelte';
-	import { slidingHighlight } from '../ui/slidingHighlight';
 	import { DEVICE_MODE_CHOICES, deviceMode, type DeviceMode } from '../../lib/deviceMode.svelte';
 	import type { DeviceIconName } from '../ui/icons';
 
@@ -14,15 +13,9 @@
 	let { onswitch }: { onswitch: (mode: DeviceMode) => void } = $props();
 </script>
 
-<div class="mode-switch" role="radiogroup" aria-label="Drawn for" use:slidingHighlight>
+<div class="mode-tabs" role="tablist" aria-label="Drawn for">
 	{#each choices as choice (choice.value)}
-		<button
-			role="radio"
-			aria-checked={deviceMode.current === choice.value}
-			class:on={deviceMode.current === choice.value}
-			title={choice.title}
-			onclick={() => onswitch(choice.value)}
-		>
+		<button role="tab" aria-selected={deviceMode.current === choice.value} class:on={deviceMode.current === choice.value} title={choice.title} onclick={() => onswitch(choice.value)}>
 			<Icon name={MODE_ICONS[choice.value]} device size={16} />
 			{choice.label}
 		</button>
@@ -30,23 +23,19 @@
 </div>
 
 <style>
-	.mode-switch {
+	.mode-tabs {
+		flex: none;
 		display: flex;
-		gap: 2px;
-		padding: 2px;
-		background: var(--surface-0);
-		border: 1px solid var(--line-strong);
-		border-radius: var(--radius-floating);
-		--highlight-radius: 4px;
+		height: var(--tabs-height);
 	}
 	button {
+		flex: 1;
 		display: flex;
 		align-items: center;
+		justify-content: center;
 		gap: 6px;
-		height: 28px;
-		padding: 0 10px;
 		border: 0;
-		border-radius: 4px;
+		border-bottom: 2px solid transparent;
 		background: none;
 		color: var(--text-quiet);
 		font-size: 13px;
@@ -54,8 +43,9 @@
 	button:hover {
 		color: var(--text-main);
 	}
-	.on {
-		color: var(--accent);
-		font-weight: 600;
+	.on,
+	.on:hover {
+		color: var(--text-main);
+		border-bottom-color: var(--accent);
 	}
 </style>

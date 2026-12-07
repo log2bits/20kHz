@@ -20,22 +20,19 @@
 	.segmented {
 		display: flex;
 		height: 26px;
-		border: 1px solid var(--line-strong);
-		border-radius: var(--radius-control);
-		overflow: hidden;
-		--highlight-radius: 0;
+		gap: 2px;
+		padding: 2px;
+		background: var(--field);
+		border-radius: var(--radius-floating);
+		--highlight-radius: var(--radius-control);
 	}
 	button {
 		flex: 1;
 		border: 0;
-		border-right: 1px solid var(--line-strong);
 		background: none;
 		color: var(--text-quiet);
 		font-size: 13px;
 		white-space: nowrap;
-	}
-	button:last-child {
-		border-right: 0;
 	}
 	button:hover:not(:disabled) {
 		color: var(--text-main);
@@ -44,6 +41,6 @@
 		color: var(--text-off);
 	}
 	.on {
-		color: var(--accent);
+		color: var(--text-main);
 	}
 </style>

@@ -38,8 +38,8 @@
 		align-items: center;
 		gap: 10px;
 		padding: 0 12px;
-		background: var(--surface-2);
-		border: 1px solid var(--line-strong);
+		background: var(--field);
+		border: 1px solid transparent;
 		border-radius: 5px;
 		color: var(--text-quiet);
 	}

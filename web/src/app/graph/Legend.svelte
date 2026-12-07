@@ -124,7 +124,6 @@
 		max-width: 340px;
 		padding: 5px;
 		background: var(--surface-1);
-		border: 1px solid var(--line-soft);
 		border-radius: 5px;
 		font-size: 13.5px;
 		transition: opacity 120ms ease;

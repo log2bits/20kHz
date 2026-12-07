@@ -1,17 +1,19 @@
 <script lang="ts">
 	// The EQ workspace's left side, top to bottom in the order you'd set an EQ up: what to EQ
 	// toward what, the software it's for, how well it fits, and taking it home.
+	import ModeSwitch from '../library/ModeSwitch.svelte';
 	import ExportPopover from './ExportPopover.svelte';
 	import GoalSection from './GoalSection.svelte';
 	import ImportPopover from './ImportPopover.svelte';
 	import ResultSection from './ResultSection.svelte';
 	import SoftwareSection from './SoftwareSection.svelte';
 	import type { Library } from '../../lib/library.svelte';
+	import type { Workspaces } from '../../lib/workspaces.svelte';
 	import type { Setup } from '../../lib/setup.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
 	import type { Studio } from '../../lib/studio.svelte';
 
-	let { studio, setup, library, sources }: { studio: Studio; setup: Setup; library: Library; sources: Sources } = $props();
+	let { studio, setup, library, sources, workspaces }: { studio: Studio; setup: Setup; library: Library; sources: Sources; workspaces: Workspaces } = $props();
 
 	let showExport = $state(false);
 	let showImport = $state(false);
@@ -21,6 +23,7 @@
 </script>
 
 <aside class="eq-panel" aria-label="EQ">
+	<ModeSwitch onswitch={(mode) => workspaces.switchTo(mode)} />
 	<GoalSection {library} {sources} />
 	<SoftwareSection {studio} {setup} />
 	<ResultSection {studio} />
@@ -48,7 +51,6 @@
 		flex-direction: column;
 		overflow-y: auto;
 		background: var(--surface-1);
-		border-right: 1px solid var(--line-soft);
 		--field-label-width: 52px;
 	}
 	.eq-panel :global(section) {
