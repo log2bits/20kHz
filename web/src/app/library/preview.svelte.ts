@@ -2,6 +2,7 @@
 // the one last opened, as its curves and their average, and which measurement row the pointer
 // is on.
 
+import { untrack } from 'svelte';
 import { productName, type ProductDetail } from '../../lib/database.svelte';
 import type { AveragePreview } from '../../lib/averages';
 import type { Sources } from '../../lib/sources.svelte';
@@ -42,9 +43,9 @@ export class Preview {
 	#pinned: PreviewTarget[] = [];
 	/** The key of what the pointer is on in the list, if anything. */
 	#hovered: string | null = null;
-	/** A measurement clicked on the graph, picked out whenever its product is shown and no
-	 *  other row is under the pointer. */
-	#picked = $state.raw<{ key: string; measurement: number } | null>(null);
+	/** A measurement clicked on the graph or in the list. It stays on the graph while the pointer
+	 *  isn't on another row, until something else is opened or it's let go. */
+	#picked = $state.raw<{ target: PreviewTarget; measurement: number } | null>(null);
 
 	constructor(private sources: Sources) {}
 
@@ -75,14 +76,14 @@ export class Preview {
 
 	/** Picks out a measurement clicked on the graph until another is clicked or it's let go. */
 	pickOut(measurement: number): void {
-		const key = this.shown?.target.key;
-		if (key) this.#pick(key, measurement);
+		const target = this.shown?.target;
+		if (target) this.#pick(target, measurement);
 	}
 
 	/** Picks out a measurement clicked in the list, or lets it go if it already is. */
 	togglePick(product: ProductDetail, measurement: number): void {
 		if (this.isPicked(product, measurement)) this.letGo();
-		else this.#pick(productKey(product.product), measurement);
+		else this.#pick(this.productTarget(product), measurement);
 	}
 
 	isPicked(product: ProductDetail, measurement: number): boolean {
@@ -95,18 +96,23 @@ export class Preview {
 		this.highlighted = null;
 	}
 
-	/** Back to the latest opened product or brand, or to nothing. */
+	/** Lets go of a picked measurement whose row leaves the list. */
+	release(product: ProductDetail, measurement: number): void {
+		if (this.isPicked(product, measurement)) this.letGo();
+	}
+
+	/** Back to the picked measurement, or the latest opened product or brand, or to nothing. */
 	clear(): void {
 		this.#hovered = null;
-		const pinned = this.#pinned.at(-1) ?? null;
-		this.highlighted = this.#pickedIn(pinned?.key ?? null);
-		if (!pinned) {
+		const focus = this.#picked?.target ?? this.#pinned.at(-1) ?? null;
+		this.highlighted = this.#pickedIn(focus?.key ?? null);
+		if (!focus) {
 			this.#wanted = null;
 			this.shown = null;
 			return;
 		}
-		if (this.#wanted?.key === pinned.key) return;
-		this.#wanted = pinned;
+		if (this.#wanted?.key === focus.key) return;
+		this.#wanted = focus;
 		void this.#loadWanted();
 	}
 
@@ -130,22 +136,27 @@ export class Preview {
 
 	private pin(target: PreviewTarget): () => void {
 		this.#pinned = [...this.#pinned.filter((pinned) => pinned.key !== target.key), target];
+		// Opening something else takes the focus from a pick elsewhere. Pins come from effects,
+		// which mustn't rerun, and so unpin, whenever the pick changes.
+		untrack(() => {
+			if (this.#picked && this.#picked.target.key !== target.key) this.letGo();
+		});
 		return () => {
 			const wasLatest = this.#pinned.at(-1)?.key === target.key;
 			this.#pinned = this.#pinned.filter((pinned) => pinned !== target);
-			if (this.#picked?.key === target.key) this.#picked = null;
+			if (this.#picked?.target.key === target.key) this.#picked = null;
 			// Closing what's shown falls back to what's still open, unless the pointer is on it.
 			if (wasLatest && this.#wanted?.key === target.key && this.#hovered !== target.key) this.clear();
 		};
 	}
 
-	#pick(key: string, measurement: number): void {
-		this.#picked = { key, measurement };
+	#pick(target: PreviewTarget, measurement: number): void {
+		this.#picked = { target, measurement };
 		this.highlighted = measurement;
 	}
 
 	#pickedIn(key: string | null): number | null {
-		return this.#picked && this.#picked.key === key ? this.#picked.measurement : null;
+		return this.#picked && this.#picked.target.key === key ? this.#picked.measurement : null;
 	}
 
 	async #loadWanted(): Promise<void> {

@@ -26,6 +26,11 @@
 	const added = $derived(library.items.find((item) => item.catalogId === databaseEntryId(info.measurement)));
 	const loading = $derived(sources.loading.includes(databaseEntryId(info.measurement)));
 	const picked = $derived(preview.isPicked(product, info.measurement));
+	// A picked row that's closed or searched away lets go, so the pick can't hide on the graph.
+	$effect(() => {
+		const measurement = info.measurement;
+		return () => preview.release(product, measurement);
+	});
 	const highlighted = $derived(preview.highlighted === info.measurement && preview.shown?.target.key === productKey(product.product) && withDf([info]).length > 0);
 	const status = $derived(dfStatus(info));
 	const drawable = $derived(withDf([info]).length > 0);
@@ -86,7 +91,7 @@
 		background: var(--surface-hover);
 	}
 	/* The measurement drawn in the average's place, tinted like it. */
-	.highlighted {
+	.row.highlighted {
 		background: var(--accent-soft);
 	}
 	.lead {

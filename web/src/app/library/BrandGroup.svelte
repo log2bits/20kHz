@@ -133,7 +133,8 @@
 		color: var(--accent);
 	}
 	/* The brand whose products are on the graph, tinted like them. */
-	.previewing {
+	.brand-row.previewing,
+	.heading.previewing {
 		background: var(--accent-soft);
 	}
 	.count {

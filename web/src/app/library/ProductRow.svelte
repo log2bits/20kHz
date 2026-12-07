@@ -82,7 +82,7 @@
 		background: var(--surface-picked);
 	}
 	/* The row whose curves are on the graph, tinted like them. */
-	.previewing {
+	.product.previewing {
 		background: var(--accent-soft);
 	}
 	.name {
