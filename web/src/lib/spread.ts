@@ -6,22 +6,10 @@ export interface Spread {
 	lower: number[];
 }
 
-/** The band holding the middle `share` of the curves at each point, so 1 is the lowest to the
- *  highest. Between curves it's interpolated. */
-export function spreadOf(curves: number[][], share: number): Spread {
-	const outside = (1 - share) / 2;
-	const at = (sorted: number[], fraction: number) => {
-		const position = fraction * (sorted.length - 1);
-		const below = Math.floor(position);
-		const above = Math.min(below + 1, sorted.length - 1);
-		return sorted[below] + (sorted[above] - sorted[below]) * (position - below);
+/** The lowest and highest of the curves at each point. */
+export function rangeOf(curves: number[][]): Spread {
+	return {
+		upper: curves[0].map((_, index) => Math.max(...curves.map((curve) => curve[index]))),
+		lower: curves[0].map((_, index) => Math.min(...curves.map((curve) => curve[index]))),
 	};
-	const upper: number[] = [];
-	const lower: number[] = [];
-	curves[0].forEach((_, index) => {
-		const sorted = curves.map((curve) => curve[index]).sort((a, b) => a - b);
-		lower.push(at(sorted, outside));
-		upper.push(at(sorted, 1 - outside));
-	});
-	return { upper, lower };
 }

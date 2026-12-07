@@ -8,21 +8,12 @@ import { productName, withDf, type MeasurementDb, type MeasurementInfo, type Pro
 import { DEFAULT_SMOOTHING, NO_COMPENSATION, type AverageOf, type Library, type NewItem } from './library.svelte';
 import type { LoadedCurve } from './loading';
 import { plural } from './numberText';
-import { spreadOf, type Spread } from './spread';
+import { rangeOf, type Spread } from './spread';
 import type { Curve, CurveMeta, DeviceKind } from './types';
-
-/** A product's band runs from its lowest measurement to its highest. */
-const PRODUCT_SPREAD = 1;
-/** A brand's band holds the middle 80% of its products, since the oddest few of dozens would
- *  stretch it past what the brand sounds like. */
-const BRAND_SPREAD = 0.8;
-const PERCENT = 100;
 
 /** What an average's band shows, in a sentence. */
 export function spreadText(average: AverageOf): string {
-	return average.products === null
-		? 'The band runs from its lowest measurement to its highest'
-		: `The band holds the middle ${Math.round(BRAND_SPREAD * PERCENT)}% of its products`;
+	return `The band runs from its lowest ${average.products === null ? 'measurement' : 'product'} to its highest`;
 }
 
 /** One measurement on the display grid, DF off and leveled, with what it came from. */
@@ -64,13 +55,13 @@ export class Averages {
 	async productItem(product: ProductDetail, measurements: MeasurementInfo[]): Promise<NewItem> {
 		const name = productName(product);
 		const curves = await this.leveled(withDf(measurements), name);
-		return this.item(name, curves.map((curve) => [curve]), PRODUCT_SPREAD, null);
+		return this.item(name, curves.map((curve) => [curve]), null);
 	}
 
 	/** The average of a brand's products, each its measurements' average first. */
 	async brandItem(brand: string, kind: DeviceKind): Promise<NewItem> {
 		const groups = await this.brandGroups(brand, kind);
-		return this.item(brand, groups, BRAND_SPREAD, groups.length);
+		return this.item(brand, groups, groups.length);
 	}
 
 	/** A product as hovering draws it. Kept, so hovering back over one is instant. */
@@ -80,7 +71,7 @@ export class Averages {
 			const values = curves.map((curve) => curve.values);
 			return {
 				measurements: curves.map(({ info }, index) => ({ measurement: info.measurement, values: smoothed(values[index]) })),
-				...this.averageAndSpread(values, PRODUCT_SPREAD),
+				...this.averageAndSpread(values),
 				of: plural(curves.length, 'measurement'),
 			};
 		});
@@ -92,7 +83,7 @@ export class Averages {
 			const of = plural(productAverages.length, 'product');
 			// A brand with one product is drawn as that product's average, with no band.
 			if (productAverages.length === 1) return { measurements: [], average: smoothed(productAverages[0]), spread: null, of };
-			return { measurements: [], ...this.averageAndSpread(productAverages, BRAND_SPREAD), of };
+			return { measurements: [], ...this.averageAndSpread(productAverages), of };
 		});
 	}
 
@@ -105,9 +96,9 @@ export class Averages {
 		return made;
 	}
 
-	private averageAndSpread(curves: number[][], share: number): Pick<AveragePreview, 'average' | 'spread'> {
+	private averageAndSpread(curves: number[][]): Pick<AveragePreview, 'average' | 'spread'> {
 		if (curves.length < 2) return { average: null, spread: null };
-		const spread = spreadOf(curves, share);
+		const spread = rangeOf(curves);
 		return { average: smoothed(averageOf(curves)), spread: { upper: smoothed(spread.upper), lower: smoothed(spread.lower) } };
 	}
 
@@ -138,7 +129,7 @@ export class Averages {
 
 	/** One line from groups of curves: each group averaged, then the groups, with the band the
 	 *  group averages span. For a product each group is one measurement. */
-	private item(name: string, groups: Leveled[][], spreadShare: number, products: number | null): NewItem {
+	private item(name: string, groups: Leveled[][], products: number | null): NewItem {
 		const curves = groups.flat();
 		if (curves.length === 0) throw new Error('none of its measurements has a DF');
 		const groupAverages = groups.map((group) => averageOf(group.map((curve) => curve.values)));
@@ -152,7 +143,7 @@ export class Averages {
 			sites: new Set(curves.map(({ info }) => info.site)).size,
 			converted: [...new Set(convertedDfs)].map((df) => ({ df, count: convertedDfs.filter((each) => each === df).length })),
 			inReference: curves.every(onReference),
-			spread: groupAverages.length > 1 ? spreadOf(groupAverages, spreadShare) : null,
+			spread: groupAverages.length > 1 ? rangeOf(groupAverages) : null,
 		};
 		const meta: CurveMeta = { ...curves[0].meta, name, rig: 'other', domain: 'compensated', channel: 'average', source: '', measurer: '', date: '' };
 		const what = products === null ? plural(curves.length, 'measurement') : plural(products, 'product');

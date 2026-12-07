@@ -29,9 +29,14 @@ export interface ShownPreview {
 	measurers: Map<number, string>;
 }
 
+/** A band, and whether the graph's range grows to fit it. The band an average's curves span
+ *  doesn't, since one odd curve, like an in-ear that didn't seal, would stretch it far past
+ *  every line. */
+export type SceneBand = Band & { fitsRange: boolean };
+
 export interface Scene {
 	series: Series[];
-	bands: Band[];
+	bands: SceneBand[];
 }
 
 const opacityOf = (display: Display) => (display === 'faint' ? FAINT_OPACITY : 1);
@@ -44,7 +49,7 @@ export function compareScene(library: Library, preview: ShownPreview | null): Sc
 	const backdropHidden = preview?.backdrop === 'hide';
 
 	const series: Series[] = [];
-	const bands: Band[] = [];
+	const bands: SceneBand[] = [];
 	for (const item of library.items) {
 		const drawn = library.drawn.get(item.id) ?? { values: NOTHING };
 		const hidden = item.display === 'hidden' || backdropHidden;
@@ -52,10 +57,10 @@ export function compareScene(library: Library, preview: ShownPreview | null): Sc
 		const opacity = Math.min(opacityOf(item.display), backdropOpacity);
 		const color = library.colorOf(item);
 		if (drawn.spread && item.showSpread) {
-			bands.push({ id: `${item.id}-spread`, upper: relative(drawn.spread.upper), lower: relative(drawn.spread.lower), color, hidden, opacity });
+			bands.push({ id: `${item.id}-spread`, upper: relative(drawn.spread.upper), lower: relative(drawn.spread.lower), color, hidden, opacity, fitsRange: false });
 		}
 		if (drawn.upper && drawn.lower) {
-			bands.push({ id: item.id, label: item.name, upper: relative(drawn.upper), lower: relative(drawn.lower), color, hidden, opacity, hatchWidth: item.dashed ? LINE_WIDTH : 0 });
+			bands.push({ id: item.id, label: item.name, upper: relative(drawn.upper), lower: relative(drawn.lower), color, hidden, opacity, hatchWidth: item.dashed ? LINE_WIDTH : 0, fitsRange: true });
 			continue;
 		}
 		const isTarget = item.id === library.eq.targetId;
@@ -77,7 +82,7 @@ function previewScene({ name, curves, highlighted, measurers }: ShownPreview, re
 	const line = ({ measurement, values }: AveragePreview['measurements'][number], style: Omit<Series, 'id' | 'label' | 'values'>): Series =>
 		({ id: `preview-${measurement}`, label: labelOf(measurement), values: relative(values), ...style });
 	if (!curves.average) return { series: curves.measurements.map((each) => line(each, PREVIEW_AVERAGE)), bands: [] };
-	const bands: Band[] = curves.spread ? [{ id: 'preview-spread', upper: relative(curves.spread.upper), lower: relative(curves.spread.lower), ...PREVIEW_SPREAD }] : [];
+	const bands: SceneBand[] = curves.spread ? [{ id: 'preview-spread', upper: relative(curves.spread.upper), lower: relative(curves.spread.lower), ...PREVIEW_SPREAD, fitsRange: false }] : [];
 	// The measurement under the pointer takes the average's place over the band.
 	const picked = curves.measurements.find(({ measurement }) => measurement === highlighted);
 	const series = [picked ? line(picked, PREVIEW_AVERAGE) : { id: 'preview-average', label: `${name} average`, values: relative(curves.average), ...PREVIEW_AVERAGE }];
@@ -93,6 +98,6 @@ export function fittedDomain({ series, bands }: Scene): [number, number] {
 		high = Math.max(high, Math.ceil(value / DOMAIN_STEP_DB) * DOMAIN_STEP_DB);
 	};
 	for (const each of series) if (!each.hidden) each.values.forEach(include);
-	for (const band of bands) if (!band.hidden) [...band.upper, ...band.lower].forEach(include);
+	for (const band of bands) if (!band.hidden && band.fitsRange) [...band.upper, ...band.lower].forEach(include);
 	return [low, high];
 }
