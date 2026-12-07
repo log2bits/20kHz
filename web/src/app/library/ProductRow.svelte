@@ -3,6 +3,8 @@
 	// the average, and opening it lists the measurements to pick from.
 	import Icon from '../ui/Icon.svelte';
 	import MeasurementRow from './MeasurementRow.svelte';
+	import { MODE_WORDS } from './modeWords';
+	import { plural } from '../../lib/numberText';
 	import { productName, withDf, type MeasurementDb, type ProductSummary } from '../../lib/database.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
 	import type { Library } from '../../lib/library.svelte';
@@ -38,20 +40,23 @@
 	$effect(() => {
 		if (open && detail) return preview.pinProduct(detail);
 	});
-	const score = $derived(detail ? sources.scores.ofProduct(detail) : undefined);
-	const scoreTitle = $derived(
-		score === null ? 'No score: none of its measurements has a DF' : `Sound quality ${score} of 100: how close its average sits to the middle of the preference bounds, as most people hear it. The closest of its kind scores 100.`,
+	const percentile = $derived(detail ? sources.scores.ofProduct(detail) : undefined);
+	const percentileTitle = $derived(
+		percentile === null
+			? 'No sound percentile: none of its measurements has a DF'
+			: `Sounds better than ${percentile}% of ${MODE_WORDS[product.category].products}. Its average sits closer to the middle of the preference bounds, as most people hear it.`,
 	);
-	const measurementsTitle = $derived(`${product.measurements} ${product.measurements === 1 ? 'measurement' : 'measurements'}`);
+	const measurementsTitle = $derived(plural(product.measurements, 'measurement'));
 	const variationsLabel = $derived(`${showVariations ? 'Hide' : 'Show'} ${variationCount} ${variationCount === 1 ? 'variation' : 'variations'}`);
 </script>
 
 <div bind:this={row} class="product" class:previewing role="listitem" onpointerenter={() => detail && preview.hoverProduct(detail)}>
-	<button class="name" aria-expanded={open} title={measurementsTitle} onclick={() => (open = !open)}>
+	<button class="name" aria-expanded={open} onclick={() => (open = !open)}>
 		<span class="chevron"><Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} /></span>
 		<span class="model" class:open>{shownName}</span>
 	</button>
-	<span class="numbers score" title={score === undefined ? undefined : scoreTitle}>{score === undefined ? '' : (score ?? '-')}</span>
+	<span class="numbers percentile" title={percentile === undefined ? undefined : percentileTitle}>{percentile === undefined ? '' : (percentile ?? '-')}</span>
+	<span class="numbers count" title={measurementsTitle}>{product.measurements}</span>
 	<button class="bare-icon add" disabled={loading || usable === 0} aria-label={addLabel} title={addLabel} onclick={() => { preview.dismiss(); sources.addProduct(product); }}><Icon name="plus" size={14} /></button>
 </div>
 {#if open && detail}
@@ -75,9 +80,9 @@
 <style>
 	.product {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto 16px;
+		grid-template-columns: minmax(0, 1fr) var(--number-column) var(--number-column) 16px;
 		align-items: center;
-		column-gap: 10px;
+		column-gap: 8px;
 		height: 32px;
 		margin: 0 6px;
 		padding-right: 16px;
@@ -113,8 +118,10 @@
 		font-weight: 600;
 		color: var(--accent);
 	}
-	.score {
-		min-width: 2ch;
+	.percentile {
+		text-align: right;
+	}
+	.count {
 		text-align: right;
 		color: var(--text-quiet);
 	}

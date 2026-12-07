@@ -4,6 +4,7 @@
 	// previews all its products as one average, and + adds that.
 	import Icon from '../ui/Icon.svelte';
 	import ProductRow from './ProductRow.svelte';
+	import { plural } from '../../lib/numberText';
 	import type { MeasurementDb } from '../../lib/database.svelte';
 	import type { Library } from '../../lib/library.svelte';
 	import { brandEntryId, type Sources } from '../../lib/sources.svelte';
@@ -49,7 +50,7 @@
 			<span class="chevron"><Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} /></span>
 			<span class="brand" class:open>{group.brand}</span>
 		</button>
-		<span class="numbers count">{group.total}</span>
+		<span class="numbers count" title={plural(group.total, 'product')}>{group.total}</span>
 		{@render addBrand()}
 	</div>
 {:else}

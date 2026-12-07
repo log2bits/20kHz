@@ -1,5 +1,5 @@
 <script lang="ts">
-	// The curves on the graph as a table under it: each one's sound quality score, the DF that
+	// The curves on the graph as a table under it: each one's sound percentile, the DF that
 	// comes off it and where it's from. Clicking a name opens its settings in the legend.
 	import Swatch from '../ui/Swatch.svelte';
 	import { plural } from '../../lib/numberText';
@@ -9,9 +9,9 @@
 	let { library, sources }: { library: Library; sources: Sources } = $props();
 
 	const NO_VALUE = '-';
-	const SCORE_TITLE = 'Sound quality out of 100: how close it sits to the middle of the preference bounds, as most people hear it. The closest of its kind scores 100.';
+	const PERCENTILE_TITLE = 'How many products of its kind it sounds better than, in percent. Ranked by how close it sits to the middle of the preference bounds, as most people hear it.';
 
-	function scoreOf(item: LibraryItem): number | null {
+	function percentileOf(item: LibraryItem): number | null {
 		if (item.kind === 'bounds' || library.needsDf(item)) return null;
 		const values = library.compensatedValuesOf(item);
 		return values ? sources.scores.ofCurve(values, library.likelyKindOf(item)) : null;
@@ -28,7 +28,7 @@
 	const rows = $derived(
 		library.items
 			.filter((item) => library.inMode(item))
-			.map((item) => ({ item, score: scoreOf(item), df: library.needsDf(item) ? 'Pick a DF' : (library.dfNameOf(item) ?? NO_VALUE), from: fromOf(item) })),
+			.map((item) => ({ item, percentile: percentileOf(item), df: library.needsDf(item) ? 'Pick a DF' : (library.dfNameOf(item) ?? NO_VALUE), from: fromOf(item) })),
 	);
 </script>
 
@@ -37,13 +37,13 @@
 		<thead>
 			<tr>
 				<th class="name">Curve</th>
-				<th class="score" title={SCORE_TITLE}>Score</th>
+				<th class="percentile" title={PERCENTILE_TITLE}>Sound percentile</th>
 				<th>DF</th>
 				<th>From</th>
 			</tr>
 		</thead>
 		<tbody>
-			{#each rows as { item, score, df, from } (item.id)}
+			{#each rows as { item, percentile, df, from } (item.id)}
 				<tr class:selected={item.id === library.selectedId}>
 					<td class="name">
 						<button onclick={() => (library.settingsRequest = item.id)} title="Open its settings">
@@ -51,7 +51,7 @@
 							<span>{item.name}</span>
 						</button>
 					</td>
-					<td class="score numbers">{score ?? NO_VALUE}</td>
+					<td class="percentile numbers">{percentile ?? NO_VALUE}</td>
 					<td class="quiet">{df}</td>
 					<td class="quiet">{from}</td>
 				</tr>
@@ -94,8 +94,8 @@
 	.name {
 		width: 40%;
 	}
-	.score {
-		width: 64px;
+	.percentile {
+		width: 120px;
 		text-align: right;
 	}
 	tbody tr:hover,

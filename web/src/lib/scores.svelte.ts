@@ -1,5 +1,5 @@
-// Sound quality scores: how well a curve fits its kind's preference bounds, as most listeners
-// hear it. A product is scored by its measurements' average, the one the + adds, and a curve on
+// Sound percentiles: how well a curve fits its kind's preference bounds, as most listeners hear
+// it, against every product of that kind. A product is scored by its measurements' average, the one the + adds, and a curve on
 // the graph by what the EQ would fit for it. Both are averaged over how ears move peaks and
 // dips first, so a sharp treble peak that lands somewhere else in most ears isn't overcounted.
 
@@ -7,7 +7,7 @@ import { SvelteMap } from 'svelte/reactivity';
 import { DISPLAY_GRID, resample } from './curveMath';
 import { averagedOverShifts } from './earShifts';
 import { EAR_SHIFT_SD_STEPS, EDGE_FIT_STEPS } from './earShiftTable';
-import { preferenceScore } from './preferenceScore';
+import { distanceFromMiddle, soundPercentile } from './soundPercentile';
 import { productName, type MeasurementDb, type ProductCategory, type ProductDetail } from './database.svelte';
 import type { Averages } from './averages';
 import type { DeviceKind } from './types';
@@ -21,7 +21,7 @@ interface Bounds {
 }
 
 export class Scores {
-	/** Each product's score once worked out. Null when it can't be scored. */
+	/** Each product's percentile once worked out. Null when it can't be scored. */
 	private products = new SvelteMap<number, number | null>();
 	private pending = new Set<number>();
 	private bounds = new Map<DeviceKind, Bounds | null>();
@@ -31,18 +31,24 @@ export class Scores {
 		private averages: Averages,
 	) {}
 
-	/** A product's score, null when it has nothing to score, or undefined while it's worked out. */
+	/** A product's percentile, null when it has nothing to score, or undefined while it's worked out. */
 	ofProduct(product: ProductDetail): number | null | undefined {
 		if (!this.products.has(product.product)) void this.score(product);
 		return this.products.get(product.product);
 	}
 
-	/** A compensated curve on the display grid, as the rig measured it. */
+	/** The percentile of a compensated curve on the display grid, as the rig measured it. */
 	ofCurve(values: number[], kind: DeviceKind): number | null {
+		const distance = this.distanceOf(values, kind);
+		return distance === null ? null : soundPercentile(distance, kind);
+	}
+
+	/** How far a compensated curve sits from the middle of its kind's bounds, as most people hear it. */
+	distanceOf(values: number[], kind: DeviceKind): number | null {
 		const bounds = this.boundsFor(kind);
 		if (!bounds) return null;
 		const heard = averagedOverShifts(values, EAR_SHIFT_SD_STEPS[kind], EDGE_FIT_STEPS);
-		return preferenceScore(heard, bounds.upper, bounds.lower, DISPLAY_GRID, kind);
+		return distanceFromMiddle(heard, bounds.upper, bounds.lower, DISPLAY_GRID);
 	}
 
 	private async score(product: ProductDetail): Promise<void> {

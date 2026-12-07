@@ -71,6 +71,8 @@
 	--size-body: 14px;
 	--size-heading: 15px;
 	--row-height: 30px;
+	/* The percentile and measurement columns in the library, and their header. */
+	--number-column: 28px;
 	--rail-width: 64px;
 	--tabs-height: 32px;
 	/* Room above the mode tabs, at the top of the left column. */

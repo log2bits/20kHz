@@ -4,6 +4,7 @@
 	import BrandGroupView from './BrandGroup.svelte';
 	import EarGroup from './EarGroup.svelte';
 	import EntryRow from './EntryRow.svelte';
+	import { MODE_WORDS } from './modeWords';
 	import ModeSwitch from './ModeSwitch.svelte';
 	import SearchField from './SearchField.svelte';
 	import SwitchPrompt from './SwitchPrompt.svelte';
@@ -39,6 +40,9 @@
 	const others = $derived(ready && !browsing ? otherMatches(database, text, deviceKind) : []);
 	const prompt = $derived(groups.length === 0 && others.length > 0 && stayedFor !== text ? others[0] : null);
 	const alsoFound = $derived(groups.length > 0 ? others[0] : undefined);
+	const percentileTitle = $derived(
+		`How many ${MODE_WORDS[deviceMode.current].products} it sounds better than, in percent. Its average is ranked by how close it sits to the middle of the preference bounds, as most people hear it.`,
+	);
 	const nothing = $derived(!browsing && groups.length === 0 && sections.length === 0 && !prompt);
 
 	/** As .brand-row sets it in BrandGroup. */
@@ -54,6 +58,12 @@
 	<ModeSwitch onswitch={(mode) => workspaces.switchTo(mode)} />
 	<div class="search"><SearchField bind:query placeholder={PLACEHOLDERS[deviceMode.current]} /></div>
 	<div class="results" role="list" onpointerleave={() => preview.clear()}>
+		{#if builtGroups.items.length > 0}
+			<div class="columns" aria-hidden="true">
+				<span class="percentile" title={percentileTitle}>Sound percentile</span>
+				<span title="How many measurements each has">Meas.</span>
+			</div>
+		{/if}
 		{#if prompt}
 			<SwitchPrompt match={prompt} query={query.trim()} onswitch={(mode) => workspaces.switchTo(mode)} onstay={() => (stayedFor = text)} />
 		{/if}
@@ -104,6 +114,26 @@
 		min-height: 0;
 		overflow-y: auto;
 		padding-bottom: 16px;
+	}
+	/* Lined up with the numbers in ProductRow. */
+	.columns {
+		position: sticky;
+		top: 0;
+		z-index: 1;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) var(--number-column) var(--number-column) 16px;
+		column-gap: 8px;
+		align-items: center;
+		height: 24px;
+		padding: 0 22px 0 16px;
+		background: var(--surface-1);
+		color: var(--text-quiet);
+		font-size: var(--size-small);
+		text-align: right;
+		white-space: nowrap;
+	}
+	.columns .percentile {
+		grid-column: 1 / 3;
 	}
 	h3 {
 		margin: 0;
