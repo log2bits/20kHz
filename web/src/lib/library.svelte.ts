@@ -326,7 +326,7 @@ export class Library {
 	 *  no device kind. */
 	earsMatter(): boolean {
 		const measurement = this.measurement;
-		return deviceMode.deviceKind !== null && measurement !== undefined && this.kindOf(measurement) === 'over_ear';
+		return deviceMode.deviceKind !== null && measurement !== undefined && this.likelyKindOf(measurement) === 'over_ear';
 	}
 
 	/** A measured headphone, as opposed to a target someone drew up. */
@@ -588,11 +588,18 @@ export class Library {
 		const item = this.find(id);
 		const drawn = this.drawn.get(id);
 		if (item?.kind !== 'expression' || !drawn || drawn.error) return;
-		const kinds = this.inputsOf(item).map((input) => this.kindOf(input)).filter((kind) => kind !== null);
-		const overEars = kinds.filter((kind) => kind === 'over_ear').length;
-		const kind = kinds.length > 0 ? (overEars * 2 >= kinds.length ? 'over_ear' : 'iem') : (deviceMode.deviceKind ?? 'over_ear');
-		this.items = this.items.map((each) => (each.id === id ? frozen(item, drawn, kind, this.raw) : each));
+		this.items = this.items.map((each) => (each.id === id ? frozen(item, drawn, this.likelyKindOf(item), this.raw) : each));
 		this.sync();
+	}
+
+	/** What kind of headphone an item is for. An expression is the kind most of the curves it
+	 *  uses directly are, or the mode's when they don't say. */
+	likelyKindOf(item: LibraryItem): DeviceKind {
+		const kind = this.kindOf(item);
+		if (kind) return kind;
+		const kinds = item.kind === 'expression' ? this.inputsOf(item).flatMap((input) => this.kindOf(input) ?? []) : [];
+		const overEars = kinds.filter((each) => each === 'over_ear').length;
+		return kinds.length > 0 ? (overEars * 2 >= kinds.length ? 'over_ear' : 'iem') : (deviceMode.deviceKind ?? 'over_ear');
 	}
 
 	/** The items an expression uses directly. */
