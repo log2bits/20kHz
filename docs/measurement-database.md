@@ -37,6 +37,7 @@ A product is a brand, a model and a variant like tips or pads. Variants of one m
 - Keys ignore case, spacing, punctuation and accents. "BLESSING2:DUSK" and "Blessing 2 Dusk" match.
 - A leading "*", which earphonesarchive uses for fakes and mods, comes off.
 - Brackets, peqDB's variant field and "w/ ..." become the variant. Words in peqDB's variant field that only repeat the model are dropped.
+- A lone digit in brackets stays in the model, since Nothing names generations that way: Ear (1), Ear (2) and Ear (3) are three products. A one-word bracket on a model that has those, like Ear (a) or Ear (open), is a product too. Two digits like "(02)" are switch settings, and letters like QDC 8Pro's "(H)" are filters, so both stay variants.
 - "sample 2", "unit 2" and a bracketed "S2" mark a second unit of the same product. A last "S2" in the model only counts when the same site also has the plain model or another S number, so "Dunu Titan S2" stays a model.
 - A collaborator comes off the front of the model when the brand also has the model without it. "Truthear x Crinacle Zero: Red" and "Truthear Zero Red" both become Zero Red, which now has 85 measurements, or 107 with its variants.
 - `crates/eq-db-pack/aliases.json` merges models names can't, like "Z1R" and "IER-Z1R".

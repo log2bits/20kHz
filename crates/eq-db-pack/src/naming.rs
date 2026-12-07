@@ -155,7 +155,10 @@ pub fn parse(name: &str, extra: &str, brands: &Brands) -> ParsedName {
 	if model_words.len() > 1 && model_words.last().is_some_and(|word| is_sample_word(word)) {
 		sample_suffix = model_words.pop();
 	}
-	let model = clean_model(&model_words.join(" "));
+	let mut model = clean_model(&model_words.join(" "));
+	if let Some(at) = parts.iter().position(|part| is_bracketed_generation(part)) {
+		model = format!("{model} ({})", parts.remove(at));
+	}
 
 	let name_key = compact(&format!("{brand}{model}"));
 	let (extra_head, extra_parts) = split_parentheses(extra);
@@ -202,6 +205,35 @@ pub fn resolve_sample_suffixes(names: &mut [ParsedName], sites: &[&str]) {
 			name.sample = format!("sample {}", suffix[1..].trim_start_matches('0'));
 		} else {
 			name.model = format!("{} {suffix}", name.model);
+		}
+	}
+}
+
+/// A lone digit in brackets names a generation, as in "Nothing Ear (3)", so it stays in the
+/// model. Switch settings take two digits, as in "(02)", and stay variants.
+fn is_bracketed_generation(part: &str) -> bool {
+	part.len() == 1 && part.chars().all(|character| character.is_ascii_digit())
+}
+
+/// A one-word bracket, as in "Nothing Ear (a)" or "Nothing Ear (open)", is a model of its own
+/// like the numbered ones when the brand has the model with a bracketed digit too. Otherwise it
+/// stays a variant, like the filter letters in "QDC 8PRO (H)".
+pub fn resolve_bracketed_words(names: &mut [ParsedName]) {
+	let numbered: BTreeSet<(String, String)> = names
+		.iter()
+		.filter_map(|name| {
+			let (base, last) = name.model.rsplit_once(' ')?;
+			let digit = last.strip_prefix('(')?.strip_suffix(')')?;
+			is_bracketed_generation(digit).then(|| (name.brand_key(), compact(base)))
+		})
+		.collect();
+	for name in names.iter_mut() {
+		let (first, rest) = name.variant.split_once(", ").unwrap_or((&name.variant, ""));
+		let is_word = !first.is_empty() && first.chars().all(|character| character.is_ascii_alphabetic());
+		if is_word && numbered.contains(&(name.brand_key(), compact(&name.model))) {
+			let (word, rest) = (first.to_string(), rest.to_string());
+			name.model = format!("{} ({word})", name.model);
+			name.variant = rest;
 		}
 	}
 }
@@ -452,6 +484,22 @@ mod tests {
 		assert_eq!(name.model, "X CRINACLE ZERO");
 		assert_eq!(name.sample, "sample 2");
 		assert_eq!(name.variant, "deep fit");
+	}
+
+	#[test]
+	fn a_bracketed_digit_stays_in_the_model_and_two_digits_stay_a_setting() {
+		assert_eq!((parsed("Nothing Ear (3)", "").model, parsed("Nothing Ear (3)", "").variant), ("Ear (3)".to_string(), String::new()));
+		assert_eq!(parsed("Nothing Ear (3)", "").model_key(), parsed("NOTHING EAR 3", "").model_key());
+		let setting = parsed("THIEAUDIO L3 (02)", "");
+		assert_eq!((setting.model.as_str(), setting.variant.as_str()), ("L3", "02"));
+	}
+
+	#[test]
+	fn a_bracketed_word_is_a_model_only_beside_numbered_ones() {
+		let mut names = vec![parsed("Nothing Ear (2)", ""), parsed("Nothing Ear (a)", ""), parsed("Nothing Ear (open) (ANC off)", ""), parsed("QDC 8PRO (H)", "")];
+		resolve_bracketed_words(&mut names);
+		let models: Vec<(&str, &str)> = names.iter().map(|name| (name.model.as_str(), name.variant.as_str())).collect();
+		assert_eq!(models, [("Ear (2)", ""), ("Ear (a)", ""), ("Ear (open)", "ANC off"), ("8PRO", "H")]);
 	}
 
 	#[test]

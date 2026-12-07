@@ -102,6 +102,7 @@ pub fn identify(records: &[Record], curves: &[[Option<Vec<f32>>; 3]], sites: &[S
 	naming::resolve_collaborations(&mut names);
 	let name_changes = brand_names::resolve(&mut names);
 	let site_keys: Vec<String> = records.iter().map(|record| format!("{}|{}", record.source, record.folder)).collect();
+	naming::resolve_bracketed_words(&mut names);
 	naming::resolve_sample_suffixes(&mut names, &site_keys.iter().map(String::as_str).collect::<Vec<_>>());
 
 	let mut entries: Vec<Entry> = names
