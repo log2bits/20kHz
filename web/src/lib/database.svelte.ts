@@ -228,7 +228,7 @@ export type DfGuess =
 export type KindShares = Record<ProductCategory, number>;
 
 /** Every guess for a curve, likeliest first, and which kind of headphone it looks like. The
- *  kind is null when it looks like neither. */
+ *  kind is null when it's likelier a compensated curve or not a headphone at all. */
 export type CurveGuess = { guesses: DfGuess[]; kind: KindShares | null };
 
 /** One output of the database's guesser, as the wasm side writes it. */

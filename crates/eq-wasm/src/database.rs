@@ -46,6 +46,10 @@ struct CurveGuess {
 	kind: Option<KindShares>,
 }
 
+/// A curve only says what kind of headphone it's from when it's likelier than not a raw
+/// measurement or a target of one, rather than a compensated curve or a speaker.
+const KIND_NEEDS_SHARE: f32 = 0.5;
+
 #[derive(Serialize)]
 struct KindShares {
 	iem: f32,
@@ -399,8 +403,8 @@ impl MeasurementDatabase {
 
 	/// `{guesses, kind}`: what a curve looks like, likeliest first, keeping only the DFs of
 	/// `category` ("iem" or "headphones") when there is one, and how likely each kind of
-	/// headphone is from the guess over every DF, as `{iem, headphones}`, or null when it looks
-	/// like neither. No guesses when the database has no guesser.
+	/// headphone is from the guess over every DF, as `{iem, headphones}`, or null when it's
+	/// likelier a compensated curve or not a headphone at all. No guesses when the database has no guesser.
 	pub fn guess_curve(&self, frequencies: &[f64], values: &[f64], category: Option<String>) -> JsResult<String> {
 		let category: Option<Category> = category
 			.map(|name| serde_json::from_value(serde_json::Value::String(name.clone())).map_err(|_| JsError::new(&format!("no category {name}"))))
@@ -410,7 +414,10 @@ impl MeasurementDatabase {
 		let resampled = grid::resample(&points).ok_or_else(|| JsError::new("the curve needs at least two points"))?;
 		let every = guesser.probabilities(&resampled.values);
 		let share = |category: Category| df_guess::category_share(&every, &guesser.outputs, category);
-		let kind = share(Category::Iem).zip(share(Category::Headphones)).map(|(iem, headphones)| KindShares { iem, headphones });
+		let from_a_headphone: f32 = every.iter().zip(&guesser.outputs).filter(|(_, output)| output.category().is_some()).map(|(probability, _)| probability).sum();
+		let kind = (from_a_headphone >= KIND_NEEDS_SHARE)
+			.then(|| share(Category::Iem).zip(share(Category::Headphones)).map(|(iem, headphones)| KindShares { iem, headphones }))
+			.flatten();
 		let guesses = match category {
 			Some(category) => guesser.guess_as(&resampled.values, category),
 			None => guesser.guess(&resampled.values),

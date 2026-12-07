@@ -27,8 +27,9 @@ import type { ResponseModel } from './responseEstimate';
 
 const PERCENT = 100;
 /** An upload whose kind of headphone is at least this likely to be another than the open
- *  workspace's gets a prompt to move it. */
-const KIND_PROMPT_SHARE = 0.98;
+ *  workspace's gets a prompt to move it. Held out by site, products the guesser called 80 to
+ *  90% in-ear were in-ears 96% of the time. */
+const KIND_PROMPT_SHARE = 0.8;
 /** A guess is never shown as 100% sure, since even its surest guesses miss sometimes. */
 const MAX_SHOWN_PERCENT = 99;
 
@@ -120,9 +121,8 @@ export class Sources {
 		const item = this.library.add({ kind: 'curve', name: source.curve.meta.name, source, ...(category ? this.dfFromGuess(guesses[0]) : null) });
 		this.library.openId = item.id;
 		this.uploadKind = null;
-		const looksMeasured = guesses[0] !== undefined && 'id' in guesses[0];
 		const likelier = shares && ((Object.keys(shares) as ProductCategory[]).find((each) => shares[each] >= KIND_PROMPT_SHARE) ?? null);
-		if (looksMeasured && likelier && likelier !== category) {
+		if (likelier && likelier !== category) {
 			this.uploadKind = { itemId: item.id, source, looksLike: likelier, sureness: Math.min(MAX_SHOWN_PERCENT, Math.round(shares![likelier] * PERCENT)) };
 		}
 	}
