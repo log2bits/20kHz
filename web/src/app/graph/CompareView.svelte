@@ -18,29 +18,35 @@
 	 *  changes, so curves keep the same slopes at any window size. */
 	const PLOT_ASPECT_RATIO = 1740 / 927;
 	const RANGE_EASE_MS = 300;
-	/** A new preview's lines fade in over this long, and its average eases over from the last
-	 *  one's, so sweeping down the list doesn't flicker. */
+	/** A new preview's lines fade in over this long, and its solid line eases over from the last
+	 *  one, so sweeping down the list doesn't flicker. */
 	const FADE_IN_MS = 120;
-	const AVERAGE_EASE_MS = 180;
+	const SOLID_EASE_MS = 180;
 	const reducedMotion = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 	const EMPTY_NOUNS: Record<DeviceKind, string> = { over_ear: 'a headphone', iem: 'an in-ear' };
 
 	let { library, sources, preview, compensations }: { library: Library; sources: Sources; preview: Preview; compensations: NamedCurve[] } = $props();
 
 	const appear = new Tween(0, { duration: reducedMotion ? 0 : FADE_IN_MS, easing: cubicOut });
-	const average = new Tween<number[]>([], { duration: reducedMotion ? 0 : AVERAGE_EASE_MS, easing: cubicOut });
+	const solid = new Tween<number[]>([], { duration: reducedMotion ? 0 : SOLID_EASE_MS, easing: cubicOut });
 	let lastKey: string | null = null;
+	// New lines fade in, and the solid line eases over whenever it changes: to another preview's,
+	// or to a measurement picked out and back.
 	$effect(() => {
 		const current = preview.shown;
 		const key = current?.target.key ?? null;
-		if (key === lastKey) return;
+		const newPreview = key !== lastKey;
 		const easeFromLast = lastKey !== null;
 		lastKey = key;
 		if (!current) return;
+		const picked = current.curves.curves.find(({ measurement }) => measurement !== null && measurement === preview.highlighted);
+		const target = picked?.values ?? current.curves.average;
 		untrack(() => {
-			void appear.set(0, { duration: 0 });
-			void appear.set(1);
-			void average.set(current.curves.average, easeFromLast ? {} : { duration: 0 });
+			if (newPreview) {
+				void appear.set(0, { duration: 0 });
+				void appear.set(1);
+			}
+			void solid.set(target, easeFromLast ? {} : { duration: 0 });
 		});
 	});
 
@@ -50,7 +56,7 @@
 		return {
 			name: current.target.name,
 			curves: current.curves,
-			average: average.current,
+			solid: solid.current,
 			appear: appear.current,
 			highlighted: preview.highlighted,
 			backdrop: preview.backdrop,

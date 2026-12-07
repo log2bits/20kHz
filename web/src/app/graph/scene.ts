@@ -32,8 +32,9 @@ const NOTHING = DISPLAY_GRID.map(() => NaN);
 export interface ShownPreview {
 	name: string;
 	curves: AveragePreview;
-	/** The average as drawn, which eases over from the last preview's. */
-	average: number[];
+	/** The solid line as drawn, the picked measurement or else the average, easing over from
+	 *  the last one. */
+	solid: number[];
 	/** How far its lines have faded in, from 0 to 1. */
 	appear: number;
 	highlighted: number | null;
@@ -86,12 +87,12 @@ export function compareScene(library: Library, preview: ShownPreview | null): Sc
 /** A preview as each of its curves, dimmed, with their average over them. The measurement
  *  picked out takes the average's place. One curve on its own is drawn as a line, since adding
  *  it puts just that on the graph. */
-function previewSeries({ name, curves, average, appear, highlighted }: ShownPreview, relative: (values: number[]) => number[]): SceneSeries[] {
-	const solid = { ...PREVIEW_AVERAGE, opacity: appear };
+function previewSeries({ name, curves, solid, appear, highlighted }: ShownPreview, relative: (values: number[]) => number[]): SceneSeries[] {
+	const solidStyle = { ...PREVIEW_AVERAGE, opacity: appear };
 	const labelOf = (curve: PreviewCurve) => (curve.measurement === null ? curve.label : `${name}, ${curve.label}`);
 	if (curves.curves.length === 1) {
 		const [lone] = curves.curves;
-		return [{ id: 'preview-lone', label: labelOf(lone), values: relative(lone.values), ...solid }];
+		return [{ id: 'preview-lone', label: labelOf(lone), values: relative(solid), ...solidStyle }];
 	}
 	// One odd curve, like an in-ear that didn't seal, would stretch the range far past the rest.
 	const each: SceneSeries[] = curves.curves.map((curve, index) => ({
@@ -104,8 +105,8 @@ function previewSeries({ name, curves, average, appear, highlighted }: ShownPrev
 	}));
 	const picked = curves.curves.find(({ measurement }) => measurement !== null && measurement === highlighted);
 	const middle = picked
-		? { id: `preview-${picked.measurement}`, label: labelOf(picked), values: relative(picked.values), ...solid }
-		: { id: 'preview-average', label: `${name} average`, values: relative(average), ...solid };
+		? { id: `preview-${picked.measurement}`, label: labelOf(picked), values: relative(solid), ...solidStyle }
+		: { id: 'preview-average', label: `${name} average`, values: relative(solid), ...solidStyle };
 	return [...each, middle];
 }
 
