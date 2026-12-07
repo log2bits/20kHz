@@ -1,5 +1,5 @@
-// What the search is previewing on the graph: the product or brand under the pointer, as a haze
-// of its curves, and which measurement row the pointer is on.
+// What the search is previewing on the graph: the product or brand under the pointer, as its
+// curves and their average, and which measurement row the pointer is on.
 
 import { productName, type ProductDetail } from '../../lib/database.svelte';
 import type { AveragePreview } from '../../lib/averages';

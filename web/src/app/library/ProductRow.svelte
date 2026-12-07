@@ -1,5 +1,5 @@
 <script lang="ts">
-	// A product in the results. Hovering previews all its measurements as a haze, + adds
+	// A product in the results. Hovering previews all its measurements and their average, + adds
 	// the average, and opening it lists the measurements to pick from.
 	import Icon from '../ui/Icon.svelte';
 	import MeasurementRow from './MeasurementRow.svelte';

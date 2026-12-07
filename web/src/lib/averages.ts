@@ -18,8 +18,8 @@ interface Leveled {
 	meta: CurveMeta;
 }
 
-/** What hovering a product or brand draws: a haze of its curves, or the one curve, and for a
- *  product each measurement, to pick one out under the pointer. */
+/** What hovering a product or brand draws: its curves and their average, or the one curve,
+ *  and for a product each measurement, to pick one out under the pointer. */
 export interface AveragePreview {
 	measurements: { measurement: number; values: number[] }[];
 	/** A product's measurements or a brand's products, on the display grid and smoothed. */

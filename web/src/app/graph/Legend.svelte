@@ -11,6 +11,9 @@
 	import type { NamedCurve } from '../../lib/types';
 	import type { ShownPreview } from './scene';
 
+	/** The preview's curves sit back behind their average, so their swatch does too. */
+	const DIMMED_PREVIEW = 'color-mix(in srgb, var(--preview) 35%, transparent)';
+
 	let { library, sources, compensations, preview }: { library: Library; sources: Sources; compensations: NamedCurve[]; preview: ShownPreview | null } = $props();
 
 	let openId = $state<string | null>(null);
@@ -60,7 +63,7 @@
 			{:else}
 				<div class="item"><Swatch color="var(--preview)" thick /><span>{preview.name}</span><span class="quiet">average</span></div>
 			{/if}
-			<div class="item"><Swatch color="var(--preview)" band /><span class="quiet">{preview.curves.of}</span></div>
+			<div class="item"><Swatch color={DIMMED_PREVIEW} /><span class="quiet">{preview.curves.of}</span></div>
 		{/if}
 	</div>
 {/if}
