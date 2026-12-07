@@ -8,7 +8,8 @@
 	import DfGuide from '../ui/DfGuide.svelte';
 	import Icon from '../ui/Icon.svelte';
 	import Popover from '../ui/Popover.svelte';
-	import { PSYCHOACOUSTIC, type Smoothing } from '../../lib/curveMath';
+	import { PSYCHOACOUSTIC } from '../../lib/curveMath';
+	import { smoothingLabel } from '../smoothingLabel';
 	import { NO_COMPENSATION, SMOOTHING_CHOICES, type CurveItem, type Display, type Library, type LibraryItem } from '../../lib/library.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
 	import type { NamedCurve } from '../../lib/types';
@@ -29,11 +30,6 @@
 		{ value: 'solid', label: isBounds ? 'Shaded' : 'Solid' },
 		{ value: 'dashed', label: isBounds ? 'Hatched' : 'Dashed' },
 	]);
-
-	function smoothingLabel(smoothing: Smoothing): string {
-		if (smoothing === PSYCHOACOUSTIC) return 'Psychoacoustic';
-		return smoothing === 0 ? 'None' : `1/${smoothing} octave`;
-	}
 
 	function setSmoothing(text: string) {
 		library.change(item.id, { smoothing: text === PSYCHOACOUSTIC ? PSYCHOACOUSTIC : Number(text) });

@@ -21,6 +21,11 @@
 	--center: #9399b2; /* overlay2 */
 	--series-1: #fab387; /* peach */
 	--locked: #fab387; /* peach */
+	/* The kind label on a node, one color per palette group. */
+	--node-source: #74c7ec; /* sapphire */
+	--node-shape: #9399b2; /* overlay2 */
+	--node-math: #94e2d5; /* teal */
+	--node-out: #f9e2af; /* yellow */
 	--shadow-floating: 0 8px 24px rgb(0 0 0 / 0.45);
 	color-scheme: dark;
 }
@@ -44,6 +49,10 @@
 	--center: #7c7f93; /* overlay2 */
 	--series-1: #fe640b; /* peach */
 	--locked: #fe640b; /* peach */
+	--node-source: #209fb5; /* sapphire */
+	--node-shape: #7c7f93; /* overlay2 */
+	--node-math: #179299; /* teal */
+	--node-out: #df8e1d; /* yellow */
 	--shadow-floating: 0 8px 24px rgb(76 79 105 / 0.18);
 	color-scheme: light;
 }

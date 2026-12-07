@@ -6,6 +6,8 @@
 	import CompareView from './graph/CompareView.svelte';
 	import EqWorkspace from './eq/EqWorkspace.svelte';
 	import type { ShownLines } from './eq/eqLines';
+	import NodesWorkspace from './nodes/NodesWorkspace.svelte';
+	import { NodeView } from './nodes/nodeView.svelte';
 	import { Preview } from './library/preview.svelte';
 	import { builtinCompensations, builtinProfiles, loadCore } from '../lib/core';
 	import { loadCatalog } from '../lib/catalog';
@@ -30,6 +32,7 @@
 	const sources = new Sources(library, setup);
 	const preview = new Preview(sources);
 	const workspaces = new Workspaces(library, sources);
+	const nodeView = new NodeView();
 
 	let workspace = $state<Workspace>('compare');
 	/** The EQ graph's extra lines, kept while switching workspaces. */
@@ -94,7 +97,7 @@
 			{:else if workspace === 'eq'}
 				<EqWorkspace {studio} {setup} {library} {sources} {workspaces} bind:shown={eqShown} />
 			{:else}
-				<p class="not-yet">The Nodes workspace isn't built yet.</p>
+				<NodesWorkspace {library} {sources} {studio} {setup} {workspaces} view={nodeView} onworkspace={(next) => (workspace = next)} />
 			{/if}
 		</div>
 	{/key}
@@ -127,9 +130,5 @@
 	}
 	.error {
 		color: var(--warning-text);
-	}
-	.not-yet {
-		margin: auto;
-		color: var(--text-quiet);
 	}
 </style>

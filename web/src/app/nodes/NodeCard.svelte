@@ -1,0 +1,152 @@
+<script lang="ts">
+	// One node on the canvas: its kind, its name, a line about it, and its ports. Pressing on it
+	// picks it, and dragging moves it.
+	import { NODE_GROUP_COLORS, NODE_KINDS } from './nodeKinds';
+	import { inputY, NODE_WIDTH, outputY, type Placed } from './nodeLayout';
+
+	let { placed, picked, lit, onpress }: { placed: Placed; picked: boolean; lit: boolean; onpress: (event: PointerEvent) => void } = $props();
+
+	const node = $derived(placed.node);
+	const kind = $derived(NODE_KINDS[node.kind]);
+	const named = $derived(node.inputs.length > 1 || node.kind === 'graph');
+	/** A source starts a chain, so it takes nothing in. An expression takes what it reads. */
+	const SOURCE_KINDS = new Set(['measurement', 'target', 'bounds']);
+	const inputPorts = $derived(SOURCE_KINDS.has(node.kind) ? 0 : node.kind === 'expression' ? node.inputs.length : Math.max(1, node.inputs.length));
+</script>
+
+<div
+	class="node"
+	class:picked
+	class:lit
+	class:desktop-only={node.desktopOnly}
+	style:left="{placed.x}px"
+	style:top="{placed.y}px"
+	style:width="{NODE_WIDTH}px"
+	style:height="{placed.height}px"
+	style:--kind-color={NODE_GROUP_COLORS[kind.group]}
+	role="button"
+	tabindex="0"
+	aria-pressed={picked}
+	aria-label="{kind.label}: {node.name}"
+	onpointerdown={onpress}
+>
+	<div class="kind">{kind.label}</div>
+	<div class="name" class:mono={node.kind === 'expression' || node.kind === 'smooth'} title={node.name}>
+		{#if node.color}<span class="swatch" style:background={node.color}></span>{/if}{node.name}
+	</div>
+	{#if node.problem}
+		<div class="detail problem" title={node.problem}>{node.problem}</div>
+	{:else if !named}
+		<div class="detail" title={node.detail}>{node.detail}</div>
+	{/if}
+	{#if named}
+		{#each node.inputs as input, port (port)}
+			<div class="port-label" style:top="{inputY(node, port)}px">
+				{#if input.color}<span class="swatch" style:background={input.color}></span>{/if}{input.label}
+			</div>
+		{/each}
+	{/if}
+	{#each { length: inputPorts }, port (port)}
+		<span class="port input" style:top="{inputY(node, port)}px"></span>
+	{/each}
+	{#if node.hasOutput}<span class="port output" style:top="{outputY(node)}px"></span>{/if}
+</div>
+
+<style>
+	.node {
+		position: absolute;
+		padding: 8px 12px;
+		background: var(--surface-1);
+		border: 1px solid var(--line-strong);
+		border-radius: var(--radius-floating);
+		cursor: grab;
+		user-select: none;
+		touch-action: none;
+	}
+	.node:hover {
+		border-color: var(--text-off);
+	}
+	.lit {
+		border-color: var(--text-off);
+	}
+	.picked,
+	.picked:hover {
+		border-color: var(--accent);
+		box-shadow: 0 0 0 1px var(--accent);
+	}
+	.desktop-only {
+		background: none;
+		border-style: dashed;
+		color: var(--text-off);
+	}
+	.kind {
+		color: var(--kind-color);
+		font-size: 10.5px;
+		font-weight: 700;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+	}
+	.desktop-only .kind {
+		color: var(--text-off);
+	}
+	.name,
+	.detail {
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.name {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		margin-top: 1px;
+	}
+	.mono {
+		font-family: var(--font-numbers);
+		font-size: 13px;
+	}
+	.detail {
+		color: var(--text-quiet);
+		font-size: var(--size-small);
+	}
+	.problem {
+		color: var(--warning-text);
+	}
+	.swatch {
+		flex: none;
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+	}
+	.port-label {
+		position: absolute;
+		left: 14px;
+		right: 10px;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		transform: translateY(-50%);
+		font-size: var(--size-small);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.port {
+		position: absolute;
+		width: 9px;
+		height: 9px;
+		margin-top: -5px;
+		border: 1.5px solid var(--text-quiet);
+		border-radius: 50%;
+		background: var(--surface-0);
+	}
+	.input {
+		left: -5px;
+	}
+	.output {
+		right: -5px;
+	}
+	.picked .port {
+		border-color: var(--accent);
+	}
+</style>
