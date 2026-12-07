@@ -20,15 +20,15 @@ fn model_name(grouped: &Grouped, model: usize) -> String {
 pub fn print_kind_check(grouped: &Grouped) {
 	let check = &grouped.kind_check;
 	for &model in &check.seed_conflicts {
-		eprintln!("Hand correction disagrees with the seed: {}", model_name(grouped, model));
+		detail!("Hand correction disagrees with the seed: {}", model_name(grouped, model));
 	}
-	eprintln!("Seed models the sites file as the other kind, {}:", check.sites_against_seed.len());
+	detail!("Seed models the sites file as the other kind, {}:", check.sites_against_seed.len());
 	for (model, vote) in &check.sites_against_seed {
-		eprintln!("  {}: sites say {:?}, {:?}", model_name(grouped, *model), vote.kind, vote.settled);
+		detail!("  {}: sites say {:?}, {:?}", model_name(grouped, *model), vote.kind, vote.settled);
 	}
 	print_source_checks(grouped);
 	if !check.unused_seed_rules.is_empty() {
-		eprintln!("  Seed rules matching no model: {}", check.unused_seed_rules.join(", "));
+		detail!("  Seed rules matching no model: {}", check.unused_seed_rules.join(", "));
 	}
 }
 
@@ -49,18 +49,18 @@ fn print_source_checks(grouped: &Grouped) {
 			tally.headphones
 		)
 	};
-	eprintln!("  Site votes on seed models, every site: {}", line(&all_sites));
+	detail!("  Site votes on seed models, every site: {}", line(&all_sites));
 	let mut listed: Vec<(usize, &kind_sources::Tally)> =
 		check.site_tallies.iter().enumerate().filter(|(_, tally)| tally.total() >= SOURCE_CHECK_MIN_MODELS).collect();
 	listed.sort_by(|a, b| (a.1.right() as f64 / a.1.total() as f64).total_cmp(&(b.1.right() as f64 / b.1.total() as f64)));
 	for (site, tally) in listed {
-		eprintln!("    {} {}: {}", grouped.catalog.sites[site].name, grouped.site_folders[site], line(tally));
+		detail!("    {} {}: {}", grouped.catalog.sites[site].name, grouped.site_folders[site], line(tally));
 	}
 }
 
 fn print_calibration(bins: &[kind_sources::CalibrationBin]) {
 	for (bin, counts) in bins.iter().enumerate().filter(|(_, counts)| counts.models > 0) {
-		eprintln!(
+		detail!(
 			"    {:>3}-{:>3}%: {} models, said {:.0}% on average, {:.1}% really in-ears",
 			bin * 100 / kind_sources::CALIBRATION_BINS,
 			(bin + 1) * 100 / kind_sources::CALIBRATION_BINS,
@@ -75,7 +75,7 @@ fn print_calibration(bins: &[kind_sources::CalibrationBin]) {
 /// the seed products it gets wrong.
 pub fn print_guesser_kinds(grouped: &Grouped) {
 	let score = kind_curves::score(&grouped.guesser_kinds);
-	eprintln!(
+	detail!(
 		"Curve guesser's kind, held out by site: {:?} seed products of [Headphones, Iem], {:?}% right. Of {} it was at least {:.0}% sure of, {:.1}% right.",
 		score.products,
 		score.products_right.map(|share| (share * PERCENT).round()),
@@ -109,15 +109,15 @@ fn print_wrong_seed_products(grouped: &Grouped) {
 		.filter(|&(_, own_share, _)| own_share < 0.5)
 		.collect();
 	wrong.sort_by(|a, b| a.1.total_cmp(&b.1));
-	eprintln!("Seed products the curve guesser gets wrong held out by site, {}:", wrong.len());
+	detail!("Seed products the curve guesser gets wrong held out by site, {}:", wrong.len());
 	for (family, own_share, kind) in wrong {
-		eprintln!("  {} is {kind:?}: {:.0}% that", model_name(grouped, family), own_share * PERCENT as f32);
+		detail!("  {} is {kind:?}: {:.0}% that", model_name(grouped, family), own_share * PERCENT as f32);
 		for &(measurement, in_ear_share) in curves_of.get(&family).into_iter().flatten() {
 			let site = measurements.site[measurement] as usize;
 			let filed = grouped.filed_kinds[measurement].map_or("unfiled".to_string(), |kind| format!("filed {kind:?}"));
 			let rig = &catalog.rigs[measurements.rig[measurement] as usize].id;
 			let df = measurements.df[measurement].map_or("no DF".to_string(), |df| catalog.diffuse_fields[df as usize].name.clone());
-			eprintln!(
+			detail!(
 				"    {} {} on {rig}, {filed}, {df}: {:.0}% in-ear",
 				catalog.sites[site].name,
 				grouped.site_folders[site],
