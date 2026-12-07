@@ -15,3 +15,7 @@
 /tools/rig-labels/data
 /tools/rig-labels/.venv
 /tools/rig-labels/__pycache__
+
+# HRTF spread script: downloaded SOFA files (about 2.5 GB) and its Python environment
+/tools/hrtf-spread/data
+/tools/hrtf-spread/.venv

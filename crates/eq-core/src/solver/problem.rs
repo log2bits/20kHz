@@ -108,6 +108,7 @@ impl Problem {
 
 		let (Goal::Target { target, tolerance } | Goal::Match { target, tolerance }) = &request.goal;
 		check_curve(target, "target")?;
+		tolerance.check().map_err(SolveError)?;
 		let smoothing = if matches!(request.goal, Goal::Match { .. }) { options.smoothing } else { Smoothing::None };
 		let center = compensate_goal(target, smooth_onto(target, smoothing, &frequencies));
 		let half_width = frequencies.iter().map(|&f| tolerance.at(f)).collect();

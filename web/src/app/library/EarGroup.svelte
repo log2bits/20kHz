@@ -1,0 +1,109 @@
+<script lang="ts">
+	// Every human ear response as one group, listed like a brand. Hovering it draws all of them
+	// and their average, opening it lists each ear, and + adds the median ear.
+	import Icon from '../ui/Icon.svelte';
+	import EntryRow from './EntryRow.svelte';
+	import { EARS_GROUP_NAME } from '../../lib/ears';
+	import type { Library } from '../../lib/library.svelte';
+	import type { Sources } from '../../lib/sources.svelte';
+	import { EARS_KEY, type Preview } from './preview.svelte';
+
+	const MEDIAN_ID = 'ear-median';
+
+	let { library, sources, preview }: { library: Library; sources: Sources; preview: Preview } = $props();
+
+	let open = $state(false);
+	const ears = $derived(sources.earEntries);
+	const median = $derived(sources.catalog.find((entry) => entry.id === MEDIAN_ID));
+	const added = $derived(!median || library.isAdded(median.id));
+	const loading = $derived(sources.loading.includes(MEDIAN_ID));
+	const addLabel = 'Add the median ear';
+	// Opened, it stays on the graph until it's closed or leaves the list, like a brand.
+	$effect(() => {
+		if (open) return preview.pinEars();
+	});
+	const showingEars = $derived(preview.shown?.target.key === EARS_KEY);
+	const previewing = $derived(showingEars && preview.highlighted === null);
+</script>
+
+<div class="group-row" class:previewing role="listitem" onpointerenter={() => preview.hoverEars()}>
+	<button class="toggle" aria-expanded={open} onclick={() => (open = !open)}>
+		<span class="chevron"><Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} /></span>
+		<span class="name" class:open>{EARS_GROUP_NAME}</span>
+	</button>
+	<span class="numbers count">{ears.length}</span>
+	{#if added}
+		<span class="add-space"></span>
+	{:else}
+		<button class="bare-icon add" disabled={loading} aria-label={addLabel} title={addLabel} onclick={() => { preview.dismiss(); if (median) sources.addEntry(median); }}><Icon name="plus" size={14} /></button>
+	{/if}
+</div>
+{#if open}
+	<div role="list" class="ears">
+		{#each ears as entry, index (entry.id)}
+			<EntryRow {entry} {library} {sources} highlighted={showingEars && preview.highlighted === index} onhover={() => preview.hoverEars(index)} />
+		{/each}
+	</div>
+{/if}
+
+<style>
+	.group-row {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: 34px;
+		margin: 0 6px;
+		padding: 0 16px 0 10px;
+		border-radius: 4px;
+		font-size: 14.5px;
+	}
+	.group-row:hover {
+		background: var(--surface-hover);
+	}
+	.group-row.previewing {
+		background: var(--accent-soft);
+	}
+	.toggle {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: 100%;
+		padding: 0;
+		border: 0;
+		background: none;
+		font: inherit;
+		text-align: left;
+	}
+	.chevron {
+		color: var(--text-quiet);
+	}
+	.name {
+		font-weight: 500;
+	}
+	.name.open {
+		font-weight: 600;
+		color: var(--accent);
+	}
+	.count {
+		color: var(--text-quiet);
+	}
+	.add,
+	.add-space {
+		width: 16px;
+		flex: none;
+	}
+	.add {
+		color: var(--text-off);
+	}
+	.group-row:hover .add:enabled {
+		color: var(--text-main);
+	}
+	.add:enabled:hover {
+		color: var(--accent);
+	}
+	.ears :global(.row) {
+		padding-left: 30px;
+	}
+</style>

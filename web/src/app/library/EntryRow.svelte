@@ -1,5 +1,6 @@
 <script lang="ts">
-	// A target, bounds or DF curve in the results. + adds it.
+	// A target, bounds, DF curve or ear response in the results. + adds it. An ear's row picks its
+	// line out of the group's preview while the pointer is on it.
 	import DfMark from '../ui/DfMark.svelte';
 	import Icon from '../ui/Icon.svelte';
 	import Swatch from '../ui/Swatch.svelte';
@@ -7,13 +8,19 @@
 	import type { Library } from '../../lib/library.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
 
-	let { entry, library, sources }: { entry: CatalogEntry; library: Library; sources: Sources } = $props();
+	let {
+		entry,
+		library,
+		sources,
+		highlighted = false,
+		onhover,
+	}: { entry: CatalogEntry; library: Library; sources: Sources; highlighted?: boolean; onhover?: () => void } = $props();
 	const added = $derived(library.items.find((item) => item.catalogId === entry.id));
 	const loading = $derived(sources.loading.includes(entry.id));
 </script>
 
-<div class="row" role="listitem">
-	<span class="lead">{#if added}<Swatch color={library.colorOf(added)} dashed={entry.kind === 'target'} />{/if}</span>
+<div class="row" class:highlighted role="listitem" onpointerenter={onhover}>
+	<span class="lead">{#if added}<Swatch color={library.colorOf(added)} dashed={entry.kind === 'target'} />{:else if highlighted}<Swatch color="var(--preview)" thick />{/if}</span>
 	<span class="name" title={entry.source ? `${entry.name}, from ${entry.source}` : entry.name}>{entry.name}</span>
 	{#if entry.dfStatus}<DfMark status={entry.dfStatus} />{:else}<span></span>{/if}
 	{#if added}
@@ -36,6 +43,9 @@
 	}
 	.row:hover {
 		background: var(--surface-hover);
+	}
+	.row.highlighted {
+		background: var(--accent-soft);
 	}
 	.lead {
 		display: flex;

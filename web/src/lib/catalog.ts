@@ -5,13 +5,15 @@
 import { targetDfStatus, type DatabaseTarget, type DfStatus } from "./database.svelte";
 import type { DeviceKind, NamedCurve, Rig } from "./types";
 
-export type EntryKind = "measurement" | "target" | "bounds" | "compensation";
+/** An ear is one person's ear response from an HRTF database, for the Raw workspace only. */
+export type EntryKind = "measurement" | "target" | "bounds" | "compensation" | "ear";
 
 export const KIND_LABELS: Record<EntryKind, string> = {
   measurement: "Measurement",
   target: "Target",
   bounds: "Bounds",
   compensation: "DF curve",
+  ear: "Ear response",
 };
 
 /** Ties in the results list go in this order, so an empty search lists headphones first. */
@@ -42,6 +44,8 @@ export interface CatalogEntry {
   measurer?: string;
   /** For a measurement or target. Two or more files are averaged, like left and right. */
   files?: string[];
+  /** An ear response whose curve is in the one file of every ear, in place of `files`. */
+  earPack?: boolean;
   upper?: string;
   lower?: string;
   /** The DF's id in the DF list, for compensation entries. */

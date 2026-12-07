@@ -11,6 +11,7 @@
 	import { SEARCH_INPUT_ID } from './searchBox';
 	import { bestTab, PRODUCT_PLURALS, productRow, resultsFor, tabsFor, type Result, type SearchSources, type SearchTab } from './searchResults';
 	import { entryDetail } from '../../lib/catalog';
+	import { entriesForKind } from '../../app/library/results';
 	import { searchText } from '../../lib/searchText';
 	import { productName, type BrandSummary } from '../../lib/database.svelte';
 	import { plural } from '../../lib/numberText';
@@ -44,12 +45,7 @@
 
 	const database = $derived(sources.database);
 	const deviceKind = $derived(deviceMode.deviceKind);
-	/** The search's entries for the mode. Speakers keep only the static index's own. */
-	const entries = $derived(
-		sources.searchEntries.filter((entry) =>
-			deviceKind ? (entry.deviceKind ?? deviceKind) === deviceKind : entry.deviceKind === undefined && entry.databaseTarget === undefined && entry.kind !== 'compensation',
-		),
-	);
+	const entries = $derived(entriesForKind(sources.searchEntries, deviceKind));
 	const searchSources = $derived<SearchSources>({ database, entries, deviceKind });
 	const text = $derived(searchText(query));
 	const tabChoices = $derived(tabsFor(searchSources));

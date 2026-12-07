@@ -2,6 +2,7 @@
 	// The library: what you're listening on, a search, and what it finds. Hovering a product
 	// previews it on the graph, and the + on any row adds it.
 	import BrandGroupView from './BrandGroup.svelte';
+	import EarGroup from './EarGroup.svelte';
 	import EntryRow from './EntryRow.svelte';
 	import ModeSwitch from './ModeSwitch.svelte';
 	import SearchField from './SearchField.svelte';
@@ -18,7 +19,7 @@
 	const PLACEHOLDERS = {
 		headphones: 'Search headphones, brands, targets',
 		iem: 'Search in-ears, brands, targets',
-		raw: 'Search targets',
+		raw: 'Search targets, ear responses',
 	};
 	const MODE_NOUNS = { headphones: 'headphones', iem: 'in-ear' };
 
@@ -57,6 +58,9 @@
 		{/if}
 		{#if !ready && deviceKind}
 			<p class="note">{database.status === 'loading' ? 'Loading the database...' : "The measurement database didn't load."}</p>
+		{/if}
+		{#if browsing && !deviceKind}
+			<EarGroup {library} {sources} {preview} />
 		{/if}
 		{#each groups as group (group.brand)}
 			<BrandGroupView {group} {browsing} deviceKind={deviceKind!} {database} {library} {sources} {preview} />

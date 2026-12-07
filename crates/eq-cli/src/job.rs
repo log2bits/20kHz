@@ -92,12 +92,12 @@ impl Job {
 			GoalSpec::Target { target, raw, tolerance } => {
 				let mut target_curve = load_curve(target)?;
 				target_curve.meta.domain = if *raw { Domain::Raw } else { Domain::Compensated };
-				Goal::Target { target: target_curve, tolerance: *tolerance }
+				Goal::Target { target: target_curve, tolerance: tolerance.clone() }
 			}
 			GoalSpec::Match { target, tolerance } => {
 				let mut target_curve = load_curve(target)?;
 				target_curve.meta.domain = measurement.meta.domain;
-				Goal::Match { target: target_curve, tolerance: *tolerance }
+				Goal::Match { target: target_curve, tolerance: tolerance.clone() }
 			}
 		};
 		Ok(SolveRequest {

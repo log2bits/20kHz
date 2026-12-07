@@ -8,8 +8,8 @@ import type { DeviceKind } from '../../lib/types';
 export const PRODUCTS = 'products';
 /** Database products and brands, or one kind of entry. */
 export type SearchTab = typeof PRODUCTS | Exclude<EntryKind, 'measurement'>;
-const TAB_ORDER: SearchTab[] = [PRODUCTS, 'target', 'bounds', 'compensation'];
-const ENTRY_TAB_LABELS = { target: 'Targets', bounds: 'Bounds', compensation: 'DF' };
+const TAB_ORDER: SearchTab[] = [PRODUCTS, 'target', 'bounds', 'compensation', 'ear'];
+const ENTRY_TAB_LABELS = { target: 'Targets', bounds: 'Bounds', compensation: 'DF', ear: 'Ears' };
 export const PRODUCT_PLURALS: Record<DeviceKind, string> = { iem: 'IEMs', over_ear: 'headphones' };
 /** A tab is judged by this many of its top results. */
 const JUDGED_RESULTS = 10;
@@ -36,7 +36,7 @@ const brandRow = (brand: BrandSummary): Result => ({ type: 'brand', id: `brand-$
 
 /** The tabs worth showing. Speakers only get the entry tabs that have something in them. */
 export function tabsFor({ entries, deviceKind }: SearchSources): { value: SearchTab; label: string }[] {
-	return TAB_ORDER.filter((tab) => (deviceKind ? true : tab !== PRODUCTS && tab !== 'compensation' && entries.some((entry) => entry.kind === tab))).map((tab) => ({
+	return TAB_ORDER.filter((tab) => (deviceKind ? tab !== 'ear' : tab !== PRODUCTS && tab !== 'compensation' && entries.some((entry) => entry.kind === tab))).map((tab) => ({
 		value: tab,
 		label: tab === PRODUCTS ? (deviceKind === 'iem' ? 'IEMs' : 'Headphones') : ENTRY_TAB_LABELS[tab],
 	}));
