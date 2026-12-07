@@ -485,7 +485,7 @@ fn print_kind_checks(grouped: &grouping::Grouped) {
 			training.other_kind_shares.len(),
 			KIND_DOUBT_SHARE * 100.0
 		);
-		let mut sites: Vec<(&(usize, Category), &(usize, Vec<usize>))> = per_site.iter().filter(|(_, (_, doubts))| !doubts.is_empty()).collect();
+		let mut sites: Vec<_> = per_site.iter().filter(|(_, (_, doubts))| !doubts.is_empty()).collect();
 		sites.sort_by_key(|(_, (_, doubts))| std::cmp::Reverse(doubts.len()));
 		for (&(site, category), (total, doubts)) in sites {
 			eprintln!("  {} filed {category:?}: {} of {total}, like {}", site_name(site), doubts.len(), examples(doubts));

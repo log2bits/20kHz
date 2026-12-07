@@ -73,11 +73,14 @@ pub struct Votes {
 	pub unused_corrections: Vec<String>,
 }
 
+/// A site's source and how many of its curves of a model it files as each kind.
+type SiteCounts<'a> = (&'a str, HashMap<Kind, usize>);
+
 /// `model_keys` are indexed by `Label::model`.
 pub fn vote(labels: &[Label], model_keys: &[String], corrections: &Corrections) -> Votes {
 	let earbud_sources: HashSet<&str> =
 		labels.iter().filter(|label| label.kind == Some(Kind::Earbuds)).map(|label| label.source).collect();
-	let mut per_site: Vec<BTreeMap<usize, (&str, HashMap<Kind, usize>)>> = vec![BTreeMap::new(); model_keys.len()];
+	let mut per_site: Vec<BTreeMap<usize, SiteCounts>> = vec![BTreeMap::new(); model_keys.len()];
 	for label in labels {
 		if let Some(kind) = label.kind {
 			*per_site[label.model].entry(label.site).or_insert((label.source, HashMap::new())).1.entry(kind).or_default() += 1;
