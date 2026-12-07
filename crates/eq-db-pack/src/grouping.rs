@@ -131,17 +131,23 @@ struct Entry {
 	average: Vec<f32>,
 }
 
+/// The files kept by hand that grouping reads.
+pub struct HandKept {
+	pub aliases: Aliases,
+	pub kind_corrections: kinds::Corrections,
+	pub kind_seed: kind_seed::Seed,
+}
+
 /// `target_curves` is parallel to `target_records`, the targets the sites publish.
 pub fn group(
 	records: &[Record],
 	curves: &[[Option<Vec<f32>>; 3]],
 	sites: &[SiteInfo],
-	aliases: &Aliases,
+	hand_kept: &HandKept,
 	target_records: &[TargetRecord],
 	target_curves: &[Option<Vec<f32>>],
-	kind_corrections: &kinds::Corrections,
-	kind_seed: &kind_seed::Seed,
 ) -> Grouped {
+	let HandKept { aliases, kind_corrections, kind_seed } = hand_kept;
 	let site_info: HashMap<(&str, &str), &SiteInfo> =
 		sites.iter().map(|site| ((site.source.as_str(), site.folder.as_str()), site)).collect();
 	let brands =

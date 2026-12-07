@@ -138,7 +138,8 @@ fn run() -> Result<(), String> {
 	let site_target_curves: Vec<Option<Vec<f32>>> = targets.par_iter().map(|record| scrape.target(record).map(|curve| curve.values)).collect();
 	let kind_corrections = kinds::Corrections::load(&options.kinds)?;
 	let kind_seed = kind_seed::Seed::load(&options.kind_seed)?;
-	let mut grouped = grouping::group(&records, &curves, &sites, &aliases, &targets, &site_target_curves, &kind_corrections, &kind_seed);
+	let hand_kept = grouping::HandKept { aliases, kind_corrections, kind_seed };
+	let mut grouped = grouping::group(&records, &curves, &sites, &hand_kept, &targets, &site_target_curves);
 	let mut target_curves = TargetCurves::default();
 	let listed = targets::load(&options.targets, Path::new("."), options.include_dev_only, &mut target_curves)?;
 	let registry = target_registry::load(&options.registry, &grouped.catalog)?;
