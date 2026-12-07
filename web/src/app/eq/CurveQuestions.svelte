@@ -16,7 +16,7 @@
 	];
 	const HEADINGS = { measurement: 'About this curve', goal: 'About the goal' };
 	const QUESTION = 'Account for ear anatomy differences?';
-	const HELP = "Ears move a headphone's peaks and dips. Say no when it was measured in your own ears, like with in-ear mics, since your ears are already in it.";
+	const HELP = "Ears move where the peaks and dips land. Say no when it was measured in your own ears, like with in-ear mics, since your ears are already in it.";
 	const NO_EARS_REASON = 'Raw draws curves as measured, with no kind of headphone to know whose ears to use. This changes nothing here.';
 	const WHAT_IT_DOES: Record<DeviceKind, string> = {
 		over_ear: "it's averaged over how listeners' outer ears move its peaks and dips. Bigger ears put them lower, from 1042 measured ears",

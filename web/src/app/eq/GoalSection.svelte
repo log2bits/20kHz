@@ -4,12 +4,18 @@
 	import Field from '../ui/Field.svelte';
 	import CurveQuestions from './CurveQuestions.svelte';
 	import { entriesForKind } from '../library/results';
-	import { deviceMode } from '../../lib/deviceMode.svelte';
+	import { deviceMode, type DeviceMode } from '../../lib/deviceMode.svelte';
 	import { isLine, type Library, type LibraryItem } from '../../lib/library.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
 
 	let { library, sources }: { library: Library; sources: Sources } = $props();
 
+	/** What to add first, in the words of the mode the graph is drawn for. */
+	const FIRST_STEP: Record<DeviceMode, string> = {
+		headphones: 'Add a headphone in Compare, then fit an EQ for it here.',
+		iem: 'Add an in-ear in Compare, then fit an EQ for it here.',
+		raw: 'Add a curve in Compare, then fit an EQ for it here.',
+	};
 	const NOTHING = '';
 	/** Catalog entries in the target menu carry this before their id. */
 	const CATALOG = 'catalog:';
@@ -59,7 +65,7 @@
 	{#if !library.eq.measurementId && guess}
 		<button class="main-button start" onclick={start}>EQ {guess.measurement.name}</button>
 	{:else if lines.length === 0}
-		<p class="note">Add a headphone in Compare, then fit an EQ for it here.</p>
+		<p class="note">{FIRST_STEP[deviceMode.current]}</p>
 	{/if}
 	<Field label="EQ">
 		<select aria-label="The curve to EQ" value={library.eq.measurementId ?? NOTHING} onchange={(event) => pickMeasurement(event.currentTarget.value)}>

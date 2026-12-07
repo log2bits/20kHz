@@ -23,7 +23,6 @@
 		{/if}
 	</div>
 	<div class="over-graph">
-		<span class="quiet">Drawn for</span>
 		<ModeSwitch onswitch={(mode) => workspaces.switchTo(mode)} />
 	</div>
 </div>
@@ -50,11 +49,6 @@
 	.over-graph {
 		display: flex;
 		align-items: center;
-		gap: 10px;
 		padding: 0 12px;
-	}
-	.quiet {
-		color: var(--text-quiet);
-		font-size: 13px;
 	}
 </style>
