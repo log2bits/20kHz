@@ -14,8 +14,9 @@ export interface Density {
 
 /** Each curve is spread over a Gaussian this wide, so a few curves still read as a haze. */
 const BANDWIDTH_DB = 1.2;
-/** The Gaussian is cut off this many widths out. */
-const KERNEL_REACH = 3;
+/** The Gaussian is cut off this many widths out, where it's under a ten thousandth of its
+ *  peak. Any sooner and the sRGB curve lifts the cutoff into a visible edge. */
+const KERNEL_REACH = 5;
 const ROW_DB = 0.1;
 const MAX_ROWS = 2048;
 /** 0 scales every column by the densest point anywhere, so where curves disagree it fades

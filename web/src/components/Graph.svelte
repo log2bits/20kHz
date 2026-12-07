@@ -1,5 +1,6 @@
 <script lang="ts" module>
 	import type { Density } from '../lib/density';
+	import type { HazePattern } from '../lib/gl/plotRenderer';
 
 	export interface Series {
 		id: string;
@@ -31,6 +32,7 @@
 	export interface Haze {
 		id: string;
 		density: Density;
+		pattern: HazePattern;
 		color: string;
 		opacity: number;
 	}
@@ -287,6 +289,7 @@
 				bottom: y(haze.density.lowDb),
 				color: colorOf(haze.color),
 				opacity: haze.opacity,
+				pattern: haze.pattern,
 			})),
 			lines: [...bandOutlines(xs, colorOf), ...seriesLines(xs, colorOf)],
 		};
