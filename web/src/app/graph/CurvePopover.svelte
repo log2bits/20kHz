@@ -5,6 +5,9 @@
 	import Segmented from '../ui/Segmented.svelte';
 	import Swatch from '../ui/Swatch.svelte';
 	import DfMark from '../ui/DfMark.svelte';
+	import DfGuide from '../ui/DfGuide.svelte';
+	import Icon from '../ui/Icon.svelte';
+	import Popover from '../ui/Popover.svelte';
 	import { PSYCHOACOUSTIC, type Smoothing } from '../../lib/curveMath';
 	import { NO_COMPENSATION, SMOOTHING_CHOICES, type CurveItem, type Display, type Library, type LibraryItem } from '../../lib/library.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
@@ -52,6 +55,8 @@
 		})[0];
 		return { looks: top.looks, hasDf: 'id' in top, sureness: percent(top.probability), bestDf };
 	}
+	let guideButton = $state<HTMLButtonElement | null>(null);
+	let showGuide = $state(false);
 	const guess = $derived(item.kind === 'curve' ? guessOf(item) : null);
 	const VERDICTS = {
 		measurement: 'a measurement',
@@ -90,7 +95,7 @@
 
 {#if item.kind === 'curve' && deviceMode.current !== 'raw'}
 	<div class="advanced">
-		<div class="field">
+		<div class="field with-info">
 			<span class="label">DF</span>
 			<select value={item.df} onchange={(event) => library.chooseDf(item.id, event.currentTarget.value)}>
 				<option value={NO_COMPENSATION}>None</option>
@@ -98,7 +103,11 @@
 					<option value={compensation.id}>{compensation.name}</option>
 				{/each}
 			</select>
+			<button bind:this={guideButton} class="bare-icon" class:open={showGuide} aria-label="Which DF to use" title="Which DF to use" onclick={() => (showGuide = !showGuide)}><Icon name="info" size={15} /></button>
 		</div>
+		<Popover bind:open={showGuide} anchor={guideButton} label="Which DF to use" width={380}>
+			<DfGuide current={item.df} />
+		</Popover>
 		{#if item.average && item.df === NO_COMPENSATION}
 			<p class="note">Already compensated, so None is correct. Each measurement had its own DF taken off before they were averaged.</p>
 		{:else if item.dfStatus && item.dfStatus.df === item.df}
@@ -146,6 +155,9 @@
 		align-items: center;
 		column-gap: 10px;
 		min-height: 32px;
+	}
+	.with-info {
+		grid-template-columns: 74px minmax(0, 1fr) auto;
 	}
 	.label {
 		color: var(--text-quiet);

@@ -1,13 +1,17 @@
 <script lang="ts">
 	import DfChart from './components/DfChart.svelte';
-	import { builtinDiffuseFields, loadCore, type BuiltinDiffuseField } from './lib/core';
+	import { builtinDiffuseFields, loadCore, rigNames, type BuiltinDiffuseField } from './lib/core';
 
 	/** The writeup on how the app picks a DF for every curve. The chart and the list come from the app's own DF list. */
 	let fields = $state<BuiltinDiffuseField[]>([]);
 	let error = $state('');
+	let rigs = $state(new Map<string, string>());
 
 	loadCore()
-		.then(() => (fields = builtinDiffuseFields()))
+		.then(() => {
+			fields = builtinDiffuseFields();
+			rigs = new Map(rigNames().map((rig) => [rig.id, rig.name]));
+		})
 		.catch((reason) => (error = String(reason)));
 </script>
 
@@ -41,12 +45,12 @@
 		<ol class="fields">
 			{#each fields as field, index (field.id)}
 				<li>
-					<h3><span class="swatch" style="background: var(--curve-{index + 1})"></span>{field.name}</h3>
+					<h3><span class="swatch" style="background: var(--curve-{index + 1})"></span>{field.name} <span class="muted">({field.based_on})</span></h3>
 					{#each [{ label: 'IEMs and earbuds on', rigs: field.iem_rigs }, { label: 'Headphones on', rigs: field.headphone_rigs }, { label: 'Stands in for headphones on', rigs: field.headphone_stand_ins.map((stand_in) => stand_in.rig) }] as use (use.label)}
 						{#if use.rigs.length}
 							<p class="rigs">
 								<span class="muted">{use.label}</span>
-								{#each use.rigs as rig (rig)}<code>{rig}</code>{/each}
+								{#each use.rigs as rig (rig)}<code>{rigs.get(rig) ?? rig}</code>{/each}
 							</p>
 						{/if}
 					{/each}

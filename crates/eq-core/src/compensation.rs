@@ -14,7 +14,10 @@ pub struct StandIn {
 
 pub struct BuiltinCompensation {
 	pub id: &'static str,
+	/// What it's for in plain words, for people new to DFs.
 	pub name: &'static str,
+	/// The curve it is, as people who know DFs call it.
+	pub based_on: &'static str,
 	pub rig: Rig,
 	pub kind: DeviceKind,
 	/// Where it comes from and which rig it's for, shown next to the choice.
@@ -38,7 +41,8 @@ pub struct BuiltinCompensation {
 pub const BUILTIN_COMPENSATIONS: &[BuiltinCompensation] = &[
 	BuiltinCompensation {
 		id: "iem",
-		name: "ISO 11904-1 DF (IE)",
+		name: "In-ear, old standard",
+		based_on: "ISO 11904-1 DF (IE)",
 		rig: Rig::Iec711,
 		kind: DeviceKind::Iem,
 		note: "The ISO 11904-1 average of real eardrums, for IEMs on an IEC 711 coupler. squig.link's stock \"Diffuse Field\" and AutoEQ's \"Diffuse field ISO 11904-1\". It also stands in for headphones on a HEAD acoustics HMS II.3 and on KB006x pinna rigs, which have no published DF that fits. On products other sites measured too, it brings those rigs' curves closer to the rest than any other DF on the list.",
@@ -57,7 +61,8 @@ pub const BUILTIN_COMPENSATIONS: &[BuiltinCompensation] = &[
 	},
 	BuiltinCompensation {
 		id: "5128",
-		name: "B&K 5128 DF (OE)",
+		name: "Over-ear, new standard",
+		based_on: "B&K 5128 DF (OE)",
 		rig: Rig::Bk5128,
 		kind: DeviceKind::OverEar,
 		note: "The Bruel & Kjaer 5128 head's DF as the 5128 community uses it, Crinacle and AutoEQ included.",
@@ -69,7 +74,8 @@ pub const BUILTIN_COMPENSATIONS: &[BuiltinCompensation] = &[
 	},
 	BuiltinCompensation {
 		id: "jm-1",
-		name: "JM-1 5128 DF (IE)",
+		name: "In-ear, new standard",
+		based_on: "JM-1 5128 DF (IE)",
 		rig: Rig::Bk5128,
 		kind: DeviceKind::Iem,
 		note: "Crinacle's population-average DF for IEMs on a 5128, made by Joel Merrifield by weighting the 5128 ear canal against the ISO 11904-1 average. Hangout.Audio's \"PopAvg-DF (JM-1)\".",
@@ -82,7 +88,8 @@ pub const BUILTIN_COMPENSATIONS: &[BuiltinCompensation] = &[
 	},
 	BuiltinCompensation {
 		id: "kemar-kb50xx",
-		name: "KEMAR KB50xx DF (OE)",
+		name: "Over-ear, old standard",
+		based_on: "KEMAR KB50xx DF (OE)",
 		rig: Rig::Gras43ag,
 		kind: DeviceKind::OverEar,
 		note: "KEMAR with KB5000 pinnae, as on the GRAS 43AG. Calculated by Headphones.com from oratory1990's free-field measurements.",
@@ -94,7 +101,8 @@ pub const BUILTIN_COMPENSATIONS: &[BuiltinCompensation] = &[
 	},
 	BuiltinCompensation {
 		id: "kemar-kb006x",
-		name: "KEMAR KB006x DF (OE)",
+		name: "Over-ear, older KEMAR ear",
+		based_on: "KEMAR KB006x DF (OE)",
 		rig: Rig::Other,
 		kind: DeviceKind::OverEar,
 		note: "KEMAR with the older KB006x pinnae, as Gadgetry Tech, listener, JaRaBa and Filk publish it (all within 0.05 dB). None of them says who calculated it. The database doesn't use it, since on every site that names a KB006x pinna, ISO 11904-1 or the KB50xx DF fits its curves better.",

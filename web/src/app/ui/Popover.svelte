@@ -1,3 +1,8 @@
+<script lang="ts" module>
+	/** Counts popovers as they open, so one opened later can tell it's on top. */
+	let openings = 0;
+</script>
+
 <script lang="ts">
 	// A floating panel beside the thing that opened it. A click outside it or Escape closes it.
 	// It lives at the end of the page, so no panel's overflow clips it.
@@ -19,6 +24,11 @@
 
 	let element = $state<HTMLDivElement | null>(null);
 	let position = $state({ left: 0, top: 0 });
+	let openedAt = $state(0);
+
+	$effect.pre(() => {
+		if (open) openedAt = ++openings;
+	});
 
 	function place() {
 		if (!anchor || !element) return;
@@ -42,8 +52,12 @@
 	}
 
 	function pointerDown(event: PointerEvent) {
-		const target = event.target as Node;
+		const target = event.target as Element;
 		if (!open || element?.contains(target) || anchor?.contains(target)) return;
+		// A popover opened from inside this one sits outside it on the page, but using it
+		// shouldn't close this one.
+		const clickedPopover = target.closest?.('[data-popover]');
+		if (clickedPopover && clickedPopover !== element && Number(clickedPopover.getAttribute('data-popover')) > openedAt) return;
 		open = false;
 	}
 
@@ -55,7 +69,7 @@
 <svelte:window onpointerdown={pointerDown} onkeydown={keyDown} onresize={place} />
 
 {#if open}
-	<div class="popover" role="dialog" aria-label={label} bind:this={element} use:portal style:left="{position.left}px" style:top="{position.top}px" style:width="{width}px">
+	<div class="popover" data-popover={openedAt} role="dialog" aria-label={label} bind:this={element} use:portal style:left="{position.left}px" style:top="{position.top}px" style:width="{width}px">
 		{@render children()}
 	</div>
 {/if}

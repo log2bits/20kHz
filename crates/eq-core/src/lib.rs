@@ -9,6 +9,7 @@ pub mod filter;
 pub mod grid;
 pub mod parse;
 pub mod profile;
+pub mod rig_names;
 pub mod smoothing;
 pub mod solver;
 
