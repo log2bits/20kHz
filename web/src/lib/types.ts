@@ -86,11 +86,14 @@ export interface DeviceProfile {
 	slots: Slot[] | (Slot & { count: number });
 }
 
-/** Matches eq-core's untagged enum: a hand-set ramp, or a half-width at each frequency,
- *  interpolated on log frequency. */
-export type Tolerance =
-	| { base_db: number; wide_db: number; widen_from_hz: number; widen_to_hz: number }
-	| { frequencies: number[]; sd_db: number[] };
+/** The band the fit divides misses by: `base_db` up to `widen_from_hz`, growing in log
+ *  frequency to `wide_db` at `widen_to_hz`. */
+export interface Tolerance {
+	base_db: number;
+	wide_db: number;
+	widen_from_hz: number;
+	widen_to_hz: number;
+}
 
 export type Goal =
 	| { mode: 'target'; target: Curve; tolerance: Tolerance }
@@ -170,8 +173,6 @@ export interface Report {
 	half_width: number[];
 	before_stats: ShapeStats;
 	after_stats: ShapeStats;
-	/** RMS over 50 Hz to 10 kHz of the error no EQ removes, when the goal has a spread. */
-	spread_sd_db: number | null;
 	offset_before_db: number;
 	offset_after_db: number;
 	preamp: number;

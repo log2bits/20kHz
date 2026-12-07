@@ -1,9 +1,9 @@
 //! Fits a device profile's filters so a measurement lands on a target.
 //!
-//! Error is measured in fit widths, `z = (response + eq + offset - center) / fit_width`. A
-//! hand-made ramp tolerance is its own fit width, so a wide band (treble) is corrected gently.
-//! A spread worked out from data fits every frequency alike, at its RMS, since error no EQ can
-//! remove doesn't change which EQ is best (`tolerance.rs` has the math). The level offset is
+//! Error is measured in band half-widths, `z = (response + eq + offset - center) / half_width`.
+//! A wide band (say the prototype's treble) is corrected gently, and a flat one fits every
+//! frequency alike. The app sends a flat band and fits curves that already hold what the data
+//! knows about measurements and ears, so the fit itself is plain. The level offset is
 //! alignment, not EQ, and is fitted freely. See `cost.rs` for every term of the cost.
 //!
 //! A solve runs in stages, and `solve_watched` reports each step so a UI can animate it:
@@ -362,7 +362,7 @@ pub(crate) mod tests {
 		if with_limits {
 			profile.max_boost = Some(4.0);
 		}
-		let tolerance = Tolerance::Ramp { base_db: 2.0, wide_db: 2.0, widen_from_hz: 6000.0, widen_to_hz: 16000.0 };
+		let tolerance = Tolerance::flat(2.0);
 		let goal = Goal::Target { target: curve(vec![0.0; frequencies.len()]), tolerance };
 		SolveRequest {
 			measurement: curve(values),
@@ -371,58 +371,6 @@ pub(crate) mod tests {
 			goal,
 			profile,
 			options: SolveOptions::default(),
-		}
-	}
-
-	/// A spread that grows into the treble fits every point alike, so it costs the same as a
-	/// flat spread at its RMS, while the report still measures each point against its own SD.
-	#[test]
-	fn a_spread_reweighs_no_frequency_and_only_scales_the_fit() {
-		let with_spread = |sd: Vec<f64>| {
-			let mut request = small_request(false);
-			let (Goal::Target { tolerance, .. } | Goal::Match { tolerance, .. }) = &mut request.goal;
-			*tolerance = Tolerance::Spread { frequencies: vec![100.0, 10000.0], sd_db: sd };
-			Problem::new(&request).unwrap()
-		};
-		let growing = with_spread(vec![0.2, 3.0]);
-		let rms = growing.fit_width[0];
-		assert!(growing.fit_width.iter().all(|&width| width == rms));
-		let flat = with_spread(vec![rms, rms]);
-		let params = example_params(&growing);
-		let (growing_cost, flat_cost) = (cost::cost_of(&growing, &params), cost::cost_of(&flat, &params));
-		assert!((growing_cost - flat_cost).abs() < 1e-9 * flat_cost, "{growing_cost} vs {flat_cost}");
-		assert!(growing.half_width[0] < growing.half_width[growing.half_width.len() - 1]);
-	}
-
-	#[test]
-	#[ignore = "an experiment to read, not a check"]
-	fn how_the_spread_scales_the_fit() {
-		for sd in [0.5, 1.0, 2.0, 3.0, 5.0] {
-			let mut request = small_request(false);
-			let (Goal::Target { tolerance, .. } | Goal::Match { tolerance, .. }) = &mut request.goal;
-			*tolerance = Tolerance::Spread { frequencies: vec![1000.0], sd_db: vec![sd] };
-			let solution = solve(&request).unwrap();
-			let active = solution.filters.iter().filter(|filter| filter.gain.abs() >= cost::IDLE_GAIN_DB).count();
-			println!("spread {sd} dB: after error SD {:.3} dB, {active} filters", solution.report.after_stats.error_sd_db);
-		}
-	}
-
-	#[test]
-	#[ignore = "an experiment to read, not a check"]
-	fn the_ramp_against_an_ear_shaped_spread() {
-		// The within-database listener SD from hrtf_spread.csv at a few points.
-		let ears = Tolerance::Spread {
-			frequencies: vec![700.0, 1000.0, 2000.0, 3000.0, 4000.0, 5000.0, 7000.0, 10000.0, 13000.0, 16000.0],
-			sd_db: vec![0.06, 0.23, 0.69, 1.36, 1.45, 1.22, 1.93, 2.86, 2.99, 2.89],
-		};
-		for (name, tolerance) in [("ramp", Tolerance::PROTOTYPE_RAMP), ("ears", ears)] {
-			let mut request = small_request(false);
-			let (Goal::Target { tolerance: goal_tolerance, .. } | Goal::Match { tolerance: goal_tolerance, .. }) = &mut request.goal;
-			*goal_tolerance = tolerance;
-			let report = solve(&request).unwrap().report;
-			let at = |hz: f64| report.frequencies.iter().position(|&f| f >= hz).unwrap();
-			let miss = |hz: f64| report.after[at(hz)] - report.center[at(hz)];
-			println!("{name}: error SD {:.3} dB, miss at 80 Hz {:+.2}, 3 kHz {:+.2}, 9 kHz {:+.2}", report.after_stats.error_sd_db, miss(80.0), miss(3000.0), miss(9000.0));
 		}
 	}
 

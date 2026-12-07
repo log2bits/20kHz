@@ -12,13 +12,13 @@ export interface ShownLines {
 	before: boolean;
 	eqCurve: boolean;
 	filters: boolean;
-	estimate: boolean;
+	adjusted: boolean;
 }
 
 export const AFTER_ID = 'eq-after';
 export const BEFORE_ID = 'eq-before';
 export const EQ_CURVE_ID = 'eq-curve';
-const ESTIMATE_ID = 'eq-estimate';
+const ADJUSTED_ID = 'eq-adjusted';
 const AFTER_WIDTH = 3;
 const TARGET_WIDTH = 2.2;
 const LINE_WIDTH = 2.6;
@@ -36,8 +36,9 @@ export interface EqLines {
 	bands: Band[];
 	thinLines: ThinLine[];
 	handles: Handle[];
-	/** Where the real headphone likely lands, for the legend to offer when there's one. */
-	hasEstimate: boolean;
+	/** Whether the EQ fit an adjusted curve rather than the measurement, for the legend to
+	 *  offer drawing it. */
+	hasAdjusted: boolean;
 }
 
 export function eqLines(library: Library, studio: Studio, shown: ShownLines): EqLines {
@@ -75,13 +76,9 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines): Eq
 		series.push({ id: AFTER_ID, label: `${measurement.name}, with EQ`, color: COLORS.after, values: afterValues, width: AFTER_WIDTH });
 	}
 
-	const spread = measurement && target ? library.spreadOf(measurement, target) : null;
-	if (shown.estimate && spread && afterValues && measurement) {
-		// Where one listener's unit likely lands with the EQ on, plus or minus one SD: the same
-		// spread the solver measures misses against.
-		const gap = library.solverGapOf(measurement);
-		const center = gap ? subtract(afterValues, gap) : afterValues;
-		bands.push({ id: ESTIMATE_ID, label: 'Likely for a listener', upper: center.map((value, point) => value + spread[point]), lower: center.map((value, point) => value - spread[point]), color: COLORS.after });
+	const gap = measurement ? library.solverGapOf(measurement) : null;
+	if (shown.adjusted && gap && afterValues && measurement) {
+		series.push({ id: ADJUSTED_ID, label: `${measurement.name}, as most hear it, with EQ`, color: COLORS.after, values: subtract(afterValues, gap), width: LINE_WIDTH, dash: 1 });
 	}
 
 	const filters = studio.shown?.filters ?? [];
@@ -93,7 +90,7 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines): Eq
 		.map((filter, slot): Handle => ({ slot, label: String(slot + 1), frequency: filter.frequency, gain: filter.gain, locked: studio.isLocked(slot) }))
 		.filter((handle) => byHand || !isIdle(filters[handle.slot]) || handle.slot === studio.selectedSlot);
 
-	return { series, bands, thinLines, handles, hasEstimate: spread !== null };
+	return { series, bands, thinLines, handles, hasAdjusted: gap !== null };
 }
 
 /** The base range, grown in whole steps to fit every line, band and handle drawn. */

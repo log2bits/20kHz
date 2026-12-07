@@ -3,7 +3,6 @@
 //! Parameters are `[log10 fc, gain dB, log10 q]` per slot, then the level offset in dB.
 
 use super::quantize::snap_slot;
-use super::report::STATS_RANGE_HZ;
 use super::{FitLimits, Goal, Lock, Regularization, SolveError, SolveRequest, TrebleQCap, TypeLimits, Volume};
 use crate::curve::{Curve, Domain};
 use crate::filter::{Filter, FilterType, FrequencyBasis};
@@ -29,12 +28,9 @@ pub struct Problem {
 	/// Unsmoothed version, for display and the error statistics.
 	pub(crate) response_unsmoothed: Vec<f64>,
 	pub(crate) center: Vec<f64>,
-	/// The band around the center. The report counts misses past it.
+	/// The band around the center. The fit divides each miss by it, and the report counts
+	/// misses past it.
 	pub(crate) half_width: Vec<f64>,
-	/// What the fit divides each miss by. The band itself for a ramp, its RMS for a spread.
-	pub(crate) fit_width: Vec<f64>,
-	/// The goal's RMS spread over the stats range, when it's a spread.
-	pub(crate) spread_sd: Option<f64>,
 	/// sqrt(weight / total weight) per point, zero outside the fit range.
 	pub(crate) point_weights: Vec<f64>,
 	/// 1 / sqrt(points), for terms that cover the whole range.
@@ -133,10 +129,6 @@ impl Problem {
 			return Err(SolveError("nothing to fit: the fit range or weighting leaves no points".into()));
 		}
 		let point_weights: Vec<f64> = raw_weights.iter().map(|w| (w / total_weight).sqrt()).collect();
-		let shares: Vec<f64> = raw_weights.iter().map(|w| w / total_weight).collect();
-		let fit_width = tolerance.fit_widths(&half_width, &shares);
-		let stats_frequencies: Vec<f64> = frequencies.iter().copied().filter(|&f| (STATS_RANGE_HZ.0..=STATS_RANGE_HZ.1).contains(&f)).collect();
-		let spread_sd = tolerance.rms_spread(&stats_frequencies);
 
 		let slots = profile.slots();
 		let filter_types: Vec<FilterType> = slots.iter().map(|s| s.slot_type.into()).collect();
@@ -166,8 +158,6 @@ impl Problem {
 			response_unsmoothed,
 			center,
 			half_width,
-			fit_width,
-			spread_sd,
 			point_weights,
 			regularization: options.regularization.unwrap_or_default(),
 			band_weight: options.band_weight.max(0.0),
@@ -491,9 +481,9 @@ impl Problem {
 		(0..self.frequencies.len()).filter(|&i| self.point_weights[i] > 0.0)
 	}
 
-	/// How far `response + eq + offset` misses the goal at each point, in fit widths.
+	/// How far `response + eq + offset` misses the goal at each point, in band half-widths.
 	pub(crate) fn misses(&self, eq: &[f64], offset: f64) -> Vec<f64> {
-		(0..self.frequencies.len()).map(|i| (self.response[i] + eq[i] + offset - self.center[i]) / self.fit_width[i]).collect()
+		(0..self.frequencies.len()).map(|i| (self.response[i] + eq[i] + offset - self.center[i]) / self.half_width[i]).collect()
 	}
 }
 

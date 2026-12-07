@@ -5,10 +5,10 @@
 
 import { colorsByStart } from './curveColors';
 import { applySmoothing, DISPLAY_GRID, fillGaps, levelOf, onDisplayGrid, PSYCHOACOUSTIC, resample, shift, subtract, type Smoothing } from './curveMath';
-import { estimateSd, estimatedResponse, measurementSd, type ResponseModel } from './responseEstimate';
-import { EAR_SHIFT_SD_STEPS, LISTENER_SD } from './listenerSpread';
+import { estimatedResponse, type ResponseModel } from './responseEstimate';
+import { EAR_SHIFT_SD_STEPS } from './earShiftTable';
 import { averagedOverShifts } from './earShifts';
-import { combinedSd, countedFor, NO_ANSWERS, type CurveAnswers, type ErrorPart } from './errorKinds';
+import { NO_ANSWERS, type CurveAnswers } from './curveAnswers';
 import { evaluate, ExpressionError, parse, references } from './expression';
 import { frozen } from './freeze';
 import type { LoadedCurve } from './loading';
@@ -290,13 +290,6 @@ export class Library {
 		return item.kind === 'curve' && expected ? subtract(onDisplayGrid(item.source.curve), expected) : null;
 	}
 
-	/** How unsure the item's estimate is at each point on the display grid, as an SD in dB, or
-	 *  null when it isn't estimated. */
-	estimateSdOf(item: LineItem): number[] | null {
-		const estimating = item.kind === 'curve' ? this.estimatingWith(item) : null;
-		return estimating && estimateSd(estimating.model, estimating.siteCount);
-	}
-
 	/** What most listeners likely hear from the item, with its DF back on, on the display grid:
 	 *  its likeliest response when estimating, averaged over how ears move its peaks and dips
 	 *  when ears count. Null when neither applies. */
@@ -311,12 +304,24 @@ export class Library {
 		return compensated.map((value, point) => value + df[point]);
 	}
 
-	/** Whether the EQ fits the item as heard through listeners' ears rather than the rig's: the
-	 *  measurement being EQ'd, when its ears count against the goal. */
-	private averagesEars(item: LineItem): boolean {
-		const goal = this.target;
-		if (item.id !== this.eq.measurementId || !goal || !countedFor(item.answers).ears) return false;
-		return this.errorPartsOf(item, goal).some((part) => part.kind === 'ears');
+	/** Whether the EQ fits the item as listeners' ears hear it rather than the rig's, averaged
+	 *  over how ears move its peaks and dips: the measurement being EQ'd and a measured goal,
+	 *  unless the measurement was taken in the listener's own ears. */
+	averagesEars(item: LineItem): boolean {
+		const measurement = this.measurement;
+		if (!measurement || measurement.answers.ownEars || !this.earsMatter(item)) return false;
+		return item.id === measurement.id || (item.id === this.eq.targetId && this.isMeasured(item));
+	}
+
+	/** Whether listeners' ears change how the item sounds, as far as the ear data knows. It's
+	 *  about the outer ear, so in-ears, which skip it, don't count, and Raw has no device kind. */
+	earsMatter(item: LineItem): boolean {
+		return deviceMode.deviceKind !== null && this.kindOf(item) === 'over_ear';
+	}
+
+	/** A measured headphone, as opposed to a target someone drew up. */
+	private isMeasured(item: LineItem): boolean {
+		return item.kind === 'curve' && (item.measured || item.average !== null);
 	}
 
 	/** Whether the EQ fits the best guess for the item. Never for your own pair, whose bumps
@@ -343,43 +348,6 @@ export class Library {
 		const kind = this.kindOf(item);
 		const model = kind && this.inReferenceDomain(item) ? this.responseModels[categoryOf(kind)] : undefined;
 		return model ? { model, siteCount: item.average?.sites ?? item.answers.sites } : null;
-	}
-
-	/** How far the product may sit from the curve the solver gets for it, as an SD in dB on the
-	 *  display grid: the estimate's own SD, or the sites' spread when it's used as measured.
-	 *  Null without a model. */
-	productSdOf(item: LineItem): number[] | null {
-		const modeled = item.kind === 'curve' ? this.modelFor(item) : null;
-		if (!modeled) return null;
-		return this.estimates(item) ? estimateSd(modeled.model, modeled.siteCount) : measurementSd(modeled.model, modeled.siteCount);
-	}
-
-	/** Each kind of error known for EQing `measurement` toward `goal`, as an SD in dB on the
-	 *  display grid. The measurement's own uncertainty and one unit's difference from the typical
-	 *  one come from the database's model. A measured goal brings its own uncertainty, since
-	 *  nobody owns that unit. Ears only count against a target curve for over-ears. Matching one
-	 *  headphone to another on the same head, the ears move both alike, so they mostly cancel.
-	 *  In-ears skip the pinna the ear data is about, and Raw draws curves as they came, so
-	 *  neither gets it. */
-	errorPartsOf(measurement: LineItem, goal: LineItem): ErrorPart[] {
-		const goalIsMeasured = goal.kind === 'curve' && (goal.measured || goal.average !== null);
-		const modeled = measurement.kind === 'curve' ? this.modelFor(measurement) : null;
-		const measurementSd = this.productSdOf(measurement);
-		const goalSd = goalIsMeasured ? this.productSdOf(goal) : null;
-		const parts: (ErrorPart | null)[] = [
-			measurementSd && { kind: 'measurement', sd: measurementSd },
-			modeled && { kind: 'unit', sd: modeled.model.withinSd },
-			goalSd && { kind: 'goal', sd: goalSd },
-			deviceMode.deviceKind !== null && !goalIsMeasured && this.kindOf(measurement) === 'over_ear' ? { kind: 'ears', sd: LISTENER_SD } : null,
-		];
-		return parts.filter((part) => part !== null);
-	}
-
-	/** The SD of what no EQ takes out, from the kinds of error picked, or null when nothing is
-	 *  known about any of them. With every kind switched off, it's the floor. */
-	spreadOf(measurement: LineItem, goal: LineItem): number[] | null {
-		const parts = this.errorPartsOf(measurement, goal);
-		return parts.length === 0 ? null : combinedSd(parts, countedFor(measurement.answers));
 	}
 
 	setConvertToReference(on: boolean): void {
@@ -657,10 +625,9 @@ export class Library {
 		const change: Partial<Inputs> = {
 			measurement: measurement ? snapshot(this.solverCurveOf(measurement)) : null,
 			measurementDf: measurement ? snapshot(this.dfCurve(measurement)) : null,
-			// A measured target gets estimated like the measurement. A target curve is what it is.
-			target: goal ? snapshot(goal.kind === 'curve' && goal.measured ? this.solverCurveOf(goal) : this.curveOf(goal)) : null,
+			// A measured goal gets adjusted like the measurement. A target curve is what it is.
+			target: goal ? snapshot(this.isMeasured(goal) ? this.solverCurveOf(goal) : this.curveOf(goal)) : null,
 			goalDf: goal ? snapshot(this.dfCurve(goal)) : null,
-			spread: measurement && goal ? this.spreadOf(measurement, goal) : null,
 		};
 		this.studio.update(change);
 	}

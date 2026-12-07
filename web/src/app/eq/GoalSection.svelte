@@ -82,7 +82,7 @@
 			{/if}
 		</select>
 	</Field>
-	{#if measurement && target}<CurveQuestions {library} {measurement} goal={target} />{/if}
+	{#if measurement && target}<CurveQuestions {library} {measurement} />{/if}
 </section>
 
 <style>

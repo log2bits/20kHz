@@ -109,7 +109,7 @@ export const HELP = {
 		title: 'Result',
 		paragraphs: [
 			'Error is how far the curve sits from the target, before and after the EQ.',
-			'Outside is the share of the fitted range that falls outside the target tolerance.',
+			'Outside is the share of the fitted range that misses the target by more than 1.5 dB.',
 			'Preamp is what to set the software\'s preamp to, when it has one.',
 			'Stats has the rest, like the biggest boost and how long the solve took.',
 		],

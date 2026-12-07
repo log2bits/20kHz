@@ -1,14 +1,12 @@
 <script lang="ts">
 	// A few yes or no questions about the curve being EQ'd, for what the data can't tell. The
-	// answers pick which errors the EQ allows for, and only the questions that change something
-	// show. The details popover lists the errors they turned on and how big each gets.
+	// answers pick how the curve is adjusted before the EQ fits it, and only the questions that
+	// change something show. The details popover says what the adjustments are.
 	import Icon from '../ui/Icon.svelte';
 	import NumberInput from '../ui/NumberInput.svelte';
 	import Popover from '../ui/Popover.svelte';
 	import Segmented from '../ui/Segmented.svelte';
-	import { countedFor, ERROR_LABELS, type CurveAnswers } from '../../lib/errorKinds';
-	import { DISPLAY_GRID } from '../../lib/curveMath';
-	import { formatFrequency } from '../../lib/plot';
+	import type { CurveAnswers } from '../../lib/curveAnswers';
 	import type { Library, LineItem } from '../../lib/library.svelte';
 
 	type Answer = 'yes' | 'no';
@@ -19,29 +17,24 @@
 	/** An average needs at least two sites. */
 	const FEWEST_AVERAGED = 2;
 
-	let { library, measurement, goal }: { library: Library; measurement: LineItem; goal: LineItem } = $props();
+	let { library, measurement }: { library: Library; measurement: LineItem } = $props();
 
 	const answers = $derived(measurement.answers);
-	const parts = $derived(library.errorPartsOf(measurement, goal));
-	const counted = $derived(countedFor(answers));
 	const modeled = $derived(library.hasModel(measurement));
 	const isUpload = $derived(measurement.kind === 'curve' && measurement.catalogId === null && measurement.average === null);
-	const hasEars = $derived(parts.some((part) => part.kind === 'ears'));
+	const hasEars = $derived(library.earsMatter(measurement));
+	const adjustments = $derived(
+		[
+			modeled && library.estimates(measurement) && 'Where sites measuring this model disagree, mostly in the treble, it leans toward a typical headphone, since a bump there might not be real. More sites make it trust the curve more.',
+			library.averagesEars(measurement) && "It's averaged over how listeners' ears move its peaks and dips. Bigger ears put them lower, from 1042 measured ears. So a sharp treble peak becomes the wider, lower bump most people hear.",
+		].filter((adjustment) => typeof adjustment === 'string'),
+	);
 
 	let detailsButton = $state<HTMLButtonElement | null>(null);
 	let showDetails = $state(false);
 
 	function answer(change: Partial<CurveAnswers>) {
 		library.change(measurement.id, { answers: { ...answers, ...change } });
-	}
-
-	/** Where an error is biggest, to say how much it matters in a few words. */
-	function largest(sd: readonly number[]): string {
-		let peak = 0;
-		sd.forEach((value, point) => {
-			if (value > sd[peak]) peak = point;
-		});
-		return `up to ${sd[peak].toFixed(1)} dB, at ${formatFrequency(DISPLAY_GRID[peak])}`;
 	}
 </script>
 
@@ -56,7 +49,7 @@
 	<div class="questions">
 		<div class="heading">
 			<span>About this curve</span>
-			<button bind:this={detailsButton} class="bare-icon" class:open={showDetails} aria-label="Which errors the EQ allows for" title="Which errors the EQ allows for" onclick={() => (showDetails = !showDetails)}><Icon name="info" size={15} /></button>
+			<button bind:this={detailsButton} class="bare-icon" class:open={showDetails} aria-label="What the EQ fits" title="What the EQ fits" onclick={() => (showDetails = !showDetails)}><Icon name="info" size={15} /></button>
 		</div>
 		{#if modeled}
 			{@render question('Is it a measurement of your own pair?', 'Then the curve is your pair, so the EQ trusts every bump in it.', answers.ownPair, (yes) => answer({ ownPair: yes }))}
@@ -78,17 +71,13 @@
 		{/if}
 	</div>
 
-	<Popover bind:open={showDetails} anchor={detailsButton} label="Which errors the EQ allows for" width={340}>
-		<p class="note">The answers pick which of these count. They add up to the likely range on the graph, and a miss inside it counts for less against keeping the EQ simple.</p>
-		<div class="parts">
-			{#each parts as part (part.kind)}
-				<div class="part" class:off={!counted[part.kind]}>
-					<span class="name">{ERROR_LABELS[part.kind].label}</span>
-					<span class="numbers size">{counted[part.kind] ? largest(part.sd) : 'not counted'}</span>
-				</div>
-				<p class="note">{ERROR_LABELS[part.kind].help}</p>
-			{/each}
-		</div>
+	<Popover bind:open={showDetails} anchor={detailsButton} label="What the EQ fits" width={340}>
+		{#if adjustments.length === 0}
+			<p class="note">The EQ fits the curve as it is, as close to the target as the filters allow.</p>
+		{:else}
+			<p class="note">Before the EQ fits this curve to the target, as close as the filters allow, the answers adjust it.</p>
+			{#each adjustments as adjustment (adjustment)}<p class="note adjustment">{adjustment}</p>{/each}
+		{/if}
 	</Popover>
 {/if}
 
@@ -121,29 +110,14 @@
 	.count {
 		display: flex;
 	}
-	.parts {
-		display: flex;
-		flex-direction: column;
-		margin-top: 8px;
-	}
-	.part {
-		display: flex;
-		justify-content: space-between;
-		gap: 10px;
-		margin-top: 8px;
-		font-weight: 600;
-	}
-	.part.off {
-		color: var(--text-off);
-	}
-	.size {
-		font-weight: 400;
-		color: var(--text-quiet);
-	}
 	.note {
 		margin: 2px 0 0;
 		color: var(--text-quiet);
 		font-size: var(--size-small);
 		line-height: 1.4;
+	}
+	.adjustment {
+		margin-top: 8px;
+		color: var(--text-main);
 	}
 </style>

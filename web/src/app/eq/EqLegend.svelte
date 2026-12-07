@@ -6,7 +6,7 @@
 	import { COLORS } from '../../lib/plot';
 	import type { ShownLines } from './eqLines';
 
-	let { library, shown = $bindable(), hasEstimate }: { library: Library; shown: ShownLines; hasEstimate: boolean } = $props();
+	let { library, shown = $bindable(), hasAdjusted }: { library: Library; shown: ShownLines; hasAdjusted: boolean } = $props();
 
 	const measurement = $derived(library.measurement);
 	const target = $derived(library.target);
@@ -15,7 +15,7 @@
 			{ key: 'before' as const, label: 'Before EQ', color: measurement ? library.colorOf(measurement) : COLORS.before, title: 'The measurement as it was, before the EQ' },
 			{ key: 'eqCurve' as const, label: 'EQ curve', color: COLORS.eq, title: "The EQ's own curve, every filter added up" },
 			{ key: 'filters' as const, label: 'Each filter', color: 'var(--text-quiet)', title: "Each filter's own curve" },
-			{ key: 'estimate' as const, label: 'Likely range', color: COLORS.after, title: "Where the result likely lands for you with the EQ on, about 68% of the time, from the errors picked on the left, added together", hidden: !hasEstimate },
+			{ key: 'adjusted' as const, label: 'As most hear it', color: COLORS.after, dashed: true, title: 'The curve the EQ fits, with the EQ on: the measurement adjusted for what the data knows about measurements and ears', hidden: !hasAdjusted },
 		].filter((toggle) => !toggle.hidden),
 	);
 </script>
@@ -27,7 +27,7 @@
 		<div class="rule" aria-hidden="true"></div>
 		{#each toggles as toggle (toggle.key)}
 			<button class="item toggle" class:off={!shown[toggle.key]} aria-pressed={shown[toggle.key]} title={toggle.title} onclick={() => (shown = { ...shown, [toggle.key]: !shown[toggle.key] })}>
-				<Swatch color={toggle.color} />
+				<Swatch color={toggle.color} dashed={toggle.dashed} />
 				<span>{toggle.label}</span>
 			</button>
 		{/each}
