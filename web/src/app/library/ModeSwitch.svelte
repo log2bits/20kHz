@@ -27,6 +27,7 @@
 		flex: none;
 		display: flex;
 		height: var(--tabs-height);
+		padding: 0 8px;
 	}
 	button {
 		flex: 1;

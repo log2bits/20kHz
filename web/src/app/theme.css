@@ -72,7 +72,7 @@
 	--size-heading: 15px;
 	--row-height: 30px;
 	--rail-width: 64px;
-	--tabs-height: 40px;
+	--tabs-height: 32px;
 	/* The left column every workspace has: the library, the EQ panel or the node list. */
 	--dock-width: 330px;
 	--status-height: 24px;
