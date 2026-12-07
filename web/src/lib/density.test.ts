@@ -17,3 +17,9 @@ test('it runs a little past the highest and lowest curve', () => {
 	const density = densityOf([[0], [10]]);
 	assert.ok(density.highDb > 10 && density.lowDb < 0);
 });
+
+test('two curves in one place show twice as bright as one alone', () => {
+	const density = densityOf([[0], [0], [10]]);
+	const ratio = at(density, 0) / at(density, 10);
+	assert.ok(Math.abs(ratio - 2) < 0.1, `${at(density, 0)} vs ${at(density, 10)}`);
+});

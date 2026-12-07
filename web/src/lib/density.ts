@@ -2,7 +2,9 @@
 // as a haze. Where curves bunch up it's bright, so a brand with two common sounds shows two
 // bright paths with a dim gap between, rather than one blur in the middle.
 
-/** Brightness from 0 to 255 per cell, a row per level from the top down and a column per
+/** Brightness from 0 to 255 per cell, straight from the density, so two curves in one place
+ *  show twice as bright as one. Screen values already look about even to the eye, so no curve
+ *  goes on top. One per cell, a row per level from the top down and a column per
  *  frequency of the curves, covering `highDb` to `lowDb`. */
 export interface Density {
 	values: Uint8Array;
@@ -15,7 +17,7 @@ export interface Density {
 /** Each curve is spread over a Gaussian this wide, so a few curves still read as a haze. */
 const BANDWIDTH_DB = 1.2;
 /** The Gaussian is cut off this many widths out, where it's under a ten thousandth of its
- *  peak. Any sooner and the sRGB curve lifts the cutoff into a visible edge. */
+ *  peak, so the haze fades out rather than ending on a visible edge. */
 const KERNEL_REACH = 5;
 /** Density is blurred across frequency by a Gaussian this many display points wide, about a
  *  sixteenth of an octave, so treble that every curve wiggles through differently doesn't
@@ -28,20 +30,6 @@ const MAX_ROWS = 2048;
  *  some of both. */
 const COLUMN_NORMALIZATION = 0.5;
 const MAX_BYTE = 255;
-
-/** The sRGB transfer curve, from light given off to the value sent to the screen. */
-const SRGB_LINEAR_LIMIT = 0.0031308;
-const SRGB_LINEAR_SLOPE = 12.92;
-const SRGB_GAMMA = 2.4;
-const SRGB_OFFSET = 0.055;
-
-/** Density is taken as light, so where curves overlap they add up the way light does. It's
- *  turned into a screen value before rounding to a byte, so the byte steps stay even on screen
- *  and the dither hides them. */
-function displayedBrightness(density: number): number {
-	if (density <= SRGB_LINEAR_LIMIT) return SRGB_LINEAR_SLOPE * density;
-	return (1 + SRGB_OFFSET) * density ** (1 / SRGB_GAMMA) - SRGB_OFFSET;
-}
 
 export function densityOf(curves: number[][]): Density {
 	const columns = curves[0].length;
@@ -77,7 +65,7 @@ export function densityOf(curves: number[][]): Density {
 	for (let column = 0; column < columns; column++) {
 		const scale = columnPeaks[column] ** COLUMN_NORMALIZATION * peak ** (1 - COLUMN_NORMALIZATION);
 		if (scale <= 0) continue;
-		for (let row = 0; row < rows; row++) values[row * columns + column] = Math.round(displayedBrightness(Math.min(1, raw[row * columns + column] / scale)) * MAX_BYTE);
+		for (let row = 0; row < rows; row++) values[row * columns + column] = Math.round(Math.min(1, raw[row * columns + column] / scale) * MAX_BYTE);
 	}
 	return { values, columns, rows, highDb, lowDb };
 }
