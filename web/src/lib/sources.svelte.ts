@@ -288,7 +288,7 @@ export class Sources {
 				const source = { curve: structuredClone($state.snapshot(compensation.curve)) as Curve, note: compensation.note ?? '', warnings: [] };
 				add({ name: entry.name, catalogId: entry.id, kind: 'curve', source: credited(source) });
 			} else if (entry.earPack) {
-				add({ ...fromEntry, kind: 'curve', source: credited(await earCurve(entry)) });
+				add({ ...fromEntry, kind: 'curve', source: credited(await earCurve(entry)), leveled: false });
 			} else {
 				add({ ...fromEntry, kind: 'curve', source: credited(await fetchCurve(entry.files ?? [])) });
 			}

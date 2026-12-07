@@ -3,8 +3,9 @@
 // drawn against. Expression curves do
 // math on the others. The EQ picks one as its measurement and another as its target.
 
+import { isEarId } from './ears';
 import { colorsByStart } from './curveColors';
-import { applySmoothing, DISPLAY_GRID, fillGaps, levelOf, onDisplayGrid, PSYCHOACOUSTIC, resample, shift, subtract, type Smoothing } from './curveMath';
+import { applySmoothing, blankedOutside, DISPLAY_GRID, fillGaps, levelOf, onDisplayGrid, PSYCHOACOUSTIC, resample, shift, subtract, type Smoothing } from './curveMath';
 import { estimatedResponse, type ResponseModel } from './responseEstimate';
 import { EAR_SHIFT_SD_STEPS, EDGE_FIT_STEPS } from './earShiftTable';
 import { averagedOverShifts } from './earShifts';
@@ -438,7 +439,8 @@ export class Library {
 		const prepare = (curve: Curve) => prepareValues(onDisplayGrid(curve));
 		if (item.kind === 'curve') {
 			const values = prepare(item.source.curve);
-			return { values: item.leveled ? shift(values, -this.levelOf(values)) : values };
+			const leveled = item.leveled ? shift(values, -this.levelOf(values)) : values;
+			return { values: isEarId(item.catalogId) ? blankedOutside(leveled, item.source.curve.frequencies) : leveled };
 		}
 		const upper = prepare(item.upper.curve);
 		const lower = prepare(item.lower.curve);

@@ -37,6 +37,13 @@ export function onDisplayGrid(curve: { frequencies: number[]; values: number[] }
 	return values;
 }
 
+/** `values` on `at`, blank (NaN) past the ends of the data at `frequencies`, so a curve with no
+ *  data there draws nothing in place of a held line. */
+export function blankedOutside(values: number[], frequencies: number[], at: number[] = DISPLAY_GRID): number[] {
+	const lowest = frequencies[0];
+	const highest = frequencies[frequencies.length - 1];
+	return values.map((value, index) => (at[index] < lowest || at[index] > highest ? NaN : value));
+}
 
 /** Smooths over about 1/`fraction` octave on the display grid. Two passes of a moving average
  *  make a triangle-shaped window, which rounds peaks off where one pass left them flat-topped

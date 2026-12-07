@@ -3,12 +3,19 @@
 
 import type { AveragePreview } from './averages';
 import type { CatalogEntry } from './catalog';
-import { averageOf, DISPLAY_GRID, levelOf, resample, shift } from './curveMath';
+import { averageOf, blankedOutside, resample } from './curveMath';
 import { curveFromTexts, type LoadedCurve } from './loading';
 import { plural } from './numberText';
 
 export const EARS_GROUP_NAME = 'Human Diffuse Fields';
 const PACK_URL = `${import.meta.env.BASE_URL}catalog/ears/all.json`;
+const EAR_ID_PREFIX = 'ear-';
+
+/** Whether a catalog id is an ear's. Ears are DFs, already leveled at 500 Hz to 1 kHz the way
+ *  the DF page levels them, and only cover the pack's frequencies. */
+export function isEarId(catalogId: string | null): boolean {
+	return catalogId?.startsWith(EAR_ID_PREFIX) ?? false;
+}
 
 interface EarPack {
 	frequencies: number[];
@@ -44,9 +51,8 @@ export async function earsPreview(entries: CatalogEntry[]): Promise<AveragePrevi
 	const curves = entries.flatMap((entry, index) => {
 		const values = valuesById.get(entry.id);
 		if (!values) return [];
-		// Lined up the way Raw lines up an ear once it's added, so a row's curve doesn't jump.
-		const onGrid = resample(frequencies, values);
-		return [{ values: shift(onGrid, -levelOf(onGrid, DISPLAY_GRID, 'raw')), label: entry.name, measurement: index, product: null }];
+		// Drawn the way Raw draws an ear once it's added, so a row's curve doesn't jump.
+		return [{ values: blankedOutside(resample(frequencies, values), frequencies), label: entry.name, measurement: index, product: null }];
 	});
 	return { curves, average: averageOf(curves.map(({ values }) => values)), of: plural(curves.length, 'ear') };
 }
