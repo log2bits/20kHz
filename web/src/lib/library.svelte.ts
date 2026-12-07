@@ -123,18 +123,6 @@ export interface EqChoice {
 
 type SpreadCategory = 'iem' | 'headphones';
 
-/** Everything about the curves on the graph that a workspace keeps while another is shown. */
-export interface LibraryState {
-	items: LibraryItem[];
-	eq: EqChoice;
-	flatId: string | null;
-	selectedId: string | null;
-}
-
-export function emptyLibrary(): LibraryState {
-	return { items: [], eq: { measurementId: null, targetId: null, estimate: true }, flatId: null, selectedId: null };
-}
-
 /** Spreads and rig conversions come per IEMs or everything that sits on the pinna. */
 function categoryOf(kind: DeviceKind): SpreadCategory {
 	return kind === 'iem' ? 'iem' : 'headphones';
@@ -213,7 +201,7 @@ export class Library {
 	 *  when it's already compensated. */
 	dfCurve(item: LibraryItem): Curve | null {
 		const kind = this.kindOf(item);
-		if (!kind) return null;
+		if (!kind || this.raw) return null;
 		if (item.df === CUSTOM_COMPENSATION) return item.customDf?.curve ?? null;
 		return this.compensationCurve(item.df, kind, this.convertToReference && item.convert);
 	}
@@ -222,7 +210,7 @@ export class Library {
 	 *  kept by what they're made from, until the DF list or the conversions change. */
 	private dfOnGrid(item: LibraryItem): number[] | null {
 		const kind = this.kindOf(item);
-		if (!kind) return null;
+		if (!kind || this.raw) return null;
 		if (item.df === CUSTOM_COMPENSATION) return item.customDf ? onDisplayGrid(item.customDf.curve) : null;
 		const convert = this.convertToReference && item.convert;
 		const { compensations, conversions } = this.setup;
@@ -256,7 +244,7 @@ export class Library {
 
 	/** Whether the item is drawn converted to the 5128 right now. */
 	isConverted(item: LibraryItem): boolean {
-		return this.convertToReference && item.convert && this.conversionOf(item) !== null;
+		return !this.raw && this.convertToReference && item.convert && this.conversionOf(item) !== null;
 	}
 
 	/** The DF everything of a kind converts to, by id in the DF list. */
@@ -317,6 +305,24 @@ export class Library {
 	setConvertToReference(on: boolean): void {
 		this.convertToReference = on;
 		this.sync();
+	}
+
+	/** Raw draws every curve as it came, with no DF taken off. */
+	private get raw(): boolean {
+		return deviceMode.current === 'raw';
+	}
+
+	/** Whether the mode shown takes this item. Raw takes everything, and an expression mixes
+	 *  others, so it goes anywhere. */
+	inMode(item: LibraryItem): boolean {
+		const wanted = deviceMode.deviceKind;
+		const kind = this.kindOf(item);
+		return wanted === null || kind === null || kind === wanted;
+	}
+
+	/** How the item is drawn right now: as set, or hidden when the mode leaves it out. */
+	shownAs(item: LibraryItem): Display {
+		return this.inMode(item) ? item.display : 'hidden';
 	}
 
 	/** What kind of headphone an item is for. An expression mixes others, so it has none. */
@@ -528,22 +534,6 @@ export class Library {
 	/** Makes a curve the flat reference, or turns that off when it already is. */
 	toggleFlat(id: string): void {
 		this.flatId = this.flatId === id ? null : id;
-	}
-
-	/** The curves and picks as they are, to bring back later with `restore`. Tags keep counting
-	 *  across every state, so an id never means two curves. */
-	save(): LibraryState {
-		return { items: this.items, eq: this.eq, flatId: this.flatId, selectedId: this.selectedId };
-	}
-
-	restore(state: LibraryState): void {
-		this.items = state.items;
-		this.eq = state.eq;
-		this.flatId = state.flatId;
-		this.selectedId = state.selectedId;
-		this.openId = null;
-		this.error = '';
-		this.sync();
 	}
 
 	/** Hands the EQ's picks to the solver. */

@@ -76,7 +76,7 @@
 			<p class="note">Nothing matches "{query.trim()}".</p>
 		{/if}
 		{#if browsing && !deviceKind}
-			<p class="note">Raw is for speakers and anything else from your own files, drawn as they are with no DF. Drop a file on the graph, or search for a target.</p>
+			<p class="note">Raw shows every curve as it came, with no DF taken off. Drop a file on the graph for speakers and the like, or search for a target.</p>
 		{/if}
 	</div>
 </aside>

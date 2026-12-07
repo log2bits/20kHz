@@ -44,7 +44,7 @@
 	const item = $derived(node?.itemId ? library.find(node.itemId) : undefined);
 	const kind = $derived(node ? NODE_KINDS[node.kind] : undefined);
 	const step = $derived(node && (STEP_ORDER as string[]).includes(node.kind) ? (node.kind as StepKind) : null);
-	const shownCount = $derived(library.items.filter((each) => each.display !== 'hidden').length);
+	const shownCount = $derived(library.items.filter((each) => library.shownAs(each) !== 'hidden').length);
 
 	let exportButton = $state<HTMLButtonElement | null>(null);
 	let showExport = $state(false);
@@ -120,7 +120,7 @@
 				<div class="output">
 					<Swatch color={library.colorOf(item)} dashed={item.dashed} band={item.kind === 'bounds'} />
 					<span class="name">c{item.tag}, {item.name}</span>
-					<span class="quiet">{item.display === 'hidden' ? 'hidden' : 'on graph'}</span>
+					<span class="quiet">{library.shownAs(item) === 'hidden' ? 'hidden' : 'on graph'}</span>
 				</div>
 			</section>
 		{/if}

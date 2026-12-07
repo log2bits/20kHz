@@ -181,8 +181,8 @@ export function projectGraph(context: GraphContext): ProjectGraph {
 	const chainRows = rowOf.size;
 
 	const graphColumn = Math.max(0, ...[...chainEnd.values()].map((end) => end.column + 1));
-	const graphInputs = items.map((item) => ({ label: item.display === 'hidden' ? `${item.name} (hidden)` : item.name, color: library.colorOf(item) }));
-	nodes.push({ id: GRAPH_NODE_ID, kind: 'graph', itemId: null, name: `${items.filter((item) => item.display !== 'hidden').length} curves shown`, detail: '', column: graphColumn, row: 0, inputs: graphInputs, hasOutput: false, desktopOnly: false });
+	const graphInputs = items.map((item) => ({ label: library.shownAs(item) === 'hidden' ? `${item.name} (hidden)` : item.name, color: library.colorOf(item) }));
+	nodes.push({ id: GRAPH_NODE_ID, kind: 'graph', itemId: null, name: `${items.filter((item) => library.shownAs(item) !== 'hidden').length} curves shown`, detail: '', column: graphColumn, row: 0, inputs: graphInputs, hasOutput: false, desktopOnly: false });
 	items.forEach((item, port) => wires.push({ from: chainEnd.get(item.id)!.id, to: GRAPH_NODE_ID, port, desktopOnly: false }));
 
 	const rows = Math.max(chainRows, 1);

@@ -1,13 +1,11 @@
-// Each mode keeps its own curves, so an over-ear measurement can't land among in-ears, and
-// switching back finds the graph as it was left. A mode's first visit starts it with its
-// preference bounds.
+// The mode is a filter on one shared list of curves. In-ear and Headphones each show their own
+// kind, and Raw shows everything with no DF. A mode's first visit puts its preference bounds on.
 
 import { deviceMode, type DeviceMode } from './deviceMode.svelte';
-import { emptyLibrary, type Library, type LibraryState } from './library.svelte';
+import type { Library } from './library.svelte';
 import type { Sources } from './sources.svelte';
 
 export class Workspaces {
-	#saved = new Map<DeviceMode, LibraryState>();
 	/** Modes whose preference bounds went on when they were first shown. */
 	#started = new Set<DeviceMode>();
 
@@ -19,13 +17,13 @@ export class Workspaces {
 	switchTo(mode: DeviceMode): void {
 		if (mode === deviceMode.current) return;
 		this.sources.uploadKind = null;
-		this.#saved.set(deviceMode.current, this.library.save());
 		deviceMode.set(mode);
-		this.library.restore(this.#saved.get(mode) ?? emptyLibrary());
+		// Raw hands the EQ its curves with no DF, so the solver needs them again.
+		this.library.sync();
 		this.start();
 	}
 
-	/** Takes the last upload out of this workspace and adds it to `mode`'s, which opens. */
+	/** Reads the last upload again as `mode`'s kind of headphone, and switches to that mode. */
 	moveUpload(mode: DeviceMode): void {
 		const upload = this.sources.uploadKind;
 		if (!upload) return;

@@ -9,11 +9,13 @@
 	import { CURVE_FILE_TYPES } from '../../lib/loading';
 	import type { Library } from '../../lib/library.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
-	import type { NamedCurve } from '../../lib/types';
+	import type { DeviceKind, NamedCurve } from '../../lib/types';
 	import type { ShownPreview } from './scene';
 
 	/** The preview's curves sit back behind their average, so their swatch does too. */
 	const DIMMED_PREVIEW = 'color-mix(in srgb, var(--preview) 35%, transparent)';
+	const KIND_NOUNS: Record<DeviceKind, string> = { iem: 'in-ear', over_ear: 'headphones' };
+	const KIND_MODES: Record<DeviceKind, string> = { iem: 'In-ear', over_ear: 'Headphones' };
 
 	let { library, sources, compensations, preview }: { library: Library; sources: Sources; compensations: NamedCurve[]; preview: ShownPreview | null } = $props();
 
@@ -46,11 +48,12 @@
 
 <div class="legend" class:dimmed={preview !== null}>
 	{#each library.items as item (item.id)}
-		<div class="curve" class:open={item.id === openId}>
+		{@const inMode = library.inMode(item)}
+		<div class="curve" class:open={item.id === openId} class:out-of-mode={!inMode} title={inMode ? undefined : `Hidden here. It's ${KIND_NOUNS[library.kindOf(item)!]}, so it shows in ${KIND_MODES[library.kindOf(item)!]} and Raw.`}>
 			<button class="item" onclick={(event) => toggleSettings(item.id, event)}>
 				<Swatch color={library.colorOf(item)} dashed={item.dashed || item.id === library.eq.targetId} band={item.kind === 'bounds'} />
 				<span class="name">{item.name}</span>
-				{#if item.display !== 'solid'}<span class="quiet">{item.display}</span>{/if}
+				{#if !inMode}<span class="quiet">{KIND_NOUNS[library.kindOf(item)!]}</span>{:else if item.display !== 'solid'}<span class="quiet">{item.display}</span>{/if}
 			</button>
 			<button class="bare-icon tool" aria-label="Settings for {item.name}" title="Settings" onclick={(event) => toggleSettings(item.id, event)}><Icon name="sliders" size={14} /></button>
 			<button class="bare-icon tool" aria-label="Remove {item.name}" title="Remove {item.name}" onclick={() => library.remove(item.id)}><Icon name="close" size={13} /></button>
@@ -147,6 +150,13 @@
 	}
 	.quiet {
 		color: var(--text-quiet);
+	}
+	/* Another mode's curve stays listed, faded, since it's still in the project. */
+	.out-of-mode .item {
+		color: var(--text-off);
+	}
+	.out-of-mode :global(svg) {
+		opacity: 0.35;
 	}
 	.add {
 		color: var(--text-quiet);

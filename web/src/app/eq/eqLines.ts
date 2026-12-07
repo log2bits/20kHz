@@ -55,8 +55,8 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines): Eq
 	// Bounds stay on as context, as faint as they are in Compare.
 	for (const item of library.items) {
 		const drawn = library.drawn.get(item.id);
-		if (item.kind !== 'bounds' || !drawn?.upper || !drawn.lower || item.display === 'hidden') continue;
-		bands.push({ id: item.id, label: item.name, upper: drawn.upper, lower: drawn.lower, color: library.colorOf(item), opacity: item.display === 'faint' ? FAINT_OPACITY : 1, hatch: item.dashed ? 1 : 0 });
+		if (item.kind !== 'bounds' || !drawn?.upper || !drawn.lower || library.shownAs(item) === 'hidden') continue;
+		bands.push({ id: item.id, label: item.name, upper: drawn.upper, lower: drawn.lower, color: library.colorOf(item), opacity: library.shownAs(item) === 'faint' ? FAINT_OPACITY : 1, hatch: item.dashed ? 1 : 0 });
 	}
 	if (target) {
 		series.push({ id: target.id, label: target.name, color: library.colorOf(target), values: library.drawn.get(target.id)?.values ?? NOTHING, dash: 1, width: TARGET_WIDTH });

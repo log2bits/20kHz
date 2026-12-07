@@ -25,10 +25,11 @@
 		const flat = library.flatId ? library.drawn.get(library.flatId)?.values : undefined;
 		return library.items.flatMap((item) => {
 			const drawn = library.drawn.get(item.id);
-			if (!drawn || item.display === 'hidden' || drawn.error) return [];
+			const display = library.shownAs(item);
+			if (!drawn || display === 'hidden' || drawn.error) return [];
 			const relative = (values: number[]) => (flat ? values.map((value, index) => value - flat[index]) : values);
 			const traces = drawn.upper && drawn.lower ? [drawn.upper, drawn.lower] : [drawn.values];
-			return traces.map((values, index) => ({ key: `${item.id}:${index}`, values: relative(values), color: library.colorOf(item), faint: item.display === 'faint' || item.kind === 'bounds', dashed: item.dashed }));
+			return traces.map((values, index) => ({ key: `${item.id}:${index}`, values: relative(values), color: library.colorOf(item), faint: display === 'faint' || item.kind === 'bounds', dashed: item.dashed }));
 		});
 	});
 

@@ -185,14 +185,10 @@ export class Sources {
 	}
 
 	/** Runs `work` with `id` marked as loading. A failure goes to the library's error line. Work
-	 *  adds through the `add` it's handed, which drops the curve if the mode changed while it
-	 *  loaded, so a curve only lands in the workspace it was asked for in. */
+	 *  adds through the `add` it's handed. */
 	private async fetching<T>(id: string, label: string, work: (add: (item: NewItem) => void) => Promise<T>): Promise<T | undefined> {
 		if (this.loading.includes(id)) return undefined;
-		const mode = deviceMode.current;
-		const add = (item: NewItem) => {
-			if (deviceMode.current === mode) this.library.add(item);
-		};
+		const add = (item: NewItem) => void this.library.add(item);
 		this.library.error = '';
 		this.loading = [...this.loading, id];
 		try {
@@ -248,8 +244,8 @@ export class Sources {
 				return loaded;
 			};
 			const link = entry.url ? { label: entry.source ?? entry.name, url: entry.url } : null;
-			// Raw takes no DF off anything.
-			const df = deviceMode.current === 'raw' ? NO_COMPENSATION : (entry.df ?? NO_COMPENSATION);
+			// Raw draws it with no DF, but the DF stays for the other modes.
+			const df = entry.df ?? NO_COMPENSATION;
 			const fromEntry = { name: entry.name, catalogId: entry.id, df, link };
 			if (entry.databaseTarget !== undefined) {
 				const { curves, df } = this.database.targetCurves(entry.databaseTarget);
