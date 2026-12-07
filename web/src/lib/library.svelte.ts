@@ -9,7 +9,7 @@ import { applySmoothing, blankedOutside, DISPLAY_GRID, fillGaps, levelOf, onDisp
 import { estimatedResponse, type ResponseModel } from './responseEstimate';
 import { EAR_SHIFT_SD_STEPS, EDGE_FIT_STEPS } from './earShiftTable';
 import { averagedOverShifts } from './earShifts';
-import { NO_ANSWERS, type CurveAnswers } from './curveAnswers';
+import type { CurveAnswers } from './curveAnswers';
 import { evaluate, ExpressionError, parse, references } from './expression';
 import { frozen } from './freeze';
 import type { LoadedCurve } from './loading';
@@ -269,7 +269,14 @@ export class Library {
 
 	/** Whether the item reads like its kind's reference rig with its DF off, where the database's
 	 *  models live. */
-	private inReferenceDomain(item: CurveItem): boolean {
+	private inReferenceDomain(item: LibraryItem, seen = new Set<string>()): boolean {
+		if (item.kind === 'expression') {
+			if (seen.has(item.id)) return false;
+			seen.add(item.id);
+			const inputs = this.inputsOf(item);
+			return inputs.length > 0 && inputs.every((input) => this.inReferenceDomain(input, seen));
+		}
+		if (item.kind === 'bounds') return false;
 		if (item.average) return item.average.inReference;
 		const kind = this.kindOf(item);
 		return kind !== null && (this.isConverted(item) || item.df === this.referenceDfOf(kind));
@@ -277,8 +284,8 @@ export class Library {
 
 	/** What the EQ fits for the item, on the display grid with its DF off, its adjustments and
 	 *  smoothing on. For the measurement and the goal, that's what most listeners likely hear
-	 *  from it: a measured headphone's likeliest response, unless it's your own pair, then
-	 *  averaged over how ears move its peaks and dips. Sent compensated, so the solver doesn't
+	 *  from it, with what the user asked to account for: its likeliest response as a product,
+	 *  then averaged over how ears move its peaks and dips. Sent compensated, so the solver doesn't
 	 *  take a DF off a second time on its own grid, where a sharp DF wouldn't line up. */
 	fittedValuesOf(item: LineItem): number[] {
 		return this.compensatedOf(item, true);
@@ -287,7 +294,7 @@ export class Library {
 	/** How far the item as drawn sits above what the EQ fits for it, on the display grid, so a
 	 *  result fit to that can be drawn on the item. Null when they're the same. */
 	solverGapOf(item: LineItem): number[] | null {
-		const adjusted = (item.kind === 'curve' && this.estimatingWith(item) !== null) || this.averagesEars(item);
+		const adjusted = this.estimatingWith(item) !== null || this.averagesEars(item);
 		return adjusted ? subtract(this.compensatedOf(item, false), this.compensatedOf(item, true)) : null;
 	}
 
@@ -295,15 +302,14 @@ export class Library {
 	 *  `adjusted`, what the data knows about it. */
 	private compensatedOf(item: LineItem, adjusted: boolean): number[] {
 		const averaging = adjusted && this.averagesEars(item);
-		if (item.kind !== 'curve') {
-			const values = fillGaps(this.drawn.get(item.id)?.values ?? NO_VALUES);
-			return averaging ? averagedOverShifts(values, EAR_SHIFT_SD_STEPS, EDGE_FIT_STEPS) : values;
-		}
+		const model = adjusted ? this.estimatingWith(item) : null;
+		const adjust = (values: number[]) => {
+			const estimated = model ? estimatedResponse(values, model) : values;
+			return averaging ? averagedOverShifts(estimated, EAR_SHIFT_SD_STEPS, EDGE_FIT_STEPS) : estimated;
+		};
+		if (item.kind !== 'curve') return adjust(fillGaps(this.drawn.get(item.id)?.values ?? NO_VALUES));
 		const df = this.dfOnGrid(item);
-		let values = df ? subtract(onDisplayGrid(item.source.curve), df) : onDisplayGrid(item.source.curve);
-		const estimating = adjusted ? this.estimatingWith(item) : null;
-		if (estimating) values = estimatedResponse(values, estimating.model, estimating.siteCount);
-		if (averaging) values = averagedOverShifts(values, EAR_SHIFT_SD_STEPS, EDGE_FIT_STEPS);
+		let values = adjust(df ? subtract(onDisplayGrid(item.source.curve), df) : onDisplayGrid(item.source.curve));
 		if (hasAdjustments(item.adjust)) {
 			const added = adjustmentCurve(item.adjust, DISPLAY_GRID);
 			values = values.map((value, point) => value + added[point]);
@@ -317,7 +323,7 @@ export class Library {
 	 *  ear like any headphone's. Not for a curve measured in the listener's own ears, which
 	 *  already has their ears in it. */
 	averagesEars(item: LineItem): boolean {
-		if (item.answers.ownEars || !this.earsMatter()) return false;
+		if (!item.answers.accountsForEars || !this.earsMatter()) return false;
 		return item.id === this.eq.measurementId || item.id === this.eq.targetId;
 	}
 
@@ -329,41 +335,31 @@ export class Library {
 		return deviceMode.deviceKind !== null && measurement !== undefined && this.likelyKindOf(measurement) === 'over_ear';
 	}
 
-	/** A measured headphone, as opposed to a target someone drew up. */
-	isMeasured(item: LineItem): boolean {
-		return item.kind === 'curve' && (item.measured || item.average !== null);
+	/** A target from the catalog or database, drawn up rather than measured. */
+	private isPublishedTarget(item: LibraryItem): boolean {
+		return item.kind === 'curve' && !item.measured && item.average === null && item.catalogId !== null;
 	}
 
-	/** Whether the item could be a measurement: a database one, or a file, which could be
-	 *  anything. Built-in targets and expressions aren't. */
-	mightBeMeasured(item: LineItem): boolean {
-		return item.kind === 'curve' && (this.isMeasured(item) || item.catalogId === null);
-	}
-
-	/** Whether the EQ fits the best guess for the item. Never for your own pair, whose bumps
-	 *  are its own. */
+	/** Whether the user asked the EQ to account for measurement errors in the item. */
 	estimates(item: LineItem): boolean {
-		return !item.answers.ownPair;
+		return item.answers.accountsForErrors;
 	}
 
-	/** Whether the database has a model for the item, so the questions about it change anything. */
+	/** Whether the database has a model of how measurements like the item vary. */
 	hasModel(item: LineItem): boolean {
-		return item.kind === 'curve' && this.modelFor(item) !== null;
+		return this.modelFor(item) !== null;
 	}
 
-	/** The model the item is estimated with and how many sites it averages, or null when it's
-	 *  used as measured. */
-	private estimatingWith(item: CurveItem): { model: ResponseModel; siteCount: number } | null {
+	/** The model the item is estimated with, or null when it's used as measured. */
+	private estimatingWith(item: LineItem): ResponseModel | null {
 		return this.estimates(item) ? this.modelFor(item) : null;
 	}
 
-	/** The database's model for the item's kind and how many sites it averages, when the item
-	 *  reads like the reference rig, where the model lives. Speakers and Raw have none. */
-	private modelFor(item: CurveItem): { model: ResponseModel; siteCount: number } | null {
-		if (!deviceMode.deviceKind) return null;
-		const kind = this.kindOf(item);
-		const model = kind && this.inReferenceDomain(item) ? this.responseModels[categoryOf(kind)] : undefined;
-		return model ? { model, siteCount: item.average?.sites ?? item.answers.sites } : null;
+	/** The database's model for the item's kind, when the item reads like the reference rig,
+	 *  where the model lives. Speakers and Raw have none. */
+	private modelFor(item: LineItem): ResponseModel | null {
+		if (!deviceMode.deviceKind || !this.inReferenceDomain(item)) return null;
+		return this.responseModels[categoryOf(this.likelyKindOf(item))] ?? null;
 	}
 
 	setConvertToReference(on: boolean): void {
@@ -505,11 +501,11 @@ export class Library {
 			catalogId: null,
 			dfStatus: null,
 			link: null,
-			answers: { ...NO_ANSWERS },
 			...fields,
 			id: `curve-${tag}`,
 			tag,
 		} as LibraryItem;
+		item.answers = fields.answers ?? { accountsForEars: true, accountsForErrors: !this.isPublishedTarget(item) };
 		this.items.push(item);
 		if (this.needsDf(item)) this.askDfFor = item.id;
 		this.sync();

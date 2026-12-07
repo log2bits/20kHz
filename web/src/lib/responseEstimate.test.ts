@@ -8,30 +8,29 @@ const close = (actual: number, expected: number, tolerance = 0.01) => assert.ok(
 const model: ResponseModel = { mean: [0, 0, 0, 0], betweenSd: [3, 3, 3, 3], withinSd: [0, 0, 3, 3] };
 
 test('where sites agree, the estimate is the measurement', () => {
-	const estimate = estimatedResponse([4, -4, 0, 0], model, 1);
+	const estimate = estimatedResponse([4, -4, 0, 0], model);
 	close(estimate[0], 4, 0.05);
 	close(estimate[1], -4, 0.05);
 });
 
 test('where sites disagree as much as products do, half of a bump is believed', () => {
-	const estimate = estimatedResponse([0, 0, 4, -4], model, 1);
+	const estimate = estimatedResponse([0, 0, 4, -4], model);
 	close(estimate[2], 2);
 	close(estimate[3], -2);
 });
 
-test('a consensus of more sites believes more of a bump', () => {
-	// 9 / (9 + 9 / 3) of it.
-	close(believedShare(model, 3)[2], 0.75);
-	close(estimatedResponse([0, 0, 4, -4], model, 3)[2], 3);
+test('the share believed is the products spread over both spreads', () => {
+	close(believedShare(model)[0], 1);
+	close(believedShare(model)[2], 0.5);
 });
 
 test('the level of the measurement stays', () => {
-	estimatedResponse([10, 10, 10, 10], model, 1).forEach((value) => close(value, 10));
+	estimatedResponse([10, 10, 10, 10], model).forEach((value) => close(value, 10));
 });
 
 test('a bump is pulled toward the typical product, not toward zero', () => {
 	const typical: ResponseModel = { ...model, mean: [0, 0, 6, 0] };
 	// The typical product sits 6 dB up at the third point, and this one sits at 2, so half of
 	// its 4 dB below the typical is believed. The other points balance the level.
-	close(estimatedResponse([1, 1, 2, 0], typical, 1)[2], 4, 0.2);
+	close(estimatedResponse([1, 1, 2, 0], typical)[2], 4, 0.2);
 });

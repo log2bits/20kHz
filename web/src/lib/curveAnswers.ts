@@ -1,13 +1,9 @@
-// What only the user knows about a curve, asked as yes or no questions. The answers pick how
-// the curve gets adjusted before the EQ fits it.
+// What the EQ accounts for in a curve, asked as yes or no questions, since only the user knows
+// whether a curve is their own pair or was measured in their own ears.
 
 export interface CurveAnswers {
-	/** A measurement of the listener's own pair, so its bumps are real. */
-	ownPair: boolean;
-	/** Measured in the listener's own ears, like with in-ear mics, so their ears are in it. */
-	ownEars: boolean;
-	/** For an upload, how many sites it averages. The database knows its own. */
-	sites: number;
+	/** Average the curve over how listeners' ears move its peaks and dips. */
+	accountsForEars: boolean;
+	/** Lean the curve toward a typical product where sites measuring one product disagree. */
+	accountsForErrors: boolean;
 }
-
-export const NO_ANSWERS: CurveAnswers = { ownPair: false, ownEars: false, sites: 1 };
