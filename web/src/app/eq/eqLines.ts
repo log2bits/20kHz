@@ -75,12 +75,13 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines): Eq
 		series.push({ id: AFTER_ID, label: `${measurement.name}, with EQ`, color: COLORS.after, values: afterValues, width: AFTER_WIDTH });
 	}
 
-	const estimateSd = measurement ? library.estimateSdOf(measurement) : null;
-	const gap = measurement && estimateSd ? library.estimateGapOf(measurement) : null;
-	if (shown.estimate && estimateSd && gap && afterValues) {
-		// Where the real headphone likely lands with the EQ on, plus or minus one SD.
-		const center = subtract(afterValues, gap);
-		bands.push({ id: ESTIMATE_ID, label: 'Likely with EQ', upper: center.map((value, point) => value + estimateSd[point]), lower: center.map((value, point) => value - estimateSd[point]), color: COLORS.after });
+	const spread = measurement && target ? library.spreadOf(measurement, target) : null;
+	if (shown.estimate && spread && afterValues && measurement) {
+		// Where one listener's unit likely lands with the EQ on, plus or minus one SD: the same
+		// spread the solver measures misses against.
+		const gap = library.estimateGapOf(measurement);
+		const center = gap ? subtract(afterValues, gap) : afterValues;
+		bands.push({ id: ESTIMATE_ID, label: 'Likely for a listener', upper: center.map((value, point) => value + spread[point]), lower: center.map((value, point) => value - spread[point]), color: COLORS.after });
 	}
 
 	const filters = studio.shown?.filters ?? [];
@@ -92,7 +93,7 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines): Eq
 		.map((filter, slot): Handle => ({ slot, label: String(slot + 1), frequency: filter.frequency, gain: filter.gain, locked: studio.isLocked(slot) }))
 		.filter((handle) => byHand || !isIdle(filters[handle.slot]) || handle.slot === studio.selectedSlot);
 
-	return { series, bands, thinLines, handles, hasEstimate: Boolean(estimateSd && gap) };
+	return { series, bands, thinLines, handles, hasEstimate: spread !== null };
 }
 
 /** The base range, grown in whole steps to fit every line, band and handle drawn. */

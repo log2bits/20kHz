@@ -5,7 +5,8 @@
 
 import { colorsByStart } from './curveColors';
 import { applySmoothing, DISPLAY_GRID, fillGaps, levelOf, onDisplayGrid, PSYCHOACOUSTIC, resample, shift, subtract, type Smoothing } from './curveMath';
-import { estimateSd, estimatedResponse, type ResponseModel } from './responseEstimate';
+import { estimateSd, estimatedResponse, measurementSd, MIN_VARIANCE_DB2, ownUnitSd, type ResponseModel } from './responseEstimate';
+import { LISTENER_SD } from './listenerSpread';
 import { evaluate, ExpressionError, parse, references } from './expression';
 import type { LoadedCurve } from './loading';
 import { adjustmentCurve, hasAdjustments, NO_ADJUSTMENTS, type Adjustments } from './targetAdjust';
@@ -303,12 +304,50 @@ export class Library {
 	}
 
 	/** The model the item is estimated with and how many sites it averages, or null when it's
-	 *  used as measured. Speakers have no model. */
+	 *  used as measured. */
 	private estimatingWith(item: CurveItem): { model: ResponseModel; siteCount: number } | null {
+		return this.eq.estimate ? this.modelFor(item) : null;
+	}
+
+	/** The database's model for the item's kind and how many sites it averages, when the item
+	 *  reads like the reference rig, where the model lives. Speakers and Raw have none. */
+	private modelFor(item: CurveItem): { model: ResponseModel; siteCount: number } | null {
 		if (!deviceMode.deviceKind) return null;
 		const kind = this.kindOf(item);
-		const model = kind && this.eq.estimate && this.inReferenceDomain(item) ? this.responseModels[categoryOf(kind)] : undefined;
+		const model = kind && this.inReferenceDomain(item) ? this.responseModels[categoryOf(kind)] : undefined;
 		return model ? { model, siteCount: item.average?.sites ?? 1 } : null;
+	}
+
+	/** How far the product may sit from the curve the solver gets for it, as an SD in dB on the
+	 *  display grid: the estimate's own SD, or the sites' spread when it's used as measured.
+	 *  Null without a model. */
+	productSdOf(item: LineItem): number[] | null {
+		const modeled = item.kind === 'curve' ? this.modelFor(item) : null;
+		if (!modeled) return null;
+		return this.eq.estimate ? estimateSd(modeled.model, modeled.siteCount) : measurementSd(modeled.model, modeled.siteCount);
+	}
+
+	/** How far one listener's own unit may sit from the curve the solver gets, as an SD in dB on
+	 *  the display grid, or null without a model. */
+	ownUnitSdOf(item: LineItem): number[] | null {
+		const modeled = item.kind === 'curve' ? this.modelFor(item) : null;
+		const productSd = this.productSdOf(item);
+		return modeled && productSd ? ownUnitSd(modeled.model, productSd) : null;
+	}
+
+	/** The SD of what no EQ takes out, at each point on the display grid, for EQing
+	 *  `measurement` toward `goal`, or null when nothing is known about it. Independent errors add
+	 *  as variances: the listener's own unit of the headphone being EQ'd, the estimate of a
+	 *  measured goal's product, since nobody owns that one, and one listener's ears. Ears only
+	 *  count against a target curve for over-ears. Matching one headphone to another on the same
+	 *  head, the ears move both alike, so they mostly cancel. In-ears skip the pinna the ear data
+	 *  is about, and Raw draws curves as they came, so neither gets it. */
+	spreadOf(measurement: LineItem, goal: LineItem): number[] | null {
+		const goalIsMeasured = goal.kind === 'curve' && (goal.measured || goal.average !== null);
+		const earsCount = !goalIsMeasured && deviceMode.deviceKind !== null && this.kindOf(measurement) === 'over_ear';
+		const parts = [this.ownUnitSdOf(measurement), goalIsMeasured ? this.productSdOf(goal) : null, earsCount ? LISTENER_SD : null].filter((part): part is readonly number[] => part !== null);
+		if (parts.length === 0) return null;
+		return DISPLAY_GRID.map((_, point) => Math.sqrt(Math.max(MIN_VARIANCE_DB2, parts.reduce((sum, part) => sum + part[point] ** 2, 0))));
 	}
 
 	setConvertToReference(on: boolean): void {
@@ -556,6 +595,7 @@ export class Library {
 			// A measured target gets estimated like the measurement. A target curve is what it is.
 			target: goal ? snapshot(goal.kind === 'curve' && goal.measured ? this.solverCurveOf(goal) : this.curveOf(goal)) : null,
 			goalDf: goal ? snapshot(this.dfCurve(goal)) : null,
+			spread: measurement && goal ? this.spreadOf(measurement, goal) : null,
 		};
 		this.studio.update(change);
 	}

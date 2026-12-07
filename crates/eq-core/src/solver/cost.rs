@@ -129,7 +129,7 @@ fn eq_terms(problem: &Problem, eq: &[f64], offset: f64, out: &mut Vec<f64>, mut 
 	let scale = (reg.band * problem.band_weight).sqrt();
 	for (i, (z, weight)) in misses.iter().zip(&problem.point_weights).enumerate() {
 		let factor = weight * scale;
-		push(factor * z, point_slope(i, factor / problem.half_width[i], true));
+		push(factor * z, point_slope(i, factor / problem.fit_width[i], true));
 	}
 
 	if problem.zero_mean {

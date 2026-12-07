@@ -90,7 +90,7 @@ export interface DeviceProfile {
  *  interpolated on log frequency. */
 export type Tolerance =
 	| { base_db: number; wide_db: number; widen_from_hz: number; widen_to_hz: number }
-	| { frequencies: number[]; half_width_db: number[] };
+	| { frequencies: number[]; sd_db: number[] };
 
 export type Goal =
 	| { mode: 'target'; target: Curve; tolerance: Tolerance }
@@ -170,6 +170,8 @@ export interface Report {
 	half_width: number[];
 	before_stats: ShapeStats;
 	after_stats: ShapeStats;
+	/** RMS over 50 Hz to 10 kHz of the error no EQ removes, when the goal has a spread. */
+	spread_sd_db: number | null;
 	offset_before_db: number;
 	offset_after_db: number;
 	preamp: number;

@@ -6,7 +6,7 @@ use crate::filter::Filter;
 use serde::{Deserialize, Serialize};
 
 /// Error SD and slope are measured over this range, as in Olive et al.'s preference models.
-const STATS_RANGE_HZ: (f64, f64) = (50.0, 10000.0);
+pub(crate) const STATS_RANGE_HZ: (f64, f64) = (50.0, 10000.0);
 const OFFSET_SCAN_STEP_DB: f64 = 0.1;
 const OFFSET_SCAN_RANGE_DB: f64 = 30.0;
 
@@ -45,6 +45,9 @@ pub struct Report {
 	pub half_width: Vec<f64>,
 	pub before_stats: ShapeStats,
 	pub after_stats: ShapeStats,
+	/// RMS of the goal's spread over the stats range, when the goal has one: the error no EQ
+	/// removes. One listener's error SD is about sqrt(error_sd^2 + spread_sd^2).
+	pub spread_sd_db: Option<f64>,
 	pub offset_before_db: f64,
 	pub offset_after_db: f64,
 	pub preamp: f64,
@@ -107,6 +110,7 @@ fn build_with_offset(problem: &Problem, filters: &[Filter], eq: Vec<f64>, offset
 	Report {
 		before_stats: shape_stats(problem, &before, &before_unsmoothed),
 		after_stats: shape_stats(problem, &after, &after_unsmoothed),
+		spread_sd_db: problem.spread_sd,
 		frequencies: problem.frequencies.clone(),
 		center: problem.center.clone(),
 		half_width: problem.half_width.clone(),

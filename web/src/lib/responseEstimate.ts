@@ -23,7 +23,7 @@ export interface ResponseModel {
 
 /** Keeps the share defined where both spreads are tiny, in dB squared. The packer levels with
  *  the same floor. */
-const MIN_VARIANCE_DB2 = 0.01;
+export const MIN_VARIANCE_DB2 = 0.01;
 
 /** At each point, the share of the consensus of `siteCount` sites' difference from the
  *  typical product that's the product's own, from 0 to 1. */
@@ -42,6 +42,20 @@ export function estimateSd(model: ResponseModel, siteCount: number): number[] {
 		const within = model.withinSd[point] ** 2 / siteCount;
 		return Math.sqrt((between ** 2 * within) / Math.max(MIN_VARIANCE_DB2, between ** 2 + within));
 	});
+}
+
+/** At each point, the SD in dB of the consensus of `siteCount` sites around the real product,
+ *  for a measurement used as it is rather than estimated. */
+export function measurementSd(model: ResponseModel, siteCount: number): number[] {
+	return model.withinSd.map((within) => within / Math.sqrt(siteCount));
+}
+
+/** At each point, the SD in dB of one listener's own unit, seated their way, around the curve
+ *  the solver gets. That's the curve's own uncertainty about the product plus one more site's
+ *  spread, since the listener's unit and seating are a fresh draw like another site's. It
+ *  counts the rig differences between sites too, so it leans high. */
+export function ownUnitSd(model: ResponseModel, productSd: number[]): number[] {
+	return productSd.map((sd, point) => Math.sqrt(sd ** 2 + model.withinSd[point] ** 2));
 }
 
 /** The likeliest response of the product behind `compensated`, the consensus of `siteCount`

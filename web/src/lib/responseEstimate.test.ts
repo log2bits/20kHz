@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { believedShare, estimateSd, estimatedResponse, type ResponseModel } from './responseEstimate.ts';
+import { believedShare, estimateSd, estimatedResponse, measurementSd, ownUnitSd, type ResponseModel } from './responseEstimate.ts';
 
 const close = (actual: number, expected: number, tolerance = 0.01) => assert.ok(Math.abs(actual - expected) < tolerance, `${actual} vs ${expected}`);
 /** Products differ by 3 dB everywhere. Sites measuring one agree in the first two points and
@@ -42,4 +42,12 @@ test('the estimate is sure where sites agree and unsure where they disagree', ()
 	// sqrt(9 * 9 / 18)
 	close(sd[2], Math.sqrt(4.5));
 	assert.ok(estimateSd(model, 3)[2] < sd[2], 'more sites, surer');
+});
+
+test("one listener's own unit adds a fresh site's spread to the product's uncertainty", () => {
+	const model: ResponseModel = { mean: [0, 0], betweenSd: [2, 2], withinSd: [1, 3] };
+	const productSd = estimateSd(model, 4);
+	const own = ownUnitSd(model, productSd);
+	own.forEach((sd, point) => assert.ok(Math.abs(sd - Math.sqrt(productSd[point] ** 2 + model.withinSd[point] ** 2)) < 1e-12));
+	assert.deepEqual(measurementSd(model, 4), [0.5, 1.5]);
 });

@@ -15,7 +15,7 @@
 			{ key: 'before' as const, label: 'Before EQ', color: measurement ? library.colorOf(measurement) : COLORS.before, title: 'The measurement as it was, before the EQ' },
 			{ key: 'eqCurve' as const, label: 'EQ curve', color: COLORS.eq, title: "The EQ's own curve, every filter added up" },
 			{ key: 'filters' as const, label: 'Each filter', color: 'var(--text-quiet)', title: "Each filter's own curve" },
-			{ key: 'estimate' as const, label: 'Likely range', color: COLORS.after, title: 'Where the real headphone likely lands with the EQ on, from how much measurements of it disagree, about 68% of the time', hidden: !hasEstimate },
+			{ key: 'estimate' as const, label: 'Likely range', color: COLORS.after, title: "Where one listener's unit likely lands with the EQ on, about 68% of the time, from how much measurements of it disagree and, for over-ears against a target, how much ears differ", hidden: !hasEstimate },
 		].filter((toggle) => !toggle.hidden),
 	);
 </script>

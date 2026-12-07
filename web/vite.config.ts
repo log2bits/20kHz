@@ -44,5 +44,6 @@ export default defineConfig({
 			},
 		},
 	},
-	server: { port: 5173 },
+	// The listener spread is read straight from the solver's assets, so there's one copy of it.
+	server: { port: 5173, fs: { allow: ['.', '../crates/eq-core/assets'] } },
 });

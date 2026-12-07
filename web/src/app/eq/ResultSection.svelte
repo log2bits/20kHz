@@ -8,14 +8,26 @@
 	const report = $derived(studio.report);
 	const solving = $derived(studio.status === 'solving' || studio.status === 'dragging');
 	const stage = $derived(studio.shown && solving ? STAGE_LABELS[studio.shown.stage] : null);
-	const compared = $derived(
-		report
-			? [
-					{ label: 'Error SD', title: 'How far the curve sits from the target, as a standard deviation', before: `${report.before_stats.error_sd_db.toFixed(2)}`, after: `${report.after_stats.error_sd_db.toFixed(2)} dB` },
-					{ label: 'Outside', title: 'The share of the fitted range outside the target tolerance', before: `${report.before_stats.outside_percent.toFixed(0)}%`, after: `${report.after_stats.outside_percent.toFixed(1)}%` },
-				]
-			: [],
-	);
+	/** One listener's error SD: the fit's, plus the error no EQ removes, added as variances. */
+	const forAListener = (errorSd: number, spreadSd: number) => Math.sqrt(errorSd ** 2 + spreadSd ** 2);
+	const compared = $derived.by(() => {
+		if (!report) return [];
+		const rows = [
+			{ label: 'Error SD', title: 'How far the curve sits from the target, as a standard deviation', before: `${report.before_stats.error_sd_db.toFixed(2)}`, after: `${report.after_stats.error_sd_db.toFixed(2)} dB` },
+		];
+		const spread = report.spread_sd_db;
+		if (spread !== null) {
+			rows.push({
+				label: 'For a listener',
+				title: `About what one listener gets, with the unit's and their ears' spread of ${spread.toFixed(2)} dB added. No EQ can take that part out.`,
+				before: forAListener(report.before_stats.error_sd_db, spread).toFixed(2),
+				after: `${forAListener(report.after_stats.error_sd_db, spread).toFixed(2)} dB`,
+			});
+		}
+		const outsideTitle = spread === null ? 'The share of the fitted range outside the target tolerance' : "The share of the fitted range that misses by more than the unit's and the ears' own spread there";
+		rows.push({ label: 'Outside', title: outsideTitle, before: `${report.before_stats.outside_percent.toFixed(0)}%`, after: `${report.after_stats.outside_percent.toFixed(1)}%` });
+		return rows;
+	});
 	const single = $derived.by(() => {
 		if (!report) return [];
 		const list = [];

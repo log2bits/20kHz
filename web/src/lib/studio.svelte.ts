@@ -70,6 +70,7 @@ export function initialInputs(): Inputs {
 		seed: 0,
 		fitLimits: { ...DEFAULT_FIT_LIMITS },
 		typeLimits: { peak: null, low_shelf: null, high_shelf: null },
+		spread: null,
 	};
 }
 
