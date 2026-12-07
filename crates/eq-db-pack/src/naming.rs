@@ -2,7 +2,7 @@
 //! line up across sources. "MOONDROP BLESSING2:DUSK S2" and "Moondrop Blessing 2 Dusk" both
 //! become brand `moondrop`, model `blessing2dusk`, and the first is sample 2.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
 use eq_db::catalog::Category;
 
@@ -100,7 +100,7 @@ impl ParsedName {
 
 /// Brand names known from every source, as keys, so "KIWI EARS QUARTET" finds "Kiwi Ears".
 pub struct Brands {
-	keys: HashSet<String>,
+	keys: BTreeSet<String>,
 }
 
 const LONGEST_BRAND_WORDS: usize = 3;
@@ -176,8 +176,8 @@ pub fn parse(name: &str, extra: &str, brands: &Brands) -> ParsedName {
 /// without it, or with another S number, as a measurer with two units does. Otherwise it
 /// stays, since "Dunu Titan S2" and "Moondrop S8" are models. `sites` names each name's site.
 pub fn resolve_sample_suffixes(names: &mut [ParsedName], sites: &[&str]) {
-	let mut plain: HashSet<(&str, String, String)> = HashSet::new();
-	let mut numbered: HashMap<(&str, String, String), usize> = HashMap::new();
+	let mut plain: BTreeSet<(&str, String, String)> = BTreeSet::new();
+	let mut numbered: BTreeMap<(&str, String, String), usize> = BTreeMap::new();
 	for (name, site) in names.iter().zip(sites) {
 		let key = (*site, name.brand_key(), name.model_key());
 		if name.sample_suffix.is_none() {
@@ -205,7 +205,7 @@ const LONGEST_COLLABORATOR_WORDS: usize = 3;
 /// "x Z Reviews Defiant", when the brand also has the model without it. Drops a variant that
 /// only names the collaboration.
 pub fn resolve_collaborations(names: &mut [ParsedName]) {
-	let mut collaborators: HashSet<String> = HashSet::new();
+	let mut collaborators: BTreeSet<String> = BTreeSet::new();
 	for name in names.iter() {
 		let words: Vec<&str> = name.model.split_whitespace().collect();
 		if words.len() > 2 && is_collaboration_mark(words[0]) {
@@ -214,7 +214,7 @@ pub fn resolve_collaborations(names: &mut [ParsedName]) {
 			}
 		}
 	}
-	let models: HashSet<(String, String)> = names.iter().map(|name| (name.brand_key(), name.model_key())).collect();
+	let models: BTreeSet<(String, String)> = names.iter().map(|name| (name.brand_key(), name.model_key())).collect();
 	for name in names.iter_mut() {
 		let words: Vec<&str> = name.model.split_whitespace().collect();
 		let marked = usize::from(words.first().is_some_and(|word| is_collaboration_mark(word)));

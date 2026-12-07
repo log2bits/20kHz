@@ -3,7 +3,7 @@
 //! evidence from the names themselves, since a plain prefix match would put "Audio Technica"
 //! under "Audio".
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::naming::{compact, ParsedName};
 
@@ -96,11 +96,11 @@ fn strip_brand_from_models(names: &mut [ParsedName]) {
 
 /// "HEDD" and "HEDD Audio" become one brand, written the way most names write it.
 fn merge_company_words(names: &mut [ParsedName]) {
-	let mut spellings: HashMap<String, HashMap<String, usize>> = HashMap::new();
+	let mut spellings: BTreeMap<String, BTreeMap<String, usize>> = BTreeMap::new();
 	for name in names.iter() {
 		*spellings.entry(brand_core(&name.brand)).or_default().entry(name.brand.clone()).or_default() += 1;
 	}
-	let written: HashMap<String, String> = spellings.into_iter().map(|(core, counts)| (core, most_used(counts))).collect();
+	let written: BTreeMap<String, String> = spellings.into_iter().map(|(core, counts)| (core, most_used(counts))).collect();
 	for name in names.iter_mut() {
 		name.brand = written[&brand_core(&name.brand)].clone();
 	}
@@ -108,7 +108,7 @@ fn merge_company_words(names: &mut [ParsedName]) {
 
 /// The spelling with the most uses, the longest of those on a tie. A spelling in capitals
 /// only wins when every spelling is, since some sites write every name that way.
-fn most_used(counts: HashMap<String, usize>) -> String {
+fn most_used(counts: BTreeMap<String, usize>) -> String {
 	let all_capitals = |spelling: &str| !spelling.chars().any(|character| character.is_lowercase());
 	counts
 		.into_iter()
@@ -124,15 +124,15 @@ fn most_used(counts: HashMap<String, usize>) -> String {
 /// brand has models starting with that line already. When all of them do, the other brand is
 /// the longer one cut short, as in "Head Amame", and it folds the other way.
 fn fold_line_brands(names: &mut [ParsedName]) {
-	let brand_cores: HashSet<String> = names.iter().map(|name| brand_core(&name.brand)).collect();
-	let mut models_of: HashMap<String, Vec<String>> = HashMap::new();
+	let brand_cores: BTreeSet<String> = names.iter().map(|name| brand_core(&name.brand)).collect();
+	let mut models_of: BTreeMap<String, Vec<String>> = BTreeMap::new();
 	for name in names.iter() {
 		models_of.entry(brand_core(&name.brand)).or_default().push(name.model_key());
 	}
 	// Longer brand to the shorter it folds into, with the line, and shorter brand to the
 	// longer it's cut from, with the cut off words.
-	let mut into_shorter: HashMap<String, (String, String)> = HashMap::new();
-	let mut into_longer: HashMap<String, (String, String)> = HashMap::new();
+	let mut into_shorter: BTreeMap<String, (String, String)> = BTreeMap::new();
+	let mut into_longer: BTreeMap<String, (String, String)> = BTreeMap::new();
 	for longer in &brand_cores {
 		for shorter in brand_cores.iter().filter(|shorter| shorter.len() >= MIN_BRAND_KEY && longer.len() > shorter.len()) {
 			let Some(rest) = longer.strip_prefix(shorter.as_str()) else { continue };
@@ -149,7 +149,7 @@ fn fold_line_brands(names: &mut [ParsedName]) {
 			}
 		}
 	}
-	let written: HashMap<String, String> = names.iter().map(|name| (brand_core(&name.brand), name.brand.clone())).collect();
+	let written: BTreeMap<String, String> = names.iter().map(|name| (brand_core(&name.brand), name.brand.clone())).collect();
 	for name in names.iter_mut() {
 		let core = brand_core(&name.brand);
 		if let Some((into, line)) = into_longer.get(&core) {
@@ -181,10 +181,10 @@ fn line_as_written(brand: &str, line: &str) -> String {
 /// Within a brand, "D1" becomes "HEDDphone D1" when "HEDDphone D1" is written too and the
 /// brand has enough such pairs that the line word is one sites drop.
 fn add_dropped_line_words(names: &mut [ParsedName]) -> Vec<(String, String, usize)> {
-	let models: HashSet<(String, String)> = names.iter().map(|name| (brand_core(&name.brand), name.model_key())).collect();
+	let models: BTreeSet<(String, String)> = names.iter().map(|name| (brand_core(&name.brand), name.model_key())).collect();
 	// Per brand and line word, the models written both with and without it.
-	let mut pairs: HashMap<(String, String), HashSet<String>> = HashMap::new();
-	let mut line_written: HashMap<(String, String), String> = HashMap::new();
+	let mut pairs: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
+	let mut line_written: BTreeMap<(String, String), String> = BTreeMap::new();
 	for name in names.iter() {
 		let words: Vec<&str> = name.model.split_whitespace().collect();
 		if words.len() < 2 {
@@ -200,7 +200,7 @@ fn add_dropped_line_words(names: &mut [ParsedName]) -> Vec<(String, String, usiz
 			line_written.entry((brand, line)).or_insert_with(|| words[0].to_string());
 		}
 	}
-	let mut renames: HashMap<(String, String), String> = HashMap::new();
+	let mut renames: BTreeMap<(String, String), String> = BTreeMap::new();
 	let mut used: Vec<(String, String, usize)> = Vec::new();
 	for ((brand, line), rests) in &pairs {
 		let needed = if line.contains(brand.as_str()) { MIN_BRAND_LINE_PAIRS } else { MIN_LINE_PAIRS };
@@ -251,9 +251,9 @@ mod tests {
 			("HEDD", "HEDD Audio HEDDphone ONE"),
 			("HEDDphone", "HEDDphone TWO GT"),
 		]);
-		let brands: HashSet<&str> = names.iter().map(|(brand, _)| brand.as_str()).collect();
-		assert_eq!(brands, HashSet::from(["HEDD Audio"]), "{names:?}");
-		let model_keys: HashSet<String> = names.iter().map(|(_, model)| compact(model)).collect();
+		let brands: BTreeSet<&str> = names.iter().map(|(brand, _)| brand.as_str()).collect();
+		assert_eq!(brands, BTreeSet::from(["HEDD Audio"]), "{names:?}");
+		let model_keys: BTreeSet<String> = names.iter().map(|(_, model)| compact(model)).collect();
 		assert!(model_keys.contains("heddphoned1") && !model_keys.contains("d1"), "{model_keys:?}");
 		assert!(!model_keys.iter().any(|key| key.starts_with("heddphoneheddphone")), "{model_keys:?}");
 		assert!(names.iter().any(|(_, model)| model.is_empty()), "the brand-only name has no model left");

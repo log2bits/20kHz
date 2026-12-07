@@ -18,7 +18,7 @@
 //! which is a rig change. Within a run that passes, a curve the held-out networks are all but
 //! sure is something else, like a compensated file, is left out too.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use eq_db::catalog::Category;
 use eq_db::df_guess::GuessOutput;
@@ -175,7 +175,7 @@ fn references(measured: &[Measured], products: &[u32], stated_df: &[Option<u32>]
 			Some(leveled(band.iter().map(|&index| entry.curve[index] - df[index]).collect()))
 		})
 		.collect();
-	let mut by_product: HashMap<u32, HashMap<usize, Vec<usize>>> = HashMap::new();
+	let mut by_product: HashMap<u32, BTreeMap<usize, Vec<usize>>> = HashMap::new();
 	for (index, curve) in compensated.iter().enumerate() {
 		if curve.is_some() {
 			by_product.entry(products[index]).or_default().entry(measured[index].site).or_default().push(index);
