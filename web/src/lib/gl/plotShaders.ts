@@ -118,88 +118,25 @@ export const HAZE_SHADERS = {
 	vertex: `#version 300 es
 in vec2 corner;
 uniform vec4 box;
-out vec2 pixel;
+uniform vec2 halfCell;
+out vec2 place;
 ${TO_CLIP}
 void main() {
-	pixel = mix(box.xy, box.zw, corner);
-	gl_Position = clipOf(pixel);
+	// Cell centers land on the box's edges, as the curves' first and last points do.
+	place = mix(halfCell, 1.0 - halfCell, corner);
+	gl_Position = clipOf(mix(box.xy, box.zw, corner));
 }`,
 	fragment: `#version 300 es
 precision highp float;
-in vec2 pixel;
+in vec2 place;
 uniform sampler2D brightness;
-uniform vec4 box;
-uniform vec2 halfCell;
 uniform vec4 color;
-uniform int pattern;
-uniform float hatchPeriod;
-uniform float ditherDot;
-uniform float blockSize;
-uniform float blockGap;
-uniform float contourLevels;
-uniform float contourWidth;
-uniform float contourFill;
 out vec4 fragmentColor;
-const int HATCHED = 1;
-const int DITHERED = 2;
-const int PIXELATED = 3;
-const int CONTOURS = 4;
-float noise(vec2 at) {
-	return fract(52.9829189 * fract(dot(at, vec2(0.06711056, 0.00583715))));
-}
-float bayer2(vec2 at) {
-	at = floor(at);
-	return fract(at.x / 2.0 + at.y * at.y * 0.75);
-}
-// Ordered dither thresholds, each size built from the one half its size.
-float bayer4(vec2 at) {
-	return bayer2(0.5 * at) * 0.25 + bayer2(at);
-}
-float bayer8(vec2 at) {
-	return bayer4(0.5 * at) * 0.25 + bayer2(at);
-}
-// The screen brightness stored in the texture back to density, undoing the sRGB curve.
-float densityOf(float shown) {
-	return shown <= 0.04045 ? shown / 12.92 : pow((shown + 0.055) / 1.055, 2.4);
-}
-float amountAt(vec2 at) {
-	// Cell centers land on the box's edges, as the curves' first and last points do.
-	vec2 place = mix(halfCell, 1.0 - halfCell, (at - box.xy) / (box.zw - box.xy));
-	return texture(brightness, place).r;
+float noise(vec2 pixel) {
+	return fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));
 }
 void main() {
-	float coverage;
-	if (pattern == HATCHED) {
-		// Stripes at 45 degrees, wider where it's denser.
-		float across = mod((pixel.x + pixel.y) * 0.70710678, hatchPeriod);
-		float fromMiddle = abs(across - hatchPeriod * 0.5);
-		float stripeWidth = amountAt(pixel) * hatchPeriod;
-		// A stripe thinner than a pixel covers its middle pixel only partly, down to nothing.
-		coverage = clamp(stripeWidth * 0.5 - fromMiddle + 0.5, 0.0, min(1.0, stripeWidth));
-	} else if (pattern == DITHERED) {
-		vec2 dot = floor(pixel / ditherDot);
-		coverage = step(bayer8(dot) + 0.5 / 64.0, amountAt((dot + 0.5) * ditherDot));
-	} else if (pattern == PIXELATED) {
-		vec2 block = floor(pixel / blockSize);
-		vec2 inside = pixel - block * blockSize;
-		bool inGap = max(inside.x, inside.y) > blockSize - blockGap;
-		coverage = inGap ? 0.0 : amountAt((block + 0.5) * blockSize);
-	} else if (pattern == CONTOURS) {
-		// Levels are shares of the peak density, so the outer line sits where curves still
-		// gather rather than tracing lone outliers. Each step between levels is filled a
-		// little brighter, so it reads as regions and not as more curves.
-		float level = densityOf(amountAt(pixel)) * contourLevels;
-		float nearest = clamp(floor(level + 0.5), 1.0, contourLevels - 1.0);
-		float change = fwidth(level);
-		float devicePixelsAway = abs(level - nearest) / max(change, 1e-6);
-		float widthInDevicePixels = contourWidth / fwidth(pixel.x);
-		// Where the density is flat there's no crossing to draw.
-		float line = change > 1e-5 ? clamp(widthInDevicePixels * 0.5 - devicePixelsAway + 0.5, 0.0, 1.0) : 0.0;
-		float step = min(floor(level), contourLevels - 1.0) / (contourLevels - 1.0);
-		coverage = max(line, contourFill * step);
-	} else {
-		coverage = amountAt(pixel) + (noise(gl_FragCoord.xy) - 0.5) / 255.0;
-	}
-	fragmentColor = color * clamp(coverage, 0.0, 1.0);
+	float amount = texture(brightness, place).r + (noise(gl_FragCoord.xy) - 0.5) / 255.0;
+	fragmentColor = color * clamp(amount, 0.0, 1.0);
 }`,
 };

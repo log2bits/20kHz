@@ -6,7 +6,6 @@ import { DISPLAY_GRID, fillGaps, subtract } from '../../lib/curveMath';
 import type { Display, Library } from '../../lib/library.svelte';
 import type { AveragePreview } from '../../lib/averages';
 import { densityOf, type Density } from '../../lib/density';
-import { HAZE_PATTERNS, type HazePattern } from '../../lib/gl/plotRenderer';
 import type { PreviewBackdrop } from '../library/preview.svelte';
 
 /** A faint curve sits back behind the others, like one that goes into an average. */
@@ -16,10 +15,7 @@ const DIMMED_OPACITY = 0.22;
 const LINE_WIDTH = 2.6;
 const TARGET_WIDTH = 2.2;
 const PREVIEW_AVERAGE = { color: 'var(--preview)', width: 2.75 };
-/** While the haze is an experiment, ?haze=hatched and the like in the address picks its look. */
-const pickedPattern = new URLSearchParams(location.search).get('haze');
-const HAZE_PATTERN: HazePattern = HAZE_PATTERNS.find((pattern) => pattern === pickedPattern) ?? 'contours';
-const PREVIEW_HAZE = { color: 'var(--preview)', opacity: 0.5, pattern: HAZE_PATTERN };
+const PREVIEW_HAZE = { color: 'var(--preview)', opacity: 0.25 };
 /** The graph shows at least this range, and grows in whole steps past it. */
 export const BASE_DOMAIN_DB: [number, number] = [-20, 20];
 const DOMAIN_STEP_DB = 5;
