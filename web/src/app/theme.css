@@ -21,7 +21,7 @@
 	--preview: var(--accent);
 
 	--font-ui: 'Nunito', system-ui, sans-serif;
-	--font-numbers: 'Maple Mono NF', 'Maple Mono', ui-monospace, monospace;
+	--font-numbers: 'Maple Mono', ui-monospace, monospace;
 	--size-small: 12.5px;
 	--size-body: 14px;
 	--size-heading: 15px;
