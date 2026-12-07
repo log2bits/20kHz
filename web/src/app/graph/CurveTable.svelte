@@ -9,7 +9,7 @@
 	let { library, sources }: { library: Library; sources: Sources } = $props();
 
 	const NO_VALUE = '-';
-	const SCORE_TITLE = 'Sound quality out of 100: how close it sits to the middle of the preference bounds, as most people hear it. 50 is on an edge on average.';
+	const SCORE_TITLE = 'Sound quality out of 100: how close it sits to the middle of the preference bounds, as most people hear it. The Sennheiser HE 1 scores 100.';
 
 	function scoreOf(item: LibraryItem): number | null {
 		if (item.kind === 'bounds' || library.needsDf(item)) return null;

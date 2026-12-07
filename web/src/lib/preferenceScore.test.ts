@@ -12,8 +12,8 @@ test('the exact middle scores 100 at any volume', () => {
 	assert.equal(preferenceScore(MIDDLE.map((value) => value + 7), UPPER, LOWER, FREQUENCIES), 100);
 });
 
-test('a curve inside the bounds but off the middle scores less than the middle', () => {
-	const tilted = MIDDLE.map((value, index) => value + 1.5 * Math.sin(index / 20));
+test('a curve inside the bounds but well off the middle scores less than the middle', () => {
+	const tilted = MIDDLE.map((value, index) => value + 1.8 * Math.sin(index / 20));
 	const score = preferenceScore(tilted, UPPER, LOWER, FREQUENCIES)!;
 	assert.ok(score < 100 && score > 50, `${score}`);
 });

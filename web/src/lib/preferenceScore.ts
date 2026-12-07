@@ -1,21 +1,32 @@
 // How well a curve fits preference bounds, from 0 to 100. At each frequency, how far the curve
 // sits from the middle of the bounds is counted in half-widths of the bounds there: 0 on the
 // middle, 1 on an edge. So the narrow parts, where listeners agree most, count for more. The
-// curve is shifted to the volume that fits best, since anyone can turn it up or down, and only
-// a curve on the exact middle scores 100.
+// curve is shifted to the volume that fits best, since anyone can turn it up or down. The
+// Sennheiser HE 1 sets 100: it's the closest headphone in the database, and anything as close or
+// closer, like a curve on the exact middle, scores 100 too. In-ears are scored the same way.
 
 /** Past these, measurements are too unreliable to judge by. */
 const LOWEST_HZ = 20;
 const HIGHEST_HZ = 16000;
 /** Where the bounds pinch tighter than this, a stray tenth of a dB would swamp the score. */
 const MIN_HALF_WIDTH_DB = 1;
-/** An RMS this many half-widths from the middle scores 0, so a curve that sits on the edge of
- *  the bounds on average scores 50. */
+/** The HE 1's distance from the middle of the over-ear bounds, which scores 100. */
+const PERFECT_HALF_WIDTHS = 0.323;
+/** An RMS this many half-widths from the middle scores 0. */
 const ZERO_SCORE_HALF_WIDTHS = 2;
 const PERFECT = 100;
 
 /** The score of `values` against bounds, all on `frequencies`, or null with nothing to judge. */
 export function preferenceScore(values: readonly number[], upper: readonly number[], lower: readonly number[], frequencies: readonly number[]): number | null {
+	const distance = distanceFromMiddle(values, upper, lower, frequencies);
+	if (distance === null) return null;
+	const share = (ZERO_SCORE_HALF_WIDTHS - distance) / (ZERO_SCORE_HALF_WIDTHS - PERFECT_HALF_WIDTHS);
+	return Math.round(PERFECT * Math.min(1, Math.max(0, share)));
+}
+
+/** How far `values` sits from the middle of the bounds, as an RMS over octaves in half-widths of
+ *  the bounds, at the volume that brings it closest. Null with nothing to judge. */
+export function distanceFromMiddle(values: readonly number[], upper: readonly number[], lower: readonly number[], frequencies: readonly number[]): number | null {
 	const points = frequencies.flatMap((frequency, index) => {
 		const usable = frequency >= LOWEST_HZ && frequency <= HIGHEST_HZ && [values[index], upper[index], lower[index]].every(Number.isFinite);
 		if (!usable) return [];
@@ -39,6 +50,5 @@ export function preferenceScore(values: readonly number[], upper: readonly numbe
 		squares += weights[index] * ((gap - shift) / halfWidth) ** 2;
 		weightSum += weights[index];
 	});
-	const rmsHalfWidths = Math.sqrt(squares / weightSum);
-	return Math.round(PERFECT * Math.max(0, 1 - rmsHalfWidths / ZERO_SCORE_HALF_WIDTHS));
+	return Math.sqrt(squares / weightSum);
 }
