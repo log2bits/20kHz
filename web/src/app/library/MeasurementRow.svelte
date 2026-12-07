@@ -1,6 +1,7 @@
 <script lang="ts">
 	// One measurement of a product: who measured it and how far to trust its DF. The rest is
-	// behind the (i). Hovering picks its line out of the preview, and + adds just this one.
+	// behind the (i). Hovering picks its line out of the preview, clicking keeps it picked out,
+	// and + adds just this one.
 	import DfMark from '../ui/DfMark.svelte';
 	import Icon from '../ui/Icon.svelte';
 	import Popover from '../ui/Popover.svelte';
@@ -24,6 +25,7 @@
 
 	const added = $derived(library.items.find((item) => item.catalogId === databaseEntryId(info.measurement)));
 	const loading = $derived(sources.loading.includes(databaseEntryId(info.measurement)));
+	const picked = $derived(preview.isPicked(product, info.measurement));
 	const highlighted = $derived(preview.highlighted === info.measurement && preview.shown?.target.key === productKey(product.product) && withDf([info]).length > 0);
 	const status = $derived(dfStatus(info));
 	const drawable = $derived(withDf([info]).length > 0);
@@ -35,7 +37,15 @@
 	<span class="lead">
 		{#if added}<Swatch color={library.colorOf(added)} />{:else if highlighted}<Swatch color="var(--preview)" thick />{/if}
 	</span>
-	<span class="name" title={variant ? `${info.measurer || info.site} (${variant})` : undefined}>{info.measurer || info.site}{#if variant}<span class="variant">({variant})</span>{/if}</span>
+	<button
+		class="name"
+		aria-pressed={picked}
+		disabled={!drawable}
+		title={variant ? `${info.measurer || info.site} (${variant})` : undefined}
+		onclick={() => preview.togglePick(product, info.measurement)}
+	>
+		{info.measurer || info.site}{#if variant}<span class="variant">({variant})</span>{/if}
+	</button>
 	<DfMark {status} />
 	<button bind:this={infoButton} class="bare-icon" class:open={showInfo} aria-label="About this measurement" onclick={() => (showInfo = !showInfo)}><Icon name="info" size={15} /></button>
 	{#if added}
@@ -83,9 +93,20 @@
 		display: flex;
 	}
 	.name {
+		min-width: 0;
+		height: 100%;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: inherit;
+		text-align: left;
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
+	}
+	/* A measurement without a DF can't go on the graph, so there's nothing to pick out. */
+	.name:disabled {
+		cursor: default;
 	}
 	.variant {
 		margin-left: 0.3em;

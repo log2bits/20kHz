@@ -14,7 +14,8 @@
 	let open = $state(false);
 	let showVariations = $state(false);
 	const detail = $derived(database.product(product.product));
-	const previewing = $derived(preview.shown?.target.key === productKey(product.product));
+	// With one of its measurements picked out, that row is tinted instead.
+	const previewing = $derived(preview.shown?.target.key === productKey(product.product) && preview.highlighted === null);
 	const usable = $derived(detail ? withDf(detail.measurement_list).length : 0);
 	const loading = $derived(sources.loading.includes(`average-${product.product}`));
 	const addLabel = $derived(

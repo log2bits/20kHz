@@ -60,7 +60,7 @@
 			<div class="item"><Swatch color="var(--preview)" thick /><span>{preview.name}</span><span class="quiet">{curve.measurement === null ? '' : curve.label}</span></div>
 		{:else}
 			{#if highlightedName}
-				<div class="item"><Swatch color="var(--preview)" thick /><span>{highlightedName}</span><span class="quiet">hovered</span></div>
+				<div class="item"><Swatch color="var(--preview)" thick /><span>{highlightedName}</span><span class="quiet">measurement</span></div>
 			{:else}
 				<div class="item"><Swatch color="var(--preview)" thick /><span>{preview.name}</span><span class="quiet">average</span></div>
 			{/if}

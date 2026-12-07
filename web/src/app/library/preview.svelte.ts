@@ -44,7 +44,7 @@ export class Preview {
 	#hovered: string | null = null;
 	/** A measurement clicked on the graph, picked out whenever its product is shown and no
 	 *  other row is under the pointer. */
-	#picked: { key: string; measurement: number } | null = null;
+	#picked = $state.raw<{ key: string; measurement: number } | null>(null);
 
 	constructor(private sources: Sources) {}
 
@@ -76,9 +76,17 @@ export class Preview {
 	/** Picks out a measurement clicked on the graph until another is clicked or it's let go. */
 	pickOut(measurement: number): void {
 		const key = this.shown?.target.key;
-		if (!key) return;
-		this.#picked = { key, measurement };
-		this.highlighted = measurement;
+		if (key) this.#pick(key, measurement);
+	}
+
+	/** Picks out a measurement clicked in the list, or lets it go if it already is. */
+	togglePick(product: ProductDetail, measurement: number): void {
+		if (this.isPicked(product, measurement)) this.letGo();
+		else this.#pick(productKey(product.product), measurement);
+	}
+
+	isPicked(product: ProductDetail, measurement: number): boolean {
+		return this.#pickedIn(productKey(product.product)) === measurement;
 	}
 
 	letGo(): void {
@@ -129,6 +137,11 @@ export class Preview {
 			// Closing what's shown falls back to what's still open, unless the pointer is on it.
 			if (wasLatest && this.#wanted?.key === target.key && this.#hovered !== target.key) this.clear();
 		};
+	}
+
+	#pick(key: string, measurement: number): void {
+		this.#picked = { key, measurement };
+		this.highlighted = measurement;
 	}
 
 	#pickedIn(key: string | null): number | null {
