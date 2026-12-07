@@ -105,8 +105,15 @@ export class Averages {
 		return groups.filter(({ curves }) => curves.length > 0);
 	}
 
-	private async leveled(measurements: MeasurementInfo[], name: string): Promise<Leveled[]> {
-		const convert = this.library.convertToReference;
+	/** Measurements averaged with their DFs off, each converted to the 5128 where it can be, on
+	 *  the display grid. Null when none of them has a DF. Converting always, whatever the
+	 *  setting, keeps a product's score from changing with it. */
+	async compensatedAverage(measurements: MeasurementInfo[], name: string): Promise<number[] | null> {
+		const curves = await this.leveled(withDf(measurements), name, true);
+		return curves.length ? averageOf(curves.map((curve) => curve.values)) : null;
+	}
+
+	private async leveled(measurements: MeasurementInfo[], name: string, convert = this.library.convertToReference): Promise<Leveled[]> {
 		return Promise.all(
 			measurements.map(async (info) => {
 				const { curve, df } = await this.measurementCurve(info, name);

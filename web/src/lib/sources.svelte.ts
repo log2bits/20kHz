@@ -2,6 +2,7 @@
 // adds to the library with its DF picked and its source credited.
 
 import { Averages } from './averages';
+import { Scores } from './scores.svelte';
 import { compensationEntries, databaseTargetEntries, type CatalogEntry } from './catalog';
 import { deviceMode } from './deviceMode.svelte';
 import { averageCurves } from './core';
@@ -87,12 +88,14 @@ export class Sources {
 	private preferenceBoundsId: string | null = null;
 
 	readonly averages: Averages;
+	readonly scores: Scores;
 
 	constructor(
 		private library: Library,
 		private setup: Setup,
 	) {
 		this.averages = new Averages(this.database, library);
+		this.scores = new Scores(this.database, this.averages);
 	}
 
 	/** The likeliest DF for a curve item, from the shape of its raw curve. Null until the

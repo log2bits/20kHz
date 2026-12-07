@@ -38,15 +38,20 @@
 	$effect(() => {
 		if (open && detail) return preview.pinProduct(detail);
 	});
+	const score = $derived(detail ? sources.scores.ofProduct(detail) : undefined);
+	const scoreTitle = $derived(
+		score === null ? 'No score: none of its measurements has a DF' : `Sound quality ${score} of 100: how close its average sits to the middle of the preference bounds, as most people hear it`,
+	);
+	const measurementsTitle = $derived(`${product.measurements} ${product.measurements === 1 ? 'measurement' : 'measurements'}`);
 	const variationsLabel = $derived(`${showVariations ? 'Hide' : 'Show'} ${variationCount} ${variationCount === 1 ? 'variation' : 'variations'}`);
 </script>
 
 <div bind:this={row} class="product" class:previewing role="listitem" onpointerenter={() => detail && preview.hoverProduct(detail)}>
-	<button class="name" aria-expanded={open} onclick={() => (open = !open)}>
+	<button class="name" aria-expanded={open} title={measurementsTitle} onclick={() => (open = !open)}>
 		<span class="chevron"><Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} /></span>
 		<span class="model" class:open>{shownName}</span>
 	</button>
-	<span class="numbers count">{product.measurements}</span>
+	<span class="numbers score" title={score === undefined ? undefined : scoreTitle}>{score === undefined ? '' : (score ?? '-')}</span>
 	<button class="bare-icon add" disabled={loading || usable === 0} aria-label={addLabel} title={addLabel} onclick={() => { preview.dismiss(); sources.addProduct(product); }}><Icon name="plus" size={14} /></button>
 </div>
 {#if open && detail}
@@ -108,7 +113,9 @@
 		font-weight: 600;
 		color: var(--accent);
 	}
-	.count {
+	.score {
+		min-width: 2ch;
+		text-align: right;
 		color: var(--text-quiet);
 	}
 	.add {
