@@ -1,7 +1,9 @@
 <script lang="ts">
 	// A short sample of a curve as drawn: its line in its color and style, or a strip for bounds,
 	// shaded or hatched with diagonal lines as wide as the gaps between them.
-	const BAND_OPACITY = 0.3;
+	const BAND_OPACITY = 0.21;
+	/** Hatching covers about half the area, so its lines are drawn this much stronger. */
+	const HATCH_OPACITY_BOOST = 1.5;
 	const HATCH_WIDTH = 1.5;
 	/** Stripes run at 45 degrees, so this far apart across the swatch puts a gap as wide as a
 	 *  stripe between each. */
@@ -20,7 +22,7 @@
 <svg width={SWATCH_WIDTH} height={SWATCH_HEIGHT} viewBox="0 0 {SWATCH_WIDTH} {SWATCH_HEIGHT}" aria-hidden="true">
 	{#if band && dashed}
 		<clipPath id={clipId}><rect x="1" y="1" width={SWATCH_WIDTH - 2} height={SWATCH_HEIGHT - 2} /></clipPath>
-		<path d={hatchLines} stroke={color} stroke-opacity={BAND_OPACITY} stroke-width={HATCH_WIDTH} clip-path="url(#{clipId})" />
+		<path d={hatchLines} stroke={color} stroke-opacity={BAND_OPACITY * HATCH_OPACITY_BOOST} stroke-width={HATCH_WIDTH} clip-path="url(#{clipId})" />
 	{:else if band}
 		<rect x="1" y="1" width={SWATCH_WIDTH - 2} height={SWATCH_HEIGHT - 2} fill={color} fill-opacity={BAND_OPACITY} />
 	{:else}

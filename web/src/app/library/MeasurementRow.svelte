@@ -33,7 +33,7 @@
 
 <div class="row" class:highlighted role="listitem" onpointerenter={() => preview.hoverProduct(product, info.measurement)}>
 	<span class="lead">
-		{#if added}<Swatch color={library.colorOf(added)} />{:else if highlighted}<Swatch color="var(--preview-picked)" />{/if}
+		{#if added}<Swatch color={library.colorOf(added)} />{:else if highlighted}<Swatch color="var(--preview)" thick />{/if}
 	</span>
 	<span class="name" title={variant ? `${info.measurer || info.site} (${variant})` : undefined}>{info.measurer || info.site}{#if variant}<span class="variant">({variant})</span>{/if}</span>
 	<DfMark {status} />

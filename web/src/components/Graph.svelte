@@ -129,7 +129,9 @@
 	/** Every other region is shaded lighter, so neighbors read apart. */
 	const REGION_FILLS = [0.45, 0.8];
 	const HOVERED_REGION_FILL = 'color-mix(in srgb, var(--text) 15%, transparent)';
-	const BAND_OPACITY = 0.2;
+	const BAND_OPACITY = 0.14;
+	/** Hatching covers about half the area, so its lines are drawn this much stronger. */
+	const HATCH_OPACITY_BOOST = 1.5;
 	const BAND_OUTLINE_OPACITY = 0.5;
 	const BAND_OUTLINE_WIDTH = 1;
 	/** Lines are drawn this far past the plot's edges at most, so a wild value stays drawable. */
@@ -263,7 +265,7 @@
 				uppers: band.upper.map(onPlot),
 				lowers: band.lower.map(onPlot),
 				color: colorOf(band.color),
-				opacity: BAND_OPACITY * (band.opacity ?? 1),
+				opacity: BAND_OPACITY * (band.hatchWidth ? HATCH_OPACITY_BOOST : 1) * (band.opacity ?? 1),
 				hatchWidth: band.hatchWidth ?? 0,
 			})),
 			lines: [...bandOutlines(xs, colorOf), ...seriesLines(xs, colorOf)],

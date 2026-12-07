@@ -13,7 +13,6 @@ const FAINT_OPACITY = 0.22;
 const DIMMED_OPACITY = 0.22;
 const LINE_WIDTH = 2.6;
 const TARGET_WIDTH = 2.2;
-const PREVIEW_PICKED = { color: 'var(--preview-picked)', width: 1.75 };
 const PREVIEW_AVERAGE = { color: 'var(--preview)', width: 2.75 };
 const PREVIEW_SPREAD = { color: 'var(--preview)' };
 /** The graph shows at least this range, and grows in whole steps past it. */
@@ -49,7 +48,8 @@ export function compareScene(library: Library, preview: ShownPreview | null): Sc
 	for (const item of library.items) {
 		const drawn = library.drawn.get(item.id) ?? { values: NOTHING };
 		const hidden = item.display === 'hidden' || backdropHidden;
-		const opacity = opacityOf(item.display) * backdropOpacity;
+		// A preview dims the rest down to faint, and a faint one already is.
+		const opacity = Math.min(opacityOf(item.display), backdropOpacity);
 		const color = library.colorOf(item);
 		if (drawn.spread && item.showSpread) {
 			bands.push({ id: `${item.id}-spread`, upper: relative(drawn.spread.upper), lower: relative(drawn.spread.lower), color, hidden, opacity });
@@ -69,8 +69,8 @@ export function compareScene(library: Library, preview: ShownPreview | null): Sc
 	return { series, bands };
 }
 
-/** A preview as its average over the band its curves span, with the measurement under the
- *  pointer picked out. One curve on its own is drawn like an average, since adding it puts
+/** A preview as its average over the band its curves span, or the measurement under the
+ *  pointer in the average's place. One curve on its own is drawn like an average, since adding it puts
  *  just that on the graph. */
 function previewScene({ name, curves, highlighted, measurers }: ShownPreview, relative: (values: number[]) => number[]): Scene {
 	const labelOf = (measurement: number) => `${name}, ${measurers.get(measurement) ?? 'measurement'}`;
@@ -78,9 +78,9 @@ function previewScene({ name, curves, highlighted, measurers }: ShownPreview, re
 		({ id: `preview-${measurement}`, label: labelOf(measurement), values: relative(values), ...style });
 	if (!curves.average) return { series: curves.measurements.map((each) => line(each, PREVIEW_AVERAGE)), bands: [] };
 	const bands: Band[] = curves.spread ? [{ id: 'preview-spread', upper: relative(curves.spread.upper), lower: relative(curves.spread.lower), ...PREVIEW_SPREAD }] : [];
-	const series: Series[] = [{ id: 'preview-average', label: `${name} average`, values: relative(curves.average), ...PREVIEW_AVERAGE }];
+	// The measurement under the pointer takes the average's place over the band.
 	const picked = curves.measurements.find(({ measurement }) => measurement === highlighted);
-	if (picked) series.push(line(picked, PREVIEW_PICKED));
+	const series = [picked ? line(picked, PREVIEW_AVERAGE) : { id: 'preview-average', label: `${name} average`, values: relative(curves.average), ...PREVIEW_AVERAGE }];
 	return { series, bands };
 }
 

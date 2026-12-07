@@ -51,13 +51,12 @@
 
 {#if preview}
 	<div class="legend preview-key">
-		{#if preview.curves.average}
+		{#if highlightedName}
+			<div class="item"><Swatch color="var(--preview)" thick /><span>{highlightedName}</span><span class="quiet">hovered</span></div>
+		{:else if preview.curves.average}
 			<div class="item"><Swatch color="var(--preview)" thick /><span>{preview.name}</span><span class="quiet">average</span></div>
 		{:else if lone}
 			<div class="item"><Swatch color="var(--preview)" thick /><span>{preview.name}</span><span class="quiet">{preview.measurers.get(lone.measurement) ?? ''}</span></div>
-		{/if}
-		{#if highlightedName}
-			<div class="item"><Swatch color="var(--preview-picked)" /><span>{highlightedName}</span><span class="quiet">hovered</span></div>
 		{/if}
 		{#if preview.curves.spread}
 			<div class="item"><Swatch color="var(--preview)" band /><span class="quiet">{preview.curves.of}</span></div>
