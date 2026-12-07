@@ -520,7 +520,7 @@
 				{@const labeled = FREQUENCY_TICKS.includes(frequency)}
 				<line x1={x(frequency)} x2={x(frequency)} y1="0" y2={plotHeight} style:stroke={labeled ? 'var(--border)' : 'var(--grid)'} />
 			{/each}
-			<g class="axis-labels" font-size="11" pointer-events="none">
+			<g class="axis-labels" font-size="11" pointer-events="none" style:font-family="var(--font-mono)">
 				{#each levelLabels as label (label.tick)}
 					<text x={AXIS_INSET} y={label.y - 3} style:fill="var(--muted)">{label.text}</text>
 				{/each}

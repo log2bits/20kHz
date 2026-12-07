@@ -20,8 +20,8 @@
 	/* What the search shows on the graph is the curve + adds, so it takes the accent. */
 	--preview: var(--accent);
 
-	--font-ui: 'Barlow', system-ui, sans-serif;
-	--font-numbers: 'IBM Plex Mono', ui-monospace, monospace;
+	--font-ui: 'Nunito', system-ui, sans-serif;
+	--font-numbers: 'Maple Mono NF', 'Maple Mono', ui-monospace, monospace;
 	--size-small: 12.5px;
 	--size-body: 14px;
 	--size-heading: 15px;
@@ -44,6 +44,7 @@
 	--text-secondary: var(--text-main);
 	--muted: var(--text-quiet);
 	--font-sans: var(--font-ui);
+	--font-mono: var(--font-numbers);
 	--r-card: var(--radius-floating);
 	--before: #f383b8;
 	--after: #78a6ff;
