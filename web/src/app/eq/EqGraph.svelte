@@ -55,7 +55,7 @@
 		onSelect={(slot) => (studio.selectedSlot = slot)}
 		onHandleDoubleClick={(slot) => studio.togglePin(slot)}
 	/>
-	<EqLegend rows={lines.rows} bind:shown />
+	<EqLegend rows={lines.rows} hasFittedView={lines.hasFittedView} bind:shown />
 	{#if !library.measurement}
 		<p class="empty">Pick a curve to EQ and a target on the left.</p>
 	{/if}

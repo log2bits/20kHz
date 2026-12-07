@@ -36,7 +36,7 @@
 
 	let workspace = $state<Workspace>('compare');
 	/** The EQ graph's extra lines, kept while switching workspaces. */
-	let eqShown = $state<ShownLines>({ ...DEFAULT_SHOWN });
+	let eqShown = $state<ShownLines>(structuredClone(DEFAULT_SHOWN));
 	let loadFailed = $state('');
 	let draggingFile = $state(false);
 
