@@ -454,6 +454,11 @@ fn print_kind_votes(grouped: &grouping::Grouped) {
 		.map(|index| format!("{} ({})", grouped.family_names[index], grouped.family_keys[index]))
 		.collect();
 	eprintln!("  Filed by no site, so taken for in-ears: {}", unlabeled.join(", "));
+	let unchecked_earbuds: Vec<String> = (0..votes.models.len())
+		.filter(|&index| votes.models[index].kind == kinds::Kind::Earbuds && !matches!(votes.models[index].settled, kinds::Settled::Seeded | kinds::Settled::Corrected))
+		.map(|index| format!("{} ({})", grouped.family_names[index], grouped.family_keys[index]))
+		.collect();
+	eprintln!("  Earbuds by the sites' say alone, for checking into the seed: {}", unchecked_earbuds.join(", "));
 	if !votes.unused_corrections.is_empty() {
 		eprintln!("  Kind corrections for models the pack never saw: {}", votes.unused_corrections.join(", "));
 	}

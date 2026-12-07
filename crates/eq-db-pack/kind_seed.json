@@ -263,6 +263,26 @@
 		{ "key": "sony/linkbuds", "kind": "earbuds", "exact": true, "source": "well known" },
 		{ "key": "sony/linkbudss", "kind": "in_ear", "exact": true, "source": "well known" },
 		{ "key": "koss/kde250", "kind": "earbuds", "exact": true, "source": "well known" },
-		{ "key": "yincrow/", "kind": "earbuds", "source": "https://headfonics.com/?p=66904 names the Yincrow X6 an earbud" }
+		{ "key": "yincrow/", "kind": "earbuds", "source": "https://headfonics.com/?p=66904 names the Yincrow X6 an earbud" },
+		{ "key": "moondrop/u2", "kind": "earbuds", "exact": true, "source": "https://www.head-fi.org/showcase/moondrop-u-2.27279/ and Moondrop's own page, a flathead earbud" },
+		{ "key": "moondrop/pavane", "kind": "earbuds", "exact": true, "source": "https://hifigo.com/blogs/news/moondrop-launches-pavane-brand-new-flagship-flathead-earbuds-with-13-5mm-dynamic-driver" },
+		{ "key": "moondrop/block", "kind": "earbuds", "exact": true, "source": "https://www.head-fi.org/threads/moondrop-block-flathead-tws-earbuds-available.973788/, a flathead true wireless earbud" },
+		{ "key": "hzsound/bellrhyme", "kind": "earbuds", "exact": true, "source": "https://www.headphonesty.com/2022/01/review-hzsound-bell-rhyme/, the driver sits outside the ear canal" },
+		{ "key": "shozy/stardust", "kind": "earbuds", "exact": true, "source": "https://theheadphonelist.com/shozy-bk-stardust-earbud-review/" },
+		{ "key": "shozy/cygnus", "kind": "earbuds", "exact": true, "source": "https://www.head-fi.org/showcase/shozy-cygnus.21399/, an earbud that the BK Stardust followed" },
+		{ "key": "ty/hiz", "kind": "earbuds", "source": "https://www.head-fi.org/threads/introduction-to-ty-hi-z-earbud-family-mega-review.831374/" },
+		{ "key": "willsound/mk2", "kind": "earbuds", "exact": true, "source": "https://www.head-fi.org/showcase/willsound-mk2-rev-2.23119/" },
+		{ "key": "rikubuds/alterrider3", "kind": "earbuds", "exact": true, "source": "https://Head-Fi.Org/showcase/rikubuds-alter-rider-3.26615/, a flathead" },
+		{ "key": "fengru/emx500", "kind": "earbuds", "exact": true, "source": "web search found it called an earbud: Head-Fi earbuds round-up post 17941814, an MX500-shell earbud" },
+		{ "key": "toneking/to200", "kind": "earbuds", "exact": true, "source": "web search found it called an earbud: a Head-Fi review says it uses the MX500 earbud shell" },
+		{ "key": "nicehck/pk2", "kind": "earbuds", "exact": true, "source": "https://head-fi.org/showcase/comments/32/, a flat-head earbud" },
+		{ "key": "nicehck/ebx21", "kind": "earbuds", "exact": true, "source": "https://www.head-fi.org/showcase/nicehck-ebx21.24985/" },
+		{ "key": "nicehck/eb2spro", "kind": "earbuds", "exact": true, "source": "https://slickdeals.net/f/18568126-nicehck-eb2s-pro-flat-head-earbuds-wired-earbuds-in-ear-headphones-16-99" },
+		{ "key": "qianyun/qian39", "kind": "earbuds", "exact": true, "source": "https://www.head-fi.org/showcase/qianyun-qian39.21879/review/27614" },
+		{ "key": "ksearphone/k64", "kind": "earbuds", "exact": true, "source": "web search found it called an earbud: https://sites.google.com/view/xerusarchive/iemearbuds-reviews/earbuds lists it with earbuds" },
+		{ "key": "astrotec/lyranature", "kind": "earbuds", "exact": true, "source": "https://headfonics.com/astrotec-lyra-nature-review/" },
+		{ "key": "ventureelectronics/monk", "kind": "earbuds", "source": "https://www.head-fi.org/threads/ve-a-new-and-impressive-earbuds-brand.759219/" },
+		{ "key": "ventureelectronics/zen", "kind": "earbuds", "source": "https://lowyat.net/2017/121212/venture-electronics-zen-2-0-review-a-flagship-sound-youll-warm-up-to" },
+		{ "key": "ventureelectronics/asura", "kind": "earbuds", "source": "https://lowyat.net/2016/115291/venture-electronics-asura-2-0-lightning-review-older-wiser-not-necessarily-better" }
 	]
 }
