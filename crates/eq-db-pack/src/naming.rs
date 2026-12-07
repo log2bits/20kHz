@@ -92,9 +92,10 @@ impl ParsedName {
 		compact(&self.variant)
 	}
 
-	/// Too little of a name to tell what it is, like the "M" a site cut short.
+	/// Too little of a name to tell what it is, like the "M" a site cut short, or a brand with
+	/// no letters a key keeps, like one written in Chinese.
 	pub fn is_too_short(&self) -> bool {
-		self.brand_key().len() + self.model_key().len() < MIN_NAME_CHARACTERS || self.model_key().is_empty()
+		self.brand_key().len() + self.model_key().len() < MIN_NAME_CHARACTERS || self.model_key().is_empty() || self.brand_key().is_empty()
 	}
 }
 
@@ -384,6 +385,7 @@ mod tests {
 		assert_eq!(parsed("* 64 Audio A18t (Replica)", "").variant, "Replica");
 		assert!(parsed("M", "").is_too_short());
 		assert!(parsed("KZ", "").is_too_short());
+		assert!(parsed("\u{5fd8}\u{591c} HF16", "").is_too_short());
 		assert!(!parsed("Moondrop Aria", "").is_too_short());
 	}
 
