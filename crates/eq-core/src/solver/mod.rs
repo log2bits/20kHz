@@ -32,12 +32,14 @@ mod report;
 mod rng;
 mod search;
 mod stepper;
+mod tolerance;
 
 pub use import::{place_preset, Placement};
 pub use preview::{preview, Preview, PreviewRequest};
 use problem::Problem;
 pub use report::{FilterReport, Report, ShapeStats};
 pub use stepper::{EqCurves, Refitter, Solver};
+pub use tolerance::Tolerance;
 
 use crate::curve::Curve;
 use crate::filter::Filter;
@@ -58,31 +60,6 @@ pub enum Goal {
 	Target { target: Curve, tolerance: Tolerance },
 	/// Make headphone A sound like headphone B. B gets the same smoothing as A.
 	Match { target: Curve, tolerance: Tolerance },
-}
-
-/// Half-width of the band around a target: `base_db` up to `widen_from_hz`, growing in log
-/// frequency to `wide_db` at `widen_to_hz`. 5128 treble shifts with fit and unit, so it
-/// isn't worth chasing as tightly as the mids.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Tolerance {
-	pub base_db: f64,
-	pub wide_db: f64,
-	pub widen_from_hz: f64,
-	pub widen_to_hz: f64,
-}
-
-impl Default for Tolerance {
-	fn default() -> Tolerance {
-		Tolerance { base_db: 1.5, wide_db: 3.0, widen_from_hz: 6000.0, widen_to_hz: 16000.0 }
-	}
-}
-
-impl Tolerance {
-	pub fn at(&self, frequency: f64) -> f64 {
-		let (low, high) = (self.widen_from_hz.ln(), self.widen_to_hz.ln());
-		let t = ((frequency.ln() - low) / (high - low)).clamp(0.0, 1.0);
-		self.base_db + t * (self.wide_db - self.base_db)
-	}
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -383,7 +360,7 @@ pub(crate) mod tests {
 		if with_limits {
 			profile.max_boost = Some(4.0);
 		}
-		let tolerance = Tolerance { base_db: 2.0, wide_db: 2.0, ..Tolerance::default() };
+		let tolerance = Tolerance::Ramp { base_db: 2.0, wide_db: 2.0, widen_from_hz: 6000.0, widen_to_hz: 16000.0 };
 		let goal = Goal::Target { target: curve(vec![0.0; frequencies.len()]), tolerance };
 		SolveRequest {
 			measurement: curve(values),

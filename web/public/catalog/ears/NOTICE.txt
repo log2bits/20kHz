@@ -1,0 +1,25 @@
+Ear responses in this folder are diffuse-field responses worked out from these HRTF databases,
+by tools/hrtf-spread in the EQ Studio repo. Each was power-averaged over directions from -30 to 80
+degrees elevation, smoothed to 1/6 octave and leveled to its 500 Hz to 1 kHz mean. Every ear is
+in all.json, with an id that starts with its database's name below.
+
+hutubs/    HUTUBS, Audio Communication Group, TU Berlin. CC BY 4.0.
+           https://creativecommons.org/licenses/by/4.0/
+ari/       ARI HRTF database, Acoustics Research Institute, Austrian Academy of Sciences.
+           CC BY-SA 3.0, and these derived curves are shared under the same license.
+           https://creativecommons.org/licenses/by-sa/3.0/
+cipic/     The CIPIC HRTF Database. Copyright The Regents of the University of California.
+           V. R. Algazi, R. O. Duda, D. M. Thompson and C. Avendano, "The CIPIC HRTF Database,"
+           Proc. 2001 IEEE Workshop on Applications of Signal Processing to Audio and Electroacoustics.
+listen/    LISTEN HRTF database. Copyright (c) 2014 - 2017 IRCAM. All Rights Reserved.
+bili/      BiLi HRTF database. Copyright (c) 2014 - 2017 IRCAM. All Rights Reserved.
+crossmod/  Crossmod HRTF database. Copyright (c) 2014 - 2017 IRCAM. All Rights Reserved.
+           IRCAM grants permission to use these materials for any purpose, educational, research
+           or commercial, as long as the copyright notice comes with them.
+           UMR 9912 - STMS - IRCAM/CNRS/UPMC, 1, place Stravinsky 75004 PARIS FRANCE
+
+median.txt, p10.txt and p90.txt are percentiles across all 1042 ears, which also count the
+Aachen (ITA, RWTH Aachen) and RIEC databases. Those two aren't shared here as curves, since their
+licenses don't allow it.
+
+All files came from https://sofacoustics.org/data/database/.

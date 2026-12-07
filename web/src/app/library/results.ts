@@ -30,17 +30,20 @@ const ENTRY_SECTIONS: { kind: EntrySection['kind']; label: string }[] = [
 	{ kind: 'target', label: 'Targets' },
 	{ kind: 'bounds', label: 'Bounds' },
 	{ kind: 'compensation', label: 'DF curves' },
+	{ kind: 'ear', label: 'Ear responses' },
 ];
 
-/** Every brand A to Z, with its products listed once it's opened. */
-/** The search's entries for a kind of headphone. Raw, with no kind, keeps only the static
- *  index's own. */
+/** The search's entries for a kind of headphone, without ear responses, which have no DF. Raw,
+ *  with no kind, keeps only the static index's own. */
 export function entriesForKind(entries: CatalogEntry[], kind: DeviceKind | null): CatalogEntry[] {
 	return entries.filter((entry) =>
-		kind ? (entry.deviceKind ?? kind) === kind : entry.deviceKind === undefined && entry.databaseTarget === undefined && entry.kind !== 'compensation',
+		kind
+			? (entry.deviceKind ?? kind) === kind && entry.kind !== 'ear'
+			: entry.deviceKind === undefined && entry.databaseTarget === undefined && entry.kind !== 'compensation',
 	);
 }
 
+/** Every brand A to Z, with its products listed once it's opened. */
 export function allBrands(database: MeasurementDb, kind: DeviceKind): BrandGroup[] {
 	return database.brands(kind).map((brand) => ({ brand: brand.brand, products: [], total: brand.products }));
 }

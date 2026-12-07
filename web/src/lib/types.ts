@@ -86,12 +86,11 @@ export interface DeviceProfile {
 	slots: Slot[] | (Slot & { count: number });
 }
 
-export interface Tolerance {
-	base_db: number;
-	wide_db: number;
-	widen_from_hz: number;
-	widen_to_hz: number;
-}
+/** Matches eq-core's untagged enum: a hand-set ramp, or a half-width at each frequency,
+ *  interpolated on log frequency. */
+export type Tolerance =
+	| { base_db: number; wide_db: number; widen_from_hz: number; widen_to_hz: number }
+	| { frequencies: number[]; half_width_db: number[] };
 
 export type Goal =
 	| { mode: 'target'; target: Curve; tolerance: Tolerance }

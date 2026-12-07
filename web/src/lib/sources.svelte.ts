@@ -22,6 +22,7 @@ import {
 } from './database.svelte';
 import { plural } from './numberText';
 import { DEFAULT_SMOOTHING, NO_COMPENSATION, type Library, type LibraryItem, type NewItem } from './library.svelte';
+import { earCurve } from './ears';
 import { curveFromFiles, fetchCurve, fetchExampleCurve, type Example, type LoadedCurve } from './loading';
 import type { Setup } from './setup.svelte';
 import type { Curve, CurveMeta, DeviceKind, NamedCurve, RigConversion } from './types';
@@ -65,6 +66,8 @@ export class Sources {
 		...compensationEntries(this.setup.compensations),
 		...this.catalog,
 	]);
+	/** Every ear response in the one file of them, in the catalog's order. */
+	readonly earEntries = $derived(this.catalog.filter((entry) => entry.earPack));
 
 
 	/** The last upload, when its shape says it's from another kind of headphone than the open
@@ -273,6 +276,8 @@ export class Sources {
 				if (!compensation) throw new Error(`${entry.name} isn't in the DF list`);
 				const source = { curve: structuredClone($state.snapshot(compensation.curve)) as Curve, note: compensation.note ?? '', warnings: [] };
 				add({ name: entry.name, catalogId: entry.id, kind: 'curve', source: credited(source) });
+			} else if (entry.earPack) {
+				add({ ...fromEntry, kind: 'curve', source: credited(await earCurve(entry)) });
 			} else {
 				add({ ...fromEntry, kind: 'curve', source: credited(await fetchCurve(entry.files ?? [])) });
 			}

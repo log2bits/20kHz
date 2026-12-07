@@ -5,6 +5,7 @@
 import { untrack } from 'svelte';
 import { productName, type ProductDetail } from '../../lib/database.svelte';
 import type { AveragePreview } from '../../lib/averages';
+import { EARS_GROUP_NAME, earsPreview } from '../../lib/ears';
 import type { Sources } from '../../lib/sources.svelte';
 import type { DeviceKind } from '../../lib/types';
 
@@ -24,6 +25,8 @@ export function productKey(product: number): string {
 export function brandKey(brand: string): string {
 	return `brand-${brand}`;
 }
+
+export const EARS_KEY = 'ears';
 
 export class Preview {
 	/** What's being previewed, once its curves are in. */
@@ -55,6 +58,15 @@ export class Preview {
 
 	hoverBrand(brand: string, kind: DeviceKind): void {
 		this.hover(this.brandTarget(brand, kind));
+	}
+
+	/** Every ear response, with `ear` picked out when the pointer is on its row. */
+	hoverEars(ear: number | null = null): void {
+		this.hover(this.earsTarget(), ear);
+	}
+
+	pinEars(): () => void {
+		return this.pin(this.earsTarget());
 	}
 
 	/** Keeps an opened product on the graph. The function it returns lets it go. */
@@ -133,6 +145,10 @@ export class Preview {
 
 	private brandTarget(brand: string, kind: DeviceKind): PreviewTarget {
 		return { key: brandKey(brand), name: brand, load: () => this.sources.averages.brandPreview(brand, kind) };
+	}
+
+	private earsTarget(): PreviewTarget {
+		return { key: EARS_KEY, name: EARS_GROUP_NAME, load: () => earsPreview(this.sources.earEntries) };
 	}
 
 	/** Starts loading right away. While one loads, only the latest one hovered waits its turn,
