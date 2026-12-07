@@ -50,14 +50,6 @@ export function measurementSd(model: ResponseModel, siteCount: number): number[]
 	return model.withinSd.map((within) => within / Math.sqrt(siteCount));
 }
 
-/** At each point, the SD in dB of one listener's own unit, seated their way, around the curve
- *  the solver gets. That's the curve's own uncertainty about the product plus one more site's
- *  spread, since the listener's unit and seating are a fresh draw like another site's. It
- *  counts the rig differences between sites too, so it leans high. */
-export function ownUnitSd(model: ResponseModel, productSd: number[]): number[] {
-	return productSd.map((sd, point) => Math.sqrt(sd ** 2 + model.withinSd[point] ** 2));
-}
-
 /** The likeliest response of the product behind `compensated`, the consensus of `siteCount`
  *  sites in the model's reference domain. Its level is the measurement's. */
 export function estimatedResponse(compensated: number[], model: ResponseModel, siteCount: number): number[] {

@@ -87,7 +87,7 @@
 <style>
 	.filters {
 		flex: 1 1 0;
-		min-height: 120px;
+		min-height: 0;
 		display: flex;
 		flex-direction: column;
 		border-top: 1px solid var(--line-soft);

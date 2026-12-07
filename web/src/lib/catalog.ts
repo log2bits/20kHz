@@ -20,6 +20,8 @@ export const KIND_LABELS: Record<EntryKind, string> = {
 const KIND_ORDER = Object.keys(KIND_LABELS) as EntryKind[];
 /** Sorts after every ranked target. */
 const UNRANKED = Number.MAX_SAFE_INTEGER;
+/** Sorts before every ranked target, since the ranks start at 0. */
+const BEFORE_RANKED = -1;
 
 export const RIG_NAMES: Record<Rig, string> = {
   bk5128: "B&K 5128",
@@ -62,6 +64,8 @@ export interface CatalogEntry {
   popularity?: number;
   /** Puts well-known targets first, in a hand-made order, lowest first. */
   rank?: number;
+  /** A target halfway between the bounds `databaseTarget`'s upper and lower curves. */
+  boundsMiddle?: boolean;
 }
 
 interface CatalogIndex {
@@ -113,7 +117,7 @@ async function fetchIndex(): Promise<CatalogEntry[]> {
 
 /** The database's targets and bounds as search entries. `dfId` turns a DF index into its id. */
 export function databaseTargetEntries(targets: DatabaseTarget[], dfId: (index: number | undefined) => string | null): CatalogEntry[] {
-  return targets.map((target) => ({
+  const entries = targets.map((target): CatalogEntry => ({
     id: `db-target-${target.target}`,
     kind: target.kind === "bounds" ? "bounds" : "target",
     name: target.name,
@@ -128,6 +132,18 @@ export function databaseTargetEntries(targets: DatabaseTarget[], dfId: (index: n
     popularity: target.sites ?? 1,
     rank: target.rank,
   }));
+  const middles = entries
+    .filter((entry) => entry.kind === "bounds")
+    .map((bounds): CatalogEntry => ({
+      ...bounds,
+      id: `${bounds.id}-middle`,
+      kind: "target",
+      name: `${bounds.name.replace(/ bounds$/i, "")} middle`,
+      keywords: [...(bounds.keywords ?? []), "middle", "center", "bounds"],
+      boundsMiddle: true,
+      rank: BEFORE_RANKED,
+    }));
+  return [...middles, ...entries];
 }
 
 /** The static index's entries. */

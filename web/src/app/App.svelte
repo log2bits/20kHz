@@ -36,7 +36,7 @@
 
 	let workspace = $state<Workspace>('compare');
 	/** The EQ graph's extra lines, kept while switching workspaces. */
-	let eqShown = $state<ShownLines>({ before: false, eqCurve: false, filters: false, estimate: false });
+	let eqShown = $state<ShownLines>({ before: false, eqCurve: false, filters: true, estimate: true });
 	let loadFailed = $state('');
 	let draggingFile = $state(false);
 

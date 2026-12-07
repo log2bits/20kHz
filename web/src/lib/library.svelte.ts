@@ -5,9 +5,11 @@
 
 import { colorsByStart } from './curveColors';
 import { applySmoothing, DISPLAY_GRID, fillGaps, levelOf, onDisplayGrid, PSYCHOACOUSTIC, resample, shift, subtract, type Smoothing } from './curveMath';
-import { estimateSd, estimatedResponse, measurementSd, MIN_VARIANCE_DB2, ownUnitSd, type ResponseModel } from './responseEstimate';
+import { estimateSd, estimatedResponse, measurementSd, type ResponseModel } from './responseEstimate';
 import { LISTENER_SD } from './listenerSpread';
+import { combinedSd, EVERY_ERROR, type ErrorKinds, type ErrorPart } from './errorKinds';
 import { evaluate, ExpressionError, parse, references } from './expression';
+import { frozen } from './freeze';
 import type { LoadedCurve } from './loading';
 import { adjustmentCurve, hasAdjustments, NO_ADJUSTMENTS, type Adjustments } from './targetAdjust';
 import type { Inputs } from './request';
@@ -120,6 +122,8 @@ export interface EqChoice {
 	/** Fits the likeliest response of the headphone behind a measurement rather than the
 	 *  measurement itself, which trusts it less where measurements of one headphone disagree. */
 	estimate: boolean;
+	/** Which kinds of error the fit allows for. */
+	errors: ErrorKinds;
 }
 
 type SpreadCategory = 'iem' | 'headphones';
@@ -152,7 +156,7 @@ function withAdjustments(curve: Curve, adjust: Adjustments): Curve {
 
 export class Library {
 	items = $state<LibraryItem[]>([]);
-	eq = $state<EqChoice>({ measurementId: null, targetId: null, estimate: true });
+	eq = $state<EqChoice>({ measurementId: null, targetId: null, estimate: true, errors: { ...EVERY_ERROR } });
 	/** What products measure like and how much one measurement says, per category, on the
 	 *  display grid. */
 	responseModels = $state.raw<Partial<Record<SpreadCategory, ResponseModel>>>({});
@@ -327,27 +331,32 @@ export class Library {
 		return this.eq.estimate ? estimateSd(modeled.model, modeled.siteCount) : measurementSd(modeled.model, modeled.siteCount);
 	}
 
-	/** How far one listener's own unit may sit from the curve the solver gets, as an SD in dB on
-	 *  the display grid, or null without a model. */
-	ownUnitSdOf(item: LineItem): number[] | null {
-		const modeled = item.kind === 'curve' ? this.modelFor(item) : null;
-		const productSd = this.productSdOf(item);
-		return modeled && productSd ? ownUnitSd(modeled.model, productSd) : null;
+	/** Each kind of error known for EQing `measurement` toward `goal`, as an SD in dB on the
+	 *  display grid. The measurement's own uncertainty and one unit's difference from the typical
+	 *  one come from the database's model. A measured goal brings its own uncertainty, since
+	 *  nobody owns that unit. Ears only count against a target curve for over-ears. Matching one
+	 *  headphone to another on the same head, the ears move both alike, so they mostly cancel.
+	 *  In-ears skip the pinna the ear data is about, and Raw draws curves as they came, so
+	 *  neither gets it. */
+	errorPartsOf(measurement: LineItem, goal: LineItem): ErrorPart[] {
+		const goalIsMeasured = goal.kind === 'curve' && (goal.measured || goal.average !== null);
+		const modeled = measurement.kind === 'curve' ? this.modelFor(measurement) : null;
+		const measurementSd = this.productSdOf(measurement);
+		const goalSd = goalIsMeasured ? this.productSdOf(goal) : null;
+		const parts: (ErrorPart | null)[] = [
+			measurementSd && { kind: 'measurement', sd: measurementSd },
+			modeled && { kind: 'unit', sd: modeled.model.withinSd },
+			goalSd && { kind: 'goal', sd: goalSd },
+			deviceMode.deviceKind !== null && !goalIsMeasured && this.kindOf(measurement) === 'over_ear' ? { kind: 'ears', sd: LISTENER_SD } : null,
+		];
+		return parts.filter((part) => part !== null);
 	}
 
-	/** The SD of what no EQ takes out, at each point on the display grid, for EQing
-	 *  `measurement` toward `goal`, or null when nothing is known about it. Independent errors add
-	 *  as variances: the listener's own unit of the headphone being EQ'd, the estimate of a
-	 *  measured goal's product, since nobody owns that one, and one listener's ears. Ears only
-	 *  count against a target curve for over-ears. Matching one headphone to another on the same
-	 *  head, the ears move both alike, so they mostly cancel. In-ears skip the pinna the ear data
-	 *  is about, and Raw draws curves as they came, so neither gets it. */
+	/** The SD of what no EQ takes out, from the kinds of error picked, or null when nothing is
+	 *  known about any of them. With every kind switched off, it's the floor. */
 	spreadOf(measurement: LineItem, goal: LineItem): number[] | null {
-		const goalIsMeasured = goal.kind === 'curve' && (goal.measured || goal.average !== null);
-		const earsCount = !goalIsMeasured && deviceMode.deviceKind !== null && this.kindOf(measurement) === 'over_ear';
-		const parts = [this.ownUnitSdOf(measurement), goalIsMeasured ? this.productSdOf(goal) : null, earsCount ? LISTENER_SD : null].filter((part): part is readonly number[] => part !== null);
-		if (parts.length === 0) return null;
-		return DISPLAY_GRID.map((_, point) => Math.sqrt(Math.max(MIN_VARIANCE_DB2, parts.reduce((sum, part) => sum + part[point] ** 2, 0))));
+		const parts = this.errorPartsOf(measurement, goal);
+		return parts.length === 0 ? null : combinedSd(parts, this.eq.errors);
 	}
 
 	setConvertToReference(on: boolean): void {
@@ -491,7 +500,7 @@ export class Library {
 		this.flatId = null;
 		this.selectedId = null;
 		const added = items.map((fields) => this.add(fields));
-		this.eq = { measurementId: null, targetId: null, estimate: this.eq.estimate, ...eq };
+		this.eq = { measurementId: null, targetId: null, estimate: this.eq.estimate, errors: this.eq.errors, ...eq };
 		this.sync();
 		return added;
 	}
@@ -534,13 +543,45 @@ export class Library {
 		return gap ? onGrid.map((value, point) => value + gap[point]) : onGrid;
 	}
 
+	/** Removes an item. Expressions that use it are set in stone first, so they keep their curve. */
 	remove(id: string): void {
+		for (const user of this.usersOf(id)) this.freeze(user.id);
 		this.items = this.items.filter((item) => item.id !== id);
 		if (this.eq.measurementId === id) this.eq.measurementId = null;
 		if (this.eq.targetId === id) this.eq.targetId = null;
 		if (this.flatId === id) this.flatId = null;
 		if (this.selectedId === id) this.selectedId = null;
 		this.sync();
+	}
+
+	/** The expressions that use the item directly. */
+	usersOf(id: string): ExpressionItem[] {
+		return this.items.filter((item): item is ExpressionItem => item.kind === 'expression' && item.id !== id && this.inputsOf(item).some((input) => input.id === id));
+	}
+
+	/** Turns an expression into a plain curve of what it draws now, so the curves it used can
+	 *  go. Its kind is the one most of those curves share, or the mode's. */
+	freeze(id: string): void {
+		const item = this.find(id);
+		const drawn = this.drawn.get(id);
+		if (item?.kind !== 'expression' || !drawn || drawn.error) return;
+		const kinds = this.inputsOf(item).map((input) => this.kindOf(input)).filter((kind) => kind !== null);
+		const overEars = kinds.filter((kind) => kind === 'over_ear').length;
+		const kind = kinds.length > 0 ? (overEars * 2 >= kinds.length ? 'over_ear' : 'iem') : (deviceMode.deviceKind ?? 'over_ear');
+		this.items = this.items.map((each) => (each.id === id ? frozen(item, drawn, kind, this.raw) : each));
+		this.sync();
+	}
+
+	/** The items an expression uses directly. */
+	inputsOf(item: ExpressionItem): LibraryItem[] {
+		const tags = this.items.map((each) => each.tag);
+		try {
+			const used = references(parse(item.expression), tags);
+			return this.items.filter((each) => used.includes(each.tag));
+		} catch (error) {
+			if (error instanceof ExpressionError) return [];
+			throw error;
+		}
 	}
 
 	change(id: string, settings: ItemSettings): void {

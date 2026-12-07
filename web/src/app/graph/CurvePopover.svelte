@@ -14,6 +14,9 @@
 	import type { Sources } from '../../lib/sources.svelte';
 	import type { NamedCurve } from '../../lib/types';
 	import { deviceMode } from '../../lib/deviceMode.svelte';
+	import { curveText } from '../../lib/curveExport';
+	import { saveText } from '../../lib/imageExport';
+	import { tagList } from '../../lib/expression';
 
 	const PERCENT = 100;
 	const SHOW_CHOICES: { value: Display; label: string }[] = [
@@ -54,6 +57,14 @@
 	let guideButton = $state<HTMLButtonElement | null>(null);
 	let showGuide = $state(false);
 	const guess = $derived(item.kind === 'curve' ? guessOf(item) : null);
+	const drawn = $derived(library.drawn.get(item.id));
+	const inputs = $derived(item.kind === 'expression' ? library.inputsOf(item) : []);
+
+	/** The curve as drawn: DF off, smoothed, lined up, and worked out for an expression. */
+	function download() {
+		if (drawn && !drawn.error) saveText(curveText(item.name, drawn), item.name);
+	}
+
 	const VERDICTS = {
 		measurement: 'a measurement',
 		target: 'a target',
@@ -67,6 +78,21 @@
 	<Swatch color={library.colorOf(item)} dashed={item.dashed} band={isBounds} />
 	<span class="name">{item.name}</span>
 </div>
+
+{#if item.kind === 'expression'}
+	{@const expression = item}
+	<label class="field">
+		<span class="label">Expression</span>
+		<input class="numbers expression" value={expression.expression} spellcheck="false" onchange={(event) => library.change(expression.id, { expression: event.currentTarget.value })} />
+	</label>
+	{#if drawn?.error}<p class="note problem">{drawn.error}</p>{/if}
+	<div class="stone">
+		<button class="text-button" disabled={!!drawn?.error} onclick={() => library.freeze(expression.id)}>Set in stone</button>
+		<p class="note">
+			Keeps the curve it draws now and stops following {inputs.length > 0 ? tagList(inputs.map((input) => input.tag)) : 'its inputs'}, so they can be removed. Removing one of them does this on its own.
+		</p>
+	</div>
+{/if}
 
 <div class="field">
 	<span class="label">Show</span>
@@ -129,6 +155,7 @@
 <div class="actions">
 	{#if item.link}<a href={item.link.url} target="_blank" rel="noreferrer">Open on {item.link.label}</a>{/if}
 	<span class="spacer"></span>
+	<button class="text-button" disabled={!drawn || !!drawn.error} title="Save the curve as drawn, as a text file" onclick={download}><Icon name="download" size={14} />Download .txt</button>
 	<button class="text-button" onclick={() => library.remove(item.id)}>Remove</button>
 </div>
 
@@ -196,5 +223,29 @@
 	}
 	.spacer {
 		flex: 1;
+	}
+	.expression {
+		height: 30px;
+		padding: 0 8px;
+		background: var(--field);
+		border: 1px solid var(--line-strong);
+		border-radius: var(--radius-control);
+		color: var(--text-main);
+	}
+	.problem {
+		color: var(--warning-text);
+	}
+	.stone {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		margin: 4px 0 8px;
+	}
+	.stone .text-button {
+		margin-left: -8px;
+		color: var(--accent);
+	}
+	.stone .note {
+		margin-top: 0;
 	}
 </style>

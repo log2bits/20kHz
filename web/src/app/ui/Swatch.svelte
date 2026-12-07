@@ -16,10 +16,10 @@
 	}).join('');
 	const clipId = `swatch-clip-${Math.random().toString(36).slice(2)}`;
 
-	let { color, dashed = false, thick = false, band = false }: { color: string; dashed?: boolean; thick?: boolean; band?: boolean } = $props();
+	let { color, dashed = false, thick = false, band = false, opacity = 1 }: { color: string; dashed?: boolean; thick?: boolean; band?: boolean; opacity?: number } = $props();
 </script>
 
-<svg width={SWATCH_WIDTH} height={SWATCH_HEIGHT} viewBox="0 0 {SWATCH_WIDTH} {SWATCH_HEIGHT}" aria-hidden="true">
+<svg style:opacity={opacity} width={SWATCH_WIDTH} height={SWATCH_HEIGHT} viewBox="0 0 {SWATCH_WIDTH} {SWATCH_HEIGHT}" aria-hidden="true">
 	{#if band && dashed}
 		<clipPath id={clipId}><rect x="1" y="1" width={SWATCH_WIDTH - 2} height={SWATCH_HEIGHT - 2} /></clipPath>
 		<path d={hatchLines} stroke={color} stroke-opacity={BAND_OPACITY * HATCH_OPACITY_BOOST} stroke-width={HATCH_WIDTH} clip-path="url(#{clipId})" />
@@ -34,5 +34,6 @@
 	svg {
 		flex: none;
 		display: block;
+		transition: opacity 120ms ease;
 	}
 </style>

@@ -7,6 +7,7 @@
 	import { deviceMode } from '../../lib/deviceMode.svelte';
 	import { isLine, type Library, type LibraryItem } from '../../lib/library.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
+	import { ERROR_LABELS, type ErrorKind } from '../../lib/errorKinds';
 
 	let { library, sources }: { library: Library; sources: Sources } = $props();
 
@@ -31,6 +32,14 @@
 		const others = lines.filter((item) => item.id !== measurement.id);
 		return { measurement, target: others.find(isTarget) ?? null };
 	});
+
+	const measurement = $derived(library.measurement);
+	const target = $derived(library.target);
+	const errorParts = $derived(measurement && target ? library.errorPartsOf(measurement, target) : []);
+
+	function countError(kind: ErrorKind, counted: boolean) {
+		library.setEq({ errors: { ...library.eq.errors, [kind]: counted } });
+	}
 
 	/** Picking the curve the other side has swaps the two. */
 	function pickMeasurement(id: string) {
@@ -89,6 +98,19 @@
 			<Segmented label="Fit" value={library.eq.estimate ? 'estimated' : 'measured'} choices={FIT_CHOICES} onchange={(fit: Fit) => library.setEq({ estimate: fit === 'estimated' })} />
 		</Field>
 	{/if}
+	{#if errorParts.length > 0}
+		<div class="errors" title="The errors no EQ can take out. Each one counted widens the likely range on the graph, and a miss inside it counts for less against keeping the EQ simple.">
+			<span class="label">Errors</span>
+			<div class="checks">
+				{#each errorParts as part (part.kind)}
+					<label class="check" title={ERROR_LABELS[part.kind].help}>
+						<input type="checkbox" checked={library.eq.errors[part.kind]} onchange={(event) => countError(part.kind, event.currentTarget.checked)} />
+						{ERROR_LABELS[part.kind].label}
+					</label>
+				{/each}
+			</div>
+		</div>
+	{/if}
 </section>
 
 <style>
@@ -103,5 +125,26 @@
 	.note {
 		margin: 0 0 6px;
 		color: var(--text-quiet);
+	}
+	.errors {
+		display: grid;
+		grid-template-columns: var(--field-label-width, 84px) minmax(0, 1fr);
+		column-gap: 10px;
+		padding-top: 6px;
+	}
+	.label {
+		color: var(--text-quiet);
+		line-height: 28px;
+	}
+	.checks {
+		display: flex;
+		flex-direction: column;
+	}
+	.check {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: 28px;
+		white-space: nowrap;
 	}
 </style>

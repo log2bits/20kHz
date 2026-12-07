@@ -7,15 +7,29 @@
 	import Swatch from '../ui/Swatch.svelte';
 	import Icon from '../ui/Icon.svelte';
 	import { CURVE_FILE_TYPES } from '../../lib/loading';
-	import type { Library } from '../../lib/library.svelte';
+	import { curveText } from '../../lib/curveExport';
+	import { saveText } from '../../lib/imageExport';
+	import { DISPLAY_CYCLE, DISPLAY_LABELS, type Display, type Library, type LibraryItem } from '../../lib/library.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
 	import type { DeviceKind, NamedCurve } from '../../lib/types';
-	import type { ShownPreview } from './scene';
+	import { FAINT_OPACITY, type ShownPreview } from './scene';
 
 	/** The preview's curves sit back behind their average, so their swatch does too. */
 	const DIMMED_PREVIEW = 'color-mix(in srgb, var(--preview) 35%, transparent)';
 	const KIND_NOUNS: Record<DeviceKind, string> = { iem: 'in-ear', over_ear: 'headphones' };
 	const KIND_MODES: Record<DeviceKind, string> = { iem: 'In-ear', over_ear: 'Headphones' };
+	/** A hidden curve's swatch stays, faint enough to read as off, so it can be clicked back on. */
+	const HIDDEN_SWATCH_OPACITY = 0.18;
+	const SWATCH_OPACITY: Record<Display, number> = { solid: 1, faint: FAINT_OPACITY, hidden: HIDDEN_SWATCH_OPACITY };
+
+	function nextDisplay(display: Display): Display {
+		return DISPLAY_CYCLE[(DISPLAY_CYCLE.indexOf(display) + 1) % DISPLAY_CYCLE.length];
+	}
+
+	function download(item: LibraryItem) {
+		const drawn = library.drawn.get(item.id);
+		if (drawn && !drawn.error) saveText(curveText(item.name, drawn), item.name);
+	}
 
 	let { library, sources, compensations, preview }: { library: Library; sources: Sources; compensations: NamedCurve[]; preview: ShownPreview | null } = $props();
 
@@ -50,11 +64,14 @@
 	{#each library.items as item (item.id)}
 		{@const inMode = library.inMode(item)}
 		<div class="curve" class:open={item.id === openId} class:out-of-mode={!inMode} title={inMode ? undefined : `Hidden here. It's ${KIND_NOUNS[library.kindOf(item)!]}, so it shows in ${KIND_MODES[library.kindOf(item)!]} and Raw.`}>
-			<button class="item" onclick={(event) => toggleSettings(item.id, event)}>
-				<Swatch color={library.colorOf(item)} dashed={item.dashed || item.id === library.eq.targetId} band={item.kind === 'bounds'} />
-				<span class="name">{item.name}</span>
-				{#if !inMode}<span class="quiet">{KIND_NOUNS[library.kindOf(item)!]}</span>{:else if item.display !== 'solid'}<span class="quiet">{item.display}</span>{/if}
+			<button class="swatch" class:off={item.display === 'hidden'} aria-label="{DISPLAY_LABELS[item.display]}. Click for {DISPLAY_LABELS[nextDisplay(item.display)].toLowerCase()}" title="{DISPLAY_LABELS[item.display]}. Click for {DISPLAY_LABELS[nextDisplay(item.display)].toLowerCase()}" onclick={() => library.cycleDisplay(item.id)}>
+				<Swatch color={library.colorOf(item)} dashed={item.dashed || item.id === library.eq.targetId} band={item.kind === 'bounds'} opacity={SWATCH_OPACITY[inMode ? item.display : 'hidden']} />
 			</button>
+			<button class="item" class:off={item.display === 'hidden'} onclick={(event) => toggleSettings(item.id, event)}>
+				<span class="name">{item.name}</span>
+				{#if !inMode}<span class="quiet">{KIND_NOUNS[library.kindOf(item)!]}</span>{/if}
+			</button>
+			<button class="bare-icon tool" aria-label="Download {item.name} as text" title="Download as .txt" onclick={() => download(item)}><Icon name="download" size={14} /></button>
 			<button class="bare-icon tool" aria-label="Settings for {item.name}" title="Settings" onclick={(event) => toggleSettings(item.id, event)}><Icon name="sliders" size={14} /></button>
 			<button class="bare-icon tool" aria-label="Remove {item.name}" title="Remove {item.name}" onclick={() => library.remove(item.id)}><Icon name="close" size={13} /></button>
 		</div>
@@ -127,6 +144,20 @@
 	.curve .item {
 		flex: 1;
 		min-width: 0;
+		padding-left: 0;
+	}
+	/* The swatch is its own button, so a click on the line changes how it's drawn. */
+	.swatch {
+		display: flex;
+		align-items: center;
+		align-self: stretch;
+		padding: 0 4px 0 8px;
+		border: 0;
+		border-radius: 4px 0 0 4px;
+		background: none;
+	}
+	.off {
+		color: var(--text-off);
 	}
 	.curve:hover,
 	.open,
@@ -155,9 +186,6 @@
 	/* Another mode's curve stays listed, faded, since it's still in the project. */
 	.out-of-mode .item {
 		color: var(--text-off);
-	}
-	.out-of-mode :global(svg) {
-		opacity: 0.35;
 	}
 	.add {
 		color: var(--text-quiet);

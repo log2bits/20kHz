@@ -77,14 +77,6 @@
 				<div class="actions"><button class="text-button" onclick={takeOut}>Take this step out</button></div>
 			</section>
 		{:else if item}
-			{#if item.kind === 'expression'}
-				<section>
-					<label class="expression">
-						<span>Expression</span>
-						<input class="numbers" value={item.expression} spellcheck="false" onchange={(event) => library.change(item.id, { expression: event.currentTarget.value })} />
-					</label>
-				</section>
-			{/if}
 			<section class="curve"><CurvePopover {item} {library} {sources} {compensations} /></section>
 		{:else if node.kind === 'graph'}
 			<section>
@@ -186,20 +178,6 @@
 	}
 	.actions .main-button {
 		margin-left: 8px;
-	}
-	.expression {
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-		color: var(--text-quiet);
-	}
-	.expression input {
-		height: 30px;
-		padding: 0 8px;
-		background: var(--field);
-		border: 1px solid var(--line-strong);
-		border-radius: var(--radius-control);
-		color: var(--text-main);
 	}
 	.graph-row,
 	.output {

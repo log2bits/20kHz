@@ -53,6 +53,16 @@ function errorText(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }
 
+/** The curve halfway between bounds, in dB, on the upper curve's frequencies, with their DF. */
+function middleOf({ upper, lower, df, dfStatus }: Pick<NewItem & { kind: 'bounds' }, 'upper' | 'lower' | 'df' | 'dfStatus'>, name: string): NewItem & { kind: 'curve' } {
+	const { frequencies } = upper.curve;
+	const lowerValues = resample(lower.curve.frequencies, lower.curve.values, frequencies);
+	const values = upper.curve.values.map((value, index) => (value + lowerValues[index]) / 2);
+	const note = 'Halfway between the upper and lower bounds';
+	const curve = { ...upper.curve, frequencies: [...frequencies], values, meta: { ...upper.curve.meta, name }, history: [note] };
+	return { kind: 'curve', name, source: { curve, note, warnings: [] }, ...(df !== undefined && { df }), ...(dfStatus !== undefined && { dfStatus }) };
+}
+
 export class Sources {
 	/** Everything the search can find besides database products. */
 	catalog = $state.raw<CatalogEntry[]>([]);
@@ -137,7 +147,7 @@ export class Sources {
 	showPreferenceBounds(category: ProductCategory | null): void {
 		const previous = this.preferenceBoundsId;
 		const bounds = category && this.database.targets.find((target) => target.kind === 'bounds' && target.category === category);
-		const entry = bounds ? this.searchEntries.find((each) => each.databaseTarget === bounds.target) : undefined;
+		const entry = bounds ? this.searchEntries.find((each) => each.kind === 'bounds' && each.databaseTarget === bounds.target) : undefined;
 		this.preferenceBoundsId = entry?.id ?? null;
 		if (previous === this.preferenceBoundsId) return;
 		const shown = this.library.items.find((item) => previous !== null && item.catalogId === previous);
@@ -148,7 +158,7 @@ export class Sources {
 	/** Puts the preference bounds for `category` on the graph, unless they're on it already. */
 	addPreferenceBounds(category: ProductCategory): void {
 		const bounds = this.database.targets.find((target) => target.kind === 'bounds' && target.category === category);
-		const entry = bounds && this.searchEntries.find((each) => each.databaseTarget === bounds.target);
+		const entry = bounds && this.searchEntries.find((each) => each.kind === 'bounds' && each.databaseTarget === bounds.target);
 		if (entry && !this.library.isAdded(entry.id)) void this.addEntry(entry);
 	}
 
@@ -266,7 +276,8 @@ export class Sources {
 				const target = this.database.targets.find((target) => target.target === entry.databaseTarget);
 				const dfOrNone = df ?? NO_COMPENSATION;
 				const fromDatabase = { ...fromEntry, df: dfOrNone, dfStatus: target ? { ...targetDfStatus(target), df: dfOrNone } : null };
-				if (entry.kind === 'bounds') add({ ...fromDatabase, kind: 'bounds', ...this.boundsOnRig(loaded, df) });
+				if (entry.boundsMiddle) add({ ...fromDatabase, ...middleOf(this.boundsOnRig(loaded, df), entry.name) });
+				else if (entry.kind === 'bounds') add({ ...fromDatabase, kind: 'bounds', ...this.boundsOnRig(loaded, df) });
 				else add({ ...fromDatabase, kind: 'curve', source: loaded[0] });
 			} else if (entry.kind === 'bounds') {
 				const [upper, lower] = await Promise.all([fetchCurve([entry.upper!]), fetchCurve([entry.lower!])]);

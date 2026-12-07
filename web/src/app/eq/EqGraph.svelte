@@ -65,7 +65,7 @@
 <style>
 	.eq-graph {
 		position: relative;
-		flex: 0 1 auto;
+		flex: 1 1 0;
 		min-height: 0;
 		display: flex;
 		flex-direction: column;
