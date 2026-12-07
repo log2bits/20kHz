@@ -61,8 +61,8 @@
 		handles?: Handle[];
 		selectedSlot?: number | null;
 		yDomain: [number, number];
-		/** Names the frequency regions in a strip over the plot, like Bass and Presence. */
-		showBandNames?: boolean;
+		/** Names the frequency regions, like Bass and Presence, in a strip above or below the plot. */
+		regionNames?: 'above' | 'below' | null;
 		/** The plot area's width over its height. The graph is as tall as this shape needs at its
 		 *  width, and only narrows if its container squeezes it shorter. */
 		aspectRatio: number;
@@ -91,7 +91,7 @@
 		handles = [],
 		selectedSlot = null,
 		yDomain,
-		showBandNames = false,
+		regionNames = null,
 		aspectRatio,
 		handlePopover,
 		onHandleDrag,
@@ -124,8 +124,11 @@
 	/** Rough width of one character of the axis numbers, to keep neighbors from overlapping. */
 	const AXIS_CHARACTER_PX = 7;
 	const AXIS_LABEL_GAP_PX = 6;
-	const BAND_NAMES_ROW = 18;
-	const BAND_NAMES_GAP = 4;
+	const REGION_ROW = 20;
+	const REGION_GAP = 4;
+	/** Every other region is shaded lighter, so neighbors read apart. */
+	const REGION_FILLS = [0.45, 0.8];
+	const HOVERED_REGION_FILL = 'color-mix(in srgb, var(--text) 15%, transparent)';
 	const BAND_OPACITY = 0.2;
 	const BAND_OUTLINE_OPACITY = 0.5;
 	const BAND_OUTLINE_WIDTH = 1;
@@ -185,19 +188,21 @@
 	/** Pointer minus handle position at the grab, so a handle grabbed off-center doesn't jump. */
 	let grabOffset: [number, number] = [0, 0];
 
-	/** The region strip sits over the plot, so the plot starts lower. */
-	const plotTop = $derived(MARGIN.top + (showBandNames ? BAND_NAMES_ROW + BAND_NAMES_GAP : 0));
+	/** Room the region strip takes above or below the plot. */
+	const regionSpace = REGION_ROW + REGION_GAP;
+	const plotTop = $derived(MARGIN.top + (regionNames === 'above' ? regionSpace : 0));
+	const bottomSpace = $derived(MARGIN.bottom + (regionNames === 'below' ? regionSpace : 0));
 	const plotWidth = $derived.by(() => {
 		const byWidth = availableWidth - MARGIN.left - MARGIN.right;
-		const byHeight = (availableHeight - plotTop - MARGIN.bottom) * aspectRatio;
+		const byHeight = (availableHeight - plotTop - bottomSpace) * aspectRatio;
 		return Math.max(MIN_PLOT_WIDTH, Math.floor(Math.min(byWidth, byHeight)));
 	});
 	const plotHeight = $derived(Math.round(plotWidth / aspectRatio));
 	const width = $derived(plotWidth + MARGIN.left + MARGIN.right);
-	const svgHeight = $derived(plotTop + plotHeight + MARGIN.bottom);
+	const svgHeight = $derived(plotTop + plotHeight + bottomSpace);
 	/** The height the plot's shape asks for at the graph's full width, in CSS so it needs no measuring. */
 	const roomHeight = $derived(
-		`calc((100cqw - ${MARGIN.left + MARGIN.right}px) / ${aspectRatio} + ${plotTop + MARGIN.bottom + ROUNDING_SLACK_PX}px)`,
+		`calc((100cqw - ${MARGIN.left + MARGIN.right}px) / ${aspectRatio} + ${plotTop + bottomSpace + ROUNDING_SLACK_PX}px)`,
 	);
 	const edgeFadeShare = $derived(Math.min(0.5, EDGE_FADE_PX / plotWidth));
 	const x = $derived(frequencyScale(plotWidth));
@@ -295,14 +300,18 @@
 			});
 	}
 	/** Every region gets its stretch of the strip. Its name shows when it fits. */
-	const bandNames = $derived(
+	const hoveredFrequency = $derived(hoverIndex === null ? null : frequencies[hoverIndex]);
+	const regions = $derived(
 		FREQUENCY_REGIONS.map((region) => {
 			const left = x(region.from);
 			const right = x(region.to);
-			const fits = right - left >= region.name.length * MIN_PX_PER_CHARACTER;
-			return { name: fits ? region.name : '', left, width: right - left, center: (left + right) / 2 };
+			const fits = (name: string) => right - left >= name.length * MIN_PX_PER_CHARACTER;
+			const hovered = hoveredFrequency !== null && hoveredFrequency >= region.from && hoveredFrequency < region.to;
+			const name = [region.name, region.short].find(fits) ?? '';
+			return { name, left, width: right - left, center: (left + right) / 2, hovered };
 		}),
 	);
+	const regionTop = $derived(regionNames === 'above' ? MARGIN.top : plotTop + plotHeight + REGION_GAP);
 	const visibleSeries = $derived(series.filter((s) => !s.hidden));
 	/** Set on each element rather than in CSS, so a saved image draws them the same. */
 	const outlineWidth = (picked: boolean) => (picked ? PICKED_FILTER_OUTLINE_WIDTH : FILTER_OUTLINE_WIDTH);
@@ -461,12 +470,27 @@
 				<stop offset="1" style:stop-color="var(--grid)" stop-opacity="0" />
 			</linearGradient>
 		</defs>
-		{#if showBandNames}
-			<g class="regions" transform="translate({MARGIN.left},{MARGIN.top})" pointer-events="none">
-				{#each bandNames as region, index (region.left)}
-					<rect x={region.left} width={Math.max(region.width - 1, 0)} height={BAND_NAMES_ROW} style:fill="var(--grid)" fill-opacity={index % 2 === 0 ? 0.5 : 1} />
+		{#if regionNames}
+			<g class="regions" transform="translate({MARGIN.left},{regionTop})" pointer-events="none">
+				{#each regions as region, index (region.left)}
+					<rect
+						x={region.left}
+						width={Math.max(region.width - 1, 0)}
+						height={REGION_ROW}
+						style:fill={region.hovered ? HOVERED_REGION_FILL : 'var(--grid)'}
+						fill-opacity={region.hovered ? 1 : REGION_FILLS[index % REGION_FILLS.length]}
+					/>
 					{#if region.name}
-						<text x={region.center} y={BAND_NAMES_ROW / 2} dy="0.35em" text-anchor="middle" style:fill="var(--muted)" font-size="10" letter-spacing="0.08em">{region.name.toUpperCase()}</text>
+						<text
+							x={region.center}
+							y={REGION_ROW / 2}
+							dy="0.35em"
+							text-anchor="middle"
+							style:fill={region.hovered ? 'var(--text)' : 'var(--muted)'}
+							font-size="10"
+							font-weight="500"
+							letter-spacing="0.1em">{region.name.toUpperCase()}</text
+						>
 					{/if}
 				{/each}
 			</g>

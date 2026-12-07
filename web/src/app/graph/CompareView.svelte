@@ -45,6 +45,7 @@
 		bands={scene.bands}
 		yDomain={domain.current}
 		aspectRatio={PLOT_ASPECT_RATIO}
+		regionNames="below"
 		pickedId={library.selectedId}
 		onPick={(id) => (library.selectedId = library.find(id) ? id : null)}
 	/>

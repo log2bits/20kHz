@@ -250,7 +250,7 @@
 			{handles}
 			selectedSlot={studio.selectedSlot}
 			yDomain={mainDomain.current}
-			showBandNames
+			regionNames="above"
 			aspectRatio={PLOT_ASPECT_RATIO}
 			handlePopover={eqMode ? filterPopover : undefined}
 			bind:plotElement={mainPlot}
