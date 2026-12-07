@@ -433,7 +433,6 @@ fn print_kind_votes(grouped: &grouping::Grouped) {
 		let how = match model.settled {
 			kinds::Settled::Corrected => "corrected by hand",
 			kinds::Settled::Seeded => "in the checked seed",
-			kinds::Settled::Model { .. } => "filed by no site, so the kind model decided",
 			kinds::Settled::Agreed { sites: 1 } => "filed by one site",
 			kinds::Settled::Agreed { .. } => "agreed on by several sites",
 			kinds::Settled::Outvoted { .. } => "outvoted a disagreeing site",
@@ -442,8 +441,7 @@ fn print_kind_votes(grouped: &grouping::Grouped) {
 		};
 		*tally.entry(how).or_default() += 1;
 	}
-	let earbuds = votes.models.iter().filter(|model| model.kind == kinds::Kind::Earbuds).count();
-	eprintln!("Kinds of {} models, {earbuds} of them earbuds: {tally:?}", votes.models.len());
+	eprintln!("Kinds of {} models: {tally:?}", votes.models.len());
 	for (index, model) in votes.models.iter().enumerate() {
 		if let kinds::Settled::Outvoted { sites, against } | kinds::Settled::Tied { sites: sites @ against } = model.settled {
 			eprintln!("  {} ({}): {:?}, {sites} sites to {against}", grouped.family_names[index], grouped.family_keys[index], model.kind);
@@ -454,11 +452,6 @@ fn print_kind_votes(grouped: &grouping::Grouped) {
 		.map(|index| format!("{} ({})", grouped.family_names[index], grouped.family_keys[index]))
 		.collect();
 	eprintln!("  Filed by no site, so taken for in-ears: {}", unlabeled.join(", "));
-	let unchecked_earbuds: Vec<String> = (0..votes.models.len())
-		.filter(|&index| votes.models[index].kind == kinds::Kind::Earbuds && !matches!(votes.models[index].settled, kinds::Settled::Seeded | kinds::Settled::Corrected))
-		.map(|index| format!("{} ({})", grouped.family_names[index], grouped.family_keys[index]))
-		.collect();
-	eprintln!("  Earbuds by the sites' say alone, for checking into the seed: {}", unchecked_earbuds.join(", "));
 	if !votes.unused_corrections.is_empty() {
 		eprintln!("  Kind corrections for models the pack never saw: {}", votes.unused_corrections.join(", "));
 	}
@@ -506,7 +499,7 @@ fn print_kind_model(grouped: &grouping::Grouped) {
 		.filter_map(|model| {
 			let in_ear_share = kind_model::in_ear_share(&check.kind_shares[model]?);
 			let kind = grouped.kind_votes.models[model];
-			let own_share = if kind.kind.category() == Category::Iem { in_ear_share } else { 1.0 - in_ear_share };
+			let own_share = if kind.kind == Category::Iem { in_ear_share } else { 1.0 - in_ear_share };
 			(own_share < 0.5 && !matches!(kind.settled, kinds::Settled::Corrected | kinds::Settled::Seeded)).then_some((model, own_share))
 		})
 		.collect();

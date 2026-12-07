@@ -1,13 +1,15 @@
-//! Tells headphones, sealed in-ears and earbuds apart by a curve's shape. It learns only from
+//! Tells headphones and in-ears apart by a curve's shape. It learns only from
 //! models in the seed, whose kind was checked outside the measurement sites, and is scored on
 //! sites it never saw.
 
 use std::collections::HashMap;
 
+use eq_db::catalog::Category;
+
 use eq_db::df_guess::{average_probabilities, inputs, Network};
 use rayon::prelude::*;
 
-use crate::kinds::{Kind, MODEL_SURE_SHARE};
+use crate::kinds::MODEL_SURE_SHARE;
 use crate::network_fit::{self, Sample};
 
 const SEED: u64 = 0x00c1_a551;
@@ -16,7 +18,7 @@ const NETWORKS: u64 = 5;
 const HELD_OUT_NETWORKS: u64 = 2;
 const FOLDS: usize = 5;
 /// Classes in the order the networks give them.
-pub const KINDS: [Kind; 3] = [Kind::Headphones, Kind::Iem, Kind::Earbuds];
+pub const KINDS: [Category; 2] = [Category::Headphones, Category::Iem];
 const CLASSES: usize = KINDS.len();
 /// Seed models the held-out networks give less than this share of their own kind are listed.
 pub const SEED_DOUBT_SHARE: f32 = 0.2;
@@ -42,16 +44,15 @@ impl KindModel {
 }
 
 fn to_shares(probabilities: &[f32]) -> KindShares {
-	[probabilities[0], probabilities[1], probabilities[2]]
+	std::array::from_fn(|class| probabilities[class])
 }
 
-pub fn class_of(kind: Kind) -> usize {
+pub fn class_of(kind: Category) -> usize {
 	KINDS.iter().position(|each| *each == kind).expect("every kind has a class")
 }
 
-/// The share a model's curves give in-ears and earbuds together, the catalog's in-ear kind.
 pub fn in_ear_share(shares: &KindShares) -> f32 {
-	shares[class_of(Kind::Iem)] + shares[class_of(Kind::Earbuds)]
+	shares[class_of(Category::Iem)]
 }
 
 pub struct Trained {
@@ -77,7 +78,7 @@ pub struct Report {
 }
 
 /// `seed` gives each model's checked kind, by `Curve::model`.
-pub fn train(curves: &[Curve], seed: &[Option<Kind>]) -> Option<Trained> {
+pub fn train(curves: &[Curve], seed: &[Option<Category>]) -> Option<Trained> {
 	let seeded: Vec<usize> = (0..curves.len()).filter(|&index| seed[curves[index].model].is_some()).collect();
 	let seed_class = |model: usize| class_of(seed[model].expect("seeded"));
 	let mut curves_per_model: HashMap<usize, usize> = HashMap::new();
@@ -89,15 +90,14 @@ pub fn train(curves: &[Curve], seed: &[Option<Kind>]) -> Option<Trained> {
 	}
 	let input_rows: Vec<Vec<f32>> = seeded.par_iter().map(|&index| inputs(curves[index].curve)).collect();
 	// Headphones and in-ears count the same, and within each every model the same, however many
-	// curves it has. Earbuds share the in-ear side by model count, since the seed has few.
-	let models_on_side = |class: usize| if KINDS[class] == Kind::Headphones { models_per_class[class] } else { models_per_class[class_of(Kind::Iem)] + models_per_class[class_of(Kind::Earbuds)] };
+	// curves it has.
 	let samples: Vec<Sample> = seeded
 		.iter()
 		.zip(&input_rows)
 		.map(|(&index, row)| {
 			let model = curves[index].model;
 			let class = seed_class(model);
-			let weight = 1.0 / (curves_per_model[&model] * models_on_side(class)) as f32;
+			let weight = 1.0 / (curves_per_model[&model] * models_per_class[class]) as f32;
 			Sample { inputs: row, class, weight }
 		})
 		.collect();
@@ -141,7 +141,7 @@ fn fit_networks(samples: &[Sample], count: u64, offset: u64) -> Vec<Network> {
 	(0..count).map(|network| network_fit::fit(samples, CLASSES, SEED + offset * NETWORKS + network)).collect()
 }
 
-fn report(curves: &[Curve], seed: &[Option<Kind>], seeded: &[usize], held_out: &[Option<KindShares>], models_per_class: [usize; CLASSES]) -> Report {
+fn report(curves: &[Curve], seed: &[Option<Category>], seeded: &[usize], held_out: &[Option<KindShares>], models_per_class: [usize; CLASSES]) -> Report {
 	let class_of_model = |model: usize| class_of(seed[model].expect("seeded"));
 	let mut curves_right = [0usize; CLASSES];
 	let mut seed_curves = [0usize; CLASSES];
@@ -161,14 +161,14 @@ fn report(curves: &[Curve], seed: &[Option<Kind>], seeded: &[usize], held_out: &
 		let in_ear = in_ear_share(&shares);
 		if in_ear.max(1.0 - in_ear) >= MODEL_SURE_SHARE {
 			sure_models += 1;
-			sure_right += usize::from((in_ear >= 0.5) == (KINDS[class] != Kind::Headphones));
+			sure_right += usize::from((in_ear >= 0.5) == (KINDS[class] == Category::Iem));
 		}
 		if shares[class] < SEED_DOUBT_SHARE {
 			doubted.push((model, shares[class]));
 		}
 	}
 	doubted.sort_by(|a, b| a.1.total_cmp(&b.1));
-	let share = |right: [usize; CLASSES], total: [usize; CLASSES]| [0, 1, 2].map(|class| right[class] as f64 / total[class].max(1) as f64);
+	let share = |right: [usize; CLASSES], total: [usize; CLASSES]| std::array::from_fn(|class| right[class] as f64 / total[class].max(1) as f64);
 	Report {
 		seed_models: models_per_class,
 		seed_curves,
@@ -191,7 +191,7 @@ mod tests {
 	use eq_db::grid::GRID_POINTS;
 
 	/// Each kind gets a strong peak in its own place, with plenty of noise.
-	fn curve(kind: Kind, random: &mut Random) -> Vec<f32> {
+	fn curve(kind: Category, random: &mut Random) -> Vec<f32> {
 		let peak = GRID_POINTS * (2 + class_of(kind)) / 5;
 		(0..GRID_POINTS).map(|index| 10.0 * (-((index as f32 - peak as f32) / 20.0).powi(2)).exp() + 2.0 * random.normal()).collect()
 	}
@@ -209,14 +209,14 @@ mod tests {
 			}
 		}
 		// Model 60 is filed as headphones but measures like an in-ear.
-		seed.push(Some(Kind::Headphones));
+		seed.push(Some(Category::Headphones));
 		for site in 0..5 {
-			rows.push((60, site, curve(Kind::Iem, &mut random)));
+			rows.push((60, site, curve(Category::Iem, &mut random)));
 		}
 		let curves: Vec<Curve> = rows.iter().map(|(model, site, curve)| Curve { model: *model, site: *site, curve }).collect();
 		let trained = train(&curves, &seed).expect("every kind is seeded");
 		assert!(trained.report.models_right.iter().all(|&share| share > 0.95), "{:?}", trained.report.models_right);
 		assert_eq!(trained.report.doubted.first().map(|(model, _)| *model), Some(60));
-		assert_eq!(highest(&trained.model.shares(&curve(Kind::Earbuds, &mut random))), class_of(Kind::Earbuds));
+		assert_eq!(highest(&trained.model.shares(&curve(Category::Iem, &mut random))), class_of(Category::Iem));
 	}
 }

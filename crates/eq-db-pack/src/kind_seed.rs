@@ -6,14 +6,13 @@ use std::path::Path;
 
 use serde::Deserialize;
 
-use crate::kinds::Kind;
+use eq_db::catalog::Category;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum SeedKind {
 	Headphones,
 	InEar,
-	Earbuds,
 	/// Checked but not settled, so it stays out of the seed even under a brand rule.
 	Skip,
 }
@@ -48,13 +47,12 @@ impl Seed {
 	}
 
 	/// The checked kind of each model, None when no rule covers it or the rule skips it.
-	pub fn kinds(&self, model_keys: &[String]) -> Vec<Option<Kind>> {
+	pub fn kinds(&self, model_keys: &[String]) -> Vec<Option<Category>> {
 		model_keys
 			.iter()
 			.map(|key| match self.rule_for(key)?.kind {
-				SeedKind::Headphones => Some(Kind::Headphones),
-				SeedKind::InEar => Some(Kind::Iem),
-				SeedKind::Earbuds => Some(Kind::Earbuds),
+				SeedKind::Headphones => Some(Category::Headphones),
+				SeedKind::InEar => Some(Category::Iem),
 				SeedKind::Skip => None,
 			})
 			.collect()
@@ -91,7 +89,7 @@ mod tests {
 			.into();
 		assert_eq!(
 			seed.kinds(&keys),
-			vec![Some(Kind::Iem), None, Some(Kind::Iem), Some(Kind::Headphones), Some(Kind::Headphones), None, None]
+			vec![Some(Category::Iem), None, Some(Category::Iem), Some(Category::Headphones), Some(Category::Headphones), None, None]
 		);
 		assert!(seed.unused_rules(&keys).is_empty());
 	}
