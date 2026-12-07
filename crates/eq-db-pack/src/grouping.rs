@@ -217,6 +217,7 @@ pub fn group(
 	let mut measurements = Measurements::default();
 	let mut catalog_sites: Vec<Site> = Vec::new();
 	let mut site_folders: Vec<String> = Vec::new();
+	let mut rig_named_site_wide: Vec<bool> = Vec::new();
 	let mut rigs: Vec<Rig> = Vec::new();
 	let mut measurers: Vec<String> = Vec::new();
 	let mut brand_list: Vec<String> = Vec::new();
@@ -239,6 +240,7 @@ pub fn group(
 		let site = ids.site.id(format!("{}|{}", entry.site_key.0, entry.site_key.1), || {
 			catalog_sites.push(site_entry(record, sites));
 			site_folders.push(record.folder.clone());
+			rig_named_site_wide.push(site_info.get(&(record.source.as_str(), record.folder.as_str())).is_some_and(|info| info.rig_named_site_wide()));
 		});
 		kind_labels.push(kinds::Label { model: family, site, source: &record.source, kind: entry.kind });
 		let rig = ids.rig.id(record.rig.clone(), || rigs.push(Rig { id: record.rig.clone(), label: record.rig_label.clone() }));
@@ -346,7 +348,7 @@ pub fn group(
 	let held_out = df_training::held_out_guesses(&measured, &stated_df, &fields.curves, &training_targets);
 	let trust = held_out
 		.as_ref()
-		.map(|held_out| label_trust::check(&measured, &measurements.product, &order, &stated_df, &fields.curves, held_out));
+		.map(|held_out| label_trust::check(&measured, &measurements.product, &order, &stated_df, &fields.curves, held_out, &rig_named_site_wide));
 	let mut training_df = trust.as_ref().map_or(stated_df.clone(), |trust| trust.training_df.clone());
 	for (((df, &rig), entry), &earbuds) in training_df.iter_mut().zip(&measurements.rig).zip(&measured).zip(&is_earbuds) {
 		if earbuds || !diffuse_fields::teaches_guesser(&rigs[rig as usize].id, entry.category) {
@@ -841,7 +843,7 @@ mod tests {
 
 	#[test]
 	fn a_site_naming_a_rig_takes_its_kind_from_the_folder() {
-		let info = |folder: &str, category: &str| SiteInfo { source: "site".into(), folder: folder.into(), base: None, category: Some(category.into()) };
+		let info = |folder: &str, category: &str| SiteInfo { source: "site".into(), folder: folder.into(), base: None, category: Some(category.into()), rig_source: None, rig_marker: None };
 		let kind = |folder: &str, category: &str| site_kind("site", folder, Some(&info(folder, category)));
 		assert_eq!(kind("/headphones/", "5128"), Some(Kind::Headphones));
 		assert_eq!(kind("/iem/5128/", "5128"), Some(Kind::Iem));

@@ -45,6 +45,21 @@ pub struct SiteInfo {
 	pub folder: String,
 	pub base: Option<String>,
 	pub category: Option<String>,
+	/// Which of the site's own words named its rig, like its rig description. None when no
+	/// words did, as on AutoEQ, where each model's rig is listed on its own.
+	#[serde(rename = "rigSource", default)]
+	pub rig_source: Option<String>,
+	/// Set when the site marks which curves come from which rig, so each curve's rig is its own.
+	#[serde(rename = "rigMarker", default)]
+	pub rig_marker: Option<serde_json::Value>,
+}
+
+impl SiteInfo {
+	/// Whether one rig was named for all the site's curves, which may be the rig it has now
+	/// rather than the one each curve came off.
+	pub fn rig_named_site_wide(&self) -> bool {
+		self.rig_source.is_some() && self.rig_marker.is_none()
+	}
 }
 
 #[derive(Debug, Clone, Deserialize)]

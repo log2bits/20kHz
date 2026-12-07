@@ -9,6 +9,10 @@
 //!   products, against every other DF stated for that kind of headphone. This one doesn't
 //!   lean on the guesser at all.
 //!
+//! A site that names one rig for all its curves may be naming the rig it has now. When its
+//! curves have no dates to split runs by, it needs stronger proof. Either the second check
+//! passes on enough shared products, or the held-out networks all but agree with its label.
+//!
 //! A run that fails either is left out of training but keeps its stated DF in the database,
 //! unless the same site has a run that passes and this one clearly looks like another DF,
 //! which is a rig change. Within a run that passes, a curve the held-out networks are all but
@@ -27,6 +31,9 @@ use crate::segments::{self, Member, Segment};
 
 /// A run's average held-out guess has to give its stated DF at least this.
 const MIN_RUN_AGREEMENT: f32 = 0.5;
+/// What a run needs from the held-out guess, in place of the fit, when its site names one rig
+/// for every curve and they have no dates.
+const SITE_WIDE_MIN_AGREEMENT: f32 = 0.9;
 /// A curve whose held-out guess is this sure of another output is left out of training.
 /// Held out, guesses this sure are right 99% of the time.
 const CONFIDENT_DISSENT: f32 = 0.97;
@@ -71,6 +78,7 @@ pub fn check(
 	stated_df: &[Option<u32>],
 	df_curves: &[Vec<f32>],
 	held_out: &HeldOutGuesses,
+	rig_named_site_wide: &[bool],
 ) -> Trust {
 	let members: Vec<Member> = measured
 		.iter()
@@ -97,7 +105,11 @@ pub fn check(
 			let agreement = segment.vote[own_output];
 			let looks_like = held_out.outputs[segments::likeliest(&segment.vote)];
 			let fit = fit(&segment, df, measured, &references, df_curves, &candidates[&segment.category]);
-			let fits = fit.as_ref().is_none_or(|fit| fit.shared_curves < MIN_FIT_CURVES || fit.own_db - fit.best_db <= FIT_MARGIN_DB);
+			let must_fit = segment.span.is_none() && rig_named_site_wide[segment.site];
+			let fits = match &fit {
+				Some(fit) if fit.shared_curves >= MIN_FIT_CURVES => fit.own_db - fit.best_db <= FIT_MARGIN_DB,
+				_ => !must_fit || agreement >= SITE_WIDE_MIN_AGREEMENT,
+			};
 			let trusted = looks_like == held_out.outputs[own_output] && agreement >= MIN_RUN_AGREEMENT && fits;
 			Some(Check { segment, agreement, looks_like, fit, trusted })
 		})
