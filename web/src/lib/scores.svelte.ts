@@ -42,7 +42,7 @@ export class Scores {
 		const bounds = this.boundsFor(kind);
 		if (!bounds) return null;
 		const heard = averagedOverShifts(values, EAR_SHIFT_SD_STEPS[kind], EDGE_FIT_STEPS);
-		return preferenceScore(heard, bounds.upper, bounds.lower, DISPLAY_GRID);
+		return preferenceScore(heard, bounds.upper, bounds.lower, DISPLAY_GRID, kind);
 	}
 
 	private async score(product: ProductDetail): Promise<void> {

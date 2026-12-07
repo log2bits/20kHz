@@ -1,26 +1,29 @@
 // How well a curve fits preference bounds, from 0 to 100. At each frequency, how far the curve
 // sits from the middle of the bounds is counted in half-widths of the bounds there: 0 on the
 // middle, 1 on an edge. So the narrow parts, where listeners agree most, count for more. The
-// curve is shifted to the volume that fits best, since anyone can turn it up or down. The
-// Sennheiser HE 1 sets 100: it's the closest headphone in the database, and anything as close or
-// closer, like a curve on the exact middle, scores 100 too. In-ears are scored the same way.
+// curve is shifted to the volume that fits best, since anyone can turn it up or down. Each kind's
+// closest product in the database sets its 100, and anything as close or closer, like a curve on
+// the exact middle, scores 100 too. So a score compares products of one kind, not across kinds.
+
+import type { DeviceKind } from './types';
 
 /** Past these, measurements are too unreliable to judge by. */
 const LOWEST_HZ = 20;
 const HIGHEST_HZ = 16000;
 /** Where the bounds pinch tighter than this, a stray tenth of a dB would swamp the score. */
 const MIN_HALF_WIDTH_DB = 1;
-/** The HE 1's distance from the middle of the over-ear bounds, which scores 100. */
-const PERFECT_HALF_WIDTHS = 0.323;
+/** Each kind's closest product's distance from the middle of its bounds, which scores 100: the
+ *  Sennheiser HE 1 for over-ears and the CrinEar Reference CanJam NYC 2025 prototype for in-ears. */
+const PERFECT_HALF_WIDTHS: Record<DeviceKind, number> = { over_ear: 0.323, iem: 0.228 };
 /** An RMS this many half-widths from the middle scores 0. */
 const ZERO_SCORE_HALF_WIDTHS = 2;
 const PERFECT = 100;
 
 /** The score of `values` against bounds, all on `frequencies`, or null with nothing to judge. */
-export function preferenceScore(values: readonly number[], upper: readonly number[], lower: readonly number[], frequencies: readonly number[]): number | null {
+export function preferenceScore(values: readonly number[], upper: readonly number[], lower: readonly number[], frequencies: readonly number[], kind: DeviceKind): number | null {
 	const distance = distanceFromMiddle(values, upper, lower, frequencies);
 	if (distance === null) return null;
-	const share = (ZERO_SCORE_HALF_WIDTHS - distance) / (ZERO_SCORE_HALF_WIDTHS - PERFECT_HALF_WIDTHS);
+	const share = (ZERO_SCORE_HALF_WIDTHS - distance) / (ZERO_SCORE_HALF_WIDTHS - PERFECT_HALF_WIDTHS[kind]);
 	return Math.round(PERFECT * Math.min(1, Math.max(0, share)));
 }
 

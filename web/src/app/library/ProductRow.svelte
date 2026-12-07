@@ -40,7 +40,7 @@
 	});
 	const score = $derived(detail ? sources.scores.ofProduct(detail) : undefined);
 	const scoreTitle = $derived(
-		score === null ? 'No score: none of its measurements has a DF' : `Sound quality ${score} of 100: how close its average sits to the middle of the preference bounds, as most people hear it. The Sennheiser HE 1 scores 100.`,
+		score === null ? 'No score: none of its measurements has a DF' : `Sound quality ${score} of 100: how close its average sits to the middle of the preference bounds, as most people hear it. The closest of its kind scores 100.`,
 	);
 	const measurementsTitle = $derived(`${product.measurements} ${product.measurements === 1 ? 'measurement' : 'measurements'}`);
 	const variationsLabel = $derived(`${showVariations ? 'Hide' : 'Show'} ${variationCount} ${variationCount === 1 ? 'variation' : 'variations'}`);
