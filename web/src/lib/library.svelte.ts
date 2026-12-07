@@ -402,9 +402,10 @@ export class Library {
 	/** Adds an item with defaults for what it leaves out, and returns it. */
 	add(fields: NewItem): LibraryItem {
 		const tag = this.nextTag++;
+		const isBounds = fields.kind === 'bounds';
 		const item = {
-			display: 'solid',
-			dashed: false,
+			display: isBounds ? 'faint' : 'solid',
+			dashed: isBounds,
 			df: NO_COMPENSATION,
 			customDf: null,
 			convert: true,
