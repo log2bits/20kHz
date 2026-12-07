@@ -17,16 +17,8 @@ const LINE_WIDTH = 2.6;
 const TARGET_WIDTH = 2.2;
 const PREVIEW_AVERAGE = { color: 'var(--preview)', width: 2.75 };
 const PREVIEW_HAZE = { color: 'var(--preview)', opacity: 0.25 };
-/** Cells have dark gaps between them, so they can be brighter than a smooth haze. */
-const PREVIEW_CELLS = { color: 'var(--preview)', opacity: 0.7 };
-/** The lowest and highest curve around a bounded haze. */
-const PREVIEW_RANGE = { color: 'var(--preview)', width: 1, dashed: true, opacity: 0.6 };
-/** How the haze looks, while it's an experiment: curves counted into square cells, a density
- *  between lines at the lowest and highest curve, or a smooth density. ?haze=bounded and the
- *  like in the address picks one. */
-const HAZE_LOOKS = ['cells', 'bounded', 'smooth'] as const;
-const pickedLook = new URLSearchParams(location.search).get('haze');
-const HAZE_LOOK = HAZE_LOOKS.find((look) => look === pickedLook) ?? 'cells';
+/** The lowest and highest curve, edging the haze. */
+const PREVIEW_RANGE = { color: 'var(--preview)', width: 1, opacity: 0.6 };
 /** The graph shows at least this range, and grows in whole steps past it. */
 export const BASE_DOMAIN_DB: [number, number] = [-20, 20];
 const DOMAIN_STEP_DB = 5;
@@ -71,9 +63,6 @@ export function compareScene(library: Library, preview: ShownPreview | null): Sc
 		// A preview dims the rest down to faint, and a faint one already is.
 		const opacity = Math.min(opacityOf(item.display), backdropOpacity);
 		const color = library.colorOf(item);
-		if (drawn.spread && item.showSpread) {
-			bands.push({ id: `${item.id}-spread`, upper: relative(drawn.spread.upper), lower: relative(drawn.spread.lower), color, hidden, opacity, fitsRange: false });
-		}
 		if (drawn.upper && drawn.lower) {
 			bands.push({ id: item.id, label: item.name, upper: relative(drawn.upper), lower: relative(drawn.lower), color, hidden, opacity, hatchWidth: item.dashed ? LINE_WIDTH : 0, fitsRange: true });
 			continue;
@@ -86,9 +75,10 @@ export function compareScene(library: Library, preview: ShownPreview | null): Sc
 	return { series: [...series, ...shown.series], bands, hazes: shown.hazes };
 }
 
-/** A preview as a haze of its curves, bright where they bunch up, with the measurement under
- *  the pointer drawn over it. One curve on its own is drawn as a line, since adding it puts just
- *  that on the graph. */
+/** A preview as a haze of its curves, bright where they bunch up, edged by the lowest and
+ *  highest of them, with their average down the middle. The measurement under the pointer
+ *  takes the average's place. One curve on its own is drawn as a line, since adding it puts
+ *  just that on the graph. */
 function previewScene(
 	{ name, curves, highlighted, measurers }: ShownPreview,
 	reference: number[] | null,
@@ -100,27 +90,23 @@ function previewScene(
 		const lone = curves.measurements[0];
 		return { series: [lone ? line(lone) : { id: 'preview-lone', label: name, values: relative(curves.curves[0]), ...PREVIEW_AVERAGE }], hazes: [] };
 	}
-	const picked = curves.measurements.find(({ measurement }) => measurement === highlighted);
-	const pickedLine = picked ? [line(picked)] : [];
-	if (HAZE_LOOK === 'cells') return { series: pickedLine, hazes: [{ id: 'preview-haze', kind: 'cells', curves: curves.curves.map(relative), ...PREVIEW_CELLS }] };
-	const bounded = HAZE_LOOK === 'bounded';
-	const haze: Haze = { id: 'preview-haze', kind: 'density', density: densityAgainst(curves.curves, reference, relative, bounded), ...PREVIEW_HAZE };
-	if (!bounded) return { series: pickedLine, hazes: [haze] };
 	const range = rangeOf(curves.curves.map(relative));
-	const edges: SceneSeries[] = [
+	const picked = curves.measurements.find(({ measurement }) => measurement === highlighted);
+	const series: SceneSeries[] = [
 		{ id: 'preview-highest', label: `${name}, highest`, values: range.upper, ...PREVIEW_RANGE, fitsRange: false },
 		{ id: 'preview-lowest', label: `${name}, lowest`, values: range.lower, ...PREVIEW_RANGE, fitsRange: false },
+		picked ? line(picked) : { id: 'preview-average', label: `${name} average`, values: relative(curves.average), ...PREVIEW_AVERAGE },
 	];
-	return { series: [...edges, ...pickedLine], hazes: [haze] };
+	return { series, hazes: [{ id: 'preview-haze', density: densityAgainst(curves.curves, reference, relative), ...PREVIEW_HAZE }] };
 }
 
 /** The last density made, since the scene is rebuilt on every change and a brand's takes a
  *  moment. It's kept for the same curves against the same reference. */
 let lastDensity: { curves: number[][]; reference: number[] | null; density: Density } | null = null;
 
-function densityAgainst(curves: number[][], reference: number[] | null, relative: (values: number[]) => number[], clipToRange: boolean): Density {
+function densityAgainst(curves: number[][], reference: number[] | null, relative: (values: number[]) => number[]): Density {
 	if (lastDensity?.curves === curves && lastDensity.reference === reference) return lastDensity.density;
-	lastDensity = { curves, reference, density: densityOf(curves.map(relative), clipToRange) };
+	lastDensity = { curves, reference, density: densityOf(curves.map(relative)) };
 	return lastDensity.density;
 }
 

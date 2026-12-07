@@ -1,5 +1,5 @@
-// Averages of database curves: a product's measurements, or a brand's products, as one line
-// with the band they span around it. Each curve has its DF taken off, converted to the 5128
+// Averages of database curves: a product's measurements, or a brand's products, as one line.
+// Each curve has its DF taken off, converted to the 5128
 // when that's on, and is leveled first, so rigs and loudness line up.
 
 import { averageCurves } from './core';
@@ -8,13 +8,7 @@ import { productName, withDf, type MeasurementDb, type MeasurementInfo, type Pro
 import { DEFAULT_SMOOTHING, NO_COMPENSATION, type AverageOf, type Library, type NewItem } from './library.svelte';
 import type { LoadedCurve } from './loading';
 import { plural } from './numberText';
-import { rangeOf } from './spread';
 import type { Curve, CurveMeta, DeviceKind } from './types';
-
-/** What an average's band shows, in a sentence. */
-export function spreadText(average: AverageOf): string {
-	return `The band runs from its lowest ${average.products === null ? 'measurement' : 'product'} to its highest`;
-}
 
 /** One measurement on the display grid, DF off and leveled, with what it came from. */
 interface Leveled {
@@ -30,6 +24,7 @@ export interface AveragePreview {
 	measurements: { measurement: number; values: number[] }[];
 	/** A product's measurements or a brand's products, on the display grid and smoothed. */
 	curves: number[][];
+	average: number[];
 	/** How many curves there are, like "28 measurements" or "140 products". */
 	of: string;
 }
@@ -68,14 +63,14 @@ export class Averages {
 		return this.kept(`product-${product.product}`, async () => {
 			const curves = await this.leveled(withDf(product.measurement_list), productName(product));
 			const values = curves.map((curve) => smoothed(curve.values));
-			return { measurements: curves.map(({ info }, index) => ({ measurement: info.measurement, values: values[index] })), curves: values, of: plural(curves.length, 'measurement') };
+			return { measurements: curves.map(({ info }, index) => ({ measurement: info.measurement, values: values[index] })), curves: values, average: averageOf(values), of: plural(curves.length, 'measurement') };
 		});
 	}
 
 	async brandPreview(brand: string, kind: DeviceKind): Promise<AveragePreview> {
 		return this.kept(`brand-${kind}-${brand}`, async () => {
 			const productAverages = (await this.brandGroups(brand, kind)).map((group) => smoothed(averageOf(group.map((curve) => curve.values))));
-			return { measurements: [], curves: productAverages, of: plural(productAverages.length, 'product') };
+			return { measurements: [], curves: productAverages, average: averageOf(productAverages), of: plural(productAverages.length, 'product') };
 		});
 	}
 
@@ -113,8 +108,8 @@ export class Averages {
 		return shift(compensated, -levelOf(compensated));
 	}
 
-	/** One line from groups of curves: each group averaged, then the groups, with the band the
-	 *  group averages span. For a product each group is one measurement. */
+	/** One line from groups of curves: each group averaged, then the groups. For a product each
+	 *  group is one measurement. */
 	private item(name: string, groups: Leveled[][], products: number | null): NewItem {
 		const curves = groups.flat();
 		if (curves.length === 0) throw new Error('none of its measurements has a DF');
@@ -129,7 +124,6 @@ export class Averages {
 			sites: new Set(curves.map(({ info }) => info.site)).size,
 			converted: [...new Set(convertedDfs)].map((df) => ({ df, count: convertedDfs.filter((each) => each === df).length })),
 			inReference: curves.every(onReference),
-			spread: groupAverages.length > 1 ? rangeOf(groupAverages) : null,
 		};
 		const meta: CurveMeta = { ...curves[0].meta, name, rig: 'other', domain: 'compensated', channel: 'average', source: '', measurer: '', date: '' };
 		const what = products === null ? plural(curves.length, 'measurement') : plural(products, 'product');

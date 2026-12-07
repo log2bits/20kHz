@@ -27,9 +27,13 @@
 		hatchWidth?: number;
 	}
 
-	/** Where a group of curves bunches up, in one color: a smooth density, or the curves
-	 *  counted into square cells on screen. */
-	export type Haze = { id: string; color: string; opacity: number } & ({ kind: 'density'; density: Density } | { kind: 'cells'; curves: number[][] });
+	/** Where a group of curves bunches up, drawn as a haze in one color. */
+	export interface Haze {
+		id: string;
+		density: Density;
+		color: string;
+		opacity: number;
+	}
 
 	/** One filter's own curve. The graph draws just its top, fading out toward 0 dB. */
 	export interface ThinLine {
@@ -53,7 +57,6 @@
 	import { untrack, type Snippet } from 'svelte';
 	import { glColor, resolvedColor } from '../lib/canvasColor';
 	import { PlotRenderer, type PlotLine, type PlotScene, type Rgb } from '../lib/gl/plotRenderer';
-	import { cellGridOf } from '../lib/cellGrid';
 	import { theme } from '../lib/theme.svelte';
 	import { FREQUENCY_GRID, FREQUENCY_RANGE, FREQUENCY_REGIONS, FREQUENCY_TICKS, COLORS, formatFrequency, frequencyScale, levelScale, nearestIndex } from '../lib/plot';
 
@@ -138,8 +141,6 @@
 	const REGION_FILLS = [0.45, 0.8];
 	const HOVERED_REGION_FILL = 'color-mix(in srgb, var(--text) 15%, transparent)';
 	const BAND_OPACITY = 0.14;
-	/** Square cells curves are counted into, in CSS pixels, with a dark gap between. */
-	const HAZE_CELL = { size: 6, gap: 1 };
 	/** Hatching covers about half the area, so its lines are drawn this much stronger. */
 	const HATCH_OPACITY_BOOST = 1.5;
 	const BAND_OUTLINE_OPACITY = 0.5;
@@ -259,20 +260,6 @@
 	const renderer = $derived(plotCanvas && PlotRenderer.on(plotCanvas));
 	const pixelRatio = typeof window === 'undefined' ? 1 : window.devicePixelRatio;
 
-	/** Each haze in the renderer's terms. Kept apart from the scene, so counting curves into
-	 *  cells only happens again when they or the plot's size change, not on every hover. */
-	const plotHazes = $derived.by(() => {
-		const xs = frequencies.map((frequency) => x(frequency));
-		return hazes.map((haze) => {
-			if (haze.kind === 'density') {
-				const { density } = haze;
-				return { haze, image: density, cells: null, left: xs[0], right: xs[xs.length - 1], top: y(density.highDb), bottom: y(density.lowDb) };
-			}
-			const image = cellGridOf(haze.curves.map((values) => values.map(onPlot)), xs, plotWidth, plotHeight, HAZE_CELL.size);
-			return { haze, image, cells: HAZE_CELL, left: 0, top: 0, right: image.columns * HAZE_CELL.size, bottom: image.rows * HAZE_CELL.size };
-		});
-	});
-
 	$effect(() => {
 		void theme.current;
 		if (renderer && plotCanvas) renderer.draw(scene(getComputedStyle(plotCanvas)));
@@ -292,7 +279,15 @@
 				opacity: BAND_OPACITY * (band.hatchWidth ? HATCH_OPACITY_BOOST : 1) * (band.opacity ?? 1),
 				hatchWidth: band.hatchWidth ?? 0,
 			})),
-			hazes: plotHazes.map(({ haze, ...placed }) => ({ ...placed, color: colorOf(haze.color), opacity: haze.opacity })),
+			hazes: hazes.map(({ density, color, opacity }) => ({
+				density,
+				left: xs[0],
+				right: xs[xs.length - 1],
+				top: y(density.highDb),
+				bottom: y(density.lowDb),
+				color: colorOf(color),
+				opacity,
+			})),
 			lines: [...bandOutlines(xs, colorOf), ...seriesLines(xs, colorOf)],
 		};
 	}

@@ -14,7 +14,6 @@ import type { Setup } from './setup.svelte';
 import type { Studio } from './studio.svelte';
 import type { DfStatus } from './database.svelte';
 import { deviceMode } from './deviceMode.svelte';
-import type { Spread } from './spread';
 import type { Curve, CurveMeta, DeviceKind, RigConversion } from './types';
 
 export const NO_COMPENSATION = 'none';
@@ -48,8 +47,6 @@ interface ItemCommon {
 	measured: boolean;
 	/** For a product's or brand's average, what it was made from. */
 	average: AverageOf | null;
-	/** For an average, whether the band its curves span is drawn around it. */
-	showSpread: boolean;
 	smoothing: Smoothing;
 	/** Shifted so it averages 0 dB from 200 Hz to 2 kHz, to line up with the others. */
 	leveled: boolean;
@@ -68,9 +65,6 @@ export interface AverageOf {
 	/** For a brand's average, how many products. Each product's measurements are averaged
 	 *  first, so one measured often doesn't outweigh the rest. */
 	products: number | null;
-	/** Where the curves that went into it lie around it, on the display grid with their DFs off
-	 *  and leveled. Null when there was one. */
-	spread: Spread | null;
 	/** How many sites measured them. A site's curves agree with each other more than with
 	 *  other sites', so the estimate counts sites. */
 	sites: number;
@@ -102,7 +96,7 @@ export interface ExpressionItem extends ItemCommon {
 export type LibraryItem = CurveItem | BoundsItem | ExpressionItem;
 /** Anything that can be a measurement or a target curve. */
 export type LineItem = CurveItem | ExpressionItem;
-export type ItemSettings = Partial<Pick<ItemCommon, 'name' | 'display' | 'dashed' | 'convert' | 'smoothing' | 'leveled' | 'adjust' | 'showSpread'>> & { expression?: string };
+export type ItemSettings = Partial<Pick<ItemCommon, 'name' | 'display' | 'dashed' | 'convert' | 'smoothing' | 'leveled' | 'adjust'>> & { expression?: string };
 
 type KindFields = Omit<CurveItem, keyof ItemCommon> | Omit<BoundsItem, keyof ItemCommon> | Omit<ExpressionItem, keyof ItemCommon>;
 /** What a new item needs. The rest gets defaults. */
@@ -114,8 +108,6 @@ export interface DrawnItem {
 	values: number[];
 	upper?: number[];
 	lower?: number[];
-	/** For an average, the band its curves span, drawn the same way as its line. */
-	spread?: Spread;
 	/** Why an expression has no values. */
 	error?: string;
 }
@@ -373,10 +365,7 @@ export class Library {
 		const prepare = (curve: Curve) => prepareValues(onDisplayGrid(curve));
 		if (item.kind === 'curve') {
 			const values = prepare(item.source.curve);
-			const offset = item.leveled ? -levelOf(values) : 0;
-			const spread = item.average?.spread;
-			if (!spread) return { values: shift(values, offset) };
-			return { values: shift(values, offset), spread: { upper: shift(prepareValues(spread.upper), offset), lower: shift(prepareValues(spread.lower), offset) } };
+			return { values: item.leveled ? shift(values, -levelOf(values)) : values };
 		}
 		const upper = prepare(item.upper.curve);
 		const lower = prepare(item.lower.curve);
@@ -426,7 +415,6 @@ export class Library {
 			convert: true,
 			measured: false,
 			average: null,
-			showSpread: true,
 			smoothing: fields.kind === 'expression' ? 0 : DEFAULT_SMOOTHING,
 			leveled: true,
 			adjust: { ...NO_ADJUSTMENTS },

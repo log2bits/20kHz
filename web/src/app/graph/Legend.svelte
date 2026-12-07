@@ -57,8 +57,10 @@
 		{:else}
 			{#if highlightedName}
 				<div class="item"><Swatch color="var(--preview)" thick /><span>{highlightedName}</span><span class="quiet">hovered</span></div>
+			{:else}
+				<div class="item"><Swatch color="var(--preview)" thick /><span>{preview.name}</span><span class="quiet">average</span></div>
 			{/if}
-			<div class="item"><Swatch color="var(--preview)" band /><span>{preview.name}</span><span class="quiet">{preview.curves.of}</span></div>
+			<div class="item"><Swatch color="var(--preview)" band /><span class="quiet">{preview.curves.of}</span></div>
 		{/if}
 	</div>
 {/if}

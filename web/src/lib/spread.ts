@@ -1,4 +1,4 @@
-// How spread out a group of curves is, drawn as a band around their average.
+// How spread out a group of curves is, like the lowest and highest edging a search preview.
 
 /** Where a group of curves lies at each point, as a lower and upper edge. */
 export interface Spread {

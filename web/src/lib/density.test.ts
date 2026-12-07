@@ -18,8 +18,17 @@ test('it runs a little past the highest and lowest curve', () => {
 	assert.ok(density.highDb > 10 && density.lowDb < 0);
 });
 
+/** The lowest and highest curve are the haze's edges, so it's read just inside them. */
+const INSIDE_DB = 0.15;
+
 test('two curves in one place show twice as bright as one alone', () => {
 	const density = densityOf([[0], [0], [10]]);
-	const ratio = at(density, 0) / at(density, 10);
-	assert.ok(Math.abs(ratio - 2) < 0.1, `${at(density, 0)} vs ${at(density, 10)}`);
+	const [pair, lone] = [at(density, INSIDE_DB), at(density, 10 - INSIDE_DB)];
+	assert.ok(Math.abs(pair / lone - 2) < 0.1, `${pair} vs ${lone}`);
+});
+
+test('nothing shows past the highest and lowest curve', () => {
+	const density = densityOf([[0], [10]]);
+	assert.equal(at(density, 10 + INSIDE_DB), 0);
+	assert.equal(at(density, -INSIDE_DB), 0);
 });
