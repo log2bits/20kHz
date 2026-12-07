@@ -111,3 +111,32 @@ void main() {
 	fragmentColor = texture(layer, place) * opacity;
 }`,
 };
+
+/** A haze from a brightness texture stretched over a box, filtered smooth between cells. A
+ *  little noise per pixel, under one step of 8-bit color, keeps its gradients from banding. */
+export const HAZE_SHADERS = {
+	vertex: `#version 300 es
+in vec2 corner;
+uniform vec4 box;
+uniform vec2 halfCell;
+out vec2 place;
+${TO_CLIP}
+void main() {
+	// Cell centers land on the box's edges, as the curves' first and last points do.
+	place = mix(halfCell, 1.0 - halfCell, corner);
+	gl_Position = clipOf(mix(box.xy, box.zw, corner));
+}`,
+	fragment: `#version 300 es
+precision highp float;
+in vec2 place;
+uniform sampler2D brightness;
+uniform vec4 color;
+out vec4 fragmentColor;
+float noise(vec2 pixel) {
+	return fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));
+}
+void main() {
+	float amount = texture(brightness, place).r + (noise(gl_FragCoord.xy) - 0.5) / 255.0;
+	fragmentColor = color * clamp(amount, 0.0, 1.0);
+}`,
+};

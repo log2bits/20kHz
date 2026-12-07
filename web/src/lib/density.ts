@@ -1,0 +1,63 @@
+// How densely a group of curves passes through each level at each frequency, for drawing them
+// as a haze. Where curves bunch up it's bright, so a brand with two common sounds shows two
+// bright paths with a dim gap between, rather than one blur in the middle.
+
+/** Brightness from 0 to 255 per cell, a row per level from the top down and a column per
+ *  frequency of the curves, covering `highDb` to `lowDb`. */
+export interface Density {
+	values: Uint8Array;
+	columns: number;
+	rows: number;
+	highDb: number;
+	lowDb: number;
+}
+
+/** Each curve is spread over a Gaussian this wide, so a few curves still read as a haze. */
+const BANDWIDTH_DB = 1.2;
+/** The Gaussian is cut off this many widths out. */
+const KERNEL_REACH = 3;
+const ROW_DB = 0.1;
+const MAX_ROWS = 2048;
+/** 0 scales every column by the densest point anywhere, so where curves disagree it fades
+ *  away. 1 scales each column by its own densest point, so it never fades. In between keeps
+ *  some of both. */
+const COLUMN_NORMALIZATION = 0.5;
+const MAX_BYTE = 255;
+
+export function densityOf(curves: number[][]): Density {
+	const columns = curves[0].length;
+	const finite = curves.flat().filter(Number.isFinite);
+	const reach = BANDWIDTH_DB * KERNEL_REACH;
+	const highDb = Math.max(...finite) + reach;
+	const lowDb = Math.min(...finite) - reach;
+	const rows = Math.min(MAX_ROWS, Math.ceil((highDb - lowDb) / ROW_DB));
+	const rowDb = (highDb - lowDb) / rows;
+	const raw = new Float32Array(columns * rows);
+	const reachRows = Math.ceil(reach / rowDb);
+	for (let column = 0; column < columns; column++) {
+		for (const curve of curves) {
+			const value = curve[column];
+			if (!Number.isFinite(value)) continue;
+			const center = (highDb - value) / rowDb;
+			const first = Math.max(0, Math.floor(center - reachRows));
+			const last = Math.min(rows - 1, Math.ceil(center + reachRows));
+			for (let row = first; row <= last; row++) {
+				const away = ((row + 0.5 - center) * rowDb) / BANDWIDTH_DB;
+				raw[row * columns + column] += Math.exp(-0.5 * away * away);
+			}
+		}
+	}
+	const columnPeaks = Array.from({ length: columns }, (_, column) => {
+		let peak = 0;
+		for (let row = 0; row < rows; row++) peak = Math.max(peak, raw[row * columns + column]);
+		return peak;
+	});
+	const peak = Math.max(...columnPeaks);
+	const values = new Uint8Array(columns * rows);
+	for (let column = 0; column < columns; column++) {
+		const scale = columnPeaks[column] ** COLUMN_NORMALIZATION * peak ** (1 - COLUMN_NORMALIZATION);
+		if (scale <= 0) continue;
+		for (let row = 0; row < rows; row++) values[row * columns + column] = Math.round((raw[row * columns + column] / scale) * MAX_BYTE);
+	}
+	return { values, columns, rows, highDb, lowDb };
+}

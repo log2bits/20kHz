@@ -8,7 +8,7 @@ import { productName, withDf, type MeasurementDb, type MeasurementInfo, type Pro
 import { DEFAULT_SMOOTHING, NO_COMPENSATION, type AverageOf, type Library, type NewItem } from './library.svelte';
 import type { LoadedCurve } from './loading';
 import { plural } from './numberText';
-import { rangeOf, type Spread } from './spread';
+import { rangeOf } from './spread';
 import type { Curve, CurveMeta, DeviceKind } from './types';
 
 /** What an average's band shows, in a sentence. */
@@ -24,14 +24,13 @@ interface Leveled {
 	meta: CurveMeta;
 }
 
-/** What hovering a product or brand draws: its average, the band around it, and for a
- *  product, each measurement, to pick one out under the pointer. */
+/** What hovering a product or brand draws: a haze of its curves, or the one curve, and for a
+ *  product each measurement, to pick one out under the pointer. */
 export interface AveragePreview {
 	measurements: { measurement: number; values: number[] }[];
-	/** Null when there's one curve, which is drawn instead. */
-	average: number[] | null;
-	spread: Spread | null;
-	/** How many curves the average is of, like "28 measurements" or "140 products". */
+	/** A product's measurements or a brand's products, on the display grid and smoothed. */
+	curves: number[][];
+	/** How many curves there are, like "28 measurements" or "140 products". */
 	of: string;
 }
 
@@ -68,22 +67,15 @@ export class Averages {
 	async productPreview(product: ProductDetail): Promise<AveragePreview> {
 		return this.kept(`product-${product.product}`, async () => {
 			const curves = await this.leveled(withDf(product.measurement_list), productName(product));
-			const values = curves.map((curve) => curve.values);
-			return {
-				measurements: curves.map(({ info }, index) => ({ measurement: info.measurement, values: smoothed(values[index]) })),
-				...this.averageAndSpread(values),
-				of: plural(curves.length, 'measurement'),
-			};
+			const values = curves.map((curve) => smoothed(curve.values));
+			return { measurements: curves.map(({ info }, index) => ({ measurement: info.measurement, values: values[index] })), curves: values, of: plural(curves.length, 'measurement') };
 		});
 	}
 
 	async brandPreview(brand: string, kind: DeviceKind): Promise<AveragePreview> {
 		return this.kept(`brand-${kind}-${brand}`, async () => {
-			const productAverages = (await this.brandGroups(brand, kind)).map((group) => averageOf(group.map((curve) => curve.values)));
-			const of = plural(productAverages.length, 'product');
-			// A brand with one product is drawn as that product's average, with no band.
-			if (productAverages.length === 1) return { measurements: [], average: smoothed(productAverages[0]), spread: null, of };
-			return { measurements: [], ...this.averageAndSpread(productAverages), of };
+			const productAverages = (await this.brandGroups(brand, kind)).map((group) => smoothed(averageOf(group.map((curve) => curve.values))));
+			return { measurements: [], curves: productAverages, of: plural(productAverages.length, 'product') };
 		});
 	}
 
@@ -94,12 +86,6 @@ export class Averages {
 		const made = await make();
 		this.previews.set(fullKey, made);
 		return made;
-	}
-
-	private averageAndSpread(curves: number[][]): Pick<AveragePreview, 'average' | 'spread'> {
-		if (curves.length < 2) return { average: null, spread: null };
-		const spread = rangeOf(curves);
-		return { average: smoothed(averageOf(curves)), spread: { upper: smoothed(spread.upper), lower: smoothed(spread.lower) } };
 	}
 
 	/** Each of a brand's products with a DF on at least one measurement, as its leveled curves. */

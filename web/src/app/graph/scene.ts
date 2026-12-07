@@ -1,10 +1,11 @@
 // What the Compare graph draws: every curve on the graph as drawn, against the flat reference
-// if one is picked, with a search preview on top and the rest dimmed or hidden under it.
+// if one is picked, with a search preview on top as a haze and the rest dimmed or hidden under it.
 
-import type { Band, Series } from '../../components/Graph.svelte';
+import type { Band, Haze, Series } from '../../components/Graph.svelte';
 import { DISPLAY_GRID, fillGaps, subtract } from '../../lib/curveMath';
 import type { Display, Library } from '../../lib/library.svelte';
 import type { AveragePreview } from '../../lib/averages';
+import { densityOf, type Density } from '../../lib/density';
 import type { PreviewBackdrop } from '../library/preview.svelte';
 
 /** A faint curve sits back behind the others, like one that goes into an average. */
@@ -14,7 +15,7 @@ const DIMMED_OPACITY = 0.22;
 const LINE_WIDTH = 2.6;
 const TARGET_WIDTH = 2.2;
 const PREVIEW_AVERAGE = { color: 'var(--preview)', width: 2.75 };
-const PREVIEW_SPREAD = { color: 'var(--preview)' };
+const PREVIEW_HAZE = { color: 'var(--preview)', opacity: 0.85 };
 /** The graph shows at least this range, and grows in whole steps past it. */
 export const BASE_DOMAIN_DB: [number, number] = [-20, 20];
 const DOMAIN_STEP_DB = 5;
@@ -37,6 +38,7 @@ export type SceneBand = Band & { fitsRange: boolean };
 export interface Scene {
 	series: Series[];
 	bands: SceneBand[];
+	hazes: Haze[];
 }
 
 const opacityOf = (display: Display) => (display === 'faint' ? FAINT_OPACITY : 1);
@@ -66,31 +68,41 @@ export function compareScene(library: Library, preview: ShownPreview | null): Sc
 		const isTarget = item.id === library.eq.targetId;
 		series.push({ id: item.id, label: item.name, color, values: relative(drawn.values), dashed: isTarget || item.dashed, width: isTarget ? TARGET_WIDTH : LINE_WIDTH, hidden, opacity });
 	}
-	if (preview) {
-		const shown = previewScene(preview, relative);
-		series.push(...shown.series);
-		bands.push(...shown.bands);
-	}
-	return { series, bands };
+	if (!preview) return { series, bands, hazes: [] };
+	const shown = previewScene(preview, reference, relative);
+	return { series: [...series, ...shown.series], bands, hazes: shown.hazes };
 }
 
-/** A preview as its average over the band its curves span, or the measurement under the
- *  pointer in the average's place. One curve on its own is drawn like an average, since adding it puts
- *  just that on the graph. */
-function previewScene({ name, curves, highlighted, measurers }: ShownPreview, relative: (values: number[]) => number[]): Scene {
-	const labelOf = (measurement: number) => `${name}, ${measurers.get(measurement) ?? 'measurement'}`;
-	const line = ({ measurement, values }: AveragePreview['measurements'][number], style: Omit<Series, 'id' | 'label' | 'values'>): Series =>
-		({ id: `preview-${measurement}`, label: labelOf(measurement), values: relative(values), ...style });
-	if (!curves.average) return { series: curves.measurements.map((each) => line(each, PREVIEW_AVERAGE)), bands: [] };
-	const bands: SceneBand[] = curves.spread ? [{ id: 'preview-spread', upper: relative(curves.spread.upper), lower: relative(curves.spread.lower), ...PREVIEW_SPREAD, fitsRange: false }] : [];
-	// The measurement under the pointer takes the average's place over the band.
+/** A preview as a haze of its curves, bright where they bunch up, with the measurement under
+ *  the pointer drawn over it. One curve on its own is drawn as a line, since adding it puts just
+ *  that on the graph. */
+function previewScene(
+	{ name, curves, highlighted, measurers }: ShownPreview,
+	reference: number[] | null,
+	relative: (values: number[]) => number[],
+): Pick<Scene, 'series' | 'hazes'> {
+	const line = ({ measurement, values }: AveragePreview['measurements'][number]): Series =>
+		({ id: `preview-${measurement}`, label: `${name}, ${measurers.get(measurement) ?? 'measurement'}`, values: relative(values), ...PREVIEW_AVERAGE });
+	if (curves.curves.length === 1) {
+		const lone = curves.measurements[0];
+		return { series: [lone ? line(lone) : { id: 'preview-lone', label: name, values: relative(curves.curves[0]), ...PREVIEW_AVERAGE }], hazes: [] };
+	}
 	const picked = curves.measurements.find(({ measurement }) => measurement === highlighted);
-	const series = [picked ? line(picked, PREVIEW_AVERAGE) : { id: 'preview-average', label: `${name} average`, values: relative(curves.average), ...PREVIEW_AVERAGE }];
-	return { series, bands };
+	return { series: picked ? [line(picked)] : [], hazes: [{ id: 'preview-haze', density: densityAgainst(curves.curves, reference, relative), ...PREVIEW_HAZE }] };
+}
+
+/** The last density made, since the scene is rebuilt on every change and a brand's takes a
+ *  moment. It's kept for the same curves against the same reference. */
+let lastDensity: { curves: number[][]; reference: number[] | null; density: Density } | null = null;
+
+function densityAgainst(curves: number[][], reference: number[] | null, relative: (values: number[]) => number[]): Density {
+	if (lastDensity?.curves === curves && lastDensity.reference === reference) return lastDensity.density;
+	lastDensity = { curves, reference, density: densityOf(curves.map(relative)) };
+	return lastDensity.density;
 }
 
 /** The base range, grown in whole steps to fit anything shown past it. */
-export function fittedDomain({ series, bands }: Scene): [number, number] {
+export function fittedDomain({ series, bands }: Pick<Scene, 'series' | 'bands'>): [number, number] {
 	let [low, high] = BASE_DOMAIN_DB;
 	const include = (value: number) => {
 		if (!Number.isFinite(value)) return;

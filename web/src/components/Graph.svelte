@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	import type { Density } from '../lib/density';
 
 	export interface Series {
 		id: string;
@@ -24,6 +25,14 @@
 		opacity?: number;
 		/** Filled with diagonal lines this wide, spaced as far apart, instead of a flat shade. */
 		hatchWidth?: number;
+	}
+
+	/** Where a group of curves bunches up, drawn as a haze in one color. */
+	export interface Haze {
+		id: string;
+		density: Density;
+		color: string;
+		opacity: number;
 	}
 
 	/** One filter's own curve. The graph draws just its top, fading out toward 0 dB. */
@@ -57,6 +66,7 @@
 		frequencies: number[];
 		series: Series[];
 		bands?: Band[];
+		hazes?: Haze[];
 		thinLines?: ThinLine[];
 		handles?: Handle[];
 		selectedSlot?: number | null;
@@ -87,6 +97,7 @@
 		frequencies,
 		series,
 		bands = [],
+		hazes = [],
 		thinLines = [],
 		handles = [],
 		selectedSlot = null,
@@ -267,6 +278,15 @@
 				color: colorOf(band.color),
 				opacity: BAND_OPACITY * (band.hatchWidth ? HATCH_OPACITY_BOOST : 1) * (band.opacity ?? 1),
 				hatchWidth: band.hatchWidth ?? 0,
+			})),
+			hazes: hazes.map((haze) => ({
+				density: haze.density,
+				left: xs[0],
+				right: xs[xs.length - 1],
+				top: y(haze.density.highDb),
+				bottom: y(haze.density.lowDb),
+				color: colorOf(haze.color),
+				opacity: haze.opacity,
 			})),
 			lines: [...bandOutlines(xs, colorOf), ...seriesLines(xs, colorOf)],
 		};

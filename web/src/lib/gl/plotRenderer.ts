@@ -1,8 +1,9 @@
-// Draws the graph's curves and bands with WebGL 2. Everything comes in CSS pixels from the
-// plot's top left, so the GPU only places and shades it. Bands go first, then lines in order,
-// so later lines sit on top.
+// Draws the graph's curves, bands and hazes with WebGL 2. Everything comes in CSS pixels from
+// the plot's top left, so the GPU only places and shades it. Bands go first, then hazes, then
+// lines in order, so later lines sit on top.
 
-import { FILL_SHADERS, LAYER_SHADERS, LINE_SHADERS } from './plotShaders';
+import { FILL_SHADERS, HAZE_SHADERS, LAYER_SHADERS, LINE_SHADERS } from './plotShaders';
+import type { Density } from '../density';
 import { compiled, type Program } from './program';
 
 /** Red, green and blue, 0 to 1. */
@@ -27,11 +28,23 @@ export interface PlotBand {
 	 *  for flat color. */
 	hatchWidth: number;
 }
+/** A density drawn as a haze over a box in CSS pixels, its first column at `left` and its
+ *  top row at `top`. */
+export interface PlotHaze {
+	density: Density;
+	left: number;
+	top: number;
+	right: number;
+	bottom: number;
+	color: Rgb;
+	opacity: number;
+}
 export interface PlotScene {
 	/** The plot's size in CSS pixels. */
 	width: number;
 	height: number;
 	bands: PlotBand[];
+	hazes: PlotHaze[];
 	lines: PlotLine[];
 }
 
@@ -55,11 +68,15 @@ export class PlotRenderer {
 	private readonly fill: Program;
 	private readonly line: Program;
 	private readonly layer: Program;
+	private readonly haze: Program;
 	private readonly stripBuffer: WebGLBuffer;
 	private readonly segmentBuffer: WebGLBuffer;
 	private readonly fillShape: WebGLVertexArrayObject;
 	private readonly lineShape: WebGLVertexArrayObject;
 	private readonly layerShape: WebGLVertexArrayObject;
+	private readonly hazeShape: WebGLVertexArrayObject;
+	/** The last haze's density, uploaded once and kept while it's the same one. */
+	private hazeTexture: { texture: WebGLTexture; density: Density } | null = null;
 	/** Where a faint line is drawn alone before it's laid over the plot. */
 	private layerTarget: { framebuffer: WebGLFramebuffer; texture: WebGLTexture; width: number; height: number } | null = null;
 
@@ -74,6 +91,7 @@ export class PlotRenderer {
 		this.fill = compiled(gl, FILL_SHADERS);
 		this.line = compiled(gl, LINE_SHADERS);
 		this.layer = compiled(gl, LAYER_SHADERS);
+		this.haze = compiled(gl, HAZE_SHADERS);
 		this.stripBuffer = gl.createBuffer();
 		this.segmentBuffer = gl.createBuffer();
 
@@ -94,6 +112,11 @@ export class PlotRenderer {
 		gl.bindVertexArray(this.layerShape);
 		this.staticBuffer(LAYER_CORNERS);
 		this.pointer(this.layer.attribute('corner'), 2, 2, 0);
+
+		this.hazeShape = gl.createVertexArray();
+		gl.bindVertexArray(this.hazeShape);
+		this.staticBuffer(LAYER_CORNERS);
+		this.pointer(this.haze.attribute('corner'), 2, 2, 0);
 		gl.bindVertexArray(null);
 	}
 
@@ -108,6 +131,7 @@ export class PlotRenderer {
 		gl.blendEquation(gl.FUNC_ADD);
 		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 		for (const band of scene.bands) this.drawBand(scene, band);
+		for (const haze of scene.hazes) this.drawHaze(scene, haze);
 		for (const line of scene.lines) this.drawLine(scene, line);
 	}
 
@@ -124,6 +148,37 @@ export class PlotRenderer {
 		gl.uniform1f(program.uniform('hatchPeriod'), band.hatchWidth * 2);
 		gl.uniform1f(program.uniform('hatchWidth'), band.hatchWidth);
 		this.drawStrips(this.fillShape, strips);
+	}
+
+	private drawHaze(scene: PlotScene, haze: PlotHaze): void {
+		const { gl, haze: program } = this;
+		const { density } = haze;
+		gl.useProgram(program.program);
+		gl.activeTexture(gl.TEXTURE0);
+		gl.bindTexture(gl.TEXTURE_2D, this.hazeTextureOf(density));
+		gl.uniform1i(program.uniform('brightness'), 0);
+		gl.uniform2f(program.uniform('size'), scene.width, scene.height);
+		gl.uniform4f(program.uniform('box'), haze.left, haze.top, haze.right, haze.bottom);
+		gl.uniform2f(program.uniform('halfCell'), 0.5 / density.columns, 0.5 / density.rows);
+		gl.uniform4f(program.uniform('color'), ...premultiplied(haze.color, haze.opacity));
+		gl.bindVertexArray(this.hazeShape);
+		gl.drawArrays(gl.TRIANGLE_STRIP, 0, QUAD_CORNERS);
+		gl.bindVertexArray(null);
+	}
+
+	private hazeTextureOf(density: Density): WebGLTexture {
+		const { gl } = this;
+		if (this.hazeTexture?.density === density) return this.hazeTexture.texture;
+		const texture = this.hazeTexture?.texture ?? gl.createTexture();
+		gl.bindTexture(gl.TEXTURE_2D, texture);
+		gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+		gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, density.columns, density.rows, 0, gl.RED, gl.UNSIGNED_BYTE, density.values);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+		this.hazeTexture = { texture, density };
+		return texture;
 	}
 
 	private drawSegments(scene: PlotScene, line: PlotLine): void {

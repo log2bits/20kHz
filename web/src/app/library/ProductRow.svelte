@@ -1,8 +1,7 @@
 <script lang="ts">
-	// A product in the results. Hovering previews all its measurements and their average, + adds
+	// A product in the results. Hovering previews all its measurements as a haze, + adds
 	// the average, and opening it lists the measurements to pick from.
 	import Icon from '../ui/Icon.svelte';
-	import Swatch from '../ui/Swatch.svelte';
 	import MeasurementRow from './MeasurementRow.svelte';
 	import { productName, withDf, type MeasurementDb, type ProductSummary } from '../../lib/database.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
@@ -30,9 +29,6 @@
 	<button class="name" aria-expanded={open} onclick={() => (open = !open)}>
 		<span class="chevron"><Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} /></span>
 		<span class="model" class:open>{shownName}</span>
-		{#if previewing && preview.shown?.curves.average}
-			<Swatch color="var(--preview)" thick /><span class="average">average</span>
-		{/if}
 	</button>
 	<span class="numbers count">{product.measurements}</span>
 	<button class="bare-icon add" disabled={loading || usable === 0} aria-label={addLabel} title={addLabel} onclick={() => sources.addProduct(product)}><Icon name="plus" size={14} /></button>
@@ -91,10 +87,6 @@
 	}
 	.model.open {
 		font-weight: 600;
-	}
-	.average {
-		color: var(--text-quiet);
-		font-size: 13px;
 	}
 	.count {
 		color: var(--text-quiet);

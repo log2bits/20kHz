@@ -29,9 +29,9 @@
 		if (!popoverOpen) openId = null;
 	});
 
-	const pickedOut = $derived(Boolean(preview?.curves.average) && preview!.curves.measurements.some(({ measurement }) => measurement === preview!.highlighted));
+	const lone = $derived(preview?.curves.curves.length === 1);
+	const pickedOut = $derived(!lone && Boolean(preview?.curves.measurements.some(({ measurement }) => measurement === preview!.highlighted)));
 	const highlightedName = $derived(pickedOut && preview?.highlighted != null ? (preview.measurers.get(preview.highlighted) ?? null) : null);
-	const lone = $derived(!preview?.curves.average && preview?.curves.measurements.length === 1 ? preview.curves.measurements[0] : null);
 </script>
 
 <div class="legend" class:dimmed={preview !== null}>
@@ -51,17 +51,14 @@
 
 {#if preview}
 	<div class="legend preview-key">
-		{#if highlightedName}
-			<div class="item"><Swatch color="var(--preview)" thick /><span>{highlightedName}</span><span class="quiet">hovered</span></div>
-		{:else if preview.curves.average}
-			<div class="item"><Swatch color="var(--preview)" thick /><span>{preview.name}</span><span class="quiet">average</span></div>
-		{:else if lone}
-			<div class="item"><Swatch color="var(--preview)" thick /><span>{preview.name}</span><span class="quiet">{preview.measurers.get(lone.measurement) ?? ''}</span></div>
-		{/if}
-		{#if preview.curves.spread}
-			<div class="item"><Swatch color="var(--preview)" band /><span class="quiet">{preview.curves.of}</span></div>
-		{:else if preview.curves.average}
-			<div class="item"><span class="quiet">{preview.curves.of}</span></div>
+		{#if lone}
+			{@const measurement = preview.curves.measurements[0]?.measurement}
+			<div class="item"><Swatch color="var(--preview)" thick /><span>{preview.name}</span><span class="quiet">{measurement === undefined ? '' : (preview.measurers.get(measurement) ?? '')}</span></div>
+		{:else}
+			{#if highlightedName}
+				<div class="item"><Swatch color="var(--preview)" thick /><span>{highlightedName}</span><span class="quiet">hovered</span></div>
+			{/if}
+			<div class="item"><Swatch color="var(--preview)" band /><span>{preview.name}</span><span class="quiet">{preview.curves.of}</span></div>
 		{/if}
 	</div>
 {/if}

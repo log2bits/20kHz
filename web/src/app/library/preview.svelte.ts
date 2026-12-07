@@ -1,5 +1,5 @@
-// What the search is previewing on the graph: the product or brand under the pointer, as its
-// average and the band its curves span, and which measurement row the pointer is on.
+// What the search is previewing on the graph: the product or brand under the pointer, as a haze
+// of its curves, and which measurement row the pointer is on.
 
 import { productName, type ProductDetail } from '../../lib/database.svelte';
 import type { AveragePreview } from '../../lib/averages';
@@ -73,8 +73,7 @@ export class Preview {
 			try {
 				const curves = await target.load();
 				// Something with no curve that can be drawn has nothing to preview.
-				const drawable = curves.measurements.length > 0 || curves.average !== null;
-				if (this.#wanted?.key === target.key) this.shown = drawable ? { target, curves } : null;
+				if (this.#wanted?.key === target.key) this.shown = curves.curves.length > 0 ? { target, curves } : null;
 			} catch {
 				// A curve file that didn't load just means no preview. Adding it shows the error.
 				if (this.#wanted?.key === target.key) this.shown = null;

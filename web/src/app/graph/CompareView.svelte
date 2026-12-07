@@ -41,6 +41,7 @@
 		frequencies={DISPLAY_GRID}
 		series={scene.series}
 		bands={scene.bands}
+		hazes={scene.hazes}
 		yDomain={domain.current}
 		aspectRatio={PLOT_ASPECT_RATIO}
 		regionNames="below"
