@@ -72,6 +72,9 @@
 	--size-heading: 15px;
 	--row-height: 30px;
 	--header-height: 40px;
+	--toolbar-height: 44px;
+	/* The left column every workspace has: the library, the EQ panel or the node list. */
+	--dock-width: 330px;
 	--status-height: 24px;
 	--radius-control: 3px;
 	--radius-floating: 6px;

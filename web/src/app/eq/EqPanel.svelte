@@ -6,14 +6,12 @@
 	import ImportPopover from './ImportPopover.svelte';
 	import ResultSection from './ResultSection.svelte';
 	import SoftwareSection from './SoftwareSection.svelte';
-	import ModeSwitch from '../library/ModeSwitch.svelte';
 	import type { Library } from '../../lib/library.svelte';
 	import type { Setup } from '../../lib/setup.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
 	import type { Studio } from '../../lib/studio.svelte';
-	import type { Workspaces } from '../../lib/workspaces.svelte';
 
-	let { studio, setup, library, sources, workspaces }: { studio: Studio; setup: Setup; library: Library; sources: Sources; workspaces: Workspaces } = $props();
+	let { studio, setup, library, sources }: { studio: Studio; setup: Setup; library: Library; sources: Sources } = $props();
 
 	let showExport = $state(false);
 	let showImport = $state(false);
@@ -23,7 +21,6 @@
 </script>
 
 <aside class="eq-panel" aria-label="EQ">
-	<div class="mode"><ModeSwitch onswitch={(mode) => workspaces.switchTo(mode)} /></div>
 	<GoalSection {library} {sources} />
 	<SoftwareSection {studio} {setup} />
 	<ResultSection {studio} />
@@ -45,8 +42,7 @@
 
 <style>
 	.eq-panel {
-		/* The library dock's width, so the mode switch stays put between workspaces. */
-		width: 330px;
+		width: var(--dock-width);
 		flex: none;
 		display: flex;
 		flex-direction: column;
@@ -65,10 +61,6 @@
 		margin: 0 0 6px;
 		font-size: var(--size-heading);
 		font-weight: 600;
-	}
-	.mode {
-		flex: none;
-		padding: 14px 14px 2px;
 	}
 	.use {
 		border-bottom: 0;

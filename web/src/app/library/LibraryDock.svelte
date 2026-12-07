@@ -1,11 +1,9 @@
 <script lang="ts">
-	// The library: what you're listening on, a search, and what it finds. Hovering a product
+	// The library: what the search in the toolbar finds. Hovering a product
 	// previews it on the graph, and the + on any row adds it.
 	import BrandGroupView from './BrandGroup.svelte';
 	import EarGroup from './EarGroup.svelte';
 	import EntryRow from './EntryRow.svelte';
-	import ModeSwitch from './ModeSwitch.svelte';
-	import SearchField from './SearchField.svelte';
 	import SwitchPrompt from './SwitchPrompt.svelte';
 	import UploadKindPrompt from './UploadKindPrompt.svelte';
 	import { allBrands, entriesForKind, entrySections, otherMatches, productGroups } from './results';
@@ -17,16 +15,9 @@
 	import type { Preview } from './preview.svelte';
 	import type { Workspaces } from '../../lib/workspaces.svelte';
 
-	const PLACEHOLDERS = {
-		headphones: 'Search headphones, brands, targets',
-		iem: 'Search in-ears, brands, targets',
-		raw: 'Search targets, ear responses',
-	};
 	const MODE_NOUNS = { headphones: 'headphones', iem: 'in-ear' };
 
-	let { library, sources, preview, workspaces }: { library: Library; sources: Sources; preview: Preview; workspaces: Workspaces } = $props();
-
-	let query = $state('');
+	let { library, sources, preview, workspaces, query }: { library: Library; sources: Sources; preview: Preview; workspaces: Workspaces; query: string } = $props();
 	/** A query whose switch prompt was turned down, so it stays hidden for that query. */
 	let stayedFor = $state<string | null>(null);
 
@@ -53,10 +44,6 @@
 {/if}
 
 <aside class="dock" aria-label="Library">
-	<div class="top">
-		<ModeSwitch onswitch={(mode) => workspaces.switchTo(mode)} />
-		<SearchField bind:query placeholder={PLACEHOLDERS[deviceMode.current]} />
-	</div>
 	<div class="results" role="list" onpointerleave={() => preview.clear()}>
 		{#if prompt}
 			<SwitchPrompt match={prompt} query={query.trim()} onswitch={(mode) => workspaces.switchTo(mode)} onstay={() => (stayedFor = text)} />
@@ -92,19 +79,13 @@
 
 <style>
 	.dock {
-		width: 330px;
+		width: var(--dock-width);
 		flex: none;
 		display: flex;
 		flex-direction: column;
 		min-height: 0;
 		background: var(--surface-1);
 		border-right: 1px solid var(--line-soft);
-	}
-	.top {
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-		padding: 14px 14px 6px;
 	}
 	.results {
 		flex: 1;

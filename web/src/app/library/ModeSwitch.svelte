@@ -1,5 +1,6 @@
 <script lang="ts">
-	// What you're listening on. It changes the whole app, so it's big and first in the dock.
+	// What the graph is drawn for. It picks the DF and ears every curve is drawn with, and what
+	// the search finds.
 	import Icon from '../ui/Icon.svelte';
 	import { slidingHighlight } from '../ui/slidingHighlight';
 	import { DEVICE_MODE_CHOICES, deviceMode, type DeviceMode } from '../../lib/deviceMode.svelte';
@@ -13,7 +14,7 @@
 	let { onswitch }: { onswitch: (mode: DeviceMode) => void } = $props();
 </script>
 
-<div class="mode-switch" role="radiogroup" aria-label="What you're listening on" use:slidingHighlight>
+<div class="mode-switch" role="radiogroup" aria-label="Drawn for" use:slidingHighlight>
 	{#each choices as choice (choice.value)}
 		<button
 			role="radio"
@@ -22,7 +23,7 @@
 			title={choice.title}
 			onclick={() => onswitch(choice.value)}
 		>
-			<Icon name={MODE_ICONS[choice.value]} device size={20} />
+			<Icon name={MODE_ICONS[choice.value]} device size={16} />
 			{choice.label}
 		</button>
 	{/each}
@@ -31,21 +32,19 @@
 <style>
 	.mode-switch {
 		display: flex;
-		gap: 3px;
-		padding: 3px;
-		background: var(--surface-2);
+		gap: 2px;
+		padding: 2px;
+		background: var(--surface-0);
 		border: 1px solid var(--line-strong);
 		border-radius: var(--radius-floating);
 		--highlight-radius: 4px;
 	}
 	button {
-		flex: 1;
 		display: flex;
-		flex-direction: column;
 		align-items: center;
-		justify-content: center;
-		gap: 3px;
-		height: 52px;
+		gap: 6px;
+		height: 28px;
+		padding: 0 10px;
 		border: 0;
 		border-radius: 4px;
 		background: none;

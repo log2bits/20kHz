@@ -9,9 +9,8 @@
 	import type { Setup } from '../../lib/setup.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
 	import type { Studio } from '../../lib/studio.svelte';
-	import type { Workspaces } from '../../lib/workspaces.svelte';
 
-	let { studio, setup, library, sources, workspaces, shown = $bindable() }: { studio: Studio; setup: Setup; library: Library; sources: Sources; workspaces: Workspaces; shown: ShownLines } = $props();
+	let { studio, setup, library, sources, shown = $bindable() }: { studio: Studio; setup: Setup; library: Library; sources: Sources; shown: ShownLines } = $props();
 
 	/** The table's header, its column names and three rows, as FilterTable sizes them. */
 	const MIN_TABLE_PX = 36 + 26 + 3 * 32;
@@ -43,7 +42,7 @@
 </script>
 
 <div class="eq-workspace">
-	<EqPanel {studio} {setup} {library} {sources} {workspaces} />
+	<EqPanel {studio} {setup} {library} {sources} />
 	<main class="center" bind:clientHeight={centerHeight}>
 		<EqGraph {library} {studio} bind:shown />
 		<!-- A focusable separator is how ARIA spells a splitter, which Svelte's check doesn't know. -->

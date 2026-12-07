@@ -33,7 +33,7 @@
 
 <style>
 	.search {
-		height: 38px;
+		height: 32px;
 		display: flex;
 		align-items: center;
 		gap: 10px;
@@ -53,7 +53,7 @@
 		background: none;
 		outline: none;
 		color: var(--text-main);
-		font-size: 15px;
+		font-size: 14px;
 	}
 	input::placeholder {
 		color: var(--text-quiet);

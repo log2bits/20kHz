@@ -13,7 +13,6 @@
 	import type { Setup } from '../../lib/setup.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
 	import { isIdle, type Studio } from '../../lib/studio.svelte';
-	import type { Workspaces } from '../../lib/workspaces.svelte';
 
 	const PERCENT = 100;
 
@@ -22,10 +21,9 @@
 		sources,
 		studio,
 		setup,
-		workspaces,
 		view,
 		onworkspace,
-	}: { library: Library; sources: Sources; studio: Studio; setup: Setup; workspaces: Workspaces; view: NodeView; onworkspace: (workspace: 'compare' | 'eq') => void } = $props();
+	}: { library: Library; sources: Sources; studio: Studio; setup: Setup; view: NodeView; onworkspace: (workspace: 'compare' | 'eq') => void } = $props();
 
 	let fileInput = $state<HTMLInputElement | null>(null);
 
@@ -83,7 +81,7 @@
 
 <svelte:window onkeydown={keyDown} />
 
-<NodePalette {groups} onswitch={(mode) => workspaces.switchTo(mode)} />
+<NodePalette {groups} />
 <main class="center">
 	<div class="bar">
 		<span>Same project as Compare and EQ, drawn as a graph</span>

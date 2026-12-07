@@ -41,9 +41,9 @@
 	header {
 		height: var(--header-height);
 		flex: none;
-		display: grid;
-		grid-template-columns: 1fr auto 1fr;
+		display: flex;
 		align-items: center;
+		gap: 20px;
 		padding: 0 12px;
 		background: var(--surface-1);
 		border-bottom: 1px solid var(--line-soft);
@@ -59,7 +59,7 @@
 		gap: 2px;
 	}
 	.tools {
+		margin-left: auto;
 		display: flex;
-		justify-content: flex-end;
 	}
 </style>

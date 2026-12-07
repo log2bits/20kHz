@@ -2,6 +2,7 @@
 	// The app in its new layout. The engine underneath is shared with the old one until this
 	// one does everything it did.
 	import Header, { type Workspace } from './shell/Header.svelte';
+	import Toolbar from './shell/Toolbar.svelte';
 	import LibraryDock from './library/LibraryDock.svelte';
 	import CompareView from './graph/CompareView.svelte';
 	import EqWorkspace from './eq/EqWorkspace.svelte';
@@ -37,6 +38,8 @@
 	let workspace = $state<Workspace>('compare');
 	/** The EQ graph's extra lines, kept while switching workspaces. */
 	let eqShown = $state<ShownLines>(structuredClone(DEFAULT_SHOWN));
+	/** The library search, kept while switching workspaces. */
+	let query = $state('');
 	let loadFailed = $state('');
 	let draggingFile = $state(false);
 
@@ -89,15 +92,16 @@
 	ondrop={drop}
 >
 	<Header bind:workspace />
+	<Toolbar {workspace} {workspaces} bind:query />
 	{#key workspace}
 		<div class="body" in:fly={{ y: WORKSPACE_RISE_PX, duration: reducedMotion ? 0 : WORKSPACE_IN_MS, easing: cubicOut }}>
 			{#if workspace === 'compare'}
-				<LibraryDock {library} {sources} {preview} {workspaces} />
+				<LibraryDock {library} {sources} {preview} {workspaces} {query} />
 				<CompareView {library} {sources} {preview} compensations={setup.compensations} />
 			{:else if workspace === 'eq'}
-				<EqWorkspace {studio} {setup} {library} {sources} {workspaces} bind:shown={eqShown} />
+				<EqWorkspace {studio} {setup} {library} {sources} bind:shown={eqShown} />
 			{:else}
-				<NodesWorkspace {library} {sources} {studio} {setup} {workspaces} view={nodeView} onworkspace={(next) => (workspace = next)} />
+				<NodesWorkspace {library} {sources} {studio} {setup} view={nodeView} onworkspace={(next) => (workspace = next)} />
 			{/if}
 		</div>
 	{/key}
