@@ -23,7 +23,7 @@
 	<svg class="mark" width="20" height="20" viewBox="0 0 20 20" role="img" aria-label="EQ Studio"><path d="M2 13c3 0 3.5-7 6.5-7s3 9 6 9 2.5-5 3.5-5" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round" /></svg>
 	{#each WORKSPACES as choice (choice.value)}
 		<button class:on={workspace === choice.value} aria-current={workspace === choice.value ? 'page' : undefined} onclick={() => (workspace = choice.value)}>
-			<Icon name={choice.icon} size={18} />
+			<span class="pill"><Icon name={choice.icon} size={18} /></span>
 			{choice.label}
 		</button>
 	{/each}
@@ -61,9 +61,21 @@
 	button:hover {
 		color: var(--text-main);
 	}
+	.pill {
+		display: flex;
+		padding: 5px 10px;
+		border-radius: var(--radius-floating);
+	}
+	button:hover .pill {
+		background: var(--surface-hover);
+	}
 	.on,
 	.on:hover {
-		color: var(--accent);
+		color: var(--text-main);
+	}
+	.on .pill,
+	.on:hover .pill {
+		background: var(--surface-picked);
 	}
 	.theme {
 		margin-top: auto;
