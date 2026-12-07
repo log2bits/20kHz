@@ -47,7 +47,7 @@
 		<span class="model" class:open>{shownName}</span>
 	</button>
 	<span class="numbers count">{product.measurements}</span>
-	<button class="bare-icon add" disabled={loading || usable === 0} aria-label={addLabel} title={addLabel} onclick={() => sources.addProduct(product)}><Icon name="plus" size={14} /></button>
+	<button class="bare-icon add" disabled={loading || usable === 0} aria-label={addLabel} title={addLabel} onclick={() => { preview.dismiss(); sources.addProduct(product); }}><Icon name="plus" size={14} /></button>
 </div>
 {#if open && detail}
 	<div role="list">

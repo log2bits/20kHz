@@ -96,6 +96,17 @@ export class Preview {
 		this.highlighted = null;
 	}
 
+	/** Clears the graph of the preview once something's added, so the new curve shows plainly.
+	 *  Opened rows stay open but stop holding the graph, and the row under the pointer shows
+	 *  again only once the pointer moves to another. */
+	dismiss(): void {
+		this.#pinned = [];
+		this.#picked = null;
+		this.highlighted = null;
+		this.#wanted = null;
+		this.shown = null;
+	}
+
 	/** Lets go of a picked measurement whose row leaves the list. */
 	release(product: ProductDetail, measurement: number): void {
 		if (this.isPicked(product, measurement)) this.letGo();
@@ -153,6 +164,9 @@ export class Preview {
 	#pick(target: PreviewTarget, measurement: number): void {
 		this.#picked = { target, measurement };
 		this.highlighted = measurement;
+		if (this.#wanted?.key === target.key) return;
+		this.#wanted = target;
+		void this.#loadWanted();
 	}
 
 	#pickedIn(key: string | null): number | null {

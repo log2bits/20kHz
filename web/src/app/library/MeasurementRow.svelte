@@ -56,7 +56,7 @@
 	{#if added}
 		<span></span>
 	{:else}
-		<button class="bare-icon add" disabled={loading || !drawable} aria-label={addLabel} title={addLabel} onclick={() => sources.addMeasurement(product, info)}>
+		<button class="bare-icon add" disabled={loading || !drawable} aria-label={addLabel} title={addLabel} onclick={() => { preview.dismiss(); sources.addMeasurement(product, info); }}>
 			<Icon name="plus" size={14} />
 		</button>
 	{/if}
