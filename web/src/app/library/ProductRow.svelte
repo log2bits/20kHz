@@ -4,17 +4,17 @@
 	import Icon from '../ui/Icon.svelte';
 	import Swatch from '../ui/Swatch.svelte';
 	import MeasurementRow from './MeasurementRow.svelte';
-	import { productName, type MeasurementDb, type ProductSummary } from '../../lib/database.svelte';
-	import { withDf, type Sources } from '../../lib/sources.svelte';
+	import { productName, withDf, type MeasurementDb, type ProductSummary } from '../../lib/database.svelte';
+	import type { Sources } from '../../lib/sources.svelte';
 	import type { Library } from '../../lib/library.svelte';
-	import type { Preview } from './preview.svelte';
+	import { productKey, type Preview } from './preview.svelte';
 
 	let { product, database, library, sources, preview }: { product: ProductSummary; database: MeasurementDb; library: Library; sources: Sources; preview: Preview } = $props();
 
 	let open = $state(false);
 	let showVariations = $state(false);
 	const detail = $derived(database.product(product.product));
-	const previewing = $derived(preview.shown?.product.product === product.product);
+	const previewing = $derived(preview.shown?.target.key === productKey(product.product));
 	const usable = $derived(detail ? withDf(detail.measurement_list).length : 0);
 	const loading = $derived(sources.loading.includes(`average-${product.product}`));
 	const addLabel = $derived(
@@ -26,7 +26,7 @@
 	const variationsLabel = $derived(`${showVariations ? 'Hide' : 'Show'} ${variationCount} ${variationCount === 1 ? 'variation' : 'variations'}`);
 </script>
 
-<div class="product" class:previewing role="listitem" onpointerenter={() => detail && preview.hover(detail)}>
+<div class="product" class:previewing role="listitem" onpointerenter={() => detail && preview.hoverProduct(detail)}>
 	<button class="name" aria-expanded={open} onclick={() => (open = !open)}>
 		<span class="chevron"><Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} /></span>
 		<span class="model" class:open>{shownName}</span>

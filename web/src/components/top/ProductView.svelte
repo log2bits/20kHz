@@ -5,9 +5,9 @@
 	import IconButton from '../../ui/IconButton.svelte';
 	import Icon from '../../ui/Icon.svelte';
 	import DfMark from '../../ui/DfMark.svelte';
-	import { CATEGORY_LABELS, dfStatus, productName } from '../../lib/database.svelte';
+	import { CATEGORY_LABELS, dfStatus, productName, withDf } from '../../lib/database.svelte';
 	import type { Library } from '../../lib/library.svelte';
-	import { withDf, databaseEntryId, type Sources } from '../../lib/sources.svelte';
+	import { databaseEntryId, type Sources } from '../../lib/sources.svelte';
 
 	let { library, sources, product, onback }: { library: Library; sources: Sources; product: number; onback: () => void } = $props();
 

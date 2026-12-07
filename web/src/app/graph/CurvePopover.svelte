@@ -13,6 +13,7 @@
 	import type { Sources } from '../../lib/sources.svelte';
 	import type { NamedCurve } from '../../lib/types';
 	import { deviceMode } from '../../lib/deviceMode.svelte';
+	import { spreadText } from '../../lib/averages';
 
 	const PERCENT = 100;
 	const SHOW_CHOICES: { value: Display; label: string }[] = [
@@ -21,6 +22,11 @@
 		{ value: 'hidden', label: 'Hidden' },
 	];
 	type LineStyle = 'solid' | 'dashed';
+	type SpreadChoice = 'shown' | 'hidden';
+	const SPREAD_CHOICES: { value: SpreadChoice; label: string }[] = [
+		{ value: 'shown', label: 'Shown' },
+		{ value: 'hidden', label: 'Hidden' },
+	];
 
 	let { item, library, sources, compensations }: { item: LibraryItem; library: Library; sources: Sources; compensations: NamedCurve[] } = $props();
 
@@ -80,6 +86,12 @@
 	<span class="label">{isBounds ? 'Fill' : 'Line'}</span>
 	<Segmented value={item.dashed ? 'dashed' : 'solid'} choices={styleChoices} label={isBounds ? 'Fill' : 'Line'} onchange={(style: LineStyle) => library.change(item.id, { dashed: style === 'dashed' })} />
 </div>
+{#if item.average?.spread}
+	<div class="field" title={spreadText(item.average)}>
+		<span class="label">Band</span>
+		<Segmented value={item.showSpread ? 'shown' : 'hidden'} choices={SPREAD_CHOICES} label="Band" onchange={(choice: SpreadChoice) => library.change(item.id, { showSpread: choice === 'shown' })} />
+	</div>
+{/if}
 <div class="field">
 	<span class="label">Smoothing</span>
 	<select value={String(item.smoothing)} onchange={(event) => setSmoothing(event.currentTarget.value)}>

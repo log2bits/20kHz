@@ -5,10 +5,10 @@
 	import Icon from '../ui/Icon.svelte';
 	import Popover from '../ui/Popover.svelte';
 	import Swatch from '../ui/Swatch.svelte';
-	import { dfStatus, productName, type MeasurementInfo, type ProductDetail } from '../../lib/database.svelte';
-	import { databaseEntryId, withDf, type Sources } from '../../lib/sources.svelte';
+	import { dfStatus, productName, withDf, type MeasurementInfo, type ProductDetail } from '../../lib/database.svelte';
+	import { databaseEntryId, type Sources } from '../../lib/sources.svelte';
 	import type { Library } from '../../lib/library.svelte';
-	import type { Preview } from './preview.svelte';
+	import { productKey, type Preview } from './preview.svelte';
 
 	let {
 		product,
@@ -24,14 +24,14 @@
 
 	const added = $derived(library.items.find((item) => item.catalogId === databaseEntryId(info.measurement)));
 	const loading = $derived(sources.loading.includes(databaseEntryId(info.measurement)));
-	const highlighted = $derived(preview.highlighted === info.measurement && preview.shown?.product.product === product.product && withDf([info]).length > 0);
+	const highlighted = $derived(preview.highlighted === info.measurement && preview.shown?.target.key === productKey(product.product) && withDf([info]).length > 0);
 	const status = $derived(dfStatus(info));
 	const drawable = $derived(withDf([info]).length > 0);
 	const addLabel = $derived(drawable ? `Add ${info.measurer}'s ${productName(product)}` : 'No DF, so it can\'t go on the graph');
 	const channels = $derived(info.average ? 'Left and right averaged by the source' : [info.left && 'left', info.right && 'right'].filter(Boolean).join(' and ') || 'Not given');
 </script>
 
-<div class="row" class:highlighted role="listitem" onpointerenter={() => preview.hover(product, info.measurement)}>
+<div class="row" class:highlighted role="listitem" onpointerenter={() => preview.hoverProduct(product, info.measurement)}>
 	<span class="lead">
 		{#if added}<Swatch color={library.colorOf(added)} />{:else if highlighted}<Swatch color="var(--preview-picked)" />{/if}
 	</span>

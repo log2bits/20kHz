@@ -133,6 +133,12 @@ export interface DfStatus {
 	text: string;
 }
 
+/** The measurements that can go on the graph. One with no DF can't line up with the rest,
+ *  so outside the raw workspace it stays off it, even in a preview. */
+export function withDf(measurements: MeasurementInfo[]): MeasurementInfo[] {
+	return measurements.filter((info) => info.compensation !== 'none');
+}
+
 export function dfStatus(info: MeasurementInfo): DfStatus {
 	const rig = info.rig === 'Unknown' ? 'its rig' : `the ${info.rig}`;
 	switch (info.compensation) {

@@ -1,12 +1,14 @@
 // Where curves come from: the search's entries, the measurement database, and files. Each
 // adds to the library with its DF picked and its source credited.
 
+import { Averages } from './averages';
 import { compensationEntries, databaseTargetEntries, type CatalogEntry } from './catalog';
 import { deviceMode } from './deviceMode.svelte';
 import { averageCurves } from './core';
 import { applySmoothing, averageOf, DISPLAY_GRID, levelOf, resample, shift, subtract } from './curveMath';
 import {
 	dfStatus,
+	withDf,
 	targetDfStatus,
 	databaseDfId,
 	type DatabaseModel,
@@ -41,12 +43,9 @@ export function databaseEntryId(measurement: number): string {
 	return `db-${measurement}`;
 }
 
-/** A product's measurements as the graph draws them, for a look before adding any. */
-export interface ProductPreview {
-	product: number;
-	measurements: { measurement: number; values: number[] }[];
-	/** What adding the product puts on the graph. Null when it has one usable measurement. */
-	average: number[] | null;
+/** The id of a brand's average, so the list knows it's on the graph. */
+export function brandEntryId(brand: string, kind: DeviceKind): string {
+	return `brand-${kind}-${brand}`;
 }
 
 function errorText(error: unknown): string {
@@ -67,7 +66,6 @@ export class Sources {
 		...this.catalog,
 	]);
 
-	private previews = new Map<string, ProductPreview>();
 
 	/** The last upload, when its shape says it's from another kind of headphone than the open
 	 *  workspace's, and how sure that is in percent. */
@@ -76,10 +74,14 @@ export class Sources {
 	/** The search id of the preference bounds the device mode put on the graph. */
 	private preferenceBoundsId: string | null = null;
 
+	readonly averages: Averages;
+
 	constructor(
 		private library: Library,
 		private setup: Setup,
-	) {}
+	) {
+		this.averages = new Averages(this.database, library);
+	}
 
 	/** The likeliest DF for a curve item, from the shape of its raw curve. Null until the
 	 *  database loads, and in raw mode. */
@@ -271,18 +273,10 @@ export class Sources {
 		});
 	}
 
-	/** One measurement's curve, left and right averaged, with the id of the DF it comes off by. */
-	private async measurementCurve(info: MeasurementInfo, name: string): Promise<{ curve: Curve; df: string | null; channelCount: number }> {
-		const { channels, df } = await this.database.curves(info.measurement);
-		const curve = channels.length > 1 ? averageCurves(channels) : channels[0];
-		curve.meta = { ...channels[0].meta, name, channel: channels.length > 1 ? 'average' : channels[0].meta.channel };
-		return { curve, df, channelCount: channels.length };
-	}
-
 	/** One measurement from the database, left and right averaged, credited to who made it. */
 	private async measurementItem(product: ProductSummary, info: MeasurementInfo): Promise<NewItem> {
 		const name = `${productName(product)}${info.sample ? `, ${info.sample}` : ''} (${info.measurer})`;
-		const { curve, df, channelCount } = await this.measurementCurve(info, name);
+		const { curve, df, channelCount } = await this.averages.measurementCurve(info, name);
 		const averaged = channelCount > 1 || info.average;
 		const note = `${info.label}${averaged ? ', left and right averaged' : ''}`;
 		return {
@@ -303,55 +297,14 @@ export class Sources {
 		await this.fetching(id, productName(product), async (add) => add(await this.measurementItem(product, info)));
 	}
 
-	/** A product's measurements as one curve, their average. Each comes off by its own DF,
-	 *  converted to the 5128 when that's on, and is leveled first, so rigs and loudness line up. */
-	async addAverage(product: ProductSummary, measurements: MeasurementInfo[]): Promise<void> {
-		const name = productName(product);
-		await this.fetching(`average-${product.product}`, name, async (add) => {
-			const used = withDf(measurements);
-			const curves = await Promise.all(used.map((info) => this.measurementCurve(info, name)));
-			const convert = this.library.convertToReference;
-			const average = averageOf(curves.map(({ curve, df }) => this.leveledWithoutDf(curve, df, convert)));
-			const convertedDfs = curves.flatMap(({ curve, df }) => (convert && df && this.library.conversionAfter(df, curve.meta.kind) ? [df] : []));
-			const onReference = (df: string | null, kind: DeviceKind) => df !== null && df === this.library.referenceDfOf(kind);
-			const inReference = curves.every(({ curve, df }) => onReference(df, curve.meta.kind) || Boolean(convert && df && this.library.conversionAfter(df, curve.meta.kind)));
-			const converted = [...new Set(convertedDfs)].map((df) => ({ df, count: convertedDfs.filter((each) => each === df).length }));
-			const meta: CurveMeta = { ...curves[0].curve.meta, rig: 'other', domain: 'compensated', channel: 'average', source: '', measurer: '', date: '' };
-			const convertedNote = convertedDfs.length ? `, ${convertedDfs.length} of them converted to the B&K 5128` : '';
-			const note = `The average of ${plural(used.length, 'measurement')}, each with its own DF off${convertedNote}`;
-			const source: LoadedCurve = { curve: { frequencies: [...DISPLAY_GRID], values: average, meta, history: [] }, note, warnings: [] };
-			add({ kind: 'curve', name: `${name}, ${plural(used.length, 'measurement')}`, source, df: NO_COMPENSATION, average: { measurements: used.length, sites: new Set(used.map((info) => info.site)).size, converted, inReference } });
-		});
+	/** A product's measurements as one curve, their average, with the band they span. */
+	async addAverage(product: ProductDetail, measurements: MeasurementInfo[]): Promise<void> {
+		await this.fetching(`average-${product.product}`, productName(product), async (add) => add(await this.averages.productItem(product, measurements)));
 	}
 
-	/** Every measurement of a product as the graph would draw it, DF off, leveled and smoothed,
-	 *  with the average that adding the product puts on the graph. Kept per product, so hovering
-	 *  back over one is instant. */
-	async previewOf(product: ProductDetail): Promise<ProductPreview> {
-		const convert = this.library.convertToReference;
-		const key = `${product.product}-${convert}`;
-		const kept = this.previews.get(key);
-		if (kept) return kept;
-		const name = productName(product);
-		const drawn = withDf(product.measurement_list);
-		const curves = await Promise.all(drawn.map((info) => this.measurementCurve(info, name)));
-		const leveled = curves.map(({ curve, df }) => this.leveledWithoutDf(curve, df, convert));
-		const smoothed = (values: number[]) => applySmoothing(values, DEFAULT_SMOOTHING);
-		const preview: ProductPreview = {
-			product: product.product,
-			measurements: leveled.map((values, index) => ({ measurement: drawn[index].measurement, values: smoothed(values) })),
-			average: leveled.length > 1 ? smoothed(averageOf(leveled)) : null,
-		};
-		this.previews.set(key, preview);
-		return preview;
-	}
-
-	/** A curve on the display grid with its DF off, leveled from 200 Hz to 2 kHz. */
-	private leveledWithoutDf(curve: Curve, df: string | null, convert: boolean): number[] {
-		const field = df ? this.library.compensationCurve(df, curve.meta.kind, convert) : null;
-		const values = resample(curve.frequencies, curve.values);
-		const compensated = field ? subtract(values, resample(field.frequencies, field.values)) : values;
-		return shift(compensated, -levelOf(compensated));
+	/** A brand's products as one curve, their average, with the band they span. */
+	async addBrand(brand: string, kind: DeviceKind): Promise<void> {
+		await this.fetching(brandEntryId(brand, kind), brand, async (add) => add({ ...(await this.averages.brandItem(brand, kind)), catalogId: brandEntryId(brand, kind) }));
 	}
 
 	/** A product's one usable measurement, or the average of the usable ones. */
@@ -381,11 +334,6 @@ export class Sources {
 
 /** The measurements to average: those with a DF, since raw curves from different rigs don't
  *  line up. All of them when none has one. */
-/** The measurements that can go on the graph. One with no DF can't line up with the rest,
- *  so outside the raw workspace it stays off it, even in a preview. */
-export function withDf(measurements: MeasurementInfo[]): MeasurementInfo[] {
-	return measurements.filter((info) => info.compensation !== 'none');
-}
 
 /** A database model on the display grid. */
 function modelOnGrid(model: DatabaseModel): ResponseModel {

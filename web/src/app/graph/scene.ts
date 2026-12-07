@@ -4,7 +4,7 @@
 import type { Band, Series } from '../../components/Graph.svelte';
 import { DISPLAY_GRID, fillGaps, subtract } from '../../lib/curveMath';
 import type { Display, Library } from '../../lib/library.svelte';
-import type { ProductPreview } from '../../lib/sources.svelte';
+import type { AveragePreview } from '../../lib/averages';
 import type { PreviewBackdrop } from '../library/preview.svelte';
 
 /** A faint curve sits back behind the others, like one that goes into an average. */
@@ -13,9 +13,9 @@ const FAINT_OPACITY = 0.22;
 const DIMMED_OPACITY = 0.22;
 const LINE_WIDTH = 2.6;
 const TARGET_WIDTH = 2.2;
-const PREVIEW_LINE = { color: 'var(--preview-line)', width: 1, opacity: 0.7 };
 const PREVIEW_PICKED = { color: 'var(--preview-picked)', width: 1.75 };
 const PREVIEW_AVERAGE = { color: 'var(--preview)', width: 2.75 };
+const PREVIEW_SPREAD = { color: 'var(--preview)' };
 /** The graph shows at least this range, and grows in whole steps past it. */
 export const BASE_DOMAIN_DB: [number, number] = [-20, 20];
 const DOMAIN_STEP_DB = 5;
@@ -23,7 +23,7 @@ const NOTHING = DISPLAY_GRID.map(() => NaN);
 
 export interface ShownPreview {
 	name: string;
-	curves: ProductPreview;
+	curves: AveragePreview;
 	highlighted: number | null;
 	backdrop: PreviewBackdrop;
 	/** Who measured each measurement, by its id. */
@@ -51,6 +51,9 @@ export function compareScene(library: Library, preview: ShownPreview | null): Sc
 		const hidden = item.display === 'hidden' || backdropHidden;
 		const opacity = opacityOf(item.display) * backdropOpacity;
 		const color = library.colorOf(item);
+		if (drawn.spread && item.showSpread) {
+			bands.push({ id: `${item.id}-spread`, upper: relative(drawn.spread.upper), lower: relative(drawn.spread.lower), color, hidden, opacity });
+		}
 		if (drawn.upper && drawn.lower) {
 			bands.push({ id: item.id, label: item.name, upper: relative(drawn.upper), lower: relative(drawn.lower), color, hidden, opacity, hatchWidth: item.dashed ? LINE_WIDTH : 0 });
 			continue;
@@ -58,21 +61,27 @@ export function compareScene(library: Library, preview: ShownPreview | null): Sc
 		const isTarget = item.id === library.eq.targetId;
 		series.push({ id: item.id, label: item.name, color, values: relative(drawn.values), dashed: isTarget || item.dashed, width: isTarget ? TARGET_WIDTH : LINE_WIDTH, hidden, opacity });
 	}
-	if (preview) series.push(...previewSeries(preview, relative));
+	if (preview) {
+		const shown = previewScene(preview, relative);
+		series.push(...shown.series);
+		bands.push(...shown.bands);
+	}
 	return { series, bands };
 }
 
-function previewSeries({ name, curves, highlighted, measurers }: ShownPreview, relative: (values: number[]) => number[]): Series[] {
+/** A preview as its average over the band its curves span, with the measurement under the
+ *  pointer picked out. One curve on its own is drawn like an average, since adding it puts
+ *  just that on the graph. */
+function previewScene({ name, curves, highlighted, measurers }: ShownPreview, relative: (values: number[]) => number[]): Scene {
 	const labelOf = (measurement: number) => `${name}, ${measurers.get(measurement) ?? 'measurement'}`;
-	const line = ({ measurement, values }: ProductPreview['measurements'][number], style: Omit<Series, 'id' | 'label' | 'values'>): Series =>
+	const line = ({ measurement, values }: AveragePreview['measurements'][number], style: Omit<Series, 'id' | 'label' | 'values'>): Series =>
 		({ id: `preview-${measurement}`, label: labelOf(measurement), values: relative(values), ...style });
-	// A lone measurement is what adding the product puts on the graph, so it's drawn like an average.
-	if (curves.measurements.length === 1) return [line(curves.measurements[0], PREVIEW_AVERAGE)];
-	const lines = curves.measurements.filter(({ measurement }) => measurement !== highlighted).map((each) => line(each, PREVIEW_LINE));
+	if (!curves.average) return { series: curves.measurements.map((each) => line(each, PREVIEW_AVERAGE)), bands: [] };
+	const bands: Band[] = curves.spread ? [{ id: 'preview-spread', upper: relative(curves.spread.upper), lower: relative(curves.spread.lower), ...PREVIEW_SPREAD }] : [];
+	const series: Series[] = [{ id: 'preview-average', label: `${name} average`, values: relative(curves.average), ...PREVIEW_AVERAGE }];
 	const picked = curves.measurements.find(({ measurement }) => measurement === highlighted);
-	if (picked) lines.push(line(picked, PREVIEW_PICKED));
-	if (curves.average) lines.push({ id: 'preview-average', label: `${name} average`, values: relative(curves.average), ...PREVIEW_AVERAGE });
-	return lines;
+	if (picked) series.push(line(picked, PREVIEW_PICKED));
+	return { series, bands };
 }
 
 /** The base range, grown in whole steps to fit anything shown past it. */

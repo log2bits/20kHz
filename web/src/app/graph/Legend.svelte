@@ -5,7 +5,6 @@
 	import Popover from '../ui/Popover.svelte';
 	import Swatch from '../ui/Swatch.svelte';
 	import Icon from '../ui/Icon.svelte';
-	import { plural } from '../../lib/numberText';
 	import { CURVE_FILE_TYPES } from '../../lib/loading';
 	import type { Library } from '../../lib/library.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
@@ -30,9 +29,9 @@
 		if (!popoverOpen) openId = null;
 	});
 
-	const drawnApart = $derived(preview !== null && preview.curves.measurements.length > 1 && preview.curves.measurements.some(({ measurement }) => measurement === preview.highlighted));
-	const highlightedName = $derived(drawnApart && preview?.highlighted != null ? (preview.measurers.get(preview.highlighted) ?? null) : null);
-	const lone = $derived(preview?.curves.measurements.length === 1 ? preview.curves.measurements[0] : null);
+	const pickedOut = $derived(Boolean(preview?.curves.average) && preview!.curves.measurements.some(({ measurement }) => measurement === preview!.highlighted));
+	const highlightedName = $derived(pickedOut && preview?.highlighted != null ? (preview.measurers.get(preview.highlighted) ?? null) : null);
+	const lone = $derived(!preview?.curves.average && preview?.curves.measurements.length === 1 ? preview.curves.measurements[0] : null);
 </script>
 
 <div class="legend" class:dimmed={preview !== null}>
@@ -60,8 +59,10 @@
 		{#if highlightedName}
 			<div class="item"><Swatch color="var(--preview-picked)" /><span>{highlightedName}</span><span class="quiet">hovered</span></div>
 		{/if}
-		{#if !lone}
-			<div class="item"><Swatch color="var(--preview-line)" /><span class="quiet">{plural(preview.curves.measurements.length, 'measurement')}</span></div>
+		{#if preview.curves.spread}
+			<div class="item"><Swatch color="var(--preview)" band /><span class="quiet">{preview.curves.of}</span></div>
+		{:else if preview.curves.average}
+			<div class="item"><span class="quiet">{preview.curves.of}</span></div>
 		{/if}
 	</div>
 {/if}

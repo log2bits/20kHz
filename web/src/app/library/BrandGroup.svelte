@@ -1,11 +1,12 @@
 <script lang="ts">
 	// A brand and its products. Found by a query, it lists what matched under a heading. Browsing
-	// with nothing typed, it's one row that opens to list all its products.
+	// with nothing typed, it's one row that opens to list all its products. Hovering the brand
+	// previews all its products as one average, and + adds that.
 	import Icon from '../ui/Icon.svelte';
 	import ProductRow from './ProductRow.svelte';
 	import type { MeasurementDb } from '../../lib/database.svelte';
 	import type { Library } from '../../lib/library.svelte';
-	import type { Sources } from '../../lib/sources.svelte';
+	import { brandEntryId, type Sources } from '../../lib/sources.svelte';
 	import type { DeviceKind } from '../../lib/types';
 	import type { BrandGroup } from './results';
 	import type { Preview } from './preview.svelte';
@@ -22,16 +23,34 @@
 
 	let open = $state(false);
 	const products = $derived(browsing ? (open ? database.brandProducts(group.brand, deviceKind) : []) : group.products);
+	const entryId = $derived(brandEntryId(group.brand, deviceKind));
+	const added = $derived(library.isAdded(entryId));
+	const loading = $derived(sources.loading.includes(entryId));
+	const addLabel = $derived(`Add the average of every ${group.brand} product`);
 </script>
 
+{#snippet addBrand()}
+	{#if added}
+		<span class="add-space"></span>
+	{:else}
+		<button class="bare-icon add" disabled={loading} aria-label={addLabel} title={addLabel} onclick={() => sources.addBrand(group.brand, deviceKind)}><Icon name="plus" size={14} /></button>
+	{/if}
+{/snippet}
+
 {#if browsing}
-	<button class="brand-row" aria-expanded={open} onclick={() => (open = !open)}>
-		<span class="chevron"><Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} /></span>
-		<span class="brand" class:open>{group.brand}</span>
+	<div class="brand-row" role="listitem" onpointerenter={() => preview.hoverBrand(group.brand, deviceKind)}>
+		<button class="toggle" aria-expanded={open} onclick={() => (open = !open)}>
+			<span class="chevron"><Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} /></span>
+			<span class="brand" class:open>{group.brand}</span>
+		</button>
 		<span class="numbers count">{group.total}</span>
-	</button>
+		{@render addBrand()}
+	</div>
 {:else}
-	<h3>{group.brand}</h3>
+	<div class="heading" role="listitem" onpointerenter={() => preview.hoverBrand(group.brand, deviceKind)}>
+		<h3>{group.brand}</h3>
+		{@render addBrand()}
+	</div>
 {/if}
 {#if products.length > 0}
 	<div role="list" class:indented={browsing}>
@@ -42,9 +61,16 @@
 {/if}
 
 <style>
+	.heading {
+		display: flex;
+		align-items: flex-end;
+		gap: 8px;
+		margin: 0 6px;
+		padding: 18px 16px 6px 10px;
+	}
 	h3 {
+		flex: 1;
 		margin: 0;
-		padding: 18px 16px 6px;
 		font-size: var(--size-heading);
 		font-weight: 600;
 	}
@@ -52,18 +78,39 @@
 		display: flex;
 		align-items: center;
 		gap: 8px;
-		width: calc(100% - 12px);
 		height: 34px;
 		margin: 0 6px;
 		padding: 0 16px 0 10px;
-		border: 0;
 		border-radius: 4px;
-		background: none;
 		font-size: 14.5px;
-		text-align: left;
 	}
 	.brand-row:hover {
 		background: var(--surface-hover);
+	}
+	.toggle {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: 100%;
+		padding: 0;
+		border: 0;
+		background: none;
+		font: inherit;
+		text-align: left;
+	}
+	.add,
+	.add-space {
+		width: 16px;
+		flex: none;
+	}
+	.add {
+		color: var(--text-off);
+	}
+	.brand-row:hover .add:enabled,
+	.heading:hover .add:enabled {
+		color: var(--text-main);
 	}
 	.chevron {
 		color: var(--text-quiet);
@@ -75,7 +122,6 @@
 		font-weight: 600;
 	}
 	.count {
-		margin-left: auto;
 		color: var(--text-quiet);
 	}
 	.indented :global(.product) {

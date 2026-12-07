@@ -5,7 +5,6 @@
 	import Legend from './Legend.svelte';
 	import { BASE_DOMAIN_DB, compareScene, fittedDomain, type ShownPreview } from './scene';
 	import { DISPLAY_GRID } from '../../lib/curveMath';
-	import { productName } from '../../lib/database.svelte';
 	import type { Library } from '../../lib/library.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
 	import type { DeviceKind, NamedCurve } from '../../lib/types';
@@ -25,8 +24,7 @@
 	const shown = $derived.by((): ShownPreview | null => {
 		const current = preview.shown;
 		if (!current) return null;
-		const measurers = new Map(current.product.measurement_list.map((info) => [info.measurement, info.measurer || info.site]));
-		return { name: productName(current.product), curves: current.curves, highlighted: preview.highlighted, backdrop: preview.backdrop, measurers };
+		return { name: current.target.name, curves: current.curves, highlighted: preview.highlighted, backdrop: preview.backdrop, measurers: current.target.measurers };
 	});
 	const scene = $derived(compareScene(library, shown));
 	/** Eases to a new range rather than jumping, since a preview can grow it on every hover. */
