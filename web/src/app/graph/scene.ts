@@ -15,7 +15,7 @@ const DIMMED_OPACITY = 0.22;
 const LINE_WIDTH = 2.6;
 const TARGET_WIDTH = 2.2;
 const PREVIEW_AVERAGE = { color: 'var(--preview)', width: 2.75 };
-const PREVIEW_HAZE = { color: 'var(--preview)', opacity: 0.85 };
+const PREVIEW_HAZE = { color: 'var(--preview)', opacity: 0.5 };
 /** The graph shows at least this range, and grows in whole steps past it. */
 export const BASE_DOMAIN_DB: [number, number] = [-20, 20];
 const DOMAIN_STEP_DB = 5;

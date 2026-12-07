@@ -24,6 +24,20 @@ const MAX_ROWS = 2048;
 const COLUMN_NORMALIZATION = 0.5;
 const MAX_BYTE = 255;
 
+/** The sRGB transfer curve, from light given off to the value sent to the screen. */
+const SRGB_LINEAR_LIMIT = 0.0031308;
+const SRGB_LINEAR_SLOPE = 12.92;
+const SRGB_GAMMA = 2.4;
+const SRGB_OFFSET = 0.055;
+
+/** Density is taken as light, so where curves overlap they add up the way light does. It's
+ *  turned into a screen value before rounding to a byte, so the byte steps stay even on screen
+ *  and the dither hides them. */
+function displayedBrightness(density: number): number {
+	if (density <= SRGB_LINEAR_LIMIT) return SRGB_LINEAR_SLOPE * density;
+	return (1 + SRGB_OFFSET) * density ** (1 / SRGB_GAMMA) - SRGB_OFFSET;
+}
+
 export function densityOf(curves: number[][]): Density {
 	const columns = curves[0].length;
 	const finite = curves.flat().filter(Number.isFinite);
@@ -57,7 +71,7 @@ export function densityOf(curves: number[][]): Density {
 	for (let column = 0; column < columns; column++) {
 		const scale = columnPeaks[column] ** COLUMN_NORMALIZATION * peak ** (1 - COLUMN_NORMALIZATION);
 		if (scale <= 0) continue;
-		for (let row = 0; row < rows; row++) values[row * columns + column] = Math.round((raw[row * columns + column] / scale) * MAX_BYTE);
+		for (let row = 0; row < rows; row++) values[row * columns + column] = Math.round(displayedBrightness(Math.min(1, raw[row * columns + column] / scale)) * MAX_BYTE);
 	}
 	return { values, columns, rows, highDb, lowDb };
 }
