@@ -26,7 +26,7 @@ pub struct Sample<'a> {
 }
 
 /// A set of classes, one bit each.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct ClassSet(u64);
 
 impl ClassSet {

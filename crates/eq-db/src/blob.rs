@@ -19,19 +19,21 @@ pub struct BlobLayout {
 	pub curves_per_block: usize,
 }
 
-/// Packs quantized curves. `compress` turns one block's bytes into a zstd frame.
-pub fn write(curves: &[Vec<i16>], layout: &BlobLayout, compress: impl Fn(&[u8]) -> Vec<u8> + Sync) -> Result<Vec<u8>, DbError> {
+/// Packs quantized curves. `compress` turns every block's bytes into a zstd frame each, in
+/// order, so the caller can spread the work over threads.
+pub fn write(curves: &[Vec<i16>], layout: &BlobLayout, compress: impl FnOnce(Vec<Vec<u8>>) -> Vec<Vec<u8>>) -> Result<Vec<u8>, DbError> {
 	if curves.iter().any(|curve| curve.len() != layout.points) {
 		return Err(DbError::new("every curve needs the same number of points"));
 	}
-	let blocks: Vec<Vec<u8>> = curves
+	let raw_blocks: Vec<Vec<u8>> = curves
 		.chunks(layout.curves_per_block)
 		.map(|chunk| {
 			let mut raw = Vec::new();
 			chunk.iter().for_each(|curve| codec::encode(curve, &mut raw));
-			compress(&raw)
+			raw
 		})
 		.collect();
+	let blocks = compress(raw_blocks);
 	let mut out = Vec::new();
 	out.extend_from_slice(MAGIC);
 	out.extend_from_slice(&FORMAT_VERSION.to_le_bytes());
@@ -147,11 +149,15 @@ mod tests {
 		frame
 	}
 
+	fn raw_frames(blocks: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
+		blocks.iter().map(|block| raw_frame(block)).collect()
+	}
+
 	#[test]
 	fn curves_come_back_from_any_block() {
 		let layout = BlobLayout { points: 8, step: 0.5, curves_per_block: 3 };
 		let curves: Vec<Vec<i16>> = (0..7).map(|curve| (0..8).map(|point| (curve * 10 + point) as i16).collect()).collect();
-		let bytes = write(&curves, &layout, raw_frame).unwrap();
+		let bytes = write(&curves, &layout, raw_frames).unwrap();
 		let mut blob = CurveBlob::parse(bytes).unwrap();
 		assert_eq!(blob.len(), 7);
 		for index in [6, 0, 4, 4, 2] {
@@ -164,7 +170,7 @@ mod tests {
 	#[test]
 	fn a_truncated_file_is_refused() {
 		let layout = BlobLayout { points: 4, step: 1.0, curves_per_block: 2 };
-		let bytes = write(&[vec![1, 2, 3, 4]], &layout, raw_frame).unwrap();
+		let bytes = write(&[vec![1, 2, 3, 4]], &layout, raw_frames).unwrap();
 		assert!(CurveBlob::parse(bytes[..bytes.len() - 1].to_vec()).is_err());
 		assert!(CurveBlob::parse(b"nope".to_vec()).is_err());
 	}

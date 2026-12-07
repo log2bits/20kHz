@@ -25,7 +25,7 @@
 //! kinds got 92% with each DF tied to one kind, since headphones on an IEM coupler then had
 //! no output, and 95% with an output per kind and DF. Weighting each kind the same got 96%.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 
 use eq_db::catalog::Category;
 use eq_db::df_guess::{
@@ -37,6 +37,7 @@ use rayon::prelude::*;
 use crate::compensation::Measured;
 use crate::diffuse_fields;
 use crate::kind_curves;
+use crate::network_cache;
 use crate::network_fit::{self, ClassSet, Random, Sample};
 
 /// The check splits sites into this many folds and guesses each with networks trained on
@@ -362,10 +363,10 @@ fn kind_only_examples(kind_only: &[KindOnly]) -> Vec<Example> {
 /// Like the curves with a known rig: each site counts the same, then each kind. Then the whole
 /// group is scaled to `KIND_ONLY_SHARE` of `with_rig_total`.
 fn set_kind_only_weights(examples: &mut [Example], with_rig_total: f32) {
-	let mut site_counts: HashMap<usize, usize> = HashMap::new();
+	let mut site_counts: BTreeMap<usize, usize> = BTreeMap::new();
 	examples.iter().for_each(|example| *site_counts.entry(example.site).or_default() += 1);
 	examples.iter_mut().for_each(|example| example.weight = 1.0 / site_counts[&example.site] as f32);
-	let mut kind_totals: HashMap<Category, f32> = HashMap::new();
+	let mut kind_totals: BTreeMap<Category, f32> = BTreeMap::new();
 	examples.iter().for_each(|example| *kind_totals.entry(example.category.expect("seeded")).or_default() += example.weight);
 	examples.iter_mut().for_each(|example| example.weight /= kind_totals[&example.category.expect("seeded")]);
 	let total: f32 = examples.iter().map(|example| example.weight).sum();
@@ -395,24 +396,27 @@ fn cross_validate(prepared: &Prepared) -> (Vec<HeldOut>, f32) {
 
 /// Every example guessed by networks trained on the other folds, before calibration.
 fn guess_by_fold(prepared: &Prepared, fold_of: impl Fn(&Example) -> usize + Sync, networks: u64) -> Vec<HeldOut> {
-	let mut held_out: Vec<HeldOut> = Vec::new();
-	for fold in 0..FOLDS {
+	let guess_fold = |fold: usize| -> Vec<HeldOut> {
 		let in_fold = |example: &&Example| fold_of(example) == fold;
 		let training: Vec<&Example> = prepared.examples.iter().filter(|example| !in_fold(example)).collect();
-		let checking: Vec<&Example> = prepared.examples.iter().filter(in_fold).collect();
 		let networks = fit_networks(&training, prepared.classes.count(), networks);
-		held_out.par_extend(checking.par_iter().map(|example| HeldOut {
-			class: example.class,
-			allowed: example.allowed,
-			site: example.site,
-			category: example.category,
-			source: example.source,
-			weight: example.weight,
-			probabilities: average_probabilities(&networks, &example.inputs),
-			as_kind: Vec::new(),
-		}));
-	}
-	held_out
+		prepared
+			.examples
+			.par_iter()
+			.filter(in_fold)
+			.map(|example| HeldOut {
+				class: example.class,
+				allowed: example.allowed,
+				site: example.site,
+				category: example.category,
+				source: example.source,
+				weight: example.weight,
+				probabilities: average_probabilities(&networks, &example.inputs),
+				as_kind: Vec::new(),
+			})
+			.collect()
+	};
+	(0..FOLDS).into_par_iter().flat_map_iter(guess_fold).collect()
 }
 
 fn calibrate(held_out: &mut [HeldOut], prepared: &Prepared, sharpness: f32) {
@@ -581,7 +585,7 @@ pub fn train(
 /// Real curves with their class, plus the made-up ones. Pretend site numbers come in blocks
 /// that are whole numbers of folds, so a curve made from a real one keeps that one's fold.
 fn examples(labeled: &[Labeled], targets: &[TrainingTarget], classes: &Classes, df_curves: &[Vec<f32>]) -> Vec<Example> {
-	let class_of: HashMap<Field, usize> = classes.fields.iter().enumerate().map(|(class, &field)| (field, class)).collect();
+	let class_of: BTreeMap<Field, usize> = classes.fields.iter().enumerate().map(|(class, &field)| (field, class)).collect();
 	let highest_site = labeled.iter().map(|label| label.entry.site).chain(targets.iter().map(|target| target.site)).max().unwrap_or(0);
 	let site_block = highest_site.div_ceil(FOLDS) * FOLDS + FOLDS;
 	let (compensated_block, target_block, made_up_block) = (site_block, 2 * site_block, 3 * site_block);
@@ -656,10 +660,10 @@ fn examples(labeled: &[Labeled], targets: &[TrainingTarget], classes: &Classes, 
 /// don't drown out the headphone ones in the networks they share. Then each class that isn't a
 /// raw measurement counts as much as an average raw one does.
 fn set_weights(examples: &mut [Example], classes: &Classes) {
-	let mut site_counts: HashMap<usize, usize> = HashMap::new();
+	let mut site_counts: BTreeMap<usize, usize> = BTreeMap::new();
 	examples.iter().for_each(|example| *site_counts.entry(example.site).or_default() += 1);
 	examples.iter_mut().for_each(|example| example.weight = 1.0 / site_counts[&example.site] as f32);
-	let mut kind_totals: HashMap<Category, f32> = HashMap::new();
+	let mut kind_totals: BTreeMap<Category, f32> = BTreeMap::new();
 	for example in examples.iter().filter(|example| matches!(example.source, Source::Measurement(_))) {
 		*kind_totals.entry(example.category.expect("real measurements have a kind")).or_default() += example.weight;
 	}
@@ -667,7 +671,7 @@ fn set_weights(examples: &mut [Example], classes: &Classes) {
 	for example in examples.iter_mut().filter(|example| matches!(example.source, Source::Measurement(_))) {
 		example.weight *= average_kind / kind_totals[&example.category.expect("real measurements have a kind")];
 	}
-	let mut totals: HashMap<usize, f32> = HashMap::new();
+	let mut totals: BTreeMap<usize, f32> = BTreeMap::new();
 	examples.iter().for_each(|example| *totals.entry(example.class).or_default() += example.weight);
 	let measurement_totals: Vec<f32> = totals.iter().filter(|(class, _)| classes.is_measurement(**class)).map(|(_, total)| *total).collect();
 	let average_df = measurement_totals.iter().sum::<f32>() / measurement_totals.len().max(1) as f32;
@@ -799,7 +803,7 @@ fn unknown_curve(real: &[f32], random: &mut Random) -> Vec<f32> {
 }
 
 fn fit_networks(examples: &[&Example], classes: usize, count: u64) -> Vec<Network> {
-	(0..count).map(|seed| fit(examples, classes, SEED + seed)).collect()
+	(0..count).into_par_iter().map(|seed| fit(examples, classes, SEED + seed)).collect()
 }
 
 /// The sharpness that makes held-out guesses likeliest as they're used, weighting them as in
@@ -890,7 +894,7 @@ struct SiteResults {
 
 /// Each site guessed with its measurements' probabilities summed, once per field it has.
 fn site_results(guesses: &[&HeldOut], fields: &[Field]) -> SiteResults {
-	let mut sums: HashMap<(usize, usize), Vec<f32>> = HashMap::new();
+	let mut sums: BTreeMap<(usize, usize), Vec<f32>> = BTreeMap::new();
 	for guess in guesses {
 		let sum = sums.entry((guess.site, guess.class)).or_insert_with(|| vec![0.0; fields.len()]);
 		sum.iter_mut().zip(&guess.as_kind).for_each(|(total, probability)| *total += probability);
@@ -959,7 +963,7 @@ pub fn flag_sites(
 
 fn fit(examples: &[&Example], classes: usize, seed: u64) -> Network {
 	let samples: Vec<Sample> = examples.iter().map(|example| Sample { inputs: &example.inputs, allowed: example.allowed, weight: example.weight }).collect();
-	network_fit::fit(&samples, classes, seed)
+	network_cache::fit_or_load(&samples, classes, seed, || network_fit::fit(&samples, classes, seed))
 }
 
 fn highest(values: &[f32]) -> usize {
@@ -967,7 +971,7 @@ fn highest(values: &[f32]) -> usize {
 }
 
 fn commonest_class(examples: &[&Example]) -> usize {
-	let mut totals: HashMap<usize, f32> = HashMap::new();
+	let mut totals: BTreeMap<usize, f32> = BTreeMap::new();
 	examples.iter().for_each(|example| *totals.entry(example.class).or_default() += example.weight);
 	totals.into_iter().max_by(|a, b| a.1.total_cmp(&b.1).then(b.0.cmp(&a.0))).map_or(0, |(class, _)| class)
 }
@@ -979,7 +983,7 @@ fn site_accuracy(guesses: &[&HeldOut], guess: impl Fn(&HeldOut) -> usize) -> f64
 
 /// The share of guesses each site has that pass `test`, averaged over sites.
 fn site_share(guesses: &[&HeldOut], test: impl Fn(&HeldOut) -> bool) -> f64 {
-	let mut per_site: HashMap<usize, (usize, usize)> = HashMap::new();
+	let mut per_site: BTreeMap<usize, (usize, usize)> = BTreeMap::new();
 	for held_out in guesses {
 		let entry = per_site.entry(held_out.site).or_default();
 		entry.0 += usize::from(test(held_out));

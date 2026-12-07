@@ -4,9 +4,12 @@
 
 mod brand_names;
 mod compensation;
+mod derive;
+mod df_guessing;
 mod df_training;
 mod diffuse_fields;
 mod grouping;
+mod identify;
 mod kind_curves;
 mod kind_evidence;
 mod kind_report;
@@ -15,6 +18,7 @@ mod kind_settling;
 mod kind_sources;
 mod logistic;
 mod kinds;
+mod network_cache;
 mod network_fit;
 mod input;
 mod label_trust;
@@ -22,6 +26,7 @@ mod matching;
 mod measured_at;
 mod naming;
 mod population;
+mod review;
 mod rig_conversion;
 mod segments;
 mod site_targets;
@@ -74,6 +79,8 @@ struct Options {
 	/// Well-known targets with their rigs, listed by hand.
 	registry: PathBuf,
 	include_dev_only: bool,
+	/// Fitted networks from earlier runs. None fits every one fresh.
+	network_cache: Option<PathBuf>,
 }
 
 fn options() -> Result<Options, String> {
@@ -89,6 +96,7 @@ fn options() -> Result<Options, String> {
 		targets: PathBuf::from("crates/eq-db-pack/targets.json"),
 		registry: PathBuf::from("crates/eq-db-pack/target_registry.json"),
 		include_dev_only: false,
+		network_cache: Some(PathBuf::from("target/network-cache")),
 	};
 	let mut arguments = std::env::args().skip(1);
 	while let Some(flag) = arguments.next() {
@@ -106,6 +114,8 @@ fn options() -> Result<Options, String> {
 			"--registry" => options.registry = value()?.into(),
 			// For the dev server: targets like the Headphones.com bounds, which can't ship yet.
 			"--include-dev-only" => options.include_dev_only = true,
+			"--network-cache" => options.network_cache = Some(value()?.into()),
+			"--no-network-cache" => options.network_cache = None,
 			other => return Err(format!("unknown flag {other}")),
 		}
 	}
@@ -116,8 +126,15 @@ fn compress(bytes: &[u8]) -> Vec<u8> {
 	zstd::bulk::compress(bytes, ZSTD_LEVEL).expect("zstd compresses in memory")
 }
 
+fn compress_blocks(blocks: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
+	blocks.par_iter().map(|block| compress(block)).collect()
+}
+
 fn run() -> Result<(), String> {
 	let options = options()?;
+	if let Some(folder) = &options.network_cache {
+		network_cache::use_folder(folder.clone());
+	}
 	let started = Instant::now();
 	let scrape = Scrape::new(&options.scrape);
 	let records = scrape.records()?;
@@ -137,8 +154,8 @@ fn run() -> Result<(), String> {
 	eprintln!("resampled curves in {:.1}s, {unreadable} measurements had no readable curve", started.elapsed().as_secs_f64());
 
 	let aliases = match &options.aliases {
-		Some(path) if path.exists() => grouping::Aliases::load(path)?,
-		_ => grouping::Aliases::default(),
+		Some(path) if path.exists() => identify::Aliases::load(path)?,
+		_ => identify::Aliases::default(),
 	};
 	let site_target_curves: Vec<Option<Vec<f32>>> = targets.par_iter().map(|record| scrape.target(record).map(|curve| curve.values)).collect();
 	let kind_corrections = kinds::Corrections::load(&options.kinds)?;
@@ -345,13 +362,13 @@ fn run() -> Result<(), String> {
 
 	let quantized: Vec<Vec<i16>> = grouped.curves.iter().map(|curve| codec::quantize(curve, options.step)).collect();
 	let layout = BlobLayout { points: GRID_POINTS, step: options.step, curves_per_block: options.curves_per_block };
-	let curve_file = blob::write(&quantized, &layout, compress).map_err(|error| error.0)?;
+	let curve_file = blob::write(&quantized, &layout, compress_blocks).map_err(|error| error.0)?;
 	let catalog_json = serde_json::to_vec(&grouped.catalog).map_err(|error| error.to_string())?;
 	let catalog_file = compress(&catalog_json);
 	let shapes_file = compress(&similar::write(&grouped.shapes));
 	let target_layout = BlobLayout { points: GRID_POINTS, step: TARGET_STEP_DB, curves_per_block: TARGETS_PER_BLOCK };
 	let quantized_targets: Vec<Vec<i16>> = target_curves.curves.iter().map(|curve| codec::quantize(curve, TARGET_STEP_DB)).collect();
-	let targets_file = blob::write(&quantized_targets, &target_layout, compress).map_err(|error| error.0)?;
+	let targets_file = blob::write(&quantized_targets, &target_layout, compress_blocks).map_err(|error| error.0)?;
 
 	fs::create_dir_all(&options.dest).map_err(|error| format!("{}: {error}", options.dest.display()))?;
 	let files = [(CURVES_FILE, &curve_file), (CATALOG_FILE, &catalog_file), (SHAPES_FILE, &shapes_file), (TARGETS_FILE, &targets_file)];
@@ -372,7 +389,7 @@ fn run() -> Result<(), String> {
 		started.elapsed().as_secs_f64()
 	);
 	if let Some(path) = &options.review {
-		fs::write(path, grouping::review(&grouped)).map_err(|error| format!("{}: {error}", path.display()))?;
+		fs::write(path, review::review(&grouped)).map_err(|error| format!("{}: {error}", path.display()))?;
 		eprintln!("wrote naming review to {}", path.display());
 	}
 	Ok(())
