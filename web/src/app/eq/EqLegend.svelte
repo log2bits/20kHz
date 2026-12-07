@@ -15,7 +15,7 @@
 			{ key: 'before' as const, label: 'Before EQ', color: measurement ? library.colorOf(measurement) : COLORS.before, title: 'The measurement as it was, before the EQ' },
 			{ key: 'eqCurve' as const, label: 'EQ curve', color: COLORS.eq, title: "The EQ's own curve, every filter added up" },
 			{ key: 'filters' as const, label: 'Each filter', color: 'var(--text-quiet)', title: "Each filter's own curve" },
-			{ key: 'adjusted' as const, label: 'As most hear it', color: COLORS.after, dashed: true, title: 'The curve the EQ fits, with the EQ on: the measurement adjusted for what the data knows about measurements and ears', hidden: !hasAdjusted },
+			{ key: 'adjusted' as const, label: 'As most hear it', color: COLORS.after, dashed: true, title: 'What the EQ fits: the measurement with the EQ on, and the target, both adjusted for what the data knows about measurements and ears', hidden: !hasAdjusted },
 		].filter((toggle) => !toggle.hidden),
 	);
 </script>

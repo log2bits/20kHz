@@ -1,7 +1,8 @@
 <script lang="ts">
-	// A few yes or no questions about the curve being EQ'd, for what the data can't tell. The
-	// answers pick how the curve is adjusted before the EQ fits it, and only the questions that
-	// change something show. The details popover says what the adjustments are.
+	// A few yes or no questions about a curve the EQ uses, the one being EQ'd or a measured
+	// goal, for what the data can't tell. The answers pick how the curve is adjusted before the
+	// EQ fits it, and only the questions that change something show. The details popover says
+	// what the adjustments are.
 	import Icon from '../ui/Icon.svelte';
 	import NumberInput from '../ui/NumberInput.svelte';
 	import Popover from '../ui/Popover.svelte';
@@ -14,19 +15,22 @@
 		{ value: 'yes', label: 'Yes' },
 		{ value: 'no', label: 'No' },
 	];
-	/** An average needs at least two sites. */
+	/** An average needs at least two measurements. */
 	const FEWEST_AVERAGED = 2;
 
-	let { library, measurement }: { library: Library; measurement: LineItem } = $props();
+	let { library, curve, role }: { library: Library; curve: LineItem; role: 'measurement' | 'goal' } = $props();
+	const HEADINGS = { measurement: 'About this curve', goal: 'About the goal' };
 
-	const answers = $derived(measurement.answers);
-	const modeled = $derived(library.hasModel(measurement));
-	const isUpload = $derived(measurement.kind === 'curve' && measurement.catalogId === null && measurement.average === null);
-	const hasEars = $derived(library.earsMatter(measurement));
+	const answers = $derived(curve.answers);
+	const modeled = $derived(library.hasModel(curve));
+	/** A database average knows how many sites it averages. */
+	const knowsItsCount = $derived(curve.kind === 'curve' && curve.average !== null);
+	// Whose ears hear it is about the listener, so it's asked once, with the measurement.
+	const hasEars = $derived(role === 'measurement' && library.earsMatter(curve));
 	const adjustments = $derived(
 		[
-			modeled && library.estimates(measurement) && 'Where sites measuring this model disagree, mostly in the treble, it leans toward a typical headphone, since a bump there might not be real. More sites make it trust the curve more.',
-			library.averagesEars(measurement) && "It's averaged over how listeners' ears move its peaks and dips. Bigger ears put them lower, from 1042 measured ears. So a sharp treble peak becomes the wider, lower bump most people hear.",
+			modeled && library.estimates(curve) && 'Where sites measuring this model disagree, mostly in the treble, it leans toward a typical headphone, since a bump there might not be real. More sites make it trust the curve more.',
+			library.averagesEars(curve) && "It's averaged over how listeners' ears move its peaks and dips. Bigger ears put them lower, from 1042 measured ears. So a sharp treble peak becomes the wider, lower bump most people hear.",
 		].filter((adjustment) => typeof adjustment === 'string'),
 	);
 
@@ -34,7 +38,7 @@
 	let showDetails = $state(false);
 
 	function answer(change: Partial<CurveAnswers>) {
-		library.change(measurement.id, { answers: { ...answers, ...change } });
+		library.change(curve.id, { answers: { ...answers, ...change } });
 	}
 </script>
 
@@ -48,26 +52,23 @@
 {#if modeled || hasEars}
 	<div class="questions">
 		<div class="heading">
-			<span>About this curve</span>
+			<span>{HEADINGS[role]}</span>
 			<button bind:this={detailsButton} class="bare-icon" class:open={showDetails} aria-label="What the EQ fits" title="What the EQ fits" onclick={() => (showDetails = !showDetails)}><Icon name="info" size={15} /></button>
 		</div>
 		{#if modeled}
 			{@render question('Is it a measurement of your own pair?', 'Then the curve is your pair, so the EQ trusts every bump in it.', answers.ownPair, (yes) => answer({ ownPair: yes }))}
 		{/if}
-		{#if modeled && isUpload && !answers.ownPair}
-			{@render question('Is it an average of several sites?', 'An average from several sites is surer of the model than one measurement.', answers.sites > 1, (yes) => answer({ sites: yes ? FEWEST_AVERAGED : 1 }))}
+		{#if modeled && !knowsItsCount && !answers.ownPair}
+			{@render question('Is it an average of several measurements?', 'From different sites or rigs. They disagree, mostly in the treble, so where they usually do, the EQ leans the curve toward a typical headphone. The more measurements it averages, the more of its bumps the EQ trusts.', answers.sites > 1, (yes) => answer({ sites: yes ? FEWEST_AVERAGED : 1 }))}
 			{#if answers.sites > 1}
 				<div class="question">
-					<span class="text">How many sites?</span>
-					<div class="count"><NumberInput label="How many sites" value={answers.sites} onchange={(text) => answer({ sites: Math.max(FEWEST_AVERAGED, Math.round(Number(text)) || FEWEST_AVERAGED) })} /></div>
+					<span class="text">How many?</span>
+					<div class="count"><NumberInput label="How many measurements" value={answers.sites} onchange={(text) => answer({ sites: Math.max(FEWEST_AVERAGED, Math.round(Number(text)) || FEWEST_AVERAGED) })} /></div>
 				</div>
 			{/if}
 		{/if}
 		{#if hasEars}
 			{@render question('Was it measured in your own ears?', 'Like with in-ear mics. Then your ears are already in it. A dummy head is a no.', answers.ownEars, (yes) => answer({ ownEars: yes }))}
-		{/if}
-		{#if modeled && !answers.ownPair}
-			{@render question('Only fix bumps that measurements usually agree on?', "Sites measuring the same headphone often disagree in the treble, so a bump there might not be real. Yes leans the curve toward a typical headphone there before fitting.", library.eq.estimate, (yes) => library.setEq({ estimate: yes }))}
 		{/if}
 	</div>
 

@@ -122,9 +122,6 @@ export interface EqChoice {
 	measurementId: string | null;
 	/** A curve to match, or bounds to land inside. */
 	targetId: string | null;
-	/** Fits the likeliest response of the headphone behind a measurement rather than the
-	 *  measurement itself, which trusts it less where measurements of one headphone disagree. */
-	estimate: boolean;
 }
 
 type SpreadCategory = 'iem' | 'headphones';
@@ -157,7 +154,7 @@ function withAdjustments(curve: Curve, adjust: Adjustments): Curve {
 
 export class Library {
 	items = $state<LibraryItem[]>([]);
-	eq = $state<EqChoice>({ measurementId: null, targetId: null, estimate: true });
+	eq = $state<EqChoice>({ measurementId: null, targetId: null });
 	/** What products measure like and how much one measurement says, per category, on the
 	 *  display grid. */
 	responseModels = $state.raw<Partial<Record<SpreadCategory, ResponseModel>>>({});
@@ -275,42 +272,50 @@ export class Library {
 		return kind !== null && (this.isConverted(item) || item.df === this.referenceDfOf(kind));
 	}
 
-	/** The item as the solver gets it: what most listeners likely hear from it, when there's
-	 *  anything to go on, otherwise the curve itself. */
-	solverCurveOf(item: LineItem): Curve {
-		const expected = item.kind === 'curve' ? this.expectedOf(item) : null;
-		if (item.kind !== 'curve' || !expected) return this.curveOf(item);
-		return withAdjustments({ ...item.source.curve, frequencies: [...DISPLAY_GRID], values: expected }, item.adjust);
+	/** What the EQ fits for the item, on the display grid with its DF off, its adjustments and
+	 *  smoothing on. For the measurement and the goal, that's what most listeners likely hear
+	 *  from it: a measured headphone's likeliest response, unless it's your own pair, then
+	 *  averaged over how ears move its peaks and dips. Sent compensated, so the solver doesn't
+	 *  take a DF off a second time on its own grid, where a sharp DF wouldn't line up. */
+	fittedValuesOf(item: LineItem): number[] {
+		return this.compensatedOf(item, true);
 	}
 
-	/** How far the measurement sits above what the solver gets for it, on the display grid, so a
-	 *  result fit to that can be drawn on the measurement. Null when they're the same. */
+	/** How far the item as drawn sits above what the EQ fits for it, on the display grid, so a
+	 *  result fit to that can be drawn on the item. Null when they're the same. */
 	solverGapOf(item: LineItem): number[] | null {
-		const expected = item.kind === 'curve' ? this.expectedOf(item) : null;
-		return item.kind === 'curve' && expected ? subtract(onDisplayGrid(item.source.curve), expected) : null;
+		const adjusted = (item.kind === 'curve' && this.estimatingWith(item) !== null) || this.averagesEars(item);
+		return adjusted ? subtract(this.compensatedOf(item, false), this.compensatedOf(item, true)) : null;
 	}
 
-	/** What most listeners likely hear from the item, with its DF back on, on the display grid:
-	 *  its likeliest response when estimating, averaged over how ears move its peaks and dips
-	 *  when ears count. Null when neither applies. */
-	private expectedOf(item: CurveItem): number[] | null {
-		const estimating = this.estimatingWith(item);
-		const averaging = this.averagesEars(item);
-		if (!estimating && !averaging) return null;
-		const df = this.dfOnGrid(item) ?? DISPLAY_GRID.map(() => 0);
-		let compensated = subtract(onDisplayGrid(item.source.curve), df);
-		if (estimating) compensated = estimatedResponse(compensated, estimating.model, estimating.siteCount);
-		if (averaging) compensated = averagedOverShifts(compensated, EAR_SHIFT_SD_STEPS);
-		return compensated.map((value, point) => value + df[point]);
+	/** The item on the display grid with its DF off, its adjustments and smoothing on, and when
+	 *  `adjusted`, what the data knows about it. */
+	private compensatedOf(item: LineItem, adjusted: boolean): number[] {
+		const averaging = adjusted && this.averagesEars(item);
+		if (item.kind !== 'curve') {
+			const values = fillGaps(this.drawn.get(item.id)?.values ?? NO_VALUES);
+			return averaging ? averagedOverShifts(values, EAR_SHIFT_SD_STEPS) : values;
+		}
+		const df = this.dfOnGrid(item);
+		let values = df ? subtract(onDisplayGrid(item.source.curve), df) : onDisplayGrid(item.source.curve);
+		const estimating = adjusted ? this.estimatingWith(item) : null;
+		if (estimating) values = estimatedResponse(values, estimating.model, estimating.siteCount);
+		if (averaging) values = averagedOverShifts(values, EAR_SHIFT_SD_STEPS);
+		if (hasAdjustments(item.adjust)) {
+			const added = adjustmentCurve(item.adjust, DISPLAY_GRID);
+			values = values.map((value, point) => value + added[point]);
+		}
+		return applySmoothing(values, item.smoothing);
 	}
 
 	/** Whether the EQ fits the item as listeners' ears hear it rather than the rig's, averaged
-	 *  over how ears move its peaks and dips: the measurement being EQ'd and a measured goal,
-	 *  unless the measurement was taken in the listener's own ears. */
+	 *  over how ears move its peaks and dips. That's both the measurement and the goal, since a
+	 *  target is what a well liked headphone measures on the rig, and its peaks move with each
+	 *  ear like any headphone's. Not when the measurement was taken in the listener's own ears. */
 	averagesEars(item: LineItem): boolean {
 		const measurement = this.measurement;
-		if (!measurement || measurement.answers.ownEars || !this.earsMatter(item)) return false;
-		return item.id === measurement.id || (item.id === this.eq.targetId && this.isMeasured(item));
+		if (!measurement || measurement.answers.ownEars || !this.earsMatter(measurement)) return false;
+		return item.id === measurement.id || item.id === this.eq.targetId;
 	}
 
 	/** Whether listeners' ears change how the item sounds, as far as the ear data knows. It's
@@ -320,14 +325,14 @@ export class Library {
 	}
 
 	/** A measured headphone, as opposed to a target someone drew up. */
-	private isMeasured(item: LineItem): boolean {
+	isMeasured(item: LineItem): boolean {
 		return item.kind === 'curve' && (item.measured || item.average !== null);
 	}
 
 	/** Whether the EQ fits the best guess for the item. Never for your own pair, whose bumps
 	 *  are its own. */
 	estimates(item: LineItem): boolean {
-		return this.eq.estimate && !item.answers.ownPair;
+		return !item.answers.ownPair;
 	}
 
 	/** Whether the database has a model for the item, so the questions about it change anything. */
@@ -492,7 +497,7 @@ export class Library {
 		this.flatId = null;
 		this.selectedId = null;
 		const added = items.map((fields) => this.add(fields));
-		this.eq = { measurementId: null, targetId: null, estimate: this.eq.estimate, ...eq };
+		this.eq = { measurementId: null, targetId: null, ...eq };
 		this.sync();
 		return added;
 	}
@@ -527,8 +532,8 @@ export class Library {
 	}
 
 	/** The measurement with the EQ on, on the display grid, from the solver's `after` on
-	 *  `frequencies`. When the solver fit an estimate, the measurement's own gap from it goes
-	 *  back on, so it shows what the EQ left alone. */
+	 *  `frequencies`. When the solver fit an adjusted curve, the measurement's own gap from it
+	 *  goes back on, so it shows what the EQ left alone. */
 	measuredAfter(measurement: LineItem, frequencies: number[], after: number[]): number[] {
 		const onGrid = resample(frequencies, after);
 		const gap = this.solverGapOf(measurement);
@@ -617,17 +622,20 @@ export class Library {
 		this.flatId = this.flatId === id ? null : id;
 	}
 
+	private fittedCurveOf(item: LineItem): Curve {
+		const meta = $state.snapshot(this.curveOf(item).meta) as CurveMeta;
+		return { frequencies: [...DISPLAY_GRID], values: this.fittedValuesOf(item), meta: { ...meta, domain: 'compensated' }, history: [] };
+	}
+
 	/** Hands the EQ's picks to the solver. */
 	sync(): void {
 		const measurement = this.measurement;
 		const goal = this.target;
-		const snapshot = (curve: Curve | null | undefined) => (curve ? ($state.snapshot(curve) as Curve) : null);
 		const change: Partial<Inputs> = {
-			measurement: measurement ? snapshot(this.solverCurveOf(measurement)) : null,
-			measurementDf: measurement ? snapshot(this.dfCurve(measurement)) : null,
-			// A measured goal gets adjusted like the measurement. A target curve is what it is.
-			target: goal ? snapshot(this.isMeasured(goal) ? this.solverCurveOf(goal) : this.curveOf(goal)) : null,
-			goalDf: goal ? snapshot(this.dfCurve(goal)) : null,
+			measurement: measurement ? this.fittedCurveOf(measurement) : null,
+			measurementDf: null,
+			target: goal ? this.fittedCurveOf(goal) : null,
+			goalDf: null,
 		};
 		this.studio.update(change);
 	}

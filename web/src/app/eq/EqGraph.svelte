@@ -43,7 +43,6 @@
 		{title}
 		frequencies={DISPLAY_GRID}
 		series={lines.series}
-		bands={lines.bands}
 		thinLines={lines.thinLines}
 		handles={lines.handles}
 		selectedSlot={studio.selectedSlot}

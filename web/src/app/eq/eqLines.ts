@@ -1,7 +1,7 @@
 // What the EQ graph draws: the target, the measurement with the EQ on, and whichever extra
 // lines are switched on, all lined up so the target sits where it's drawn in Compare.
 
-import type { Band, Handle, Series, ThinLine } from '../../components/Graph.svelte';
+import type { Handle, Series, ThinLine } from '../../components/Graph.svelte';
 import { DISPLAY_GRID, levelOf, resample, shift, subtract } from '../../lib/curveMath';
 import type { Library } from '../../lib/library.svelte';
 import { COLORS } from '../../lib/plot';
@@ -19,6 +19,7 @@ export const AFTER_ID = 'eq-after';
 export const BEFORE_ID = 'eq-before';
 export const EQ_CURVE_ID = 'eq-curve';
 const ADJUSTED_ID = 'eq-adjusted';
+const ADJUSTED_TARGET_ID = 'eq-adjusted-target';
 const AFTER_WIDTH = 3;
 const TARGET_WIDTH = 2.2;
 const LINE_WIDTH = 2.6;
@@ -33,7 +34,6 @@ const NOTHING = DISPLAY_GRID.map(() => NaN);
 
 export interface EqLines {
 	series: Series[];
-	bands: Band[];
 	thinLines: ThinLine[];
 	handles: Handle[];
 	/** Whether the EQ fit an adjusted curve rather than the measurement, for the legend to
@@ -52,13 +52,6 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines): Eq
 	const targetLevel = report ? levelOf(report.center, report.frequencies) : 0;
 
 	const series: Series[] = [];
-	const bands: Band[] = [];
-	// Bounds stay on as context, as faint as they are in Compare.
-	for (const item of library.items) {
-		const drawn = library.drawn.get(item.id);
-		if (item.kind !== 'bounds' || !drawn?.upper || !drawn.lower || library.shownAs(item) === 'hidden') continue;
-		bands.push({ id: item.id, label: item.name, upper: drawn.upper, lower: drawn.lower, color: library.colorOf(item), opacity: library.shownAs(item) === 'faint' ? FAINT_OPACITY : 1, hatch: item.dashed ? 1 : 0 });
-	}
 	if (target) {
 		series.push({ id: target.id, label: target.name, color: library.colorOf(target), values: library.drawn.get(target.id)?.values ?? NOTHING, dash: 1, width: TARGET_WIDTH });
 	}
@@ -76,7 +69,14 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines): Eq
 		series.push({ id: AFTER_ID, label: `${measurement.name}, with EQ`, color: COLORS.after, values: afterValues, width: AFTER_WIDTH });
 	}
 
+	// What the EQ fits: both curves as most people hear them. With the EQ on, the measurement
+	// lands on the target here, even where the rig's own curves keep their wiggles.
 	const gap = measurement ? library.solverGapOf(measurement) : null;
+	const targetGap = target ? library.solverGapOf(target) : null;
+	const targetValues = target ? library.drawn.get(target.id)?.values : undefined;
+	if (shown.adjusted && targetGap && targetValues && target) {
+		series.push({ id: ADJUSTED_TARGET_ID, label: `${target.name}, as most hear it`, color: library.colorOf(target), values: subtract(targetValues, targetGap), dash: 1, width: TARGET_WIDTH, opacity: FAINT_OPACITY });
+	}
 	if (shown.adjusted && gap && afterValues && measurement) {
 		series.push({ id: ADJUSTED_ID, label: `${measurement.name}, as most hear it, with EQ`, color: COLORS.after, values: subtract(afterValues, gap), width: LINE_WIDTH, dash: 1 });
 	}
@@ -90,18 +90,18 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines): Eq
 		.map((filter, slot): Handle => ({ slot, label: String(slot + 1), frequency: filter.frequency, gain: filter.gain, locked: studio.isLocked(slot) }))
 		.filter((handle) => byHand || !isIdle(filters[handle.slot]) || handle.slot === studio.selectedSlot);
 
-	return { series, bands, thinLines, handles, hasAdjusted: gap !== null };
+	return { series, thinLines, handles, hasAdjusted: gap !== null || targetGap !== null };
 }
 
 /** The base range, grown in whole steps to fit every line, band and handle drawn. */
-export function fittedDomain({ series, bands, thinLines, handles }: EqLines): [number, number] {
+export function fittedDomain({ series, thinLines, handles }: EqLines): [number, number] {
 	let [low, high] = BASE_DOMAIN_DB;
 	const include = (value: number) => {
 		if (!Number.isFinite(value)) return;
 		low = Math.min(low, Math.floor(value / DOMAIN_STEP_DB) * DOMAIN_STEP_DB);
 		high = Math.max(high, Math.ceil(value / DOMAIN_STEP_DB) * DOMAIN_STEP_DB);
 	};
-	for (const line of [...series.map((each) => each.values), ...bands.flatMap((band) => [band.upper, band.lower]), ...thinLines.map((thin) => thin.values)]) line.forEach(include);
+	for (const line of [...series.map((each) => each.values), ...thinLines.map((thin) => thin.values)]) line.forEach(include);
 	handles.forEach((handle) => include(handle.gain));
 	return [Math.max(low, high - MOST_DOMAIN_SPAN_DB), high];
 }
