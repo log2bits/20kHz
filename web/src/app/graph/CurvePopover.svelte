@@ -168,14 +168,6 @@
 		gap: 6px;
 		white-space: nowrap;
 	}
-	select {
-		height: 26px;
-		min-width: 0;
-		padding: 0 6px;
-		background: var(--surface-1);
-		border: 1px solid var(--line-strong);
-		border-radius: var(--radius-control);
-	}
 	.advanced {
 		margin-top: 8px;
 		padding-top: 6px;

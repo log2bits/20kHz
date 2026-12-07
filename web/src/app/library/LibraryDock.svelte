@@ -7,7 +7,7 @@
 	import SearchField from './SearchField.svelte';
 	import SwitchPrompt from './SwitchPrompt.svelte';
 	import UploadKindPrompt from './UploadKindPrompt.svelte';
-	import { allBrands, entrySections, otherMatches, productGroups } from './results';
+	import { allBrands, entriesForKind, entrySections, otherMatches, productGroups } from './results';
 	import { deviceMode } from '../../lib/deviceMode.svelte';
 	import { searchText } from '../../lib/searchText';
 	import type { Library } from '../../lib/library.svelte';
@@ -33,12 +33,7 @@
 	const deviceKind = $derived(deviceMode.deviceKind);
 	const text = $derived(searchText(query).trim());
 	const browsing = $derived(text === '');
-	/** The search's entries for the mode. Raw keeps only the static index's own. */
-	const entries = $derived(
-		sources.searchEntries.filter((entry) =>
-			deviceKind ? (entry.deviceKind ?? deviceKind) === deviceKind : entry.deviceKind === undefined && entry.databaseTarget === undefined && entry.kind !== 'compensation',
-		),
-	);
+	const entries = $derived(entriesForKind(sources.searchEntries, deviceKind));
 	const groups = $derived(!ready || !deviceKind ? [] : browsing ? allBrands(database, deviceKind) : productGroups(database, text, deviceKind));
 	const sections = $derived(browsing ? [] : entrySections(entries, text));
 	const others = $derived(ready && !browsing ? otherMatches(database, text, deviceKind) : []);

@@ -4,6 +4,8 @@
 	import Header, { type Workspace } from './shell/Header.svelte';
 	import LibraryDock from './library/LibraryDock.svelte';
 	import CompareView from './graph/CompareView.svelte';
+	import EqWorkspace from './eq/EqWorkspace.svelte';
+	import type { ShownLines } from './eq/eqLines';
 	import { Preview } from './library/preview.svelte';
 	import { builtinCompensations, builtinProfiles, loadCore } from '../lib/core';
 	import { loadCatalog } from '../lib/catalog';
@@ -30,6 +32,8 @@
 	const workspaces = new Workspaces(library, sources);
 
 	let workspace = $state<Workspace>('compare');
+	/** The EQ graph's extra lines, kept while switching workspaces. */
+	let eqShown = $state<ShownLines>({ before: false, eqCurve: false, filters: false, estimate: false });
 	let loadFailed = $state('');
 	let draggingFile = $state(false);
 
@@ -87,10 +91,10 @@
 			{#if workspace === 'compare'}
 				<LibraryDock {library} {sources} {preview} {workspaces} />
 				<CompareView {library} {sources} {preview} compensations={setup.compensations} />
+			{:else if workspace === 'eq'}
+				<EqWorkspace {studio} {setup} {library} {sources} {workspaces} bind:shown={eqShown} />
 			{:else}
-				<p class="not-yet">
-					The {workspace === 'eq' ? 'EQ' : 'Nodes'} workspace isn't built in the new layout yet. <a href="/">The old layout</a> still has the EQ.
-				</p>
+				<p class="not-yet">The Nodes workspace isn't built yet.</p>
 			{/if}
 		</div>
 	{/key}

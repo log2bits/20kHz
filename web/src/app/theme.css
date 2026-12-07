@@ -53,6 +53,8 @@
 	--accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
 	/* What the search shows on the graph is the curve + adds, so it takes the accent. */
 	--preview: var(--accent);
+	/* The inside of a box to type or pick in. */
+	--field: var(--surface-0);
 
 	--font-ui: 'Nunito', system-ui, sans-serif;
 	--font-numbers: 'Maple Mono', ui-monospace, monospace;
@@ -104,13 +106,23 @@ body {
 
 button,
 input,
-select {
+select,
+textarea {
 	font: inherit;
 	color: inherit;
 }
 
 button {
 	cursor: pointer;
+}
+
+select {
+	height: 26px;
+	min-width: 0;
+	padding: 0 6px;
+	background: var(--field);
+	border: 1px solid var(--line-strong);
+	border-radius: var(--radius-control);
 }
 
 a {
@@ -146,6 +158,13 @@ a {
 	font-weight: 600;
 	padding: 4px 10px;
 	border-radius: var(--radius-control);
+}
+
+/* A button that can't be used yet fades back, and its title says why. */
+.text-button:disabled,
+.main-button:disabled {
+	cursor: default;
+	opacity: 0.45;
 }
 
 /* An icon with no box around it, in any state. */

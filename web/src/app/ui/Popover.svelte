@@ -128,6 +128,8 @@
 		border: 1px solid var(--line-strong);
 		border-radius: var(--radius-floating);
 		box-shadow: var(--shadow-floating);
+		max-height: calc(100vh - 16px);
+		overflow-y: auto;
 		font-size: 13.5px;
 		cursor: grab;
 		touch-action: none;

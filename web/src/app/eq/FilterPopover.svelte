@@ -1,0 +1,106 @@
+<script lang="ts">
+	// The picked filter's settings, floating beside its handle on the graph: its type, where it
+	// sits, and a pin to hold it there while the others fit around it.
+	import FilterTypeIcon from '../../components/FilterTypeIcon.svelte';
+	import Field from '../ui/Field.svelte';
+	import Icon from '../ui/Icon.svelte';
+	import NumberInput from '../ui/NumberInput.svelte';
+	import { slidingHighlight } from '../ui/slidingHighlight';
+	import { editFilter, frequencyText, gainText, qText, TYPE_LABELS } from '../../lib/filterKnobs';
+	import type { Studio } from '../../lib/studio.svelte';
+	import type { SlotType } from '../../lib/types';
+	import { PIN_TITLES } from './pinTitles';
+
+	let { studio, filterSlot }: { studio: Studio; filterSlot: number } = $props();
+	const slot = $derived(filterSlot);
+
+	const filter = $derived(studio.shown?.filters[slot]);
+	const typeChoices = $derived(studio.inputs.profile?.type_choices ?? []);
+	const pinned = $derived(studio.isLocked(slot));
+</script>
+
+{#if filter}
+	<div class="filter-popover">
+		<div class="head">
+			<span class="title">Filter {slot + 1}</span>
+			<button class="bare-icon pin" class:pinned aria-pressed={pinned} aria-label="{pinned ? 'Unpin' : 'Pin'} filter {slot + 1}" title={pinned ? PIN_TITLES.pinned : PIN_TITLES.loose} onclick={() => studio.togglePin(slot)}>
+				<Icon name="pin" size={14} />
+			</button>
+			<button class="bare-icon" aria-label="Close" title="Close" onclick={() => (studio.selectedSlot = null)}><Icon name="close" size={13} /></button>
+		</div>
+		{#if typeChoices.length > 1}
+			<div class="types" role="radiogroup" aria-label="Filter {slot + 1} type" use:slidingHighlight>
+				{#each typeChoices as type (type)}
+					<button role="radio" aria-checked={filter.type === type} class:on={filter.type === type} title={TYPE_LABELS[type]} onclick={() => studio.setSlotType(slot, type as SlotType)}>
+						<FilterTypeIcon {type} />
+					</button>
+				{/each}
+			</div>
+		{/if}
+		<Field label="Frequency">
+			<NumberInput label="Filter {slot + 1} frequency" unit="Hz" value={frequencyText(filter.frequency)} onchange={(text) => editFilter(studio, slot, 'frequency', text)} />
+		</Field>
+		<Field label="Gain">
+			<NumberInput label="Filter {slot + 1} gain" unit="dB" value={gainText(filter.gain)} onchange={(text) => editFilter(studio, slot, 'gain', text)} />
+		</Field>
+		<Field label="Q">
+			<NumberInput label="Filter {slot + 1} Q" value={qText(filter.q)} onchange={(text) => editFilter(studio, slot, 'q', text)} />
+		</Field>
+		<p class="hint">Drag the handle to move it, and scroll on it to change its Q.</p>
+	</div>
+{/if}
+
+<style>
+	.filter-popover {
+		width: 232px;
+		padding: 10px 12px 12px;
+		font-size: 13.5px;
+		--field-label-width: 70px;
+	}
+	.head {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		margin-bottom: 6px;
+	}
+	.title {
+		flex: 1;
+		font-weight: 600;
+	}
+	.pinned {
+		color: var(--locked);
+	}
+	.pinned:hover {
+		color: var(--locked);
+	}
+	.types {
+		display: flex;
+		height: 26px;
+		margin-bottom: 4px;
+		border: 1px solid var(--line-strong);
+		border-radius: var(--radius-control);
+		overflow: hidden;
+		--highlight-radius: 0;
+	}
+	.types button {
+		flex: 1;
+		display: grid;
+		place-items: center;
+		border: 0;
+		border-right: 1px solid var(--line-strong);
+		background: none;
+		color: var(--text-quiet);
+	}
+	.types button:last-child {
+		border-right: 0;
+	}
+	.types .on {
+		color: var(--accent);
+	}
+	.hint {
+		margin: 8px 0 0;
+		color: var(--text-quiet);
+		font-size: var(--size-small);
+		line-height: 1.4;
+	}
+</style>
