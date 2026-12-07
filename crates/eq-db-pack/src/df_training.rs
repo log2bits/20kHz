@@ -31,13 +31,19 @@ use eq_db::catalog::Category;
 use eq_db::df_guess::{
 	average_probabilities, category_share, inputs, only_category, only_measurements, sharpened, DfGuesser, GuessOutput, Network,
 };
-use eq_db::grid::{frequency_at, GRID_POINTS};
+use eq_db::grid::GRID_POINTS;
 use rayon::prelude::*;
 
 use crate::compensation::Measured;
 use crate::diffuse_fields;
 use crate::network_cache;
 use crate::network_fit::{self, ClassSet, Random, Sample};
+
+mod made_up;
+mod scores;
+
+use made_up::*;
+use scores::*;
 
 /// The check splits sites into this many folds and guesses each with networks trained on
 /// the others.
@@ -53,36 +59,11 @@ const NO_SINGLE_CLASS: usize = usize::MAX;
 
 /// One real curve in this many also becomes an already compensated example.
 const COMPENSATED_EVERY: usize = 3;
-/// Share of compensated examples shown flat, as most sites do. The rest get a tilt like a
-/// site's "10 dB tilt" view, in dB per octave.
-const UNTILTED_SHARE: f32 = 0.5;
-const COMPENSATED_TILT_DB_PER_OCTAVE: (f32, f32) = (-1.2, 0.2);
 /// Made-up curves of each kind, split into pretend sites this big so they spread over the folds.
 const MADE_UP_TARGETS_PER_DF: usize = 1000;
 const MADE_UP_COMPENSATED_TARGETS: usize = 2000;
 const UNKNOWNS: usize = 8000;
 const MADE_UP_PER_SITE: usize = 50;
-/// The ranges a made-up target's preference shape is drawn from: a bass shelf, a treble shelf,
-/// a tilt in dB per octave, and one broad bump in the presence region.
-const TARGET_BASS_CORNER_HZ: (f32, f32) = (60.0, 250.0);
-const TARGET_BASS_GAIN_DB: (f32, f32) = (-2.0, 10.0);
-const TARGET_TREBLE_CORNER_HZ: (f32, f32) = (2000.0, 10000.0);
-const TARGET_TREBLE_GAIN_DB: (f32, f32) = (-8.0, 4.0);
-const TARGET_TILT_DB_PER_OCTAVE: (f32, f32) = (-1.2, 0.4);
-const TARGET_BUMP_DB: (f32, f32) = (-3.0, 3.0);
-const TARGET_BUMP_CENTER_HZ: (f32, f32) = (1000.0, 5000.0);
-const TARGET_BUMP_WIDTH_OCTAVES: (f32, f32) = (0.7, 2.0);
-/// How sharply a shelf turns, per octave.
-const SHELF_STEEPNESS_PER_OCTAVE: f32 = 2.5;
-/// A made-up speaker: where its bass rolls off, how steeply, and the ripple over the rest.
-const SPEAKER_LOW_CORNER_HZ: (f32, f32) = (30.0, 120.0);
-const SPEAKER_ROLLOFF_DB_PER_OCTAVE: [f32; 2] = [12.0, 24.0];
-const SPEAKER_RIPPLE_DB: (f32, f32) = (0.5, 2.0);
-/// The ripple is noise averaged over this many grid points each side.
-const SPEAKER_RIPPLE_REACH: usize = 6;
-/// EQ peaks are narrower than a target's shelves and bumps.
-const EQ_PEAK_WIDTH_OCTAVES: (f32, f32) = (0.05, 0.6);
-const EQ_PEAK_DB: f32 = 6.0;
 /// Sharpness is searched over this range in these steps.
 const SHARPNESS_RANGE: (f32, f32) = (0.3, 3.0);
 const SHARPNESS_STEP: f32 = 0.05;
@@ -100,8 +81,6 @@ const KIND_PROMPT_SHARES: [f32; 5] = [0.8, 0.9, 0.95, 0.98, 0.99];
 pub fn shown_sureness(probability: f32) -> u8 {
 	((probability * 100.0).round() as u8).min(MAX_SHOWN_SURENESS)
 }
-/// Edges of the sureness bins the calibration report uses.
-const CALIBRATION_EDGES: [f32; 6] = [0.0, 0.5, 0.7, 0.9, 0.97, 1.0001];
 
 /// A site target whose DF is certain, to learn targets from. `df` is None for one with no DF
 /// in it.
@@ -460,7 +439,6 @@ fn calibrate(held_out: &mut [HeldOut], prepared: &Prepared, sharpness: f32) {
 	}
 }
 
-
 /// Each real curve's in-ear share among the held-out guesses.
 fn kind_held_out(held_out: &[HeldOut], outputs: &[GuessOutput]) -> Vec<KindHeldOut> {
 	held_out
@@ -690,128 +668,6 @@ fn set_weights(examples: &mut [Example], classes: &Classes) {
 	}
 }
 
-fn octaves_from_1k(index: usize) -> f32 {
-	(frequency_at(index) / 1000.0).log2() as f32
-}
-
-fn octaves_from_1k_of(hz: f32) -> f32 {
-	(hz / 1000.0).log2()
-}
-
-/// A raw curve with its DF taken off, flat or tilted.
-fn compensated(curve: &[f32], df: &[f32], random: &mut Random) -> Vec<f32> {
-	let (lowest, highest) = COMPENSATED_TILT_DB_PER_OCTAVE;
-	let tilt = if random.uniform() < UNTILTED_SHARE { 0.0 } else { random.between(lowest, highest) };
-	curve.iter().zip(df).enumerate().map(|(index, (value, field))| value - field + tilt * octaves_from_1k(index)).collect()
-}
-
-/// 1 well below `corner` octaves and 0 well above, turning over about an octave.
-fn below(octave: f32, corner: f32) -> f32 {
-	1.0 / (1.0 + ((octave - corner) * SHELF_STEEPNESS_PER_OCTAVE).exp())
-}
-
-/// A target with no DF in it: shelves, a tilt and a broad bump, all smooth.
-fn preference_shape(random: &mut Random) -> Vec<f32> {
-	let mut pick = |(from, to): (f32, f32)| random.between(from, to);
-	let bass_corner = octaves_from_1k_of(pick(TARGET_BASS_CORNER_HZ));
-	let bass_gain = pick(TARGET_BASS_GAIN_DB);
-	let treble_corner = octaves_from_1k_of(pick(TARGET_TREBLE_CORNER_HZ));
-	let treble_gain = pick(TARGET_TREBLE_GAIN_DB);
-	let tilt = pick(TARGET_TILT_DB_PER_OCTAVE);
-	let bump = pick(TARGET_BUMP_DB);
-	let bump_center = octaves_from_1k_of(pick(TARGET_BUMP_CENTER_HZ));
-	let bump_width = pick(TARGET_BUMP_WIDTH_OCTAVES);
-	(0..GRID_POINTS)
-		.map(|index| {
-			let octave = octaves_from_1k(index);
-			bass_gain * below(octave, bass_corner)
-				+ treble_gain * (1.0 - below(octave, treble_corner))
-				+ tilt * octave
-				+ bump * (-((octave - bump_center) / bump_width).powi(2)).exp()
-		})
-		.collect()
-}
-
-/// The kinds of made-up curve that are neither a measurement nor a target.
-#[derive(Clone, Copy)]
-enum Fake {
-	Flat,
-	Noise,
-	/// A few narrow peaks and dips, like an EQ curve.
-	EqPeaks,
-	UpsideDown,
-	Backwards,
-	/// A bass resonance and rising treble, like a driver's impedance.
-	Impedance,
-	/// A straight line on a linear frequency axis.
-	LinearInHz,
-	Zigzag,
-	/// Flat with some ripple and a bass rolloff, like a speaker measured anechoic.
-	Speaker,
-}
-
-const FAKES: [Fake; 9] =
-	[Fake::Flat, Fake::Noise, Fake::EqPeaks, Fake::UpsideDown, Fake::Backwards, Fake::Impedance, Fake::LinearInHz, Fake::Zigzag, Fake::Speaker];
-const LOWEST_OCTAVE: f32 = -5.6;
-const HIGHEST_OCTAVE: f32 = 4.3;
-
-/// A curve that's neither a measurement nor a target, sometimes made from `real`.
-fn unknown_curve(real: &[f32], random: &mut Random) -> Vec<f32> {
-	match FAKES[(random.next() % FAKES.len() as u64) as usize] {
-		Fake::Flat => (0..GRID_POINTS).map(|_| 0.2 * random.normal()).collect(),
-		Fake::Noise => {
-			let size = 1.0 + 9.0 * random.uniform();
-			(0..GRID_POINTS).map(|_| size * random.normal()).collect()
-		}
-		Fake::EqPeaks => {
-			let (narrowest, widest) = EQ_PEAK_WIDTH_OCTAVES;
-			let peaks: Vec<(f32, f32, f32)> = (0..2 + random.next() % 7)
-				.map(|_| (EQ_PEAK_DB * random.normal(), random.between(LOWEST_OCTAVE, HIGHEST_OCTAVE), random.between(narrowest, widest)))
-				.collect();
-			(0..GRID_POINTS)
-				.map(|index| {
-					let octave = octaves_from_1k(index);
-					peaks.iter().map(|(height, center, width)| height * (-((octave - center) / width).powi(2)).exp()).sum::<f32>()
-				})
-				.collect()
-		}
-		Fake::UpsideDown => real.iter().map(|value| -value).collect(),
-		Fake::Backwards => real.iter().rev().copied().collect(),
-		Fake::Impedance => {
-			let (resonance, height, width) = (random.between(-5.0, -2.7), random.between(6.0, 30.0), random.between(0.2, 0.6));
-			let (rise_from, rise) = (random.between(1.0, 3.0), random.between(2.0, 10.0));
-			(0..GRID_POINTS)
-				.map(|index| {
-					let octave = octaves_from_1k(index);
-					height * (-((octave - resonance) / width).powi(2)).exp() + rise * (octave - rise_from).max(0.0)
-				})
-				.collect()
-		}
-		Fake::LinearInHz => {
-			let slope = 20.0 * random.normal();
-			(0..GRID_POINTS).map(|index| slope * (frequency_at(index) / 20000.0) as f32).collect()
-		}
-		Fake::Zigzag => {
-			let (period, size) = (2 + (random.next() % 19) as usize, random.between(1.0, 10.0));
-			(0..GRID_POINTS).map(|index| if (index / period) % 2 == 0 { size } else { -size }).collect()
-		}
-		Fake::Speaker => {
-			let corner = octaves_from_1k_of(random.between(SPEAKER_LOW_CORNER_HZ.0, SPEAKER_LOW_CORNER_HZ.1));
-			let rolloff = SPEAKER_ROLLOFF_DB_PER_OCTAVE[(random.next() % SPEAKER_ROLLOFF_DB_PER_OCTAVE.len() as u64) as usize];
-			let ripple_size = random.between(SPEAKER_RIPPLE_DB.0, SPEAKER_RIPPLE_DB.1);
-			let noise: Vec<f32> = (0..GRID_POINTS).map(|_| random.normal()).collect();
-			(0..GRID_POINTS)
-				.map(|index| {
-					let from = index.saturating_sub(SPEAKER_RIPPLE_REACH);
-					let to = (index + SPEAKER_RIPPLE_REACH + 1).min(GRID_POINTS);
-					let ripple = noise[from..to].iter().sum::<f32>() / ((to - from) as f32).sqrt();
-					ripple_size * ripple - rolloff * (corner - octaves_from_1k(index)).max(0.0)
-				})
-				.collect()
-		}
-	}
-}
-
 fn fit_networks(examples: &[&Example], classes: usize, count: u64) -> Vec<Network> {
 	(0..count).into_par_iter().map(|seed| fit(examples, classes, SEED + seed)).collect()
 }
@@ -836,91 +692,6 @@ fn fitted_sharpness<'a>(guesses: impl Iterator<Item = &'a HeldOut> + Clone, outp
 			.sum()
 	};
 	(0..=steps).map(|step| from + step as f32 * SHARPNESS_STEP).min_by(|&a, &b| loss(a).total_cmp(&loss(b))).unwrap_or(1.0)
-}
-
-fn share_right<'a>(guesses: impl Iterator<Item = &'a HeldOut>, guess: impl Fn(&HeldOut) -> usize) -> f64 {
-	let (right, total) = guesses.fold((0, 0), |(right, total), held_out| (right + usize::from(guess(held_out) == held_out.class), total + 1));
-	right as f64 / total.max(1) as f64
-}
-
-/// Each bin weighs curves as training does, so every site counts the same, which is what the
-/// sharpness was fitted to.
-fn calibration(guesses: &[&HeldOut]) -> Vec<CalibrationBin> {
-	let sureness = |guess: &HeldOut| guess.as_kind.iter().copied().fold(0.0, f32::max);
-	CALIBRATION_EDGES
-		.windows(2)
-		.map(|edges| {
-			let inside: Vec<&&HeldOut> = guesses.iter().filter(|guess| (edges[0]..edges[1]).contains(&sureness(guess))).collect();
-			let weight = inside.iter().map(|guess| guess.weight as f64).sum::<f64>().max(f64::MIN_POSITIVE);
-			let weighted =
-				|value: &dyn Fn(&HeldOut) -> f64| inside.iter().map(|guess| guess.weight as f64 * value(guess)).sum::<f64>() / weight;
-			CalibrationBin {
-				from: edges[0],
-				to: edges[1].min(1.0),
-				curves: inside.len(),
-				said: weighted(&|guess| sureness(guess) as f64),
-				right: weighted(&|guess| f64::from(u8::from(highest(&guess.as_kind) == guess.class))),
-			}
-		})
-		.collect()
-}
-
-/// The share of guesses whose likeliest output is a DF at `MIN_GUESS_SURENESS` or more, and
-/// the share of those that are right, weighted so every site counts the same.
-fn sure_enough(guesses: &[&HeldOut], df_count: usize) -> (f64, f64) {
-	let (mut total, mut sure, mut right) = (0.0, 0.0, 0.0);
-	for guess in guesses {
-		let best = highest(&guess.as_kind);
-		let weight = f64::from(guess.weight);
-		total += weight;
-		if best < df_count && guess.as_kind[best] >= MIN_GUESS_SURENESS {
-			sure += weight;
-			right += weight * f64::from(u8::from(best == guess.class));
-		}
-	}
-	(sure / total.max(f64::MIN_POSITIVE), right / sure.max(f64::MIN_POSITIVE))
-}
-
-fn confusion(guesses: &[&HeldOut], category: Category, df_count: usize, output_count: usize) -> Confusion {
-	let mut rows = vec![vec![0.0; output_count]; df_count];
-	let mut curves = vec![0; df_count];
-	for guess in guesses.iter().filter(|guess| guess.category == Some(category)) {
-		rows[guess.class][highest(&guess.as_kind)] += f64::from(guess.weight);
-		curves[guess.class] += 1;
-	}
-	for row in &mut rows {
-		let total: f64 = row.iter().sum();
-		row.iter_mut().for_each(|share| *share /= total.max(f64::MIN_POSITIVE));
-	}
-	Confusion { category, rows, curves }
-}
-
-/// Per field, how many of its sites were guessed right and how many there were, and each site
-/// missed with the DF it got.
-struct SiteResults {
-	right: Vec<(Category, u32, usize, usize)>,
-	missed: Vec<(usize, u32, u32)>,
-}
-
-/// Each site guessed with its measurements' probabilities summed, once per field it has.
-fn site_results(guesses: &[&HeldOut], fields: &[Field]) -> SiteResults {
-	let mut sums: BTreeMap<(usize, usize), Vec<f32>> = BTreeMap::new();
-	for guess in guesses {
-		let sum = sums.entry((guess.site, guess.class)).or_insert_with(|| vec![0.0; fields.len()]);
-		sum.iter_mut().zip(&guess.as_kind).for_each(|(total, probability)| *total += probability);
-	}
-	let mut right: Vec<(Category, u32, usize, usize)> = fields.iter().map(|&(category, df)| (category, df, 0, 0)).collect();
-	let mut missed = Vec::new();
-	for (&(site, class), sum) in &sums {
-		let guess = highest(sum);
-		right[class].2 += usize::from(guess == class);
-		right[class].3 += 1;
-		if guess != class {
-			missed.push((site, fields[class].1, fields[guess].1));
-		}
-	}
-	missed.sort_unstable();
-	SiteResults { right, missed }
 }
 
 /// Per measurement without a DF, the guesser's calibrated probabilities of each output that
@@ -986,28 +757,10 @@ fn commonest_class(examples: &[&Example]) -> usize {
 	totals.into_iter().max_by(|a, b| a.1.total_cmp(&b.1).then(b.0.cmp(&a.0))).map_or(0, |(class, _)| class)
 }
 
-/// The share guessed right per site, averaged over sites.
-fn site_accuracy(guesses: &[&HeldOut], guess: impl Fn(&HeldOut) -> usize) -> f64 {
-	site_share(guesses, |held_out| guess(held_out) == held_out.class)
-}
-
-/// The share of guesses each site has that pass `test`, averaged over sites.
-fn site_share(guesses: &[&HeldOut], test: impl Fn(&HeldOut) -> bool) -> f64 {
-	let mut per_site: BTreeMap<usize, (usize, usize)> = BTreeMap::new();
-	for held_out in guesses {
-		let entry = per_site.entry(held_out.site).or_default();
-		entry.0 += usize::from(test(held_out));
-		entry.1 += 1;
-	}
-	if per_site.is_empty() {
-		return 0.0;
-	}
-	per_site.values().map(|(right, total)| *right as f64 / *total as f64).sum::<f64>() / per_site.len() as f64
-}
-
 #[cfg(test)]
 mod tests {
 	use super::*;
+	use eq_db::grid::frequency_at;
 
 	/// Two rigs whose couplers resonate an octave apart, with headphones that vary a lot more
 	/// than that in bass and tilt.
