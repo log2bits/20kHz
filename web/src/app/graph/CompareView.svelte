@@ -3,6 +3,7 @@
 	// the legend that opens each curve's settings.
 	import Graph from '../../components/Graph.svelte';
 	import Legend from './Legend.svelte';
+	import CurveTable from './CurveTable.svelte';
 	import { BASE_DOMAIN_DB, compareScene, curveLooks, fittedDomain, flatReference, lookFadingIn, previewCurveIndex, type ShownPreview } from './scene';
 	import { EasedNumbers } from '../../lib/eased.svelte';
 	import { DISPLAY_GRID } from '../../lib/curveMath';
@@ -112,6 +113,7 @@
 		onPick={pick}
 	/>
 	<Legend {library} {sources} {compensations} preview={shown} />
+	<CurveTable {library} {sources} />
 	{#if library.items.length === 0 && !shown}
 		<p class="empty">{deviceMode.deviceKind ? `Search on the left and hover ${EMPTY_NOUNS[deviceMode.deviceKind]} to see it here. The + adds it.` : 'Drop a file here, or search for a target.'}</p>
 	{/if}

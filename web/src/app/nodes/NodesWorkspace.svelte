@@ -37,7 +37,6 @@
 	const graph = $derived(
 		projectGraph({
 			library,
-			compensations: setup.compensations,
 			isTarget,
 			addedAdjusts: view.addedAdjusts,
 			showEq: view.showEq,

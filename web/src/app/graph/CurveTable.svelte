@@ -1,0 +1,123 @@
+<script lang="ts">
+	// The curves on the graph as a table under it: each one's sound quality score, the DF that
+	// comes off it and where it's from. Clicking a name opens its settings in the legend.
+	import Swatch from '../ui/Swatch.svelte';
+	import { plural } from '../../lib/numberText';
+	import type { Library, LibraryItem } from '../../lib/library.svelte';
+	import type { Sources } from '../../lib/sources.svelte';
+
+	let { library, sources }: { library: Library; sources: Sources } = $props();
+
+	const NO_VALUE = '-';
+	const SCORE_TITLE = 'Sound quality out of 100: how close it sits to the middle of the preference bounds, as most people hear it. 50 is on an edge on average.';
+
+	function scoreOf(item: LibraryItem): number | null {
+		if (item.kind === 'bounds' || library.needsDf(item)) return null;
+		const values = library.compensatedValuesOf(item);
+		return values ? sources.scores.ofCurve(values, library.likelyKindOf(item)) : null;
+	}
+
+	function fromOf(item: LibraryItem): string {
+		if (item.kind === 'expression') return item.expression;
+		if (item.average) return item.average.products === null ? `Average of ${plural(item.average.measurements, 'measurement')}` : `Average of ${plural(item.average.products, 'product')}`;
+		const meta = (item.kind === 'curve' ? item.source : item.upper).curve.meta;
+		if (item.catalogId === null) return 'Your file';
+		return meta.measurer || item.link?.label || meta.source || NO_VALUE;
+	}
+
+	const rows = $derived(
+		library.items
+			.filter((item) => library.inMode(item))
+			.map((item) => ({ item, score: scoreOf(item), df: library.needsDf(item) ? 'Pick a DF' : (library.dfNameOf(item) ?? NO_VALUE), from: fromOf(item) })),
+	);
+</script>
+
+<div class="curve-table">
+	<table>
+		<thead>
+			<tr>
+				<th class="name">Curve</th>
+				<th class="score" title={SCORE_TITLE}>Score</th>
+				<th>DF</th>
+				<th>From</th>
+			</tr>
+		</thead>
+		<tbody>
+			{#each rows as { item, score, df, from } (item.id)}
+				<tr class:selected={item.id === library.selectedId}>
+					<td class="name">
+						<button onclick={() => (library.settingsRequest = item.id)} title="Open its settings">
+							<Swatch color={library.colorOf(item)} dashed={item.dashed || item.id === library.eq.targetId} band={item.kind === 'bounds'} />
+							<span>{item.name}</span>
+						</button>
+					</td>
+					<td class="score numbers">{score ?? NO_VALUE}</td>
+					<td class="quiet">{df}</td>
+					<td class="quiet">{from}</td>
+				</tr>
+			{/each}
+		</tbody>
+	</table>
+</div>
+
+<style>
+	.curve-table {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		padding: 4px 12px 12px 16px;
+	}
+	table {
+		width: 100%;
+		border-collapse: collapse;
+		table-layout: fixed;
+		font-size: 13px;
+	}
+	th {
+		position: sticky;
+		top: 0;
+		height: var(--row-height);
+		padding: 0 8px;
+		background: var(--surface-0);
+		border-bottom: 1px solid var(--line-soft);
+		color: var(--text-quiet);
+		font-weight: 400;
+		text-align: left;
+	}
+	td {
+		height: var(--row-height);
+		padding: 0 8px;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.name {
+		width: 40%;
+	}
+	.score {
+		width: 64px;
+		text-align: right;
+	}
+	tbody tr:hover,
+	.selected {
+		background: var(--surface-hover);
+	}
+	.quiet {
+		color: var(--text-quiet);
+	}
+	td.name button {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		width: 100%;
+		min-width: 0;
+		padding: 0;
+		border: 0;
+		background: none;
+		text-align: left;
+	}
+	td.name span {
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+</style>

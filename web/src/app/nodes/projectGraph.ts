@@ -2,9 +2,8 @@
 // library runs on it, into the graph, and the auto EQ with what it exports. Nothing here keeps
 // state of its own. Compare, EQ and Nodes all show the same library.
 import { parse, references } from '../../lib/expression';
-import { CUSTOM_COMPENSATION, NO_COMPENSATION, type Library, type LibraryItem } from '../../lib/library.svelte';
+import { NO_COMPENSATION, type Library, type LibraryItem } from '../../lib/library.svelte';
 import { hasAdjustments } from '../../lib/targetAdjust';
-import type { NamedCurve } from '../../lib/types';
 import { smoothingLabel } from '../smoothingLabel';
 
 export type StepKind = 'df' | 'adjust' | 'smooth' | 'level';
@@ -51,7 +50,6 @@ export interface ProjectGraph {
 /** What the graph needs to know beyond the library. */
 export interface GraphContext {
 	library: Library;
-	compensations: NamedCurve[];
 	isTarget: (item: LibraryItem) => boolean;
 	/** Adjust steps added from the palette, kept while they're still all zero. */
 	addedAdjusts: ReadonlySet<string>;
@@ -84,17 +82,12 @@ function sourceDetail(item: LibraryItem): string {
 	return [meta.measurer || meta.source, meta.rig === 'other' ? '' : meta.rig].filter(Boolean).join(', ');
 }
 
-function dfName(item: LibraryItem, compensations: NamedCurve[]): string {
-	if (item.df === CUSTOM_COMPENSATION) return item.customDf?.curve.meta.name ?? 'Your own DF';
-	return compensations.find((compensation) => compensation.id === item.df)?.name ?? item.df;
-}
-
 /** The steps the library runs on an item, in its order, with what each one shows. */
 function stepsOf(item: LibraryItem, context: GraphContext): { kind: StepKind; name: string; detail: string }[] {
 	const { library } = context;
 	const steps: { kind: StepKind; name: string; detail: string }[] = [];
 	if (item.kind !== 'expression' && item.df !== NO_COMPENSATION) {
-		steps.push({ kind: 'df', name: dfName(item, context.compensations), detail: library.isConverted(item) ? 'then read as 5128' : 'as measured' });
+		steps.push({ kind: 'df', name: library.dfNameOf(item) ?? 'None', detail: library.isConverted(item) ? 'then read as 5128' : 'as measured' });
 	}
 	if (hasAdjustments(item.adjust) || context.addedAdjusts.has(item.id)) {
 		const { bass, tilt, treble, ear } = item.adjust;

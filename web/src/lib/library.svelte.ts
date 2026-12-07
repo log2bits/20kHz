@@ -156,8 +156,9 @@ export class Library {
 	flatId = $state<string | null>(null);
 	/** The item whose settings are open, if any. */
 	openId = $state<string | null>(null);
-	/** A curve just added that needs its DF picked, so the legend opens its settings. */
-	askDfFor = $state<string | null>(null);
+	/** A curve whose settings the legend should open, like one just added that needs its DF
+	 *  picked, or a row clicked in the curve table. */
+	settingsRequest = $state<string | null>(null);
 	/** The item picked on the graph, marked in the list. */
 	selectedId = $state<string | null>(null);
 	/** Converts every curve that can be to the 5128. Each curve can also opt out on its own. */
@@ -207,9 +208,9 @@ export class Library {
 
 	/** The item's DF on the display grid. A converted DF is a new curve each time, so these are
 	 *  kept by what they're made from, until the DF list or the conversions change. */
-	private dfOnGrid(item: LibraryItem): number[] | null {
+	private dfOnGrid(item: LibraryItem, raw = this.raw): number[] | null {
 		const kind = this.kindOf(item);
-		if (!kind || this.raw) return null;
+		if (!kind || raw) return null;
 		if (item.df === CUSTOM_COMPENSATION) return item.customDf ? onDisplayGrid(item.customDf.curve) : null;
 		const convert = this.convertToReference && item.convert;
 		const { compensations, conversions } = this.setup;
@@ -278,17 +279,31 @@ export class Library {
 
 	/** The item on the display grid with its DF off, its adjustments and smoothing on, and when
 	 *  `adjusted`, what the data knows about it. */
-	private compensatedOf(item: LineItem, adjusted: boolean): number[] {
+	private compensatedOf(item: LineItem, adjusted: boolean, raw = this.raw): number[] {
 		const earKind = adjusted && this.averagesEars(item) ? this.earKind() : null;
 		const adjust = (values: number[]) => (earKind ? averagedOverShifts(values, EAR_SHIFT_SD_STEPS[earKind], EDGE_FIT_STEPS) : values);
 		if (item.kind !== 'curve') return adjust(fillGaps(this.drawn.get(item.id)?.values ?? NO_VALUES));
-		const df = this.dfOnGrid(item);
+		const df = this.dfOnGrid(item, raw);
 		let values = adjust(df ? subtract(onDisplayGrid(item.source.curve), df) : onDisplayGrid(item.source.curve));
 		if (hasAdjustments(item.adjust)) {
 			const added = adjustmentCurve(item.adjust, DISPLAY_GRID);
 			values = values.map((value, point) => value + added[point]);
 		}
 		return applySmoothing(values, item.smoothing);
+	}
+
+	/** The item on the display grid with its DF off, adjustments and smoothing on, in any mode.
+	 *  Null for an expression in Raw, whose drawn curve has no DF off to begin with. */
+	compensatedValuesOf(item: LineItem): number[] | null {
+		if (item.kind === 'expression' && this.raw) return null;
+		return this.compensatedOf(item, false, false);
+	}
+
+	/** The name of the DF that comes off the item, or null when none does. */
+	dfNameOf(item: LibraryItem): string | null {
+		if (item.kind === 'expression' || item.df === NO_COMPENSATION) return null;
+		if (item.df === CUSTOM_COMPENSATION) return item.customDf?.curve.meta.name ?? 'Your own DF';
+		return this.setup.compensations.find((compensation) => compensation.id === item.df)?.name ?? item.df;
 	}
 
 	/** Whether the EQ fits the item as listeners' ears hear it rather than the rig's, averaged
@@ -451,7 +466,7 @@ export class Library {
 		} as LibraryItem;
 		item.answers = fields.answers ?? { accountsForEars: true };
 		this.items.push(item);
-		if (this.needsDf(item)) this.askDfFor = item.id;
+		if (this.needsDf(item)) this.settingsRequest = item.id;
 		this.sync();
 		return this.items[this.items.length - 1];
 	}

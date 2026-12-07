@@ -55,13 +55,14 @@
 	});
 
 	let rowsElement = $state<HTMLElement | null>(null);
-	// A curve added with no DF opens its settings, where the DF is picked.
+	// A curve added with no DF opens its settings, where the DF is picked, and so does a row
+	// clicked in the curve table.
 	$effect(() => {
-		const id = library.askDfFor;
+		const id = library.settingsRequest;
 		if (!id || !rowsElement) return;
 		const row = rowsElement.querySelector<HTMLElement>(`[data-item="${id}"]`);
 		if (!row) return;
-		library.askDfFor = null;
+		library.settingsRequest = null;
 		anchor = row;
 		openId = id;
 		popoverOpen = true;
