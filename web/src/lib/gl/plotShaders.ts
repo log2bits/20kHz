@@ -136,10 +136,14 @@ uniform float hatchPeriod;
 uniform float ditherDot;
 uniform float blockSize;
 uniform float blockGap;
+uniform float contourLevels;
+uniform float contourWidth;
+uniform float contourFill;
 out vec4 fragmentColor;
 const int HATCHED = 1;
 const int DITHERED = 2;
 const int PIXELATED = 3;
+const int CONTOURS = 4;
 float noise(vec2 at) {
 	return fract(52.9829189 * fract(dot(at, vec2(0.06711056, 0.00583715))));
 }
@@ -153,6 +157,10 @@ float bayer4(vec2 at) {
 }
 float bayer8(vec2 at) {
 	return bayer4(0.5 * at) * 0.25 + bayer2(at);
+}
+// The screen brightness stored in the texture back to density, undoing the sRGB curve.
+float densityOf(float shown) {
+	return shown <= 0.04045 ? shown / 12.92 : pow((shown + 0.055) / 1.055, 2.4);
 }
 float amountAt(vec2 at) {
 	// Cell centers land on the box's edges, as the curves' first and last points do.
@@ -176,6 +184,19 @@ void main() {
 		vec2 inside = pixel - block * blockSize;
 		bool inGap = max(inside.x, inside.y) > blockSize - blockGap;
 		coverage = inGap ? 0.0 : amountAt((block + 0.5) * blockSize);
+	} else if (pattern == CONTOURS) {
+		// Levels are shares of the peak density, so the outer line sits where curves still
+		// gather rather than tracing lone outliers. Each step between levels is filled a
+		// little brighter, so it reads as regions and not as more curves.
+		float level = densityOf(amountAt(pixel)) * contourLevels;
+		float nearest = clamp(floor(level + 0.5), 1.0, contourLevels - 1.0);
+		float change = fwidth(level);
+		float devicePixelsAway = abs(level - nearest) / max(change, 1e-6);
+		float widthInDevicePixels = contourWidth / fwidth(pixel.x);
+		// Where the density is flat there's no crossing to draw.
+		float line = change > 1e-5 ? clamp(widthInDevicePixels * 0.5 - devicePixelsAway + 0.5, 0.0, 1.0) : 0.0;
+		float step = min(floor(level), contourLevels - 1.0) / (contourLevels - 1.0);
+		coverage = max(line, contourFill * step);
 	} else {
 		coverage = amountAt(pixel) + (noise(gl_FragCoord.xy) - 0.5) / 255.0;
 	}

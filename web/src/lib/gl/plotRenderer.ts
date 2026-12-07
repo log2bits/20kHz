@@ -28,14 +28,21 @@ export interface PlotBand {
 	 *  for flat color. */
 	hatchWidth: number;
 }
-/** How a haze is drawn: a smooth glow, or stripes, dots or blocks that grow with density. */
-export const HAZE_PATTERNS = ['smooth', 'hatched', 'dithered', 'pixelated'] as const;
+/** How a haze is drawn: a smooth glow, stripes, dots or blocks that grow with density, or
+ *  lines where it crosses set levels. */
+export const HAZE_PATTERNS = ['smooth', 'hatched', 'dithered', 'pixelated', 'contours'] as const;
 export type HazePattern = (typeof HAZE_PATTERNS)[number];
 /** Pattern sizes, in CSS pixels. */
 const HAZE_HATCH_PERIOD = 6;
 const HAZE_DITHER_DOT = 2;
 const HAZE_BLOCK_SIZE = 6;
 const HAZE_BLOCK_GAP = 1;
+/** Contours split density into this many even steps and draw a line where each one starts,
+ *  so 4 draws lines at a quarter, half and three quarters of the peak. */
+const HAZE_CONTOUR_LEVELS = 4;
+const HAZE_CONTOUR_WIDTH = 1.25;
+/** How bright the innermost step is filled, as a share of a line's brightness. */
+const HAZE_CONTOUR_FILL = 0.3;
 
 /** A density drawn as a haze over a box in CSS pixels, its first column at `left` and its
  *  top row at `top`. */
@@ -176,6 +183,9 @@ export class PlotRenderer {
 		gl.uniform1f(program.uniform('ditherDot'), HAZE_DITHER_DOT);
 		gl.uniform1f(program.uniform('blockSize'), HAZE_BLOCK_SIZE);
 		gl.uniform1f(program.uniform('blockGap'), HAZE_BLOCK_GAP);
+		gl.uniform1f(program.uniform('contourLevels'), HAZE_CONTOUR_LEVELS);
+		gl.uniform1f(program.uniform('contourWidth'), HAZE_CONTOUR_WIDTH);
+		gl.uniform1f(program.uniform('contourFill'), HAZE_CONTOUR_FILL);
 		gl.bindVertexArray(this.hazeShape);
 		gl.drawArrays(gl.TRIANGLE_STRIP, 0, QUAD_CORNERS);
 		gl.bindVertexArray(null);

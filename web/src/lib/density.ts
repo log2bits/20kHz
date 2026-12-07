@@ -17,6 +17,10 @@ const BANDWIDTH_DB = 1.2;
 /** The Gaussian is cut off this many widths out, where it's under a ten thousandth of its
  *  peak. Any sooner and the sRGB curve lifts the cutoff into a visible edge. */
 const KERNEL_REACH = 5;
+/** Density is blurred across frequency by a Gaussian this many display points wide, about a
+ *  sixteenth of an octave, so treble that every curve wiggles through differently doesn't
+ *  break into streaks. */
+const FREQUENCY_BLUR_POINTS = 3;
 const ROW_DB = 0.1;
 const MAX_ROWS = 2048;
 /** 0 scales every column by the densest point anywhere, so where curves disagree it fades
@@ -62,6 +66,7 @@ export function densityOf(curves: number[][]): Density {
 			}
 		}
 	}
+	blurAcrossFrequency(raw, columns, rows);
 	const columnPeaks = Array.from({ length: columns }, (_, column) => {
 		let peak = 0;
 		for (let row = 0; row < rows; row++) peak = Math.max(peak, raw[row * columns + column]);
@@ -75,4 +80,25 @@ export function densityOf(curves: number[][]): Density {
 		for (let row = 0; row < rows; row++) values[row * columns + column] = Math.round(displayedBrightness(Math.min(1, raw[row * columns + column] / scale)) * MAX_BYTE);
 	}
 	return { values, columns, rows, highDb, lowDb };
+}
+
+function blurAcrossFrequency(raw: Float32Array, columns: number, rows: number): void {
+	const reach = Math.ceil(FREQUENCY_BLUR_POINTS * KERNEL_REACH);
+	const weights = Array.from({ length: reach * 2 + 1 }, (_, index) => Math.exp(-0.5 * ((index - reach) / FREQUENCY_BLUR_POINTS) ** 2));
+	const row = new Float32Array(columns);
+	for (let rowIndex = 0; rowIndex < rows; rowIndex++) {
+		const start = rowIndex * columns;
+		row.set(raw.subarray(start, start + columns));
+		for (let column = 0; column < columns; column++) {
+			let total = 0;
+			let weightTotal = 0;
+			for (let offset = -reach; offset <= reach; offset++) {
+				const neighbor = column + offset;
+				if (neighbor < 0 || neighbor >= columns) continue;
+				total += row[neighbor] * weights[offset + reach];
+				weightTotal += weights[offset + reach];
+			}
+			raw[start + column] = total / weightTotal;
+		}
+	}
 }

@@ -18,7 +18,7 @@ const TARGET_WIDTH = 2.2;
 const PREVIEW_AVERAGE = { color: 'var(--preview)', width: 2.75 };
 /** While the haze is an experiment, ?haze=hatched and the like in the address picks its look. */
 const pickedPattern = new URLSearchParams(location.search).get('haze');
-const HAZE_PATTERN: HazePattern = HAZE_PATTERNS.find((pattern) => pattern === pickedPattern) ?? 'smooth';
+const HAZE_PATTERN: HazePattern = HAZE_PATTERNS.find((pattern) => pattern === pickedPattern) ?? 'contours';
 const PREVIEW_HAZE = { color: 'var(--preview)', opacity: 0.5, pattern: HAZE_PATTERN };
 /** The graph shows at least this range, and grows in whole steps past it. */
 export const BASE_DOMAIN_DB: [number, number] = [-20, 20];
