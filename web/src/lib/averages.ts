@@ -115,7 +115,7 @@ export class Averages {
 		);
 	}
 
-	/** A curve on the display grid with its DF off, leveled from 200 Hz to 2 kHz. */
+	/** A curve on the display grid with its DF off, leveled to equal loudness. */
 	private withoutDf(curve: Curve, df: string | null, convert: boolean): number[] {
 		const field = df ? this.library.compensationCurve(df, curve.meta.kind, convert) : null;
 		const values = resample(curve.frequencies, curve.values);

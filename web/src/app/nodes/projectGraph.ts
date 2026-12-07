@@ -65,7 +65,7 @@ export const GRAPH_NODE_ID = 'graph';
 export const AUTO_EQ_NODE_ID = 'auto-eq';
 export const EXPORT_NODE_ID = 'export';
 export const SYSTEM_OUTPUT_NODE_ID = 'system-output';
-const LEVEL_BAND = '200 Hz to 2 kHz';
+const LEVEL_BAND = 'equal loudness';
 
 export function nodeId(itemId: string, kind: NodeKind): string {
 	return `${itemId}:${kind}`;

@@ -219,7 +219,7 @@ export interface PreviewRequest {
 
 export interface Preview {
 	frequencies: number[];
-	/** The measurement, DF-compensated and leveled to 0 dB from 200 Hz to 2 kHz. */
+	/** The measurement, DF-compensated and smoothed, at the level that best fits the center. */
 	before: number[] | null;
 	after: number[] | null;
 	eq: number[];

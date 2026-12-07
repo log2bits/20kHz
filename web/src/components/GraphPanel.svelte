@@ -49,7 +49,7 @@
 	const measurementItem = $derived(library.measurement);
 	const measurementName = $derived(measurementItem?.name ?? 'Curves');
 
-	/** The target's level from 200 Hz to 2 kHz, taken off the EQ's lines so they sit on the target as drawn. */
+	/** The target's loudness, taken off the EQ's lines so they sit on the target as drawn. */
 	const targetLevel = $derived(report ? levelOf(report.center, report.frequencies) : 0);
 
 	/** Items come in lined up at 0 dB. The EQ's measurement moves to where the solver put it

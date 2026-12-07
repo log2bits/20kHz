@@ -15,9 +15,13 @@ const SMALLEST_SHIFT_STEPS = 0.5;
 
 /** `values` on an evenly log-spaced grid, averaged over shifts with an SD of `shiftSdSteps`
  *  grid steps at each point. Pass a compensated curve, so the shift moves the headphone's own
- *  peaks and not the DF's. */
-export function averagedOverShifts(values: readonly number[], shiftSdSteps: readonly number[]): number[] {
-	const last = values.length - 1;
+ *  peaks and not the DF's.
+ *
+ *  Near an end of the grid, some listeners hear what the rig measured past it, which nobody
+ *  measured. Holding the end value there would flatten a treble rolloff, so the curve goes on
+ *  along its slope over its last `edgeFitSteps` points instead. */
+export function averagedOverShifts(values: readonly number[], shiftSdSteps: readonly number[], edgeFitSteps: number): number[] {
+	const valueAt = extended(values, edgeFitSteps);
 	return values.map((value, point) => {
 		const sd = shiftSdSteps[point];
 		if (sd < SMALLEST_SHIFT_STEPS) return value;
@@ -26,9 +30,36 @@ export function averagedOverShifts(values: readonly number[], shiftSdSteps: read
 		let weights = 0;
 		for (let step = -reach; step <= reach; step++) {
 			const weight = Math.exp(-0.5 * (step / sd) ** 2);
-			sum += weight * values[Math.min(last, Math.max(0, point + step))];
+			sum += weight * valueAt(point + step);
 			weights += weight;
 		}
 		return sum / weights;
 	});
+}
+
+/** Reads `values` at any index, going on past each end along the least squares slope of the
+ *  `fitSteps` points nearest it. */
+function extended(values: readonly number[], fitSteps: number): (index: number) => number {
+	const last = values.length - 1;
+	const count = Math.max(2, Math.min(values.length, Math.round(fitSteps)));
+	const lowSlope = slopeOf(values.slice(0, count));
+	const highSlope = slopeOf(values.slice(values.length - count));
+	return (index) => {
+		if (index < 0) return values[0] + lowSlope * index;
+		if (index > last) return values[last] + highSlope * (index - last);
+		return values[index];
+	};
+}
+
+/** The least squares slope of evenly spaced `values`, per step. */
+function slopeOf(values: readonly number[]): number {
+	const middle = (values.length - 1) / 2;
+	const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+	let covariance = 0;
+	let variance = 0;
+	values.forEach((value, index) => {
+		covariance += (index - middle) * (value - mean);
+		variance += (index - middle) ** 2;
+	});
+	return covariance / variance;
 }

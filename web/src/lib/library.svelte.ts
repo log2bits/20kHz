@@ -6,7 +6,7 @@
 import { colorsByStart } from './curveColors';
 import { applySmoothing, DISPLAY_GRID, fillGaps, levelOf, onDisplayGrid, PSYCHOACOUSTIC, resample, shift, subtract, type Smoothing } from './curveMath';
 import { estimatedResponse, type ResponseModel } from './responseEstimate';
-import { EAR_SHIFT_SD_STEPS } from './earShiftTable';
+import { EAR_SHIFT_SD_STEPS, EDGE_FIT_STEPS } from './earShiftTable';
 import { averagedOverShifts } from './earShifts';
 import { NO_ANSWERS, type CurveAnswers } from './curveAnswers';
 import { evaluate, ExpressionError, parse, references } from './expression';
@@ -52,7 +52,7 @@ interface ItemCommon {
 	/** For a product's or brand's average, what it was made from. */
 	average: AverageOf | null;
 	smoothing: Smoothing;
-	/** Shifted so it averages 0 dB from 200 Hz to 2 kHz, to line up with the others. */
+	/** Shifted so it sounds as loud as a flat curve, to line up with the others. */
 	leveled: boolean;
 	/** Bass, tilt, treble and ear gain on top, like squig.link's target adjustments. */
 	adjust: Adjustments;
@@ -294,13 +294,13 @@ export class Library {
 		const averaging = adjusted && this.averagesEars(item);
 		if (item.kind !== 'curve') {
 			const values = fillGaps(this.drawn.get(item.id)?.values ?? NO_VALUES);
-			return averaging ? averagedOverShifts(values, EAR_SHIFT_SD_STEPS) : values;
+			return averaging ? averagedOverShifts(values, EAR_SHIFT_SD_STEPS, EDGE_FIT_STEPS) : values;
 		}
 		const df = this.dfOnGrid(item);
 		let values = df ? subtract(onDisplayGrid(item.source.curve), df) : onDisplayGrid(item.source.curve);
 		const estimating = adjusted ? this.estimatingWith(item) : null;
 		if (estimating) values = estimatedResponse(values, estimating.model, estimating.siteCount);
-		if (averaging) values = averagedOverShifts(values, EAR_SHIFT_SD_STEPS);
+		if (averaging) values = averagedOverShifts(values, EAR_SHIFT_SD_STEPS, EDGE_FIT_STEPS);
 		if (hasAdjustments(item.adjust)) {
 			const added = adjustmentCurve(item.adjust, DISPLAY_GRID);
 			values = values.map((value, point) => value + added[point]);

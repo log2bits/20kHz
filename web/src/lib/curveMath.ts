@@ -3,6 +3,7 @@
 import { FREQUENCY_RANGE } from './plot';
 import { monotoneThrough } from './monotone.ts';
 import { PSYCHOACOUSTIC, psychoacousticSmooth } from './psychoacoustic';
+import { loudnessOf } from './loudness.ts';
 
 export { PSYCHOACOUSTIC };
 
@@ -15,9 +16,6 @@ export const DISPLAY_GRID: number[] = Array.from(
 );
 export const OCTAVES_PER_STEP = Math.log2(FREQUENCY_RANGE[1] / FREQUENCY_RANGE[0]) / (DISPLAY_POINTS - 1);
 
-/** The span a curve is leveled over, where most of the music and the EQ live. */
-export const LEVEL_FROM_HZ = 200;
-export const LEVEL_TO_HZ = 2000;
 
 /** `values` at `frequencies`, read at each of `at` on a log axis. Holds the end values outside.
  *  Between points it follows a monotone cubic, so a curve bends smoothly through its data
@@ -66,16 +64,10 @@ function movingAverage(values: number[], reach: number): number[] {
 	});
 }
 
-/** The average of `values` (on `frequencies`) between LEVEL_FROM_HZ and LEVEL_TO_HZ. */
+/** The level a curve is lined up by: how loud pink noise sounds through it, so curves lined up
+ *  at 0 dB sound equally loud. See `loudness.ts`. */
 export function levelOf(values: number[], frequencies: number[] = DISPLAY_GRID): number {
-	let sum = 0;
-	let count = 0;
-	frequencies.forEach((frequency, index) => {
-		if (frequency < LEVEL_FROM_HZ || frequency > LEVEL_TO_HZ || !Number.isFinite(values[index])) return;
-		sum += values[index];
-		count++;
-	});
-	return count > 0 ? sum / count : 0;
+	return loudnessOf(values, frequencies);
 }
 
 export function shift(values: number[], by: number): number[] {

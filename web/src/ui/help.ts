@@ -63,7 +63,7 @@ export const HELP = {
 		paragraphs: [
 			'Smoothing only changes the drawing. The EQ always fits the full detail.',
 			"Psychoacoustic works like REW's. It's 1/3 octave below 100 Hz, narrowing to 1/6 octave above 1 kHz, and peaks count for more than dips.",
-			'Lining up shifts the curve so it averages 0 dB from 200 Hz to 2 kHz, like the others.',
+			'Lining up shifts the curve so pink noise through it sounds as loud as through a flat curve, like the others.',
 		],
 	},
 	adjust: {

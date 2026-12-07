@@ -19,7 +19,7 @@ export const NODE_KINDS: Record<NodeKind, { label: string; group: NodeGroup; hel
 	df: { label: 'DF off', group: 'shape', help: "Takes the rig's diffuse field off, so curves from different rigs line up. It can also read the result as a B&K 5128 would." },
 	adjust: { label: 'Adjust', group: 'shape', help: "Bass, tilt, treble and ear gain on top, the same filters as squig.link's target adjustments." },
 	smooth: { label: 'Smooth', group: 'shape', help: 'Smooths the curve over a fraction of an octave, so narrow peaks from the rig matter less.' },
-	level: { label: 'Level', group: 'shape', help: 'Shifts the curve so it averages 0 dB from 200 Hz to 2 kHz, to line up with the others.' },
+	level: { label: 'Level', group: 'shape', help: 'Shifts the curve so pink noise through it sounds as loud as through the others.' },
 	graph: { label: 'Graph', group: 'out', help: "Every curve's chain ends here, on the graph in Compare." },
 	autoEq: { label: 'Auto EQ', group: 'out', help: 'Fits filters so one curve lands on another, within what the EQ software allows.' },
 	export: { label: 'Export', group: 'out', help: 'The EQ as a preset for the software it was made for.' },

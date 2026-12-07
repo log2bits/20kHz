@@ -64,7 +64,7 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines): Eq
 	const onDisplayGrid = (values: number[]) => resample(solverFrequencies, values);
 	const measurement = library.measurement;
 	const target = library.target;
-	// The target's level from 200 Hz to 2 kHz comes off the EQ's lines, so they sit on it as drawn.
+	// The target's loudness comes off the EQ's lines, so they sit on it as drawn.
 	const targetLevel = report ? levelOf(report.center, report.frequencies) : 0;
 
 	const series: Series[] = [];

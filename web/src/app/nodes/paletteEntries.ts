@@ -83,7 +83,7 @@ export function paletteGroups(context: PaletteContext): PaletteGroup[] {
 					},
 				},
 				step('Smooth', 'smooth', 'Smooths the curve, 1/24 octave to start'),
-				step('Level', 'level', 'Lines the curve up at 0 dB from 200 Hz to 2 kHz'),
+				step('Level', 'level', 'Lines the curve up to sound as loud as the others'),
 				step('Adjust', 'adjust', 'Bass, tilt, treble and ear gain on top'),
 				{
 					label: 'Average',
