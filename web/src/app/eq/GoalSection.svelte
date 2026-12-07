@@ -16,8 +16,8 @@
 	const CATALOG = 'catalog:';
 	type Fit = 'measured' | 'estimated';
 	const FIT_CHOICES: { value: Fit; label: string }[] = [
-		{ value: 'measured', label: 'As measured' },
-		{ value: 'estimated', label: 'Estimated' },
+		{ value: 'measured', label: 'As is' },
+		{ value: 'estimated', label: 'Best guess' },
 	];
 
 	const lines = $derived(library.items.filter(isLine));
@@ -94,13 +94,13 @@
 		</select>
 	</Field>
 	{#if deviceMode.deviceKind}
-		<Field label="Fit" title="As measured fits every bump. Estimated fits what the headphone most likely measures like, trusting the treble less, where measurements of one headphone disagree most.">
-			<Segmented label="Fit" value={library.eq.estimate ? 'estimated' : 'measured'} choices={FIT_CHOICES} onchange={(fit: Fit) => library.setEq({ estimate: fit === 'estimated' })} />
+		<Field label="Curve" title="As is fits the curve exactly. Best guess first leans the curve toward a typical headphone where few sites measured it or they disagree, mostly in the treble, so the EQ doesn't chase bumps that may just be one site's measurement.">
+			<Segmented label="Curve" value={library.eq.estimate ? 'estimated' : 'measured'} choices={FIT_CHOICES} onchange={(fit: Fit) => library.setEq({ estimate: fit === 'estimated' })} />
 		</Field>
 	{/if}
 	{#if errorParts.length > 0}
-		<div class="errors" title="The errors no EQ can take out. Each one counted widens the likely range on the graph, and a miss inside it counts for less against keeping the EQ simple.">
-			<span class="label">Errors</span>
+		<div class="errors" title="What the EQ can't know for sure. Each one checked widens the likely range on the graph, and a miss inside it counts for less against keeping the EQ simple.">
+			<span class="label">Unsure of</span>
 			<div class="checks">
 				{#each errorParts as part (part.kind)}
 					<label class="check" title={ERROR_LABELS[part.kind].help}>
@@ -135,6 +135,7 @@
 	.label {
 		color: var(--text-quiet);
 		line-height: 28px;
+		white-space: nowrap;
 	}
 	.checks {
 		display: flex;

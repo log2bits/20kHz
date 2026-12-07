@@ -11,11 +11,11 @@
 	const AS_MEASURED = 'measured';
 	const ESTIMATED = 'estimated';
 	const MEASUREMENT_CHOICES = [
-		{ value: AS_MEASURED, label: 'As measured', title: 'Fit the measurement exactly, every bump of it' },
+		{ value: AS_MEASURED, label: 'As is', title: 'Fit the curve exactly, every bump of it' },
 		{
 			value: ESTIMATED,
-			label: 'Estimated',
-			title: "Fit what the headphone most likely measures like, from how much measurements of one headphone disagree at each frequency. It trusts the treble less, where they disagree most.",
+			label: 'Best guess',
+			title: 'Lean the curve toward a typical headphone where few sites measured it or they disagree, mostly in the treble, then fit that.',
 		},
 	];
 	const NO_TARGET = '';
