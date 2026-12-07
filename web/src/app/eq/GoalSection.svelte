@@ -84,7 +84,7 @@
 	</Field>
 	{#if measurement && target}
 		<CurveQuestions {library} curve={measurement} role="measurement" />
-		{#if library.isMeasured(target)}<CurveQuestions {library} curve={target} role="goal" />{/if}
+		{#if library.mightBeMeasured(target)}<CurveQuestions {library} curve={target} role="goal" />{/if}
 	{/if}
 </section>
 

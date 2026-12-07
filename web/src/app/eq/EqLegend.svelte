@@ -1,34 +1,32 @@
 <script lang="ts">
-	// What the EQ graph draws, floating over its corner. The target and the measurement with
-	// the EQ on are always there. The rest switch on and off here.
+	// What the EQ graph draws, floating over its corner. Clicking a line's row steps it through
+	// shown, dimmed and hidden, like the Compare legend's swatches.
 	import Swatch from '../ui/Swatch.svelte';
-	import type { Library } from '../../lib/library.svelte';
-	import { COLORS } from '../../lib/plot';
-	import type { ShownLines } from './eqLines';
+	import type { Display } from '../../lib/library.svelte';
+	import { FAINT_OPACITY } from '../graph/scene';
+	import type { LegendRow, ShownLines } from './eqLines';
 
-	let { library, shown = $bindable(), hasAdjusted }: { library: Library; shown: ShownLines; hasAdjusted: boolean } = $props();
+	/** A hidden line's swatch stays, faint enough to read as off, so it can be clicked back on. */
+	const HIDDEN_SWATCH_OPACITY = 0.18;
+	const SWATCH_OPACITY: Record<Display, number> = { solid: 1, faint: FAINT_OPACITY, hidden: HIDDEN_SWATCH_OPACITY };
+	const DISPLAY_WORDS: Record<Display, string> = { solid: 'Shown', faint: 'Dimmed', hidden: 'Hidden' };
 
-	const measurement = $derived(library.measurement);
-	const target = $derived(library.target);
-	const toggles = $derived(
-		[
-			{ key: 'before' as const, label: 'Before EQ', color: measurement ? library.colorOf(measurement) : COLORS.before, title: 'The measurement as it was, before the EQ' },
-			{ key: 'eqCurve' as const, label: 'EQ curve', color: COLORS.eq, title: "The EQ's own curve, every filter added up" },
-			{ key: 'filters' as const, label: 'Each filter', color: 'var(--text-quiet)', title: "Each filter's own curve" },
-			{ key: 'adjusted' as const, label: 'As most hear it', color: COLORS.after, dashed: true, title: 'What the EQ fits: the measurement with the EQ on, and the target, both adjusted for what the data knows about measurements and ears', hidden: !hasAdjusted },
-		].filter((toggle) => !toggle.hidden),
-	);
+	let { rows, shown = $bindable() }: { rows: LegendRow[]; shown: ShownLines } = $props();
+
+	function next(row: LegendRow): Display {
+		const at = row.cycle.indexOf(shown[row.key]);
+		return row.cycle[(at + 1) % row.cycle.length];
+	}
 </script>
 
-{#if measurement}
+{#if rows.length > 0}
 	<div class="legend">
-		<div class="item"><Swatch color={COLORS.after} thick /><span class="name">{measurement.name}</span><span class="quiet">with EQ</span></div>
-		{#if target}<div class="item"><Swatch color={library.colorOf(target)} dashed /><span class="name">{target.name}</span><span class="quiet">target</span></div>{/if}
-		<div class="rule" aria-hidden="true"></div>
-		{#each toggles as toggle (toggle.key)}
-			<button class="item toggle" class:off={!shown[toggle.key]} aria-pressed={shown[toggle.key]} title={toggle.title} onclick={() => (shown = { ...shown, [toggle.key]: !shown[toggle.key] })}>
-				<Swatch color={toggle.color} dashed={toggle.dashed} />
-				<span>{toggle.label}</span>
+		{#each rows as row (row.key)}
+			{@const hint = `${row.title}. ${DISPLAY_WORDS[shown[row.key]]}, click for ${DISPLAY_WORDS[next(row)].toLowerCase()}`}
+			<button class="item" class:off={shown[row.key] === 'hidden'} title={hint} aria-label={hint} onclick={() => (shown = { ...shown, [row.key]: next(row) })}>
+				<Swatch color={row.color} dashed={row.dashed} thick={!row.dashed && row.note.startsWith('with EQ')} opacity={SWATCH_OPACITY[shown[row.key]]} />
+				<span class="name">{row.name}</span>
+				{#if row.note}<span class="quiet">{row.note}</span>{/if}
 			</button>
 		{/each}
 	</div>
@@ -42,7 +40,7 @@
 		z-index: 2;
 		display: flex;
 		flex-direction: column;
-		max-width: 340px;
+		max-width: 440px;
 		padding: 5px;
 		background: var(--surface-1);
 		border: 1px solid var(--line-soft);
@@ -60,20 +58,12 @@
 		background: none;
 		text-align: left;
 	}
-	.toggle:hover {
+	.item:hover {
 		background: var(--surface-picked);
 	}
-	/* Switched off, a line's row stays to switch it back on, but fades. */
+	/* Hidden, a line's row stays to show it again, but fades. */
 	.off {
 		color: var(--text-off);
-	}
-	.off :global(svg) {
-		opacity: 0.35;
-	}
-	.rule {
-		height: 1px;
-		margin: 4px 8px;
-		background: var(--line-strong);
 	}
 	.name {
 		white-space: nowrap;

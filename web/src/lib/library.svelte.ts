@@ -311,22 +311,30 @@ export class Library {
 	/** Whether the EQ fits the item as listeners' ears hear it rather than the rig's, averaged
 	 *  over how ears move its peaks and dips. That's both the measurement and the goal, since a
 	 *  target is what a well liked headphone measures on the rig, and its peaks move with each
-	 *  ear like any headphone's. Not when the measurement was taken in the listener's own ears. */
+	 *  ear like any headphone's. Not for a curve measured in the listener's own ears, which
+	 *  already has their ears in it. */
 	averagesEars(item: LineItem): boolean {
-		const measurement = this.measurement;
-		if (!measurement || measurement.answers.ownEars || !this.earsMatter(measurement)) return false;
-		return item.id === measurement.id || item.id === this.eq.targetId;
+		if (item.answers.ownEars || !this.earsMatter()) return false;
+		return item.id === this.eq.measurementId || item.id === this.eq.targetId;
 	}
 
-	/** Whether listeners' ears change how the item sounds, as far as the ear data knows. It's
-	 *  about the outer ear, so in-ears, which skip it, don't count, and Raw has no device kind. */
-	earsMatter(item: LineItem): boolean {
-		return deviceMode.deviceKind !== null && this.kindOf(item) === 'over_ear';
+	/** Whether listeners' ears change how the headphone being EQ'd sounds, as far as the ear
+	 *  data knows. It's about the outer ear, so in-ears, which skip it, don't count, and Raw has
+	 *  no device kind. */
+	earsMatter(): boolean {
+		const measurement = this.measurement;
+		return deviceMode.deviceKind !== null && measurement !== undefined && this.kindOf(measurement) === 'over_ear';
 	}
 
 	/** A measured headphone, as opposed to a target someone drew up. */
 	isMeasured(item: LineItem): boolean {
 		return item.kind === 'curve' && (item.measured || item.average !== null);
+	}
+
+	/** Whether the item could be a measurement: a database one, or a file, which could be
+	 *  anything. Built-in targets and expressions aren't. */
+	mightBeMeasured(item: LineItem): boolean {
+		return item.kind === 'curve' && (this.isMeasured(item) || item.catalogId === null);
 	}
 
 	/** Whether the EQ fits the best guess for the item. Never for your own pair, whose bumps

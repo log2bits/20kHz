@@ -1,30 +1,48 @@
-// What the EQ graph draws: the target, the measurement with the EQ on, and whichever extra
-// lines are switched on, all lined up so the target sits where it's drawn in Compare.
+// What the EQ graph draws, all lined up so the target sits where it's drawn in Compare. Targets
+// are dashed and measurements solid. The curves the EQ fits, as most people hear them, are
+// drawn full strength, and the rig's own curves dimmed behind them. Each line is shown, dimmed
+// or hidden from the legend.
 
 import type { Handle, Series, ThinLine } from '../../components/Graph.svelte';
 import { DISPLAY_GRID, levelOf, resample, shift, subtract } from '../../lib/curveMath';
-import type { Library } from '../../lib/library.svelte';
+import type { Display, Library } from '../../lib/library.svelte';
 import { COLORS } from '../../lib/plot';
 import { isIdle, type Studio } from '../../lib/studio.svelte';
+import { FAINT_OPACITY } from '../graph/scene';
 
-/** The extra lines the legend switches on and off. */
-export interface ShownLines {
-	before: boolean;
-	eqCurve: boolean;
-	filters: boolean;
-	adjusted: boolean;
+export type EqLineKey = 'fittedAfter' | 'measuredAfter' | 'fittedTarget' | 'measuredTarget' | 'before' | 'eqCurve' | 'filters';
+export type ShownLines = Record<EqLineKey, Display>;
+
+export const DEFAULT_SHOWN: ShownLines = {
+	fittedAfter: 'solid',
+	measuredAfter: 'faint',
+	fittedTarget: 'solid',
+	measuredTarget: 'faint',
+	before: 'hidden',
+	eqCurve: 'hidden',
+	filters: 'solid',
+};
+
+/** A line's row in the legend. */
+export interface LegendRow {
+	key: EqLineKey;
+	name: string;
+	/** What the line is, after its name. */
+	note: string;
+	title: string;
+	color: string;
+	dashed: boolean;
+	/** The displays a click steps through. Each filter's thin line can't dim. */
+	cycle: Display[];
 }
 
-export const AFTER_ID = 'eq-after';
-export const BEFORE_ID = 'eq-before';
-export const EQ_CURVE_ID = 'eq-curve';
-const ADJUSTED_ID = 'eq-adjusted';
-const ADJUSTED_TARGET_ID = 'eq-adjusted-target';
+const FULL_CYCLE: Display[] = ['solid', 'faint', 'hidden'];
+const ON_OFF: Display[] = ['solid', 'hidden'];
+const OPACITY: Record<Display, number> = { solid: 1, faint: FAINT_OPACITY, hidden: 0 };
 const AFTER_WIDTH = 3;
 const TARGET_WIDTH = 2.2;
 const LINE_WIDTH = 2.6;
 const EQ_CURVE_WIDTH = 2;
-const FAINT_OPACITY = 0.4;
 /** The graph shows at least this range, and grows in whole steps past it. */
 export const BASE_DOMAIN_DB: [number, number] = [-20, 20];
 const DOMAIN_STEP_DB = 5;
@@ -36,9 +54,7 @@ export interface EqLines {
 	series: Series[];
 	thinLines: ThinLine[];
 	handles: Handle[];
-	/** Whether the EQ fit an adjusted curve rather than the measurement, for the legend to
-	 *  offer drawing it. */
-	hasAdjusted: boolean;
+	rows: LegendRow[];
 }
 
 export function eqLines(library: Library, studio: Studio, shown: ShownLines): EqLines {
@@ -52,37 +68,54 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines): Eq
 	const targetLevel = report ? levelOf(report.center, report.frequencies) : 0;
 
 	const series: Series[] = [];
-	if (target) {
-		series.push({ id: target.id, label: target.name, color: library.colorOf(target), values: library.drawn.get(target.id)?.values ?? NOTHING, dash: 1, width: TARGET_WIDTH });
-	}
-	if (measurement && shown.before) {
-		// Lined up where the solver put it against the target, so the after line starts from it.
-		const offset = report && measurement.leveled ? levelOf(report.before, report.frequencies) - targetLevel : 0;
-		series.push({ id: BEFORE_ID, label: `${measurement.name}, before`, color: library.colorOf(measurement), values: shift(library.drawn.get(measurement.id)?.values ?? NOTHING, offset), width: LINE_WIDTH, opacity: FAINT_OPACITY });
-	}
-	if (curves && shown.eqCurve) {
-		series.push({ id: EQ_CURVE_ID, label: 'EQ curve', color: COLORS.eq, values: onDisplayGrid(curves.eq), width: EQ_CURVE_WIDTH });
-	}
-	const after = curves && measurement ? library.measuredAfter(measurement, solverFrequencies, curves.after) : null;
-	const afterValues = after && (report ? shift(after, -targetLevel) : after);
-	if (afterValues && measurement) {
-		series.push({ id: AFTER_ID, label: `${measurement.name}, with EQ`, color: COLORS.after, values: afterValues, width: AFTER_WIDTH });
-	}
+	const rows: LegendRow[] = [];
+	/** Adds a line and its legend row, drawn as its row says. */
+	const line = (row: LegendRow, values: number[] | null, width: number) => {
+		rows.push(row);
+		const display = shown[row.key];
+		if (!values || display === 'hidden') return;
+		series.push({ id: `eq-${row.key}`, label: `${row.name}, ${row.note}`, color: row.color, values, width, dash: row.dashed ? 1 : 0, opacity: OPACITY[display] });
+	};
 
-	// What the EQ fits: both curves as most people hear them. With the EQ on, the measurement
-	// lands on the target here, even where the rig's own curves keep their wiggles.
+	// Each curve's gap from what the EQ fits. Null when the EQ fits the curve as it is, and then
+	// the curve is drawn once, full strength.
 	const gap = measurement ? library.solverGapOf(measurement) : null;
 	const targetGap = target ? library.solverGapOf(target) : null;
-	const targetValues = target ? library.drawn.get(target.id)?.values : undefined;
-	if (shown.adjusted && targetGap && targetValues && target) {
-		series.push({ id: ADJUSTED_TARGET_ID, label: `${target.name}, as most hear it`, color: library.colorOf(target), values: subtract(targetValues, targetGap), dash: 1, width: TARGET_WIDTH, opacity: FAINT_OPACITY });
+
+	if (target) {
+		const drawn = library.drawn.get(target.id)?.values ?? NOTHING;
+		const color = library.colorOf(target);
+		const fittedRow = { key: 'fittedTarget' as const, name: target.name, color, dashed: true, cycle: FULL_CYCLE };
+		if (targetGap) {
+			line({ ...fittedRow, note: 'target, as most hear it', title: 'The target as the EQ fits it, adjusted for what the data knows about measurements and ears' }, subtract(drawn, targetGap), TARGET_WIDTH);
+			line({ ...fittedRow, key: 'measuredTarget', note: 'target, as measured', title: 'The target as it is' }, drawn, TARGET_WIDTH);
+		} else {
+			line({ ...fittedRow, note: 'target', title: 'The target' }, drawn, TARGET_WIDTH);
+		}
 	}
-	if (shown.adjusted && gap && afterValues && measurement) {
-		series.push({ id: ADJUSTED_ID, label: `${measurement.name}, as most hear it, with EQ`, color: COLORS.after, values: subtract(afterValues, gap), width: LINE_WIDTH, dash: 1 });
+	if (measurement) {
+		const after = curves ? library.measuredAfter(measurement, solverFrequencies, curves.after) : null;
+		const afterValues = after && (report ? shift(after, -targetLevel) : after);
+		const fittedRow = { key: 'fittedAfter' as const, name: measurement.name, color: COLORS.after, dashed: false, cycle: FULL_CYCLE };
+		if (gap) {
+			line({ ...fittedRow, note: 'with EQ, as most hear it', title: 'The curve the EQ fits, with the EQ on, adjusted for what the data knows about measurements and ears' }, afterValues && subtract(afterValues, gap), AFTER_WIDTH);
+			line({ ...fittedRow, key: 'measuredAfter', note: 'with EQ, as measured', title: 'The measurement as it is, with the EQ on' }, afterValues, AFTER_WIDTH);
+		} else {
+			line({ ...fittedRow, note: 'with EQ', title: 'The measurement with the EQ on' }, afterValues, AFTER_WIDTH);
+		}
+		// Lined up where the solver put it against the target, so the after line starts from it.
+		const offset = report && measurement.leveled ? levelOf(report.before, report.frequencies) - targetLevel : 0;
+		line(
+			{ key: 'before', name: 'Before EQ', note: '', title: 'The measurement as it was, before the EQ', color: library.colorOf(measurement), dashed: false, cycle: FULL_CYCLE },
+			shift(library.drawn.get(measurement.id)?.values ?? NOTHING, offset),
+			LINE_WIDTH,
+		);
+		line({ key: 'eqCurve', name: 'EQ curve', note: '', title: "The EQ's own curve, every filter added up", color: COLORS.eq, dashed: false, cycle: FULL_CYCLE }, curves && onDisplayGrid(curves.eq), EQ_CURVE_WIDTH);
+		rows.push({ key: 'filters', name: 'Each filter', note: '', title: "Each filter's own curve", color: 'var(--text-quiet)', dashed: false, cycle: ON_OFF });
 	}
 
 	const filters = studio.shown?.filters ?? [];
-	const thinLines = shown.filters ? (curves?.filters ?? []).map((values, slot): ThinLine => ({ label: String(slot + 1), values: onDisplayGrid(values), highlighted: studio.selectedSlot === slot })) : [];
+	const thinLines = shown.filters !== 'hidden' ? (curves?.filters ?? []).map((values, slot): ThinLine => ({ label: String(slot + 1), values: onDisplayGrid(values), highlighted: studio.selectedSlot === slot })) : [];
 	// After a solve, unused filters would pile up at 0 dB, so they stay in the table. Set by
 	// hand, every filter is the user's, so all of them show.
 	const byHand = studio.request === null;
@@ -90,7 +123,9 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines): Eq
 		.map((filter, slot): Handle => ({ slot, label: String(slot + 1), frequency: filter.frequency, gain: filter.gain, locked: studio.isLocked(slot) }))
 		.filter((handle) => byHand || !isIdle(filters[handle.slot]) || handle.slot === studio.selectedSlot);
 
-	return { series, thinLines, handles, hasAdjusted: gap !== null || targetGap !== null };
+	// Dimmed lines go under the full-strength ones.
+	series.sort((a, b) => (a.opacity ?? 1) - (b.opacity ?? 1));
+	return { series, thinLines, handles, rows };
 }
 
 /** The base range, grown in whole steps to fit every line, band and handle drawn. */

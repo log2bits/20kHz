@@ -25,8 +25,9 @@
 	const modeled = $derived(library.hasModel(curve));
 	/** A database average knows how many sites it averages. */
 	const knowsItsCount = $derived(curve.kind === 'curve' && curve.average !== null);
-	// Whose ears hear it is about the listener, so it's asked once, with the measurement.
-	const hasEars = $derived(role === 'measurement' && library.earsMatter(curve));
+	// Each curve is asked on its own. A target measured carefully in your own ears can be EQ'd
+	// toward from a rig measurement nobody knows much about.
+	const hasEars = $derived(library.earsMatter());
 	const adjustments = $derived(
 		[
 			modeled && library.estimates(curve) && 'Where sites measuring this model disagree, mostly in the treble, it leans toward a typical headphone, since a bump there might not be real. More sites make it trust the curve more.',
@@ -62,8 +63,8 @@
 			{@render question('Is it an average of several measurements?', 'From different sites or rigs. They disagree, mostly in the treble, so where they usually do, the EQ leans the curve toward a typical headphone. The more measurements it averages, the more of its bumps the EQ trusts.', answers.sites > 1, (yes) => answer({ sites: yes ? FEWEST_AVERAGED : 1 }))}
 			{#if answers.sites > 1}
 				<div class="question">
-					<span class="text">How many?</span>
-					<div class="count"><NumberInput label="How many measurements" value={answers.sites} onchange={(text) => answer({ sites: Math.max(FEWEST_AVERAGED, Math.round(Number(text)) || FEWEST_AVERAGED) })} /></div>
+					<span class="text" title="Measurements from one site agree more than ones from different sites, so count the sites, or the rigs.">From how many sites?</span>
+					<div class="count"><NumberInput label="From how many sites" value={answers.sites} onchange={(text) => answer({ sites: Math.max(FEWEST_AVERAGED, Math.round(Number(text)) || FEWEST_AVERAGED) })} /></div>
 				</div>
 			{/if}
 		{/if}

@@ -5,7 +5,7 @@
 	import LibraryDock from './library/LibraryDock.svelte';
 	import CompareView from './graph/CompareView.svelte';
 	import EqWorkspace from './eq/EqWorkspace.svelte';
-	import type { ShownLines } from './eq/eqLines';
+	import { DEFAULT_SHOWN, type ShownLines } from './eq/eqLines';
 	import NodesWorkspace from './nodes/NodesWorkspace.svelte';
 	import { NodeView } from './nodes/nodeView.svelte';
 	import { Preview } from './library/preview.svelte';
@@ -36,7 +36,7 @@
 
 	let workspace = $state<Workspace>('compare');
 	/** The EQ graph's extra lines, kept while switching workspaces. */
-	let eqShown = $state<ShownLines>({ before: false, eqCurve: false, filters: true, adjusted: true });
+	let eqShown = $state<ShownLines>({ ...DEFAULT_SHOWN });
 	let loadFailed = $state('');
 	let draggingFile = $state(false);
 
