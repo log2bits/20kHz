@@ -7,6 +7,8 @@ mod compensation;
 mod df_training;
 mod diffuse_fields;
 mod grouping;
+mod kind_model;
+mod kind_seed;
 mod kinds;
 mod network_fit;
 mod input;
@@ -60,6 +62,8 @@ struct Options {
 	aliases: Option<PathBuf>,
 	/// Models whose kind was checked by hand.
 	kinds: PathBuf,
+	/// Models whose kind was checked outside the measurement sites, for the kind model.
+	kind_seed: PathBuf,
 	review: Option<PathBuf>,
 	targets: PathBuf,
 	/// Well-known targets with their rigs, listed by hand.
@@ -75,6 +79,7 @@ fn options() -> Result<Options, String> {
 		curves_per_block: DEFAULT_CURVES_PER_BLOCK,
 		aliases: Some(PathBuf::from("crates/eq-db-pack/aliases.json")),
 		kinds: PathBuf::from("crates/eq-db-pack/kinds.json"),
+		kind_seed: PathBuf::from("crates/eq-db-pack/kind_seed.json"),
 		review: None,
 		targets: PathBuf::from("crates/eq-db-pack/targets.json"),
 		registry: PathBuf::from("crates/eq-db-pack/target_registry.json"),
@@ -90,6 +95,7 @@ fn options() -> Result<Options, String> {
 			"--block" => options.curves_per_block = value()?.parse().map_err(|_| "--block takes a curve count")?,
 			"--aliases" => options.aliases = Some(value()?.into()),
 			"--kinds" => options.kinds = value()?.into(),
+			"--kind-seed" => options.kind_seed = value()?.into(),
 			"--review" => options.review = Some(value()?.into()),
 			"--targets" => options.targets = value()?.into(),
 			"--registry" => options.registry = value()?.into(),
@@ -131,7 +137,8 @@ fn run() -> Result<(), String> {
 	};
 	let site_target_curves: Vec<Option<Vec<f32>>> = targets.par_iter().map(|record| scrape.target(record).map(|curve| curve.values)).collect();
 	let kind_corrections = kinds::Corrections::load(&options.kinds)?;
-	let mut grouped = grouping::group(&records, &curves, &sites, &aliases, &targets, &site_target_curves, &kind_corrections);
+	let kind_seed = kind_seed::Seed::load(&options.kind_seed)?;
+	let mut grouped = grouping::group(&records, &curves, &sites, &aliases, &targets, &site_target_curves, &kind_corrections, &kind_seed);
 	let mut target_curves = TargetCurves::default();
 	let listed = targets::load(&options.targets, Path::new("."), options.include_dev_only, &mut target_curves)?;
 	let registry = target_registry::load(&options.registry, &grouped.catalog)?;
@@ -201,6 +208,7 @@ fn run() -> Result<(), String> {
 	print_kind_checks(&grouped);
 	print_name_changes(&grouped.name_changes);
 	print_kind_votes(&grouped);
+	print_kind_model(&grouped);
 	if let Some(training) = grouped.training.take() {
 		let df_count = training.guesser.outputs.iter().filter(|output| matches!(output, GuessOutput::Measurement { .. })).count();
 		eprintln!(
@@ -423,6 +431,8 @@ fn print_kind_votes(grouped: &grouping::Grouped) {
 	for model in &votes.models {
 		let how = match model.settled {
 			kinds::Settled::Corrected => "corrected by hand",
+			kinds::Settled::Seeded => "in the checked seed",
+			kinds::Settled::Model { .. } => "filed by no site, so the kind model decided",
 			kinds::Settled::Agreed { sites: 1 } => "filed by one site",
 			kinds::Settled::Agreed { .. } => "agreed on by several sites",
 			kinds::Settled::Outvoted { .. } => "outvoted a disagreeing site",
@@ -445,6 +455,59 @@ fn print_kind_votes(grouped: &grouping::Grouped) {
 	eprintln!("  Filed by no site, so taken for in-ears: {}", unlabeled.join(", "));
 	if !votes.unused_corrections.is_empty() {
 		eprintln!("  Kind corrections for models the pack never saw: {}", votes.unused_corrections.join(", "));
+	}
+}
+
+/// Models the kind model leans against, below its sure share, listed most doubtful first.
+const KIND_REVIEW_LISTED: usize = 60;
+const PERCENT: f64 = 100.0;
+
+/// How the kind model did on seed sites it never saw, which seed labels it doubts, and where it
+/// doubts the sites.
+fn print_kind_model(grouped: &grouping::Grouped) {
+	let check = &grouped.kind_check;
+	let name = |model: usize| format!("{} ({})", grouped.family_names[model], grouped.family_keys[model]);
+	let Some(report) = &check.report else {
+		eprintln!("Kind model: the seed needs both kinds to train");
+		return;
+	};
+	let kinds = kind_model::KINDS.map(|kind| format!("{kind:?}"));
+	eprintln!(
+		"Kind model: seeded with {:?} models of {kinds:?} ({:?} curves). On sites it never saw it puts {:?}% of models down right ({:?}% of curves). Of {} seed models it was at least {:.0}% sure were in-ears or not, it got {:.1}% right.",
+		report.seed_models,
+		report.seed_curves,
+		report.models_right.map(|share| (share * PERCENT).round()),
+		report.curves_right.map(|share| (share * PERCENT).round()),
+		report.sure_models,
+		kinds::MODEL_SURE_SHARE * 100.0,
+		report.sure_right * PERCENT,
+	);
+	eprintln!("  Seed models it doubts, below {:.0}% for their checked kind:", kind_model::SEED_DOUBT_SHARE * 100.0);
+	for &(model, share) in &report.doubted {
+		eprintln!("    {}: {:.0}%", name(model), share * 100.0);
+	}
+	for &model in &check.seed_conflicts {
+		eprintln!("  Hand correction disagrees with the seed: {}", name(model));
+	}
+	if !check.unused_seed_rules.is_empty() {
+		eprintln!("  Seed rules matching no model: {}", check.unused_seed_rules.join(", "));
+	}
+	eprintln!("  Sure the sites are wrong on {} models, kept for review:", check.sites_doubted.len());
+	for doubted in &check.sites_doubted {
+		eprintln!("    {}: filed {:?}, looks {:?}, {:.0}% sure", name(doubted.model), doubted.from, doubted.to, doubted.share * 100.0);
+	}
+	let mut leaning: Vec<(usize, f32)> = (0..grouped.kind_votes.models.len())
+		.filter_map(|model| {
+			let in_ear_share = kind_model::in_ear_share(&check.kind_shares[model]?);
+			let kind = grouped.kind_votes.models[model];
+			let own_share = if kind.kind.category() == Category::Iem { in_ear_share } else { 1.0 - in_ear_share };
+			(own_share < 0.5 && !matches!(kind.settled, kinds::Settled::Corrected | kinds::Settled::Seeded)).then_some((model, own_share))
+		})
+		.collect();
+	leaning.sort_by(|a, b| a.1.total_cmp(&b.1));
+	eprintln!("  {} models the kind model leans against without being sure, for review:", leaning.len());
+	for &(model, own_share) in leaning.iter().take(KIND_REVIEW_LISTED) {
+		eprintln!("    {} filed {:?}: {:.0}% that", name(model), grouped.kind_votes.models[model].kind, own_share * 100.0);
 	}
 }
 

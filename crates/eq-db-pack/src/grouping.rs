@@ -13,6 +13,8 @@ use crate::brand_names;
 use crate::compensation::{self, Measured};
 use crate::df_training::{self, Training};
 use crate::diffuse_fields;
+use crate::kind_model;
+use crate::kind_seed;
 use crate::kinds::{self, Kind};
 use crate::input::{Record, SiteInfo, TargetRecord};
 use crate::site_targets;
@@ -63,6 +65,7 @@ pub struct Grouped {
 	pub name_changes: brand_names::Changes,
 	/// Each family's kind and how it was settled, by family.
 	pub kind_votes: kinds::Votes,
+	pub kind_check: KindCheck,
 	/// The DF guesser, learned from sites that state their rig. None when too few DFs had
 	/// measurements to learn from.
 	pub training: Option<Training>,
@@ -104,6 +107,18 @@ pub struct Grouped {
 	pub conversions: Vec<Conversion>,
 }
 
+/// How the kind model did on the seed, and where it doubts the sites.
+pub struct KindCheck {
+	pub report: Option<kind_model::Report>,
+	/// Models whose sites the kind model is sure are wrong, for review.
+	pub sites_doubted: Vec<kinds::Doubted>,
+	/// Each family's mean shares from the kind model.
+	pub kind_shares: Vec<Option<kind_model::KindShares>>,
+	/// Families whose hand correction disagrees with the seed.
+	pub seed_conflicts: Vec<usize>,
+	pub unused_seed_rules: Vec<String>,
+}
+
 /// One kept measurement, before it gets its place in the catalog.
 struct Entry {
 	record: usize,
@@ -125,6 +140,7 @@ pub fn group(
 	target_records: &[TargetRecord],
 	target_curves: &[Option<Vec<f32>>],
 	kind_corrections: &kinds::Corrections,
+	kind_seed: &kind_seed::Seed,
 ) -> Grouped {
 	let site_info: HashMap<(&str, &str), &SiteInfo> =
 		sites.iter().map(|site| ((site.source.as_str(), site.folder.as_str()), site)).collect();
@@ -238,7 +254,29 @@ pub fn group(
 		measurements.label.push(record.model.clone());
 		measurements.url.push(record.url.clone());
 	}
-	let kind_votes = kinds::vote(&kind_labels, &family_keys, kind_corrections);
+	let mut kind_votes = kinds::vote(&kind_labels, &family_keys, kind_corrections);
+	let seed_kinds = kind_seed.kinds(&family_keys);
+	let kind_curves: Vec<kind_model::Curve> = entries
+		.iter()
+		.zip(&kind_labels)
+		.map(|(entry, label)| kind_model::Curve { model: label.model, site: label.site, curve: &entry.average })
+		.collect();
+	let kind_training = kind_model::train(&kind_curves, &seed_kinds);
+	let kind_shares = kind_training
+		.as_ref()
+		.map_or_else(|| vec![None; family_keys.len()], |trained| kind_model::model_shares(trained, &kind_curves, family_keys.len()));
+	let seed_conflicts: Vec<usize> = (0..family_keys.len())
+		.filter(|&index| kind_votes.models[index].settled == kinds::Settled::Corrected)
+		.filter(|&index| seed_kinds[index].is_some_and(|kind| kind != kind_votes.models[index].kind))
+		.collect();
+	let sites_doubted = kinds::settle_with_checks(&mut kind_votes, &seed_kinds, &kind_shares);
+	let kind_check = KindCheck {
+		report: kind_training.map(|trained| trained.report),
+		sites_doubted,
+		kind_shares,
+		seed_conflicts,
+		unused_seed_rules: kind_seed.unused_rules(&family_keys),
+	};
 	for product in &mut products {
 		product.category = kind_votes.models[product.family as usize].kind.category();
 	}
@@ -428,6 +466,7 @@ pub fn group(
 	Grouped {
 		name_changes,
 		kind_votes,
+		kind_check,
 		catalog,
 		curves: blob_curves,
 		shapes,

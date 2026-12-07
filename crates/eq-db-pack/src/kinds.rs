@@ -7,6 +7,8 @@ use std::path::Path;
 use eq_db::catalog::Category;
 use serde::Deserialize;
 
+use crate::kind_model::{self, KindShares};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
@@ -44,6 +46,11 @@ impl Corrections {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Settled {
 	Corrected,
+	/// In the seed, checked outside the measurement sites.
+	Seeded,
+	/// No site files it, so the kind model decided. `share_percent` is how much of its guess
+	/// went to in-ears or headphones, whichever it picked.
+	Model { share_percent: u8 },
 	/// Every site that files it agrees.
 	Agreed { sites: usize },
 	Outvoted { sites: usize, against: usize },
@@ -97,6 +104,51 @@ pub fn vote(labels: &[Label], model_keys: &[String], corrections: &Corrections) 
 	let keys: HashSet<&String> = model_keys.iter().collect();
 	let unused_corrections = corrections.models.keys().filter(|key| !keys.contains(key)).cloned().collect();
 	Votes { models, unused_corrections }
+}
+
+/// The share the kind model needs to count as sure whether a model is an in-ear. Sure guesses
+/// that disagree with the sites go in the review list, but don't change the kind: on the first
+/// try, sure overrules were mostly wrong on consumer headphones the seed barely covers.
+pub const MODEL_SURE_SHARE: f32 = 0.95;
+const PERCENT: f32 = 100.0;
+
+/// A model whose sites the kind model is sure are wrong, for review.
+pub struct Doubted {
+	pub model: usize,
+	pub from: Kind,
+	pub to: Kind,
+	pub share: f32,
+}
+
+/// Seeded models take their checked kind, and models no site files take the kind model's. Hand
+/// corrections stay as they are. Returns the models whose sites the kind model is sure are
+/// wrong. `shares` are the kind model's, per model.
+pub fn settle_with_checks(votes: &mut Votes, seed: &[Option<Kind>], shares: &[Option<KindShares>]) -> Vec<Doubted> {
+	let mut doubted = Vec::new();
+	for (index, model) in votes.models.iter_mut().enumerate() {
+		if model.settled == Settled::Corrected {
+			continue;
+		}
+		if let Some(kind) = seed[index] {
+			*model = ModelKind { kind, settled: Settled::Seeded };
+			continue;
+		}
+		let Some(shares) = shares[index] else { continue };
+		let in_ear = kind_model::in_ear_share(&shares);
+		let share = in_ear.max(1.0 - in_ear);
+		let category = if in_ear >= 0.5 { Category::Iem } else { Category::Headphones };
+		let kind = match category {
+			Category::Headphones => Kind::Headphones,
+			Category::Iem if shares[kind_model::class_of(Kind::Earbuds)] > shares[kind_model::class_of(Kind::Iem)] => Kind::Earbuds,
+			Category::Iem => Kind::Iem,
+		};
+		if model.settled == Settled::Unlabeled {
+			*model = ModelKind { kind, settled: Settled::Model { share_percent: (share * PERCENT).round() as u8 } };
+		} else if share >= MODEL_SURE_SHARE && model.kind.category() != category {
+			doubted.push(Doubted { model: index, from: model.kind, to: kind, share });
+		}
+	}
+	doubted
 }
 
 /// First in-ear or not, then, among sites that file earbuds apart, whether it's earbuds.
