@@ -9,6 +9,7 @@ use eq_db::catalog::Category;
 use eq_db::df_guess::{average_probabilities, inputs, Network};
 use rayon::prelude::*;
 
+use crate::kind_sources;
 use crate::kinds::MODEL_SURE_SHARE;
 use crate::network_fit::{self, Sample};
 
@@ -75,6 +76,8 @@ pub struct Report {
 	pub sure_right: f64,
 	/// Seed models whose held-out share of their own kind is below `SEED_DOUBT_SHARE`.
 	pub doubted: Vec<(usize, f32)>,
+	/// Held-out seed models by how sure the networks were that each is an in-ear.
+	pub calibration: [kind_sources::CalibrationBin; kind_sources::CALIBRATION_BINS],
 }
 
 /// `seed` gives each model's checked kind, by `Curve::model`.
@@ -168,6 +171,7 @@ fn report(curves: &[Curve], seed: &[Option<Category>], seeded: &[usize], held_ou
 		}
 	}
 	doubted.sort_by(|a, b| a.1.total_cmp(&b.1));
+	let calibration = kind_sources::calibration(per_model.iter().enumerate().filter_map(|(model, shares)| Some(((*shares)?, seed[model]?))));
 	let share = |right: [usize; CLASSES], total: [usize; CLASSES]| std::array::from_fn(|class| right[class] as f64 / total[class].max(1) as f64);
 	Report {
 		seed_models: models_per_class,
@@ -177,6 +181,7 @@ fn report(curves: &[Curve], seed: &[Option<Category>], seeded: &[usize], held_ou
 		sure_models,
 		sure_right: sure_right as f64 / sure_models.max(1) as f64,
 		doubted,
+		calibration,
 	}
 }
 

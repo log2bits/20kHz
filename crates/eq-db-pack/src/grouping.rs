@@ -15,6 +15,7 @@ use crate::df_training::{self, Training};
 use crate::diffuse_fields;
 use crate::kind_model;
 use crate::kind_seed;
+use crate::kind_sources;
 use crate::kinds;
 use crate::input::{Record, SiteInfo, TargetRecord};
 use crate::site_targets;
@@ -118,6 +119,8 @@ pub struct KindCheck {
 	pub seed_conflicts: Vec<usize>,
 	/// Seeded families the sites' vote puts down as the other kind, with that vote.
 	pub sites_against_seed: Vec<(usize, kinds::ModelKind)>,
+	/// Each site's calls on seed models, by site.
+	pub site_tallies: Vec<kind_sources::Tally>,
 	pub unused_seed_rules: Vec<String>,
 }
 
@@ -291,6 +294,7 @@ pub fn group(
 		kind_shares,
 		seed_conflicts,
 		sites_against_seed,
+		site_tallies: kind_sources::site_tallies(&kind_labels, &seed_kinds, catalog_sites.len()),
 		unused_seed_rules: kind_seed.unused_rules(&family_keys),
 	};
 	for product in &mut products {

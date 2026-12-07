@@ -143,7 +143,7 @@ fn settle<'a>(sites: impl Iterator<Item = &'a HashMap<Category, usize>>) -> Mode
 }
 
 /// The kind a site files most of its curves of a model as, headphones on a tie as before.
-fn most_counted(counts: &HashMap<Category, usize>) -> Category {
+pub fn most_counted(counts: &HashMap<Category, usize>) -> Category {
 	counts.iter().max_by_key(|&(&kind, &count)| (count, kind == Category::Headphones)).map(|(&kind, _)| kind).unwrap_or(Category::Iem)
 }
 

@@ -9,6 +9,7 @@ mod diffuse_fields;
 mod grouping;
 mod kind_model;
 mod kind_seed;
+mod kind_sources;
 mod kinds;
 mod network_fit;
 mod input;
@@ -492,6 +493,7 @@ fn print_kind_model(grouped: &grouping::Grouped) {
 	for (model, vote) in &check.sites_against_seed {
 		eprintln!("    {}: sites say {:?}, {:?}", name(*model), vote.kind, vote.settled);
 	}
+	print_source_checks(grouped);
 	if !check.unused_seed_rules.is_empty() {
 		eprintln!("  Seed rules matching no model: {}", check.unused_seed_rules.join(", "));
 	}
@@ -511,6 +513,46 @@ fn print_kind_model(grouped: &grouping::Grouped) {
 	eprintln!("  {} models the kind model leans against without being sure, for review:", leaning.len());
 	for &(model, own_share) in leaning.iter().take(KIND_REVIEW_LISTED) {
 		eprintln!("    {} filed {:?}: {:.0}% that", name(model), grouped.kind_votes.models[model].kind, own_share * 100.0);
+	}
+}
+
+/// Sites with fewer seed models than this aren't listed one by one.
+const SOURCE_CHECK_MIN_MODELS: usize = 20;
+
+/// How often the sites and the kind model call seed models right.
+fn print_source_checks(grouped: &grouping::Grouped) {
+	let check = &grouped.kind_check;
+	let mut all_sites = kind_sources::Tally::default();
+	check.site_tallies.iter().for_each(|tally| all_sites.merge(tally));
+	let line = |tally: &kind_sources::Tally| {
+		format!(
+			"{} of {} right ({:.1}%): in-ears {} of {}, headphones {} of {}",
+			tally.right(),
+			tally.total(),
+			tally.right() as f64 * PERCENT / tally.total().max(1) as f64,
+			tally.in_ears_called_in_ear,
+			tally.in_ears,
+			tally.headphones_called_headphones,
+			tally.headphones
+		)
+	};
+	eprintln!("  Site votes on seed models, every site: {}", line(&all_sites));
+	let mut listed: Vec<(usize, &kind_sources::Tally)> = check.site_tallies.iter().enumerate().filter(|(_, tally)| tally.total() >= SOURCE_CHECK_MIN_MODELS).collect();
+	listed.sort_by(|a, b| (a.1.right() as f64 / a.1.total() as f64).total_cmp(&(b.1.right() as f64 / b.1.total() as f64)));
+	for (site, tally) in listed {
+		eprintln!("    {} {}: {}", grouped.catalog.sites[site].name, grouped.site_folders[site], line(tally));
+	}
+	let Some(report) = &check.report else { return };
+	eprintln!("  Kind model held out on seed models, by how sure it was of in-ear:");
+	for (bin, counts) in report.calibration.iter().enumerate().filter(|(_, counts)| counts.models > 0) {
+		eprintln!(
+			"    {:>3}-{:>3}%: {} models, said {:.0}% on average, {:.1}% really in-ears",
+			bin * 100 / kind_sources::CALIBRATION_BINS,
+			(bin + 1) * 100 / kind_sources::CALIBRATION_BINS,
+			counts.models,
+			counts.share_sum * PERCENT / counts.models as f64,
+			counts.in_ears as f64 * PERCENT / counts.models as f64
+		);
 	}
 }
 
