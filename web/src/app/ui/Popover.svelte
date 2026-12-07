@@ -4,14 +4,18 @@
 </script>
 
 <script lang="ts">
-	// A floating panel beside the thing that opened it. A click outside it or Escape closes it.
-	// It lives at the end of the page, so no panel's overflow clips it.
+	// A floating panel beside the thing that opened it. The x, a click outside it or Escape
+	// closes it, and it can be dragged by any spot that isn't a control. It lives at the end of
+	// the page, so no panel's overflow clips it.
 	import type { Snippet } from 'svelte';
+	import Icon from './Icon.svelte';
 
 	type Side = 'right' | 'below';
 	const GAP_PX = 6;
 	/** How close a popover may come to the window's edge. */
 	const EDGE_PX = 8;
+	/** Dragging starts anywhere but on these, so they still work as controls. */
+	const CONTROLS = 'button, input, select, textarea, a, label, [contenteditable]';
 
 	let {
 		open = $bindable(false),
@@ -25,21 +29,21 @@
 	let element = $state<HTMLDivElement | null>(null);
 	let position = $state({ left: 0, top: 0 });
 	let openedAt = $state(0);
+	/** Once dragged, it stays where it was put until it's closed. */
+	let dragged = $state(false);
+	let drag = $state.raw<{ pointerX: number; pointerY: number; left: number; top: number } | null>(null);
 
 	$effect.pre(() => {
 		if (open) openedAt = ++openings;
+		else dragged = false;
 	});
 
 	function place() {
-		if (!anchor || !element) return;
+		if (!anchor || !element || dragged) return;
 		const box = anchor.getBoundingClientRect();
-		const height = element.offsetHeight;
 		const left = side === 'right' ? box.right + GAP_PX : box.left;
 		const top = side === 'right' ? box.top : box.bottom + GAP_PX;
-		position = {
-			left: Math.max(EDGE_PX, Math.min(left, window.innerWidth - width - EDGE_PX)),
-			top: Math.max(EDGE_PX, Math.min(top, window.innerHeight - height - EDGE_PX)),
-		};
+		position = clamped(left, top);
 	}
 
 	$effect(() => {
@@ -61,6 +65,30 @@
 		open = false;
 	}
 
+	function clamped(left: number, top: number) {
+		const height = element?.offsetHeight ?? 0;
+		return {
+			left: Math.max(EDGE_PX, Math.min(left, window.innerWidth - width - EDGE_PX)),
+			top: Math.max(EDGE_PX, Math.min(top, window.innerHeight - height - EDGE_PX)),
+		};
+	}
+
+	function startDrag(event: PointerEvent) {
+		if (event.button !== 0 || (event.target as Element).closest(CONTROLS)) return;
+		drag = { pointerX: event.clientX, pointerY: event.clientY, ...position };
+		(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+	}
+
+	function moveDrag(event: PointerEvent) {
+		if (!drag) return;
+		dragged = true;
+		position = clamped(drag.left + event.clientX - drag.pointerX, drag.top + event.clientY - drag.pointerY);
+	}
+
+	function endDrag() {
+		drag = null;
+	}
+
 	function keyDown(event: KeyboardEvent) {
 		if (open && event.key === 'Escape') open = false;
 	}
@@ -69,7 +97,24 @@
 <svelte:window onpointerdown={pointerDown} onkeydown={keyDown} onresize={place} />
 
 {#if open}
-	<div class="popover" data-popover={openedAt} role="dialog" aria-label={label} bind:this={element} use:portal style:left="{position.left}px" style:top="{position.top}px" style:width="{width}px">
+	<div
+		class="popover"
+		class:dragging={dragged && drag}
+		data-popover={openedAt}
+		role="dialog"
+		tabindex="-1"
+		aria-label={label}
+		bind:this={element}
+		use:portal
+		style:left="{position.left}px"
+		style:top="{position.top}px"
+		style:width="{width}px"
+		onpointerdown={startDrag}
+		onpointermove={moveDrag}
+		onpointerup={endDrag}
+		onpointercancel={endDrag}
+	>
+		<button class="bare-icon close" aria-label="Close" title="Close" onclick={() => (open = false)}><Icon name="close" size={13} /></button>
 		{@render children()}
 	</div>
 {/if}
@@ -84,5 +129,18 @@
 		border-radius: var(--radius-floating);
 		box-shadow: var(--shadow-floating);
 		font-size: 13.5px;
+		cursor: grab;
+		touch-action: none;
+	}
+	.dragging {
+		cursor: grabbing;
+		user-select: none;
+	}
+	/* Floats into the corner, so the title's line wraps around it rather than under it. */
+	.close {
+		float: right;
+		width: 22px;
+		height: 22px;
+		margin: -6px -8px 0 8px;
 	}
 </style>
