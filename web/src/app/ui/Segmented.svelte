@@ -1,12 +1,18 @@
 <script lang="ts" generics="Value extends string">
 	// A row of choices where one is on.
 	import { slidingHighlight } from './slidingHighlight';
-	let { value, choices, label, onchange }: { value: Value; choices: { value: Value; label: string }[]; label: string; onchange: (value: Value) => void } = $props();
+	let {
+		value,
+		choices,
+		label,
+		onchange,
+		disabled = false,
+	}: { value: Value; choices: { value: Value; label: string }[]; label: string; onchange: (value: Value) => void; disabled?: boolean } = $props();
 </script>
 
 <div class="segmented" role="radiogroup" aria-label={label} use:slidingHighlight>
 	{#each choices as choice (choice.value)}
-		<button role="radio" aria-checked={choice.value === value} class:on={choice.value === value} onclick={() => onchange(choice.value)}>{choice.label}</button>
+		<button role="radio" {disabled} aria-checked={choice.value === value} class:on={choice.value === value} onclick={() => onchange(choice.value)}>{choice.label}</button>
 	{/each}
 </div>
 
@@ -31,8 +37,11 @@
 	button:last-child {
 		border-right: 0;
 	}
-	button:hover {
+	button:hover:not(:disabled) {
 		color: var(--text-main);
+	}
+	button:disabled {
+		color: var(--text-off);
 	}
 	.on {
 		color: var(--accent);

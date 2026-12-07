@@ -82,10 +82,8 @@
 			{/if}
 		</select>
 	</Field>
-	{#if measurement && target}
-		<CurveQuestions {library} curve={measurement} role="measurement" />
-		{#if library.mightBeMeasured(target)}<CurveQuestions {library} curve={target} role="goal" />{/if}
-	{/if}
+	{#if measurement}<CurveQuestions {library} curve={measurement} role="measurement" />{/if}
+	{#if target && library.mightBeMeasured(target)}<CurveQuestions {library} curve={target} role="goal" />{/if}
 </section>
 
 <style>
