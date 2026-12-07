@@ -26,8 +26,8 @@
 	.mode-tabs {
 		flex: none;
 		display: flex;
-		height: var(--tabs-height);
-		padding: 0 8px;
+		height: calc(var(--tabs-gap) + var(--tabs-height));
+		padding: var(--tabs-gap) 8px 0;
 	}
 	button {
 		flex: 1;

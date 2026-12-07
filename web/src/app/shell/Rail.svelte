@@ -40,12 +40,12 @@
 		flex-direction: column;
 		align-items: center;
 		gap: 4px;
-		padding: 6px 0 12px;
+		padding: 16px 0 12px;
 		background: var(--surface-0);
 	}
 	/* Centered on the mode tabs' labels, beside it. */
 	.mark {
-		margin-bottom: 22px;
+		margin-bottom: 12px;
 	}
 	button {
 		width: 100%;
