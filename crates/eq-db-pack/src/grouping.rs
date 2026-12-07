@@ -13,6 +13,7 @@ use crate::brand_names;
 use crate::compensation::{self, Measured};
 use crate::df_training::{self, Training};
 use crate::diffuse_fields;
+use crate::kinds::{self, Kind};
 use crate::input::{Record, SiteInfo, TargetRecord};
 use crate::site_targets;
 use crate::label_trust::{self, Trust};
@@ -60,6 +61,8 @@ pub struct Grouped {
 	pub catalog: Catalog,
 	/// How brand and model spellings were lined up.
 	pub name_changes: brand_names::Changes,
+	/// Each family's kind and how it was settled, by family.
+	pub kind_votes: kinds::Votes,
 	/// The DF guesser, learned from sites that state their rig. None when too few DFs had
 	/// measurements to learn from.
 	pub training: Option<Training>,
@@ -82,8 +85,8 @@ pub struct Grouped {
 	pub dropped_copies: usize,
 	/// Of those, re-hosted copies that gave way to the measurer's own site on the same rig.
 	pub superseded_copies: BTreeMap<String, usize>,
-	family_keys: Vec<String>,
-	family_names: Vec<String>,
+	pub family_keys: Vec<String>,
+	pub family_names: Vec<String>,
 	family_measurements: Vec<usize>,
 	family_shapes: Vec<Option<Vec<f32>>>,
 	/// Per catalog site: its folder on the source, what it measures, and its Diffuse Field.
@@ -109,7 +112,7 @@ struct Entry {
 	product_key: String,
 	site_key: (String, String),
 	/// None when neither the site nor the record says.
-	category: Option<Category>,
+	kind: Option<Kind>,
 	average: Vec<f32>,
 }
 
@@ -121,6 +124,7 @@ pub fn group(
 	aliases: &Aliases,
 	target_records: &[TargetRecord],
 	target_curves: &[Option<Vec<f32>>],
+	kind_corrections: &kinds::Corrections,
 ) -> Grouped {
 	let site_info: HashMap<(&str, &str), &SiteInfo> =
 		sites.iter().map(|site| ((site.source.as_str(), site.folder.as_str()), site)).collect();
@@ -155,7 +159,7 @@ pub fn group(
 				family_key,
 				product_key,
 				site_key: (record.source.clone(), record.folder.clone()),
-				category: category_of(record, info),
+				kind: kind_of(record, info),
 				name,
 				average,
 			})
@@ -195,7 +199,7 @@ pub fn group(
 	let mut measurers: Vec<String> = Vec::new();
 	let mut brand_list: Vec<String> = Vec::new();
 	let mut blob_curves: Vec<Vec<f32>> = Vec::new();
-	let mut product_categories: Vec<Vec<Category>> = Vec::new();
+	let mut kind_labels: Vec<kinds::Label> = Vec::new();
 
 	for entry in &entries {
 		let record = &records[entry.record];
@@ -209,13 +213,12 @@ pub fn group(
 				family: family as u32,
 				category: Category::Iem,
 			});
-			product_categories.push(Vec::new());
 		});
-		product_categories[product].extend(entry.category);
 		let site = ids.site.id(format!("{}|{}", entry.site_key.0, entry.site_key.1), || {
 			catalog_sites.push(site_entry(record, sites));
 			site_folders.push(record.folder.clone());
 		});
+		kind_labels.push(kinds::Label { model: family, site, source: &record.source, kind: entry.kind });
 		let rig = ids.rig.id(record.rig.clone(), || rigs.push(Rig { id: record.rig.clone(), label: record.rig_label.clone() }));
 		let measurer = ids.measurer.id(record.measurer.clone(), || measurers.push(record.measurer.clone()));
 
@@ -235,9 +238,12 @@ pub fn group(
 		measurements.label.push(record.model.clone());
 		measurements.url.push(record.url.clone());
 	}
-	for (product, categories) in products.iter_mut().zip(&product_categories) {
-		product.category = diffuse_fields::most_common(categories.iter().copied());
+	let kind_votes = kinds::vote(&kind_labels, &family_keys, kind_corrections);
+	for product in &mut products {
+		product.category = kind_votes.models[product.family as usize].kind.category();
 	}
+	let is_earbuds: Vec<bool> =
+		measurements.product.iter().map(|&product| kind_votes.models[products[product as usize].family as usize].kind == Kind::Earbuds).collect();
 
 	// A site that doesn't say what kind it holds goes with most of its products.
 	let site_categories: Vec<Category> = catalog_sites
@@ -246,7 +252,7 @@ pub fn group(
 		.enumerate()
 		.map(|(index, (site, folder))| {
 			let info = site_info.get(&(site.source.as_str(), folder.as_str())).copied();
-			site_kind(&site.source, folder, info).unwrap_or_else(|| {
+			site_kind(&site.source, folder, info).map(Kind::category).unwrap_or_else(|| {
 				let members = measurements.site.iter().zip(&measurements.product).filter(|(&site, _)| site as usize == index);
 				diffuse_fields::most_common(members.map(|(_, &product)| products[product as usize].category))
 			})
@@ -298,8 +304,8 @@ pub fn group(
 		.as_ref()
 		.map(|held_out| label_trust::check(&measured, &measurements.product, &order, &stated_df, &fields.curves, held_out));
 	let mut training_df = trust.as_ref().map_or(stated_df.clone(), |trust| trust.training_df.clone());
-	for ((df, &rig), entry) in training_df.iter_mut().zip(&measurements.rig).zip(&measured) {
-		if !diffuse_fields::teaches_guesser(&rigs[rig as usize].id, entry.category) {
+	for (((df, &rig), entry), &earbuds) in training_df.iter_mut().zip(&measurements.rig).zip(&measured).zip(&is_earbuds) {
+		if earbuds || !diffuse_fields::teaches_guesser(&rigs[rig as usize].id, entry.category) {
 			*df = None;
 		}
 	}
@@ -421,6 +427,7 @@ pub fn group(
 	};
 	Grouped {
 		name_changes,
+		kind_votes,
 		catalog,
 		curves: blob_curves,
 		shapes,
@@ -459,26 +466,30 @@ pub struct RunSummary {
 /// What a site measures, for its targets. Sites name it, except headphonedatabase.com.
 /// Words in a folder's path that name a kind of headphone.
 const HEADPHONE_FOLDER_WORDS: [&str; 3] = ["headphone", "over-ear", "on-ear"];
-const IEM_FOLDER_WORDS: [&str; 4] = ["iem", "in-ear", "earbud", "earphone"];
+const EARBUD_FOLDER_WORDS: [&str; 1] = ["earbud"];
+const IEM_FOLDER_WORDS: [&str; 3] = ["iem", "in-ear", "earphone"];
 
 /// The kind of headphone a site's folder holds. Some sites give a rig there instead, like
 /// squig.link's "5128" databases, and then the folder's path decides when it names a kind.
 /// None when nothing says.
-fn site_kind(source: &str, folder: &str, info: Option<&SiteInfo>) -> Option<Category> {
+fn site_kind(source: &str, folder: &str, info: Option<&SiteInfo>) -> Option<Kind> {
 	match info.and_then(|site| site.category.as_deref()) {
-		Some("Headphones") => Some(Category::Headphones),
-		Some("IEMs" | "Earbuds") => Some(Category::Iem),
-		_ if source == "headphonedatabase" => Some(Category::Headphones),
+		Some("Headphones") => Some(Kind::Headphones),
+		Some("IEMs") => Some(Kind::Iem),
+		Some("Earbuds") => Some(Kind::Earbuds),
+		_ if source == "headphonedatabase" => Some(Kind::Headphones),
 		_ => kind_in_path(folder),
 	}
 }
 
-fn kind_in_path(folder: &str) -> Option<Category> {
+fn kind_in_path(folder: &str) -> Option<Kind> {
 	let folder = folder.to_lowercase();
 	if HEADPHONE_FOLDER_WORDS.iter().any(|word| folder.contains(word)) {
-		Some(Category::Headphones)
+		Some(Kind::Headphones)
+	} else if EARBUD_FOLDER_WORDS.iter().any(|word| folder.contains(word)) {
+		Some(Kind::Earbuds)
 	} else if IEM_FOLDER_WORDS.iter().any(|word| folder.contains(word)) {
-		Some(Category::Iem)
+		Some(Kind::Iem)
 	} else {
 		None
 	}
@@ -555,10 +566,10 @@ fn average_of(channels: &[Option<Vec<f32>>; 3]) -> Option<Vec<f32>> {
 
 /// What the site says a record is, or else what the record says. None when neither says, so
 /// the product's other measurements decide.
-fn category_of(record: &Record, site: Option<&SiteInfo>) -> Option<Category> {
+fn kind_of(record: &Record, site: Option<&SiteInfo>) -> Option<Kind> {
 	site_kind(&record.source, &record.folder, site).or(match record.category.as_deref() {
-		Some("OE") => Some(Category::Headphones),
-		Some("IE") => Some(Category::Iem),
+		Some("OE") => Some(Kind::Headphones),
+		Some("IE") => Some(Kind::Iem),
 		_ => None,
 	})
 }
@@ -787,11 +798,11 @@ mod tests {
 	fn a_site_naming_a_rig_takes_its_kind_from_the_folder() {
 		let info = |folder: &str, category: &str| SiteInfo { source: "site".into(), folder: folder.into(), base: None, category: Some(category.into()) };
 		let kind = |folder: &str, category: &str| site_kind("site", folder, Some(&info(folder, category)));
-		assert_eq!(kind("/headphones/", "5128"), Some(Category::Headphones));
-		assert_eq!(kind("/iem/5128/", "5128"), Some(Category::Iem));
+		assert_eq!(kind("/headphones/", "5128"), Some(Kind::Headphones));
+		assert_eq!(kind("/iem/5128/", "5128"), Some(Kind::Iem));
 		assert_eq!(kind("/5128/", "5128"), None);
-		assert_eq!(kind("/", "Earbuds"), Some(Category::Iem));
-		assert_eq!(kind("/iems/", "Headphones"), Some(Category::Headphones), "what the site says comes first");
+		assert_eq!(kind("/", "Earbuds"), Some(Kind::Earbuds));
+		assert_eq!(kind("/iems/", "Headphones"), Some(Kind::Headphones), "what the site says comes first");
 	}
 
 	fn entry_of(record: usize, records: &[Record], average: Vec<f32>) -> Entry {
@@ -802,7 +813,7 @@ mod tests {
 			family_key: format!("{}/{}", name.brand_key(), name.model_key()),
 			product_key: "anker/lifeq20|".to_string(),
 			site_key: (records[record].source.clone(), records[record].folder.clone()),
-			category: Some(Category::Headphones),
+			kind: Some(Kind::Headphones),
 			name,
 			average,
 		}

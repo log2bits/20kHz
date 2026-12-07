@@ -7,6 +7,7 @@ mod compensation;
 mod df_training;
 mod diffuse_fields;
 mod grouping;
+mod kinds;
 mod input;
 mod label_trust;
 mod matching;
@@ -56,6 +57,8 @@ struct Options {
 	step: f32,
 	curves_per_block: usize,
 	aliases: Option<PathBuf>,
+	/// Models whose kind was checked by hand.
+	kinds: PathBuf,
 	review: Option<PathBuf>,
 	targets: PathBuf,
 	/// Well-known targets with their rigs, listed by hand.
@@ -70,6 +73,7 @@ fn options() -> Result<Options, String> {
 		step: DEFAULT_STEP_DB,
 		curves_per_block: DEFAULT_CURVES_PER_BLOCK,
 		aliases: Some(PathBuf::from("crates/eq-db-pack/aliases.json")),
+		kinds: PathBuf::from("crates/eq-db-pack/kinds.json"),
 		review: None,
 		targets: PathBuf::from("crates/eq-db-pack/targets.json"),
 		registry: PathBuf::from("crates/eq-db-pack/target_registry.json"),
@@ -84,6 +88,7 @@ fn options() -> Result<Options, String> {
 			"--step" => options.step = value()?.parse().map_err(|_| "--step takes dB, like 0.2")?,
 			"--block" => options.curves_per_block = value()?.parse().map_err(|_| "--block takes a curve count")?,
 			"--aliases" => options.aliases = Some(value()?.into()),
+			"--kinds" => options.kinds = value()?.into(),
 			"--review" => options.review = Some(value()?.into()),
 			"--targets" => options.targets = value()?.into(),
 			"--registry" => options.registry = value()?.into(),
@@ -124,7 +129,8 @@ fn run() -> Result<(), String> {
 		_ => grouping::Aliases::default(),
 	};
 	let site_target_curves: Vec<Option<Vec<f32>>> = targets.par_iter().map(|record| scrape.target(record).map(|curve| curve.values)).collect();
-	let mut grouped = grouping::group(&records, &curves, &sites, &aliases, &targets, &site_target_curves);
+	let kind_corrections = kinds::Corrections::load(&options.kinds)?;
+	let mut grouped = grouping::group(&records, &curves, &sites, &aliases, &targets, &site_target_curves, &kind_corrections);
 	let mut target_curves = TargetCurves::default();
 	let listed = targets::load(&options.targets, Path::new("."), options.include_dev_only, &mut target_curves)?;
 	let registry = target_registry::load(&options.registry, &grouped.catalog)?;
@@ -193,6 +199,7 @@ fn run() -> Result<(), String> {
 	print_label_checks(&grouped);
 	print_kind_checks(&grouped);
 	print_name_changes(&grouped.name_changes);
+	print_kind_votes(&grouped);
 	if let Some(training) = grouped.training.take() {
 		let df_count = training.guesser.outputs.iter().filter(|output| matches!(output, GuessOutput::Measurement { .. })).count();
 		eprintln!(
@@ -405,6 +412,38 @@ fn print_name_changes(changes: &brand_names::Changes) {
 	eprintln!("{} line words put back on models that dropped them:", changes.line_words.len());
 	for (brand, line, models) in &changes.line_words {
 		eprintln!("  {brand}: {line} on {models}");
+	}
+}
+
+/// How each model's kind was settled, and every model whose sites disagree, for review.
+fn print_kind_votes(grouped: &grouping::Grouped) {
+	let votes = &grouped.kind_votes;
+	let mut tally: BTreeMap<&str, usize> = BTreeMap::new();
+	for model in &votes.models {
+		let how = match model.settled {
+			kinds::Settled::Corrected => "corrected by hand",
+			kinds::Settled::Agreed { sites: 1 } => "filed by one site",
+			kinds::Settled::Agreed { .. } => "agreed on by several sites",
+			kinds::Settled::Outvoted { .. } => "outvoted a disagreeing site",
+			kinds::Settled::Tied { .. } => "tied between sites",
+			kinds::Settled::Unlabeled => "filed by no site",
+		};
+		*tally.entry(how).or_default() += 1;
+	}
+	let earbuds = votes.models.iter().filter(|model| model.kind == kinds::Kind::Earbuds).count();
+	eprintln!("Kinds of {} models, {earbuds} of them earbuds: {tally:?}", votes.models.len());
+	for (index, model) in votes.models.iter().enumerate() {
+		if let kinds::Settled::Outvoted { sites, against } | kinds::Settled::Tied { sites: sites @ against } = model.settled {
+			eprintln!("  {} ({}): {:?}, {sites} sites to {against}", grouped.family_names[index], grouped.family_keys[index], model.kind);
+		}
+	}
+	let unlabeled: Vec<String> = (0..votes.models.len())
+		.filter(|&index| votes.models[index].settled == kinds::Settled::Unlabeled)
+		.map(|index| format!("{} ({})", grouped.family_names[index], grouped.family_keys[index]))
+		.collect();
+	eprintln!("  Filed by no site, so taken for in-ears: {}", unlabeled.join(", "));
+	if !votes.unused_corrections.is_empty() {
+		eprintln!("  Kind corrections for models the pack never saw: {}", votes.unused_corrections.join(", "));
 	}
 }
 

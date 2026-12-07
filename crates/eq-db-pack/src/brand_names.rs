@@ -156,8 +156,10 @@ fn fold_line_brands(names: &mut [ParsedName]) {
 			name.model = without_line(&name.model, line);
 			name.brand = written[into].clone();
 		} else if let Some((into, line)) = into_shorter.get(&core) {
-			let line_words = line_as_written(&name.brand, line);
-			name.model = format!("{line_words} {}", name.model).trim().to_string();
+			if !compact(&name.model).starts_with(line.as_str()) {
+				let line_words = line_as_written(&name.brand, line);
+				name.model = format!("{line_words} {}", name.model).trim().to_string();
+			}
 			name.brand = written[into].clone();
 		}
 	}
@@ -247,11 +249,13 @@ mod tests {
 			("HEDDphone", "TWO"),
 			("Hedd", "hedd"),
 			("HEDD", "HEDD Audio HEDDphone ONE"),
+			("HEDDphone", "HEDDphone TWO GT"),
 		]);
 		let brands: HashSet<&str> = names.iter().map(|(brand, _)| brand.as_str()).collect();
 		assert_eq!(brands, HashSet::from(["HEDD Audio"]), "{names:?}");
 		let model_keys: HashSet<String> = names.iter().map(|(_, model)| compact(model)).collect();
 		assert!(model_keys.contains("heddphoned1") && !model_keys.contains("d1"), "{model_keys:?}");
+		assert!(!model_keys.iter().any(|key| key.starts_with("heddphoneheddphone")), "{model_keys:?}");
 		assert!(names.iter().any(|(_, model)| model.is_empty()), "the brand-only name has no model left");
 	}
 
