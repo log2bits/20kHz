@@ -31,6 +31,8 @@ export class Preview {
 	highlighted = $state<number | null>(null);
 	/** What happens to the curves already on the graph during a preview. */
 	backdrop = $state<PreviewBackdrop>('dim');
+	/** A product clicked on the graph, for its row in the list to open. */
+	openRequest = $state<number | null>(null);
 
 	/** What's under the pointer, which may not be what's loading. */
 	#wanted: PreviewTarget | null = null;
@@ -40,6 +42,9 @@ export class Preview {
 	#pinned: PreviewTarget[] = [];
 	/** The key of what the pointer is on in the list, if anything. */
 	#hovered: string | null = null;
+	/** A measurement clicked on the graph, picked out whenever its product is shown and no
+	 *  other row is under the pointer. */
+	#picked: { key: string; measurement: number } | null = null;
 
 	constructor(private sources: Sources) {}
 
@@ -60,23 +65,33 @@ export class Preview {
 		return this.pin(this.brandTarget(brand, kind));
 	}
 
-	/** Shows a product picked from a brand's lines on the graph, until the pointer goes back to
-	 *  the list. */
-	showProduct(product: ProductDetail): void {
+	/** Shows a product clicked among a brand's lines and opens its row, which keeps it on the
+	 *  graph as opening it by hand does. */
+	selectProduct(product: ProductDetail): void {
 		this.hover(this.productTarget(product));
 		this.#hovered = null;
+		this.openRequest = product.product;
 	}
 
-	/** Picks out a measurement clicked on the graph, as hovering its row does. */
+	/** Picks out a measurement clicked on the graph until another is clicked or it's let go. */
 	pickOut(measurement: number): void {
+		const key = this.shown?.target.key;
+		if (!key) return;
+		this.#picked = { key, measurement };
 		this.highlighted = measurement;
+	}
+
+	letGo(): void {
+		if (!this.#picked) return;
+		this.#picked = null;
+		this.highlighted = null;
 	}
 
 	/** Back to the latest opened product or brand, or to nothing. */
 	clear(): void {
-		this.highlighted = null;
 		this.#hovered = null;
 		const pinned = this.#pinned.at(-1) ?? null;
+		this.highlighted = this.#pickedIn(pinned?.key ?? null);
 		if (!pinned) {
 			this.#wanted = null;
 			this.shown = null;
@@ -98,7 +113,7 @@ export class Preview {
 	/** Starts loading right away. While one loads, only the latest one hovered waits its turn,
 	 *  so a fast sweep down the list doesn't pile up loads. */
 	private hover(target: PreviewTarget, measurement: number | null = null): void {
-		this.highlighted = measurement;
+		this.highlighted = measurement ?? this.#pickedIn(target.key);
 		this.#hovered = target.key;
 		if (this.#wanted?.key === target.key) return;
 		this.#wanted = target;
@@ -110,9 +125,14 @@ export class Preview {
 		return () => {
 			const wasLatest = this.#pinned.at(-1)?.key === target.key;
 			this.#pinned = this.#pinned.filter((pinned) => pinned !== target);
+			if (this.#picked?.key === target.key) this.#picked = null;
 			// Closing what's shown falls back to what's still open, unless the pointer is on it.
 			if (wasLatest && this.#wanted?.key === target.key && this.#hovered !== target.key) this.clear();
 		};
+	}
+
+	#pickedIn(key: string | null): number | null {
+		return this.#picked && this.#picked.key === key ? this.#picked.measurement : null;
 	}
 
 	async #loadWanted(): Promise<void> {

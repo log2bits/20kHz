@@ -59,13 +59,16 @@
 	const scene = $derived(compareScene(library, shown));
 
 	/** A click on a preview's line opens that product, or picks out that measurement. Anything
-	 *  else picks a curve on the graph, or nothing. */
+	 *  else lets a picked measurement go and picks a curve on the graph, or nothing. */
 	function pick(id: string | null) {
 		const index = previewCurveIndex(id);
 		const curve = index === null ? undefined : preview.shown?.curves.curves[index];
-		if (curve?.product) preview.showProduct(curve.product);
+		if (curve?.product) preview.selectProduct(curve.product);
 		else if (curve?.measurement != null) preview.pickOut(curve.measurement);
-		else library.selectedId = id && library.find(id) ? id : null;
+		else {
+			preview.letGo();
+			library.selectedId = id && library.find(id) ? id : null;
+		}
 	}
 	/** Eases to a new range rather than jumping, since a preview can grow it on every hover. */
 	const domain = new Tween<[number, number]>(BASE_DOMAIN_DB, { duration: RANGE_EASE_MS, easing: cubicOut });

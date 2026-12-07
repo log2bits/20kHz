@@ -7,6 +7,7 @@
 	import type { Sources } from '../../lib/sources.svelte';
 	import type { Library } from '../../lib/library.svelte';
 	import { productKey, type Preview } from './preview.svelte';
+	import { untrack } from 'svelte';
 
 	let { product, database, library, sources, preview }: { product: ProductSummary; database: MeasurementDb; library: Library; sources: Sources; preview: Preview } = $props();
 
@@ -22,6 +23,16 @@
 	const shownName = $derived(product.variant ? `${product.model} (${product.variant})` : product.model);
 	const variations = $derived(detail?.variations ?? []);
 	const variationCount = $derived(variations.reduce((total, variation) => total + variation.measurement_list.length, 0));
+	let row = $state<HTMLDivElement | null>(null);
+	// Clicking this product's line on the graph opens it here.
+	$effect(() => {
+		if (preview.openRequest !== product.product) return;
+		untrack(() => {
+			open = true;
+			preview.openRequest = null;
+			row?.scrollIntoView({ block: 'nearest' });
+		});
+	});
 	// An opened product stays on the graph until it's closed or leaves the list.
 	$effect(() => {
 		if (open && detail) return preview.pinProduct(detail);
@@ -29,7 +40,7 @@
 	const variationsLabel = $derived(`${showVariations ? 'Hide' : 'Show'} ${variationCount} ${variationCount === 1 ? 'variation' : 'variations'}`);
 </script>
 
-<div class="product" class:previewing role="listitem" onpointerenter={() => detail && preview.hoverProduct(detail)}>
+<div bind:this={row} class="product" class:previewing role="listitem" onpointerenter={() => detail && preview.hoverProduct(detail)}>
 	<button class="name" aria-expanded={open} onclick={() => (open = !open)}>
 		<span class="chevron"><Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} /></span>
 		<span class="model" class:open>{shownName}</span>
