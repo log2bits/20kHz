@@ -1,0 +1,14 @@
+# How far 1042 ears move features from their database's median, from tools/hrtf-spread/shifts.py.
+# shift_sd is in octaves. explained is the share of the ears' spread in that band a shift accounts for.
+frequency,shift_sd,explained
+500,0.037,0.32
+700,0.030,0.18
+1000,0.095,0.53
+1400,0.124,0.61
+2000,0.133,0.66
+2800,0.141,0.76
+4000,0.117,0.47
+5600,0.170,0.63
+8000,0.185,0.56
+11300,0.252,0.41
+16000,0.361,0.49

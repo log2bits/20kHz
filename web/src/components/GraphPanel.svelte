@@ -113,7 +113,7 @@
 	 *  minus one SD, about 68% of the time. After EQ less the measurement's gap from the estimate. */
 	const estimateBand = $derived.by((): Band | null => {
 		if (!estimateSd || !showEstimate || !afterValues || !measurementItem) return null;
-		const gap = library.estimateGapOf(measurementItem);
+		const gap = library.solverGapOf(measurementItem);
 		if (!gap) return null;
 		const center = subtract(afterValues, gap);
 		return {

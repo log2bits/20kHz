@@ -13,7 +13,7 @@ export const DISPLAY_GRID: number[] = Array.from(
 	{ length: DISPLAY_POINTS },
 	(_, index) => FREQUENCY_RANGE[0] * (FREQUENCY_RANGE[1] / FREQUENCY_RANGE[0]) ** (index / (DISPLAY_POINTS - 1)),
 );
-const OCTAVES_PER_STEP = Math.log2(FREQUENCY_RANGE[1] / FREQUENCY_RANGE[0]) / (DISPLAY_POINTS - 1);
+export const OCTAVES_PER_STEP = Math.log2(FREQUENCY_RANGE[1] / FREQUENCY_RANGE[0]) / (DISPLAY_POINTS - 1);
 
 /** The span a curve is leveled over, where most of the music and the EQ live. */
 export const LEVEL_FROM_HZ = 200;

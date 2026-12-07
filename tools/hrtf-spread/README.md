@@ -8,6 +8,7 @@ cd tools/hrtf-spread && python -m venv .venv && .venv/bin/pip install -r require
 ./download.sh
 .venv/bin/python -I spread.py --plot /tmp/spread.png
 .venv/bin/python -I catalog.py
+.venv/bin/python -I shifts.py
 ```
 
 - `download.sh` pulls every measured human SOFA file from ARI, HUTUBS, CIPIC, RIEC, Aachen,
@@ -21,6 +22,12 @@ cd tools/hrtf-spread && python -m venv .venv && .venv/bin/pip install -r require
 - `catalog.py` writes the ears from the six databases whose licenses allow it, plus the median
   and the 10th to 90th band, into `web/public/catalog/`. Aachen is CC BY-NC-SA and RIEC is for
   non-profit academic use only, so they count toward the spread but don't ship as curves.
+- `shifts.py` finds, in one-octave bands, how far each ear moves features up or down from its
+  database's median, and writes the spread of those shifts to
+  `crates/eq-core/assets/tolerance/ear_shifts.csv`. It's about 0.04 octaves at 500 Hz, 0.13 at
+  2 kHz, 0.19 at 8 kHz and 0.36 at 16 kHz, where a few ears hit the 0.5 octave search limit. A
+  shift explains 40 to 75% of how ears differ from 1 to 16 kHz. The EQ fits the measurement
+  averaged over these shifts, so a sharp peak gets fixed the way most people hear it.
 
 ## Where LTT Labs' plot comes from
 

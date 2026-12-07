@@ -6,7 +6,8 @@
 import { colorsByStart } from './curveColors';
 import { applySmoothing, DISPLAY_GRID, fillGaps, levelOf, onDisplayGrid, PSYCHOACOUSTIC, resample, shift, subtract, type Smoothing } from './curveMath';
 import { estimateSd, estimatedResponse, measurementSd, type ResponseModel } from './responseEstimate';
-import { LISTENER_SD } from './listenerSpread';
+import { EAR_SHIFT_SD_STEPS, LISTENER_SD } from './listenerSpread';
+import { averagedOverShifts } from './earShifts';
 import { combinedSd, countedFor, NO_ANSWERS, type CurveAnswers, type ErrorPart } from './errorKinds';
 import { evaluate, ExpressionError, parse, references } from './expression';
 import { frozen } from './freeze';
@@ -274,19 +275,19 @@ export class Library {
 		return kind !== null && (this.isConverted(item) || item.df === this.referenceDfOf(kind));
 	}
 
-	/** The item as the solver gets it: its likeliest response when estimating and the database
-	 *  has a model for it, otherwise the curve itself. */
+	/** The item as the solver gets it: what most listeners likely hear from it, when there's
+	 *  anything to go on, otherwise the curve itself. */
 	solverCurveOf(item: LineItem): Curve {
-		const estimate = item.kind === 'curve' ? this.estimateOf(item) : null;
-		if (item.kind !== 'curve' || !estimate) return this.curveOf(item);
-		return withAdjustments({ ...item.source.curve, frequencies: [...DISPLAY_GRID], values: estimate }, item.adjust);
+		const expected = item.kind === 'curve' ? this.expectedOf(item) : null;
+		if (item.kind !== 'curve' || !expected) return this.curveOf(item);
+		return withAdjustments({ ...item.source.curve, frequencies: [...DISPLAY_GRID], values: expected }, item.adjust);
 	}
 
 	/** How far the measurement sits above what the solver gets for it, on the display grid, so a
-	 *  result fit to the estimate can be drawn on the measurement. Null when they're the same. */
-	estimateGapOf(item: LineItem): number[] | null {
-		const estimate = item.kind === 'curve' ? this.estimateOf(item) : null;
-		return item.kind === 'curve' && estimate ? subtract(onDisplayGrid(item.source.curve), estimate) : null;
+	 *  result fit to that can be drawn on the measurement. Null when they're the same. */
+	solverGapOf(item: LineItem): number[] | null {
+		const expected = item.kind === 'curve' ? this.expectedOf(item) : null;
+		return item.kind === 'curve' && expected ? subtract(onDisplayGrid(item.source.curve), expected) : null;
 	}
 
 	/** How unsure the item's estimate is at each point on the display grid, as an SD in dB, or
@@ -296,15 +297,26 @@ export class Library {
 		return estimating && estimateSd(estimating.model, estimating.siteCount);
 	}
 
-	/** The item's likeliest response with its DF back on, on the display grid, or null when not
-	 *  estimating or the database has no model for it. */
-	private estimateOf(item: CurveItem): number[] | null {
+	/** What most listeners likely hear from the item, with its DF back on, on the display grid:
+	 *  its likeliest response when estimating, averaged over how ears move its peaks and dips
+	 *  when ears count. Null when neither applies. */
+	private expectedOf(item: CurveItem): number[] | null {
 		const estimating = this.estimatingWith(item);
-		if (!estimating) return null;
+		const averaging = this.averagesEars(item);
+		if (!estimating && !averaging) return null;
 		const df = this.dfOnGrid(item) ?? DISPLAY_GRID.map(() => 0);
-		const compensated = subtract(onDisplayGrid(item.source.curve), df);
-		const estimate = estimatedResponse(compensated, estimating.model, estimating.siteCount);
-		return estimate.map((value, point) => value + df[point]);
+		let compensated = subtract(onDisplayGrid(item.source.curve), df);
+		if (estimating) compensated = estimatedResponse(compensated, estimating.model, estimating.siteCount);
+		if (averaging) compensated = averagedOverShifts(compensated, EAR_SHIFT_SD_STEPS);
+		return compensated.map((value, point) => value + df[point]);
+	}
+
+	/** Whether the EQ fits the item as heard through listeners' ears rather than the rig's: the
+	 *  measurement being EQ'd, when its ears count against the goal. */
+	private averagesEars(item: LineItem): boolean {
+		const goal = this.target;
+		if (item.id !== this.eq.measurementId || !goal || !countedFor(item.answers).ears) return false;
+		return this.errorPartsOf(item, goal).some((part) => part.kind === 'ears');
 	}
 
 	/** Whether the EQ fits the best guess for the item. Never for your own pair, whose bumps
@@ -551,7 +563,7 @@ export class Library {
 	 *  back on, so it shows what the EQ left alone. */
 	measuredAfter(measurement: LineItem, frequencies: number[], after: number[]): number[] {
 		const onGrid = resample(frequencies, after);
-		const gap = this.estimateGapOf(measurement);
+		const gap = this.solverGapOf(measurement);
 		return gap ? onGrid.map((value, point) => value + gap[point]) : onGrid;
 	}
 

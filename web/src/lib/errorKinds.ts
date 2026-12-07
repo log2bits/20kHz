@@ -31,7 +31,7 @@ export const ERROR_LABELS: Record<ErrorKind, { label: string; help: string }> = 
 	measurement: { label: 'The curve', help: 'Whether the curve is right about this model. Measurements from different sites disagree, so a curve from one or two of them could be off. More sites make it surer.' },
 	unit: { label: 'Your pair', help: 'Whether your own pair, worn your way, matches the typical pair. Pairs differ a little, and so do pads and how they sit.' },
 	goal: { label: "The goal's curve", help: "Whether the curve of the headphone you're matching is right about that model, for the same reason as The curve." },
-	ears: { label: 'Your ears', help: "Whether your ears hear it like the rig's ear. Heads and pinnas differ, mostly in the treble. From 1042 measured ears." },
+	ears: { label: 'Your ears', help: "Whether your ears hear it like the rig's ear. Heads and pinnas differ, mostly in the treble. Bigger ears move a headphone's peaks lower, so when this counts, the EQ fits the curve as most people hear it, with sharp treble peaks spread out. From 1042 measured ears." },
 };
 
 export interface ErrorPart {

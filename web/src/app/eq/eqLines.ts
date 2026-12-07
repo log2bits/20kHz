@@ -79,7 +79,7 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines): Eq
 	if (shown.estimate && spread && afterValues && measurement) {
 		// Where one listener's unit likely lands with the EQ on, plus or minus one SD: the same
 		// spread the solver measures misses against.
-		const gap = library.estimateGapOf(measurement);
+		const gap = library.solverGapOf(measurement);
 		const center = gap ? subtract(afterValues, gap) : afterValues;
 		bands.push({ id: ESTIMATE_ID, label: 'Likely for a listener', upper: center.map((value, point) => value + spread[point]), lower: center.map((value, point) => value - spread[point]), color: COLORS.after });
 	}
