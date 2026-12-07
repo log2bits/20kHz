@@ -150,6 +150,7 @@
 	}
 	.quiet {
 		color: var(--text-quiet);
+		white-space: nowrap;
 	}
 	/* Another mode's curve stays listed, faded, since it's still in the project. */
 	.out-of-mode .item {

@@ -184,6 +184,16 @@ export class Sources {
 		});
 	}
 
+	/** Bounds from the database come compensated, drawn for the reference rig. Its DF goes on and
+	 *  the bounds are labeled with it, so Raw shows them as that rig reads them. */
+	private boundsOnRig([upper, lower]: LoadedCurve[], df: string | null): Pick<NewItem & { kind: 'bounds' }, 'upper' | 'lower' | 'df' | 'dfStatus'> {
+		const referenceDf = df === null ? this.library.referenceDfOf(upper.curve.meta.kind) : null;
+		if (!referenceDf) return { upper, lower };
+		const onRig = (loaded: LoadedCurve): LoadedCurve => ({ ...loaded, curve: this.library.withDfOn(loaded.curve, referenceDf, false) });
+		const text = "Drawn compensated for the reference rig, so its DF went on here and comes off everywhere but Raw.";
+		return { upper: onRig(upper), lower: onRig(lower), df: referenceDf, dfStatus: { kind: 'verified', text, df: referenceDf } };
+	}
+
 	/** Runs `work` with `id` marked as loading. A failure goes to the library's error line. Work
 	 *  adds through the `add` it's handed. */
 	private async fetching<T>(id: string, label: string, work: (add: (item: NewItem) => void) => Promise<T>): Promise<T | undefined> {
@@ -253,7 +263,7 @@ export class Sources {
 				const target = this.database.targets.find((target) => target.target === entry.databaseTarget);
 				const dfOrNone = df ?? NO_COMPENSATION;
 				const fromDatabase = { ...fromEntry, df: dfOrNone, dfStatus: target ? { ...targetDfStatus(target), df: dfOrNone } : null };
-				if (entry.kind === 'bounds') add({ ...fromDatabase, kind: 'bounds', upper: loaded[0], lower: loaded[1] });
+				if (entry.kind === 'bounds') add({ ...fromDatabase, kind: 'bounds', ...this.boundsOnRig(loaded, df) });
 				else add({ ...fromDatabase, kind: 'curve', source: loaded[0] });
 			} else if (entry.kind === 'bounds') {
 				const [upper, lower] = await Promise.all([fetchCurve([entry.upper!]), fetchCurve([entry.lower!])]);

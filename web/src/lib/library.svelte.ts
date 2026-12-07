@@ -231,6 +231,15 @@ export class Library {
 		return curve && conversion ? convertedDf(curve, conversion) : curve;
 	}
 
+	/** A compensated curve with a DF put back on, so it reads like that DF's rig and Raw can
+	 *  show it that way. The library takes the DF off again everywhere else. */
+	withDfOn(curve: Curve, df: string, convert: boolean): Curve {
+		const field = this.compensationCurve(df, curve.meta.kind, convert);
+		if (!field) return curve;
+		const added = resample(field.frequencies, field.values, curve.frequencies);
+		return { ...curve, values: curve.values.map((value, index) => value + added[index]), meta: { ...curve.meta, domain: 'raw' } };
+	}
+
 	/** The conversion to the 5128 that goes with a DF, for this kind of headphone. */
 	conversionAfter(df: string, kind: DeviceKind): RigConversion | null {
 		return this.setup.conversions.find((conversion) => conversion.from === df && conversion.category === categoryOf(kind)) ?? null;

@@ -12,7 +12,7 @@
 </script>
 
 <Prompt icon={words.icon} heading="Looking for {words.noun}?">
-	{deviceMode.current === 'raw' ? 'Raw uses your own files' : `No ${current.noun} match "${query}"`}, but {found}
+	{deviceMode.current === 'raw' ? "Raw doesn't search the database" : `No ${current.noun} match "${query}"`}, but {found}
 	{match.count === 1 ? 'does' : 'do'}. Switching changes the targets, DF curves and preference bounds too.
 	{#snippet actions()}
 		<button class="main-button" onclick={() => onswitch(match.mode)}>Switch to {words.noun}</button>

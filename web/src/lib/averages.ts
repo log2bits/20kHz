@@ -1,6 +1,7 @@
 // Averages of database curves: a product's measurements, or a brand's products, as one line.
-// Each curve has its DF taken off, converted to the 5128
-// when that's on, and is leveled first, so rigs and loudness line up.
+// Each curve has its DF taken off, converted to the 5128 when that's on, and is leveled first,
+// so rigs and loudness line up. Then the most common DF goes back on and the average is
+// labeled with it, so Raw can show it as that rig reads it.
 
 import { averageCurves } from './core';
 import { applySmoothing, averageOf, DISPLAY_GRID, levelOf, resample, shift, subtract } from './curveMath';
@@ -143,9 +144,20 @@ export class Averages {
 		const what = products === null ? plural(curves.length, 'measurement') : plural(products, 'product');
 		const convertedNote = convertedDfs.length ? `, ${convertedDfs.length} of them converted to the B&K 5128` : '';
 		const note = `The average of ${what}, each measurement with its own DF off${convertedNote}`;
-		const source: LoadedCurve = { curve: { frequencies: [...DISPLAY_GRID], values: averageOf(groupAverages), meta, history: [] }, note, warnings: [] };
-		return { kind: 'curve', name: `${name}, ${what}`, source, df: NO_COMPENSATION, average };
+		const compensated: Curve = { frequencies: [...DISPLAY_GRID], values: averageOf(groupAverages), meta, history: [] };
+		const df = mostCommonDf(curves);
+		const source: LoadedCurve = { curve: df ? this.library.withDfOn(compensated, df, convert) : compensated, note, warnings: [] };
+		const dfStatus = df ? { kind: 'verified' as const, df, text: "The most common DF among its measurements. Each one had its own DF off before averaging, then this one went back on, so Raw shows the average as that rig reads it." } : null;
+		return { kind: 'curve', name: `${name}, ${what}`, source, df: df ?? NO_COMPENSATION, dfStatus, average };
 	}
+}
+
+function mostCommonDf(curves: Leveled[]): string | null {
+	const counts = new Map<string, number>();
+	for (const { df } of curves) if (df) counts.set(df, (counts.get(df) ?? 0) + 1);
+	let best: string | null = null;
+	for (const [df, count] of counts) if (best === null || count > counts.get(best)!) best = df;
+	return best;
 }
 
 function smoothed(values: number[]): number[] {

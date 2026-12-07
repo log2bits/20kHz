@@ -54,8 +54,7 @@ export function paletteGroups(context: PaletteContext): PaletteGroup[] {
 	const addThen = (added: LibraryItem | null) => {
 		if (added) context.pick(nodeId(added.id, 'expression' satisfies NodeKind));
 	};
-	// An average already had each measurement's own DF taken off.
-	const curveCanDf = item !== undefined && item.kind !== 'expression' && !item.average && !raw;
+	const curveCanDf = item !== undefined && item.kind !== 'expression' && !raw;
 	const canRead5128 = curveCanDf && library.conversionOf(item) !== null;
 
 	return [

@@ -79,7 +79,7 @@ function sourceKind(item: LibraryItem, context: GraphContext): NodeKind {
 
 function sourceDetail(item: LibraryItem): string {
 	if (item.kind === 'expression') return item.expression;
-	if (item.average) return `${item.average.measurements} measurements, each DF off`;
+	if (item.average) return `${item.average.measurements} measurements`;
 	const meta = (item.kind === 'curve' ? item.source : item.upper).curve.meta;
 	return [meta.measurer || meta.source, meta.rig === 'other' ? '' : meta.rig].filter(Boolean).join(', ');
 }
