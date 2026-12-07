@@ -26,11 +26,6 @@ impl DfColumns {
 		DfColumns { df, compensation, sureness: vec![0; measured.len()] }
 	}
 
-	/// Back to its stated rig's DF, for a measurement whose kind changed.
-	pub fn restate(&mut self, measurement: usize, rig: &str, category: Category) {
-		(self.df[measurement], self.compensation[measurement]) = diffuse_fields::stated(rig, category);
-	}
-
 	fn guessed(&mut self, measurement: usize, df: u32, sureness: f32) {
 		self.df[measurement] = Some(df);
 		self.compensation[measurement] = Compensation::Guessed;
@@ -146,11 +141,10 @@ pub fn guess_unstated(
 	Guessing { flagged_sites, run_fallbacks, split_runs }
 }
 
-/// The DFs of runs the trust check found came off another rig. A model that changed kind was
-/// checked as the other one, so it's left out. `reweighed` is per measurement. A run can hold
-/// some of a group and not the rest, so each group then takes the DF most of it has.
-pub fn apply_rig_changes(trust: &Trust, reweighed: &[bool], same_rig: &[usize], columns: &mut DfColumns) {
-	for &(member, df, sureness) in trust.rig_changes.iter().filter(|(member, _, _)| !reweighed[*member]) {
+/// The DFs of runs the trust check found came off another rig. A run can hold some of a group
+/// and not the rest, so each group then takes the DF most of it has.
+pub fn apply_rig_changes(trust: &Trust, same_rig: &[usize], columns: &mut DfColumns) {
+	for &(member, df, sureness) in &trust.rig_changes {
 		columns.guessed(member, df, sureness);
 	}
 	share_within_groups(same_rig, columns);

@@ -13,7 +13,6 @@ use crate::df_guessing::{self, DfColumns};
 use crate::diffuse_fields;
 use crate::identify::{self, Aliases, Identified};
 use crate::kind_curves;
-use crate::kind_evidence;
 use crate::kind_settling::{self, FirstKinds};
 use crate::kind_seed;
 use crate::kinds;
@@ -36,12 +35,9 @@ pub struct Grouped {
 	pub kind_check: kind_settling::KindCheck,
 	/// Per measurement, the kind its site files it as, when it says.
 	pub filed_kinds: Vec<Option<Category>>,
-	/// The curve guesser's mean held-out in-ear share per seed product.
-	pub guesser_kinds: GuesserKinds,
-	/// How everything known about each model was weighed into its kind. None without a guesser.
-	pub kind_weighing: Option<kind_evidence::Weighing>,
-	/// Models whose kind the weighing changed from the sites' vote.
-	pub kind_flips: Vec<kinds::Flip>,
+	/// Per seed product the curve guesser saw no curve of its site for: its family, the mean
+	/// held-out in-ear share, and its kind.
+	pub guesser_kinds: Vec<(usize, f32, Category)>,
 	/// The DF guesser, learned from sites that state their rig. None when too few DFs had
 	/// measurements to learn from.
 	pub training: Option<Training>,
@@ -83,14 +79,6 @@ pub struct Grouped {
 	pub conversions: Vec<Conversion>,
 }
 
-/// What the curve guesser's kind outputs make of curves it never saw.
-#[derive(Default)]
-pub struct GuesserKinds {
-	/// Per seed product: its family, the mean held-out in-ear share, and its kind.
-	pub by_site: Vec<(usize, f32, Category)>,
-	pub by_product: Vec<(usize, f32, Category)>,
-}
-
 
 /// The files kept by hand that grouping reads.
 pub struct HandKept {
@@ -129,7 +117,7 @@ pub fn group(
 		records: record_of,
 		kind_labels,
 	} = identify::identify(records, curves, sites, aliases);
-	let FirstKinds { mut votes, filed_kinds, seed_kinds, check: kind_check } =
+	let FirstKinds { votes, filed_kinds, seed_kinds, check: kind_check } =
 		kind_settling::first_kinds(&kind_labels, &family_keys, kind_corrections, kind_seed, catalog_sites.len());
 	for product in &mut products {
 		product.category = votes.models[product.family as usize].kind;
@@ -149,7 +137,7 @@ pub fn group(
 			})
 		})
 		.collect();
-	let mut measured: Vec<Measured> = averages
+	let measured: Vec<Measured> = averages
 		.iter()
 		.enumerate()
 		.map(|(index, average)| Measured {
@@ -196,28 +184,17 @@ pub fn group(
 		}
 	}
 	let training = df_training::train(&measured, &training_df, &kind_info, &fields.curves, &training_targets);
-	let mut guesser_kinds = GuesserKinds::default();
-	if let Some(training) = &training {
+	let guesser_kinds = training.as_ref().map_or_else(Vec::new, |training| {
 		let family_of: Vec<usize> = kind_info.iter().map(|info| info.family).collect();
 		let seed_of: Vec<Option<Category>> = kind_info.iter().map(|info| info.seed).collect();
-		guesser_kinds.by_site = kind_curves::per_product(&training.kind_by_site, &family_of, &seed_of);
-		guesser_kinds.by_product = kind_curves::per_product(&training.kind_by_product, &family_of, &seed_of);
-	}
-	let family_of: Vec<usize> = kind_info.iter().map(|info| info.family).collect();
-	let evidence = kind_settling::Evidence { labels: &kind_labels, seed: &seed_kinds, family_of: &family_of, site_count: catalog_sites.len() };
-	let (kind_weighing, kind_flips, reweighed) = match &training {
-		Some(training) => {
-			let settled = kind_settling::settle_with_evidence(training, &evidence, &mut votes, &mut products, &mut measured, &rig_ids, &mut columns);
-			(Some(settled.weighing), settled.flips, settled.reweighed)
-		}
-		None => (None, Vec::new(), vec![false; measured.len()]),
-	};
+		kind_curves::per_product(&training.kind_by_site, &family_of, &seed_of)
+	});
 	let measurement_families: Vec<u32> = measurements.product.iter().map(|&product| products[product as usize].family).collect();
 	let same_rig = df_guessing::same_rig_groups(&measurements.site, &measurements.measurer, &measurement_families);
 	let guessing =
 		training.as_ref().map(|training| df_guessing::guess_unstated(training, &measured, &order, &same_rig, &mut columns, catalog_sites.len()));
 	if let Some(trust) = &trust {
-		df_guessing::apply_rig_changes(trust, &reweighed, &same_rig, &mut columns);
+		df_guessing::apply_rig_changes(trust, &same_rig, &mut columns);
 	}
 	let derived = derive::derive(&measured, &measurements.product, &products, family_keys.len(), &columns, &fields);
 	measurements.df = columns.df;
@@ -242,8 +219,6 @@ pub fn group(
 		kind_votes: votes,
 		kind_check,
 		filed_kinds,
-		kind_weighing,
-		kind_flips,
 		guesser_kinds,
 		catalog,
 		curves: blob_curves,

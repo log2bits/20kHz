@@ -260,6 +260,7 @@
 		{ "key": "nfaudio/nh20", "kind": "headphones", "exact": true, "source": "https://primeaudio.org/nf-acous-nh20-review" },
 		{ "key": "littledot/gyfu", "kind": "headphones", "exact": true, "source": "https://www.headfonia.com/little-dot-gyfu-review/2" },
 		{ "key": "precide/ergo2", "kind": "headphones", "exact": true, "source": "https://en.homecinesolutions.fr/p/19010-ergo-2" },
+		{ "key": "goldplanar/gl1000pro", "kind": "headphones", "exact": true, "source": "https://www.linsoul.com/products/goldplanar-gl1000-pro" },
 		{ "key": "kz/starbit", "kind": "skip", "source": "web search found no KZ Starbit" },
 		{ "key": "kz/unknown", "kind": "skip", "source": "not a model name" },
 		{ "key": "kz/qkz", "kind": "skip", "source": "QKZ is another brand" },

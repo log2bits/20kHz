@@ -2,11 +2,9 @@
 //! Each product's curves are averaged, and each product counts once.
 
 use eq_db::catalog::Category;
-use eq_db::df_guess::{log_odds, KindCalibration};
 
 use crate::df_training::KindHeldOut;
 use crate::kind_sources::{self, CalibrationBin, CALIBRATION_BINS};
-use crate::logistic::{self, Point};
 
 /// At least this sure either way counts as a sure call.
 pub const SURE_SHARE: f32 = 0.95;
@@ -25,17 +23,6 @@ fn index_of(kind: Category) -> usize {
 		Category::Headphones => 0,
 		Category::Iem => 1,
 	}
-}
-
-/// Each family's mean held-out in-ear share. `family_of` is per measurement.
-pub fn mean_by_family(held_out: &[KindHeldOut], family_of: &[usize], family_count: usize) -> Vec<Option<f32>> {
-	let mut sums = vec![(0.0f32, 0usize); family_count];
-	for guess in held_out {
-		let sum = &mut sums[family_of[guess.measurement]];
-		sum.0 += guess.in_ear_share;
-		sum.1 += 1;
-	}
-	sums.into_iter().map(|(sum, count)| (count > 0).then(|| sum / count as f32)).collect()
 }
 
 /// Each seed product's mean held-out in-ear share. `family_of` and `seed` are per measurement.
@@ -69,48 +56,5 @@ pub fn score(products: &[(usize, f32, Category)]) -> KindScore {
 		sure_products,
 		sure_right: sure_right as f64 / sure_products.max(1) as f64,
 		calibration: kind_sources::calibration(products.iter().map(|&(_, in_ear, kind)| (in_ear, kind))),
-	}
-}
-
-/// The logistic correction that makes these products' shares likeliest, each product counting
-/// once.
-pub fn fit_calibration(products: &[(usize, f32, Category)]) -> KindCalibration {
-	let points: Vec<Point> = products
-		.iter()
-		.map(|&(_, share, kind)| Point { features: vec![f64::from(log_odds(share)), 1.0], positive: kind == Category::Iem })
-		.collect();
-	let weights = logistic::fit(&points, vec![1.0, 0.0]);
-	KindCalibration { scale: weights[0] as f32, offset: weights[1] as f32 }
-}
-
-pub fn log_loss(products: &[(usize, f32, Category)], calibration: &KindCalibration) -> f64 {
-	let total: f64 = products
-		.iter()
-		.map(|&(_, share, kind)| {
-			let chance = f64::from(calibration.in_ear_chance(share)).clamp(1e-6, 1.0 - 1e-6);
-			-if kind == Category::Iem { chance.ln() } else { (1.0 - chance).ln() }
-		})
-		.sum();
-	total / products.len().max(1) as f64
-}
-
-#[cfg(test)]
-mod tests {
-	use super::*;
-
-	#[test]
-	fn the_fit_undoes_an_overconfident_share() {
-		// Shares of 0.99 that are right 90% of the time, and 0.01 right 90% of the time.
-		let products: Vec<(usize, f32, Category)> = (0..200)
-			.map(|index| {
-				let says_in_ear = index % 2 == 0;
-				let right = index % 20 >= 2;
-				let kind = if says_in_ear == right { Category::Iem } else { Category::Headphones };
-				(index, if says_in_ear { 0.99 } else { 0.01 }, kind)
-			})
-			.collect();
-		let calibration = fit_calibration(&products);
-		assert!((calibration.in_ear_chance(0.99) - 0.9).abs() < 0.01, "{calibration:?}");
-		assert!(log_loss(&products, &calibration) < log_loss(&products, &KindCalibration::default()));
 	}
 }
