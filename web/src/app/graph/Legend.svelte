@@ -116,7 +116,8 @@
 <style>
 	.legend {
 		position: absolute;
-		left: 16px;
+		/* Clear of the dB labels down the plot's left edge. */
+		left: 48px;
 		top: 16px;
 		z-index: 2;
 		display: flex;

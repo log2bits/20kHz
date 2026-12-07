@@ -37,7 +37,7 @@
 		display: flex;
 		align-items: center;
 		gap: 10px;
-		padding: 0 12px;
+		padding: 0 14px 0 8px;
 		background: var(--field);
 		border: 1px solid transparent;
 		border-radius: 5px;

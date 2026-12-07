@@ -97,7 +97,7 @@
 	}
 	.search {
 		flex: none;
-		padding: 10px 10px 4px;
+		padding: 8px;
 	}
 	.results {
 		flex: 1;
