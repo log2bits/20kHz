@@ -257,13 +257,34 @@
 	const pixelRatio = typeof window === 'undefined' ? 1 : window.devicePixelRatio;
 
 	$effect(() => {
-		void theme.current;
-		if (renderer && plotCanvas) renderer.draw(scene(getComputedStyle(plotCanvas)));
+		if (renderer && plotCanvas) renderer.draw(scene(colorsFor(theme.current, plotCanvas)));
 	});
 
-	function scene(style: CSSStyleDeclaration): PlotScene {
-		const xs = frequencies.map((frequency) => x(frequency));
-		const colorOf = (color: string) => glColor(resolvedColor(color, style));
+	/** The same array while the width stays, so the renderer keeps lines' shapes on the GPU. */
+	const xs = $derived(frequencies.map((frequency) => x(frequency)));
+
+	/** Looking up a CSS variable is slow, so each color is looked up once per theme. */
+	interface ColorCache {
+		theme: unknown;
+		known: Map<string, Rgb>;
+	}
+	let colorCache: ColorCache = { theme: null, known: new Map() };
+	function colorsFor(currentTheme: unknown, canvas: HTMLCanvasElement): (color: string) => Rgb {
+		if (colorCache.theme !== currentTheme) colorCache = { theme: currentTheme, known: new Map() };
+		const { known } = colorCache;
+		let style: CSSStyleDeclaration | null = null;
+		return (color) => {
+			let found = known.get(color);
+			if (!found) {
+				style ??= getComputedStyle(canvas);
+				found = glColor(resolvedColor(color, style));
+				known.set(color, found);
+			}
+			return found;
+		};
+	}
+
+	function scene(colorOf: (color: string) => Rgb): PlotScene {
 		return {
 			width: plotWidth,
 			height: plotHeight,
@@ -276,17 +297,18 @@
 				hatch: band.hatch ?? 0,
 				hatchWidth: HATCH_WIDTH_PX,
 			})),
-			lines: [...bandOutlines(xs, colorOf), ...seriesLines(xs, colorOf)],
+			lines: [...bandOutlines(colorOf), ...seriesLines(colorOf)],
 			stackCeiling: STACK_CEILING,
+			levelScale: { top: yDomain[1], pixelsPerDb: plotHeight / (yDomain[1] - yDomain[0]), lowest: yDomain[0] - OFF_PLOT_DB, highest: yDomain[1] + OFF_PLOT_DB },
 		};
 	}
 
 	/** A faint line along each edge of a band, under the curves. */
-	function bandOutlines(xs: number[], colorOf: (color: string) => Rgb): PlotLine[] {
+	function bandOutlines(colorOf: (color: string) => Rgb): PlotLine[] {
 		return visibleBands.flatMap((band) =>
 			[band.upper, band.lower].map((edge) => ({
 				xs,
-				ys: edge.map((value) => (Number.isFinite(value) ? onPlot(value) : NaN)),
+				levels: edge,
 				color: colorOf(band.color),
 				opacity: BAND_OUTLINE_OPACITY * (band.opacity ?? 1),
 				width: BAND_OUTLINE_WIDTH,
@@ -296,14 +318,14 @@
 		);
 	}
 
-	function seriesLines(xs: number[], colorOf: (color: string) => Rgb): PlotLine[] {
+	function seriesLines(colorOf: (color: string) => Rgb): PlotLine[] {
 		const lines = visibleSeries
 			.filter((series) => series.values.length === frequencies.length)
 			.map((series) => {
 				const standsOut = series.id === nearId || series.id === pickedId;
 				return {
 					xs,
-					ys: series.values.map((value) => (Number.isFinite(value) ? onPlot(value) : NaN)),
+					levels: series.values,
 					color: colorOf(series.color),
 					opacity: standsOut ? 1 : (series.opacity ?? 1),
 					width: (series.width ?? DEFAULT_LINE_WIDTH) + (standsOut ? PICKED_EXTRA_WIDTH : 0),

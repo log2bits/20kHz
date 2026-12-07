@@ -9,6 +9,7 @@
 	import SwitchPrompt from './SwitchPrompt.svelte';
 	import UploadKindPrompt from './UploadKindPrompt.svelte';
 	import { allBrands, entriesForKind, entrySections, otherMatches, productGroups } from './results';
+	import { builtInSteps } from '../../lib/builtInSteps.svelte';
 	import { deviceMode } from '../../lib/deviceMode.svelte';
 	import { searchText } from '../../lib/searchText';
 	import type { Library } from '../../lib/library.svelte';
@@ -41,6 +42,10 @@
 	const prompt = $derived(groups.length === 0 && others.length > 0 && stayedFor !== text ? others[0] : null);
 	const alsoFound = $derived(groups.length > 0 ? others[0] : undefined);
 	const nothing = $derived(!browsing && groups.length === 0 && sections.length === 0 && !prompt);
+
+	/** As .brand-row sets it in BrandGroup. */
+	const BRAND_ROW_PX = 34;
+	const builtGroups = builtInSteps(() => groups, BRAND_ROW_PX);
 </script>
 
 {#if sources.uploadKind}
@@ -62,7 +67,7 @@
 		{#if browsing && !deviceKind}
 			<EarGroup {library} {sources} {preview} />
 		{/if}
-		{#each groups as group (group.brand)}
+		{#each builtGroups.items as group (group.brand)}
 			<BrandGroupView {group} {browsing} deviceKind={deviceKind!} {database} {library} {sources} {preview} />
 		{/each}
 		{#if alsoFound && alsoFound.mode !== 'raw'}

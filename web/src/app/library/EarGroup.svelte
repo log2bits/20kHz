@@ -3,6 +3,7 @@
 	// and their average, opening it lists each ear, and + adds the median ear.
 	import Icon from '../ui/Icon.svelte';
 	import EntryRow from './EntryRow.svelte';
+	import { builtInSteps } from '../../lib/builtInSteps.svelte';
 	import { EARS_GROUP_NAME } from '../../lib/ears';
 	import type { Library } from '../../lib/library.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
@@ -14,6 +15,10 @@
 
 	let open = $state(false);
 	const ears = $derived(sources.earEntries);
+	/** --row-height in theme.css, which EntryRow uses. */
+	const EAR_ROW_PX = 30;
+	const NOTHING_BUILT: typeof ears = [];
+	const builtEars = builtInSteps(() => (open ? ears : NOTHING_BUILT), EAR_ROW_PX);
 	const median = $derived(sources.catalog.find((entry) => entry.id === MEDIAN_ID));
 	const added = $derived(!median || library.isAdded(median.id));
 	const loading = $derived(sources.loading.includes(MEDIAN_ID));
@@ -40,7 +45,7 @@
 </div>
 {#if open}
 	<div role="list" class="ears">
-		{#each ears as entry, index (entry.id)}
+		{#each builtEars.items as entry, index (entry.id)}
 			<EntryRow {entry} {library} {sources} highlighted={showingEars && preview.highlighted === index} onhover={() => preview.hoverEars(index)} />
 		{/each}
 	</div>

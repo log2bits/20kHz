@@ -1,7 +1,9 @@
 // Draws the graph's curves and bands with WebGL 2. Everything comes in CSS pixels from the
-// plot's top left, so the GPU only places and shades it. Bands go first, then lines in order,
+// plot's top left, except a line's levels, which stay in dB and the GPU places on the scale.
+// So when the scale moves, no line has to be sent again. Bands go first, then lines in order,
 // so later lines sit on top. A run of stacked lines adds up where they overlap, so many lines
-// in one place show brighter than a few.
+// in one place show brighter than a few. Each line's segments stay on the GPU while its points
+// are the same arrays, so a fade only changes a few numbers per line.
 
 import { FILL_SHADERS, LAYER_SHADERS, LINE_SHADERS } from './plotShaders';
 import { compiled, type Program } from './program';
@@ -12,7 +14,8 @@ export type Rgb = [number, number, number];
 /** Points that aren't finite leave a gap in every kind of shape. */
 export interface PlotLine {
 	xs: number[];
-	ys: number[];
+	/** In dB, placed on the scene's level scale. */
+	levels: number[];
 	color: Rgb;
 	opacity: number;
 	width: number;
@@ -41,6 +44,24 @@ export interface PlotScene {
 	lines: PlotLine[];
 	/** How opaque stacked lines get, however many overlap. */
 	stackCeiling: number;
+	levelScale: LevelScale;
+}
+/** A level's y is (top - level) * pixelsPerDb, with the level held from lowest to highest. */
+export interface LevelScale {
+	top: number;
+	pixelsPerDb: number;
+	lowest: number;
+	highest: number;
+}
+
+/** A line's segments on the GPU, kept while its points stay the same arrays. */
+interface Uploaded {
+	xs: number[];
+	/** The pixels per dB the dashes were measured along the line with. */
+	measuredAt: number;
+	buffer: WebGLBuffer;
+	shape: WebGLVertexArrayObject;
+	segmentCount: number;
 }
 
 interface Target {
@@ -58,8 +79,13 @@ const ANTIALIAS_PX = 1;
 function mix(from: number, to: number, share: number): number {
 	return from + (to - from) * share;
 }
-/** A segment's start and end, then how far along the line it starts. */
-const FLOATS_PER_SEGMENT = 5;
+/** A segment's start and end as x and level, how far along the line it starts in pixels, and
+ *  1 if the next segment carries on from its end. */
+const FLOATS_PER_SEGMENT = 6;
+const CARRIES_ON = 5;
+/** How many segments on each side a segment checks before it covers a pixel. Two, since a
+ *  line's points can sit closer together than it is wide. */
+const NEIGHBORS = 2;
 const FLOATS_PER_POINT = 2;
 const BYTES_PER_FLOAT = 4;
 const QUAD_CORNERS = 4;
@@ -77,12 +103,11 @@ export class PlotRenderer {
 	private readonly line: Program;
 	private readonly layer: Program;
 	private readonly stripBuffer: WebGLBuffer;
-	private readonly segmentBuffer: WebGLBuffer;
+	private readonly cornerBuffer: WebGLBuffer;
+	/** By each line's levels. Lines that leave the scene give their buffers back after the frame. */
+	private uploaded = new Map<number[], Uploaded>();
 	private readonly fillShape: WebGLVertexArrayObject;
-	private readonly lineShape: WebGLVertexArrayObject;
 	private readonly layerShape: WebGLVertexArrayObject;
-	/** Where a line is drawn alone before it's laid over the plot or added to a stack. */
-	private lineTarget: Target | null = null;
 	/** Where a run of stacked lines adds up before it's laid over the plot. Half floats, when
 	 *  the browser can draw into them, so a dense stack runs past 1 without clipping one color
 	 *  before the others and shifting its hue. */
@@ -102,20 +127,13 @@ export class PlotRenderer {
 		this.layer = compiled(gl, LAYER_SHADERS);
 		this.stackPrecise = gl.getExtension('EXT_color_buffer_float') !== null;
 		this.stripBuffer = gl.createBuffer();
-		this.segmentBuffer = gl.createBuffer();
 
 		this.fillShape = gl.createVertexArray();
 		gl.bindVertexArray(this.fillShape);
 		gl.bindBuffer(gl.ARRAY_BUFFER, this.stripBuffer);
 		this.pointer(this.fill.attribute('point'), 2, FLOATS_PER_POINT, 0);
-
-		this.lineShape = gl.createVertexArray();
-		gl.bindVertexArray(this.lineShape);
-		this.staticBuffer(LINE_CORNERS);
-		this.pointer(this.line.attribute('corner'), 2, 2, 0);
-		gl.bindBuffer(gl.ARRAY_BUFFER, this.segmentBuffer);
-		this.pointer(this.line.attribute('segment'), 4, FLOATS_PER_SEGMENT, 0, 1);
-		this.pointer(this.line.attribute('distanceBefore'), 1, FLOATS_PER_SEGMENT, 4, 1);
+		gl.bindVertexArray(null);
+		this.cornerBuffer = this.staticBuffer(LINE_CORNERS);
 
 		this.layerShape = gl.createVertexArray();
 		gl.bindVertexArray(this.layerShape);
@@ -128,7 +146,6 @@ export class PlotRenderer {
 		const { gl } = this;
 		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 		gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
-		gl.disable(gl.SCISSOR_TEST);
 		gl.clearColor(0, 0, 0, 0);
 		gl.clear(gl.COLOR_BUFFER_BIT);
 		gl.enable(gl.BLEND);
@@ -136,10 +153,12 @@ export class PlotRenderer {
 		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 		for (const band of scene.bands) this.drawBand(scene, band);
 		const { lines } = scene;
+		const stillDrawn = new Map(lines.map((line) => [line.levels, this.uploadedFor(line, scene.levelScale.pixelsPerDb)]));
+		for (const [levels, gone] of this.uploaded) if (!stillDrawn.has(levels)) this.release(gone);
+		this.uploaded = stillDrawn;
 		for (let index = 0; index < lines.length; ) {
 			if (!lines[index].stacked) {
-				this.drawLine(scene, lines[index], null);
-				index++;
+				this.drawLine(scene, lines[index++]);
 				continue;
 			}
 			const stack: PlotLine[] = [];
@@ -153,9 +172,11 @@ export class PlotRenderer {
 		this.stackTarget = this.targetSized(this.stackTarget, gl.drawingBufferWidth, gl.drawingBufferHeight, this.stackPrecise);
 		gl.bindFramebuffer(gl.FRAMEBUFFER, this.stackTarget.framebuffer);
 		gl.clear(gl.COLOR_BUFFER_BIT);
-		for (const line of stack) this.drawLine(scene, line, this.stackTarget);
+		gl.blendFunc(gl.ONE, gl.ONE);
+		for (const line of stack) this.drawLine(scene, line);
+		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-		this.layOver(this.stackTarget, 1, scene.stackCeiling);
+		this.layOver(this.stackTarget, scene.stackCeiling);
 	}
 
 	private drawBand(scene: PlotScene, band: PlotBand): void {
@@ -175,61 +196,69 @@ export class PlotRenderer {
 		this.drawStrips(this.fillShape, strips);
 	}
 
-	private drawSegments(scene: PlotScene, line: PlotLine): void {
+	/** The line's segments on the GPU, uploaded only when its points are new arrays, or when
+	 *  it's dashed and the scale has stretched it. Each instance reads its own segment and the
+	 *  ones either side, so the buffer is padded with empty segments at both ends. */
+	private uploadedFor(line: PlotLine, pixelsPerDb: number): Uploaded {
 		const { gl, line: program } = this;
-		const segments = segmentsOf(line);
-		if (segments.length === 0) return;
+		const kept = this.uploaded.get(line.levels);
+		if (kept?.xs === line.xs && (line.dash === 0 || kept.measuredAt === pixelsPerDb)) return kept;
+		if (kept) this.release(kept);
+		const segments = segmentsOf(line, pixelsPerDb);
+		const padded = new Float32Array(segments.length + 2 * NEIGHBORS * FLOATS_PER_SEGMENT);
+		padded.set(segments, NEIGHBORS * FLOATS_PER_SEGMENT);
+		const shape = gl.createVertexArray();
+		gl.bindVertexArray(shape);
+		gl.bindBuffer(gl.ARRAY_BUFFER, this.cornerBuffer);
+		this.pointer(program.attribute('corner'), 2, 2, 0);
+		const buffer = gl.createBuffer();
+		gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+		gl.bufferData(gl.ARRAY_BUFFER, padded, gl.STATIC_DRAW);
+		for (let offset = 0; offset <= 2 * NEIGHBORS; offset++) {
+			this.pointer(program.attribute(`segment${offset}`), 4, FLOATS_PER_SEGMENT, offset * FLOATS_PER_SEGMENT, 1);
+			this.pointer(program.attribute(`extra${offset}`), 2, FLOATS_PER_SEGMENT, offset * FLOATS_PER_SEGMENT + 4, 1);
+		}
+		gl.bindVertexArray(null);
+		return { xs: line.xs, measuredAt: pixelsPerDb, buffer, shape, segmentCount: segments.length / FLOATS_PER_SEGMENT };
+	}
+
+	private release(uploaded: Uploaded): void {
+		this.gl.deleteBuffer(uploaded.buffer);
+		this.gl.deleteVertexArray(uploaded.shape);
+	}
+
+	/** Each segment covers only the pixels it's nearest of its neighbors, so the joins aren't
+	 *  covered twice and the line can go straight onto the plot or the stack at its opacity. */
+	private drawLine(scene: PlotScene, line: PlotLine): void {
+		const { gl, line: program } = this;
+		const uploaded = this.uploaded.get(line.levels);
+		if (!uploaded || uploaded.segmentCount === 0) return;
+		const { top, pixelsPerDb, lowest, highest } = scene.levelScale;
 		gl.useProgram(program.program);
 		gl.uniform2f(program.uniform('size'), scene.width, scene.height);
+		gl.uniform4f(program.uniform('levelScale'), top, pixelsPerDb, lowest, highest);
 		gl.uniform1f(program.uniform('halfWidth'), line.width / 2);
-		gl.uniform4f(program.uniform('color'), ...premultiplied(line.color, 1));
+		gl.uniform4f(program.uniform('color'), ...premultiplied(line.color, line.opacity));
 		// Partway dashed, the dashes are longer and the gaps shorter.
 		const period = DASH_ON_PX + DASH_OFF_PX;
 		gl.uniform1f(program.uniform('dashOn'), mix(period + ANTIALIAS_PX, DASH_ON_PX, line.dash));
 		gl.uniform1f(program.uniform('dashPeriod'), line.dash > 0 ? period : 0);
-		gl.bindVertexArray(this.lineShape);
-		gl.bindBuffer(gl.ARRAY_BUFFER, this.segmentBuffer);
-		gl.bufferData(gl.ARRAY_BUFFER, segments, gl.STREAM_DRAW);
-		gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, QUAD_CORNERS, segments.length / FLOATS_PER_SEGMENT);
+		gl.bindVertexArray(uploaded.shape);
+		gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, QUAD_CORNERS, uploaded.segmentCount);
 		gl.bindVertexArray(null);
 	}
 
-	/** Each segment's soft edge overlaps the next one's at the joins, so a line is drawn solid
-	 *  on its own first, keeping the most covered at each pixel, then laid over the plot at its
-	 *  opacity. Both passes only touch the line's own box. */
-	/** Draws a line alone, then lays it over the plot, or adds it to a stack. */
-	private drawLine(scene: PlotScene, line: PlotLine, stack: Target | null): void {
-		const { gl } = this;
-		this.lineTarget = this.targetSized(this.lineTarget, gl.drawingBufferWidth, gl.drawingBufferHeight);
-		const box = boxOf(line, scene, gl.drawingBufferWidth / scene.width);
-		if (!box) return;
-		gl.enable(gl.SCISSOR_TEST);
-		gl.scissor(box.left, box.bottom, box.width, box.height);
-		gl.bindFramebuffer(gl.FRAMEBUFFER, this.lineTarget.framebuffer);
-		gl.clear(gl.COLOR_BUFFER_BIT);
-		gl.blendEquation(gl.MAX);
-		this.drawSegments(scene, line);
-		gl.blendEquation(gl.FUNC_ADD);
-		gl.bindFramebuffer(gl.FRAMEBUFFER, stack?.framebuffer ?? null);
-		if (stack) gl.blendFunc(gl.ONE, gl.ONE);
-		this.layOver(this.lineTarget, line.opacity, 1);
-		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-		gl.disable(gl.SCISSOR_TEST);
-	}
-
-	private layOver(target: Target, opacity: number, ceiling: number): void {
+	private layOver(target: Target, ceiling: number): void {
 		const { gl } = this;
 		gl.useProgram(this.layer.program);
 		gl.activeTexture(gl.TEXTURE0);
 		gl.bindTexture(gl.TEXTURE_2D, target.texture);
 		gl.uniform1i(this.layer.uniform('layer'), 0);
-		gl.uniform1f(this.layer.uniform('opacity'), opacity);
 		gl.uniform1f(this.layer.uniform('ceiling'), ceiling);
 		gl.bindVertexArray(this.layerShape);
 		gl.drawArrays(gl.TRIANGLE_STRIP, 0, QUAD_CORNERS);
 		gl.bindVertexArray(null);
 	}
-
 	private drawStrips(shape: WebGLVertexArrayObject, strips: Strips): void {
 		const { gl } = this;
 		if (strips.runs.length === 0) return;
@@ -269,10 +298,12 @@ export class PlotRenderer {
 		gl.vertexAttribDivisor(location, divisor);
 	}
 
-	private staticBuffer(data: Float32Array): void {
+	private staticBuffer(data: Float32Array): WebGLBuffer {
 		const { gl } = this;
-		gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+		const buffer = gl.createBuffer();
+		gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
 		gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+		return buffer;
 	}
 }
 
@@ -305,40 +336,32 @@ function stripsOf(count: number, floatsPerCorner: number, cornersAt: (index: num
 	return { data, runs };
 }
 
-/** Each segment between two finite points, with how far along the line it starts. */
-function segmentsOf({ xs, ys }: PlotLine): Float32Array {
+/** Each segment between two finite points, with how far along the line it starts at this
+ *  scale, and whether the next one carries on from it. */
+function segmentsOf({ xs, levels }: PlotLine, pixelsPerDb: number): Float32Array {
 	const segments = new Float32Array(Math.max(0, xs.length - 1) * FLOATS_PER_SEGMENT);
 	let written = 0;
 	let distance = 0;
+	let lastStart = -1;
 	for (let index = 0; index < xs.length - 1; index++) {
-		const [startX, startY, endX, endY] = [xs[index], ys[index], xs[index + 1], ys[index + 1]];
-		if (![startX, startY, endX, endY].every(Number.isFinite)) {
+		const startX = xs[index];
+		const startY = levels[index];
+		const endX = xs[index + 1];
+		const endY = levels[index + 1];
+		if (!(Number.isFinite(startX) && Number.isFinite(startY) && Number.isFinite(endX) && Number.isFinite(endY))) {
 			distance = 0;
 			continue;
 		}
-		segments.set([startX, startY, endX, endY, distance], written);
+		if (lastStart === index - 1) segments[written - FLOATS_PER_SEGMENT + CARRIES_ON] = 1;
+		// Written one by one, since a small array per point adds up over hundreds of lines.
+		segments[written] = startX;
+		segments[written + 1] = startY;
+		segments[written + 2] = endX;
+		segments[written + 3] = endY;
+		segments[written + 4] = distance;
 		written += FLOATS_PER_SEGMENT;
-		distance += Math.hypot(endX - startX, endY - startY);
+		distance += Math.hypot(endX - startX, (endY - startY) * pixelsPerDb);
+		lastStart = index;
 	}
 	return segments.subarray(0, written);
 }
-
-/** The line's box in device pixels, from the bottom left as WebGL counts, or null if empty. */
-function boxOf(line: PlotLine, scene: PlotScene, pixelRatio: number) {
-	let [left, right, top, bottom] = [Infinity, -Infinity, Infinity, -Infinity];
-	line.xs.forEach((x, index) => {
-		const y = line.ys[index];
-		if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-		[left, right, top, bottom] = [Math.min(left, x), Math.max(right, x), Math.min(top, y), Math.max(bottom, y)];
-	});
-	const margin = line.width / 2 + 2;
-	const clamp = (value: number, limit: number) => Math.max(0, Math.min(limit, value));
-	const deviceLeft = Math.floor(clamp(left - margin, scene.width) * pixelRatio);
-	const deviceRight = Math.ceil(clamp(right + margin, scene.width) * pixelRatio);
-	const deviceTop = Math.floor(clamp(top - margin, scene.height) * pixelRatio);
-	const deviceBottom = Math.ceil(clamp(bottom + margin, scene.height) * pixelRatio);
-	if (deviceRight <= deviceLeft || deviceBottom <= deviceTop) return null;
-	const deviceHeight = Math.round(scene.height * pixelRatio);
-	return { left: deviceLeft, bottom: deviceHeight - deviceBottom, width: deviceRight - deviceLeft, height: deviceBottom - deviceTop };
-}
-

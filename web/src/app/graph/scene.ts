@@ -97,7 +97,7 @@ export function lookFadingIn(target: number[]): number[] {
 /** The scene with its eased inputs: the flat reference and each curve's look, which may be
  *  partway from one setting to the next. */
 export function compareScene(library: Library, preview: ShownPreview | null, reference: number[], looks: ReadonlyMap<string, number[]>): Scene {
-	const relative = (values: number[]) => subtract(values, reference);
+	const relative = (values: number[]) => keptFor(againstReference, values, reference, () => subtract(values, reference));
 	const series: SceneSeries[] = [];
 	const bands: Band[] = [];
 	for (const item of library.items) {
@@ -131,7 +131,7 @@ function previewSeries({ name, curves, solid, appear, highlighted }: ShownPrevie
 		id: `${PREVIEW_CURVE_ID}${index}`,
 		label: labelOf(curve),
 		values: relative(curve.values),
-		opacity: opacityByDistance(curve.values, curves.average) * appear,
+		opacity: keptFor(opacityNearAverage, curve.values, curves.average, () => opacityByDistance(curve.values, curves.average)) * appear,
 		...PREVIEW_CURVE,
 		fitsRange: false,
 	}));
@@ -140,6 +140,21 @@ function previewSeries({ name, curves, solid, appear, highlighted }: ShownPrevie
 		? { id: `preview-${picked.measurement}`, label: labelOf(picked), values: relative(solid), ...solidStyle }
 		: { id: 'preview-average', label: `${name} average`, values: relative(solid), ...solidStyle };
 	return [...each, middle];
+}
+
+/** Results kept by the curve they came from, and what it was compared with. The scene is built
+ *  again on every frame of a fade, and handing the graph the same arrays lets it keep each
+ *  curve's shape on the GPU rather than send hundreds of curves again. */
+type Kept<Result> = WeakMap<number[], { other: number[]; result: Result }>;
+const againstReference: Kept<number[]> = new WeakMap();
+const opacityNearAverage: Kept<number> = new WeakMap();
+
+function keptFor<Result>(kept: Kept<Result>, values: number[], other: number[], work: () => Result): Result {
+	const found = kept.get(values);
+	if (found?.other === other) return found.result;
+	const result = work();
+	kept.set(values, { other, result });
+	return result;
 }
 
 function opacityByDistance(values: number[], average: number[]): number {
