@@ -232,7 +232,12 @@ impl DfGuesser {
 	/// The calibrated chance that a curve is from an in-ear, or None when it looks like neither
 	/// kind's measurement or target.
 	pub fn in_ear_chance(&self, curve: &[f32]) -> Option<f32> {
-		category_share(&self.probabilities(curve), &self.outputs, Category::Iem).map(|share| self.kind_calibration.in_ear_chance(share))
+		self.in_ear_share(curve).map(|share| self.kind_calibration.in_ear_chance(share))
+	}
+
+	/// The same before kind calibration.
+	pub fn in_ear_share(&self, curve: &[f32]) -> Option<f32> {
+		category_share(&self.probabilities(curve), &self.outputs, Category::Iem)
 	}
 
 	/// The same for a curve known to be from this kind of headphone.

@@ -8,9 +8,12 @@ mod df_training;
 mod diffuse_fields;
 mod grouping;
 mod kind_curves;
+mod kind_evidence;
 mod kind_report;
 mod kind_seed;
+mod kind_settling;
 mod kind_sources;
+mod logistic;
 mod kinds;
 mod network_fit;
 mod input;
@@ -441,6 +444,7 @@ fn print_kind_votes(grouped: &grouping::Grouped) {
 			kinds::Settled::Outvoted { .. } => "outvoted a disagreeing site",
 			kinds::Settled::Tied { .. } => "tied between sites",
 			kinds::Settled::Unlabeled => "filed by no site",
+			kinds::Settled::Weighed => "changed from the sites' vote by weighing",
 		};
 		*tally.entry(how).or_default() += 1;
 	}

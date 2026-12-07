@@ -14,6 +14,8 @@ use crate::compensation::{self, Measured};
 use crate::df_training::{self, KindInfo, Training};
 use crate::diffuse_fields;
 use crate::kind_curves;
+use crate::kind_evidence;
+use crate::kind_settling;
 use crate::kind_seed;
 use crate::kind_sources;
 use crate::kinds;
@@ -71,6 +73,10 @@ pub struct Grouped {
 	pub filed_kinds: Vec<Option<Category>>,
 	/// The curve guesser's mean held-out in-ear share per seed product.
 	pub guesser_kinds: GuesserKinds,
+	/// How everything known about each model was weighed into its kind. None without a guesser.
+	pub kind_weighing: Option<kind_evidence::Weighing>,
+	/// Models whose kind the weighing changed from the sites' vote.
+	pub kind_flips: Vec<kinds::Flip>,
 	/// The DF guesser, learned from sites that state their rig. None when too few DFs had
 	/// measurements to learn from.
 	pub training: Option<Training>,
@@ -118,9 +124,6 @@ pub struct GuesserKinds {
 	/// Per seed product: its family, the mean held-out in-ear share, and its kind.
 	pub by_site: Vec<(usize, f32, Category)>,
 	pub by_product: Vec<(usize, f32, Category)>,
-	/// Per family, the calibrated chance its curves are in-ears, held out by product. None
-	/// for a family without curves the guesser could read.
-	pub in_ear_chance: Vec<Option<f32>>,
 }
 
 /// Where the seed, the hand corrections and the sites disagree.
@@ -313,7 +316,7 @@ pub fn group(
 			})
 		})
 		.collect();
-	let measured: Vec<Measured> = entries
+	let mut measured: Vec<Measured> = entries
 		.iter()
 		.enumerate()
 		.map(|(index, entry)| Measured {
@@ -323,22 +326,9 @@ pub fn group(
 		})
 		.collect();
 	let fields = diffuse_fields::builtin();
-	let stated_df: Vec<Option<u32>> = measured
-		.iter()
-		.zip(&measurements.rig)
-		.map(|(entry, &rig)| diffuse_fields::for_rig(&rigs[rig as usize].id, entry.category))
-		.collect();
+	let (stated_df, mut measurement_compensation): (Vec<Option<u32>>, Vec<Compensation>) =
+		measured.iter().zip(&measurements.rig).map(|(entry, &rig)| diffuse_fields::stated(&rigs[rig as usize].id, entry.category)).unzip();
 	let mut measurement_df = stated_df.clone();
-	let mut measurement_compensation: Vec<Compensation> = measured
-		.iter()
-		.zip(&measurements.rig)
-		.zip(&measurement_df)
-		.map(|((entry, &rig), df)| match df {
-			None => Compensation::None,
-			Some(_) if diffuse_fields::is_stand_in(&rigs[rig as usize].id, entry.category) => Compensation::StandIn,
-			Some(_) => Compensation::Rig,
-		})
-		.collect();
 	let site_verified_df = site_dfs(catalog_sites.len(), &measurements.site, &measurement_df);
 	let record_order = measured_at::order_keys(records);
 	let order: Vec<Option<f64>> = entries.iter().map(|entry| record_order[entry.record]).collect();
@@ -379,10 +369,29 @@ pub fn group(
 		let seed_of: Vec<Option<Category>> = kind_info.iter().map(|info| info.seed).collect();
 		guesser_kinds.by_site = kind_curves::per_product(&training.kind_by_site, &family_of, &seed_of);
 		guesser_kinds.by_product = kind_curves::per_product(&training.kind_by_product, &family_of, &seed_of);
-		guesser_kinds.in_ear_chance = kind_curves::mean_by_family(&training.kind_by_product, &family_of, family_keys.len())
-			.into_iter()
-			.map(|share| share.map(|share| training.guesser.kind_calibration.in_ear_chance(share)))
-			.collect();
+	}
+	// Everything known about each model's kind decides the ones outside the seed and the hand
+	// corrections, and a model that changes kind takes its rigs' DFs for the new one.
+	let mut kind_weighing = None;
+	let mut kind_flips = Vec::new();
+	let mut reweighed = vec![false; measured.len()];
+	if let Some(training) = &training {
+		let family_of: Vec<usize> = kind_info.iter().map(|info| info.family).collect();
+		let weighing = kind_settling::weigh(training, &measured, &family_of, &kind_labels, &seed_kinds, catalog_sites.len());
+		kind_flips = kinds::settle_by_weight(&mut kind_votes, &weighing.in_ear_chance);
+		let flipped: HashMap<usize, Category> = kind_flips.iter().map(|flip| (flip.model, flip.to)).collect();
+		for product in &mut products {
+			if let Some(&kind) = flipped.get(&(product.family as usize)) {
+				product.category = kind;
+			}
+		}
+		for (index, entry) in measured.iter_mut().enumerate() {
+			let Some(&kind) = flipped.get(&family_of[index]) else { continue };
+			entry.category = kind;
+			(measurement_df[index], measurement_compensation[index]) = diffuse_fields::stated(&rigs[measurements.rig[index] as usize].id, kind);
+			reweighed[index] = true;
+		}
+		kind_weighing = Some(weighing);
 	}
 	let mut flagged_sites = Vec::new();
 	let mut guess_sureness = vec![0u8; measured.len()];
@@ -429,7 +438,8 @@ pub fn group(
 		}
 	}
 	if let Some(trust) = &trust {
-		for &(member, df, sureness) in &trust.rig_changes {
+		// A model that changed kind was checked as the other one.
+		for &(member, df, sureness) in trust.rig_changes.iter().filter(|(member, _, _)| !reweighed[*member]) {
 			measurement_df[member] = Some(df);
 			measurement_compensation[member] = Compensation::Guessed;
 			guess_sureness[member] = df_training::shown_sureness(sureness);
@@ -504,6 +514,8 @@ pub fn group(
 		kind_votes,
 		kind_check,
 		filed_kinds,
+		kind_weighing,
+		kind_flips,
 		guesser_kinds,
 		catalog,
 		curves: blob_curves,

@@ -6,6 +6,7 @@ use eq_db::df_guess::{log_odds, KindCalibration};
 
 use crate::df_training::KindHeldOut;
 use crate::kind_sources::{self, CalibrationBin, CALIBRATION_BINS};
+use crate::logistic::{self, Point};
 
 /// At least this sure either way counts as a sure call.
 pub const SURE_SHARE: f32 = 0.95;
@@ -71,64 +72,17 @@ pub fn score(products: &[(usize, f32, Category)]) -> KindScore {
 	}
 }
 
-/// Newton steps for the logistic fit, far more than it needs to settle.
-const CALIBRATION_STEPS: usize = 50;
-/// A Newton step that makes the fit worse is halved up to this many times.
-const STEP_HALVINGS: usize = 30;
-
 /// The logistic correction that makes these products' shares likeliest, each product counting
-/// once. Fitted by Newton's method on the two parameters, with each step shortened until it
-/// helps, since a full step can overshoot from far away.
+/// once.
 pub fn fit_calibration(products: &[(usize, f32, Category)]) -> KindCalibration {
-	let points: Vec<(f64, f64)> =
-		products.iter().map(|&(_, share, kind)| (f64::from(log_odds(share)), f64::from(u8::from(kind == Category::Iem)))).collect();
-	let loss = |scale: f64, offset: f64| -> f64 {
-		points
-			.iter()
-			.map(|&(feature, truth)| {
-				let score = scale * feature + offset;
-				// ln(1 + e^score) - truth * score, written to stay finite for big scores.
-				score.max(0.0) + (-score.abs()).exp().ln_1p() - truth * score
-			})
-			.sum()
-	};
-	let (mut scale, mut offset) = (1.0f64, 0.0f64);
-	for _ in 0..CALIBRATION_STEPS {
-		let (mut gradient, mut hessian) = ([0.0f64; 2], [[0.0f64; 2]; 2]);
-		for &(feature, truth) in &points {
-			let predicted = 1.0 / (1.0 + (-(scale * feature + offset)).exp());
-			let error = predicted - truth;
-			let curvature = predicted * (1.0 - predicted);
-			gradient[0] += error * feature;
-			gradient[1] += error;
-			hessian[0][0] += curvature * feature * feature;
-			hessian[0][1] += curvature * feature;
-			hessian[1][1] += curvature;
-		}
-		let determinant = hessian[0][0] * hessian[1][1] - hessian[0][1] * hessian[0][1];
-		if determinant.abs() < f64::MIN_POSITIVE {
-			break;
-		}
-		let step = (
-			(hessian[1][1] * gradient[0] - hessian[0][1] * gradient[1]) / determinant,
-			(hessian[0][0] * gradient[1] - hessian[0][1] * gradient[0]) / determinant,
-		);
-		let before = loss(scale, offset);
-		let mut length = 1.0;
-		for _ in 0..STEP_HALVINGS {
-			if loss(scale - length * step.0, offset - length * step.1) <= before {
-				break;
-			}
-			length /= 2.0;
-		}
-		scale -= length * step.0;
-		offset -= length * step.1;
-	}
-	KindCalibration { scale: scale as f32, offset: offset as f32 }
+	let points: Vec<Point> = products
+		.iter()
+		.map(|&(_, share, kind)| Point { features: vec![f64::from(log_odds(share)), 1.0], positive: kind == Category::Iem })
+		.collect();
+	let weights = logistic::fit(&points, vec![1.0, 0.0]);
+	KindCalibration { scale: weights[0] as f32, offset: weights[1] as f32 }
 }
 
-/// The mean log loss in nats of these products' calibrated chances: lower is better, and
-/// always saying the seed's in-ear share scores about 0.5.
 pub fn log_loss(products: &[(usize, f32, Category)], calibration: &KindCalibration) -> f64 {
 	let total: f64 = products
 		.iter()

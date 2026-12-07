@@ -11,8 +11,6 @@ use crate::{kind_curves, kind_sources, kinds};
 const PERCENT: f64 = 100.0;
 /// Sites with fewer seed models than this aren't listed one by one.
 const SOURCE_CHECK_MIN_MODELS: usize = 20;
-/// Models outside the seed the guesser leans against, listed most doubtful first.
-const KIND_REVIEW_LISTED: usize = 60;
 
 fn model_name(grouped: &Grouped, model: usize) -> String {
 	format!("{} ({})", grouped.family_names[model], grouped.family_keys[model])
@@ -90,7 +88,7 @@ pub fn print_guesser_kinds(grouped: &Grouped) {
 		print_log_loss(&format!("curve guesser held out by {how}"), products);
 	}
 	print_wrong_seed_products(grouped);
-	print_doubted_models(grouped);
+	print_weighing(grouped);
 }
 
 /// Log loss after a logistic correction fitted on the same products, which flatters every
@@ -149,29 +147,61 @@ fn print_wrong_seed_products(grouped: &Grouped) {
 	}
 }
 
-/// Models outside the seed and the hand corrections whose curves lean against their kind.
-fn print_doubted_models(grouped: &Grouped) {
-	let mut leaning: Vec<(usize, f32)> = grouped
-		.guesser_kinds
-		.in_ear_chance
-		.iter()
-		.enumerate()
-		.filter_map(|(model, chance)| {
+/// Flips listed one by one, most sure first.
+const FLIPS_LISTED: usize = 150;
+
+/// How the weighing did on seed models it never saw, what it learned, and the models it
+/// moved off the sites' vote, each with its evidence.
+fn print_weighing(grouped: &Grouped) {
+	let Some(weighing) = &grouped.kind_weighing else { return };
+	let catalog = &grouped.catalog;
+	eprintln!(
+		"Kind weighing: each site's record pulled toward the all-site average by {} seed models. Log odds = {:.2} x sites + {:.2} x curves + {:.2}. On seed models it never saw:",
+		weighing.pseudo_models, weighing.weights[0], weighing.weights[1], weighing.weights[2]
+	);
+	for check in &weighing.checks {
+		eprintln!("  {}: log loss {:.4}, {:.2}% right", check.name, check.log_loss, check.right * PERCENT);
+	}
+	let leaning: Vec<(usize, f32)> = (0..weighing.in_ear_chance.len())
+		.filter_map(|model| {
 			let kind = grouped.kind_votes.models[model];
-			let own_chance = chance_of(kind.kind, (*chance)?);
-			let checked = matches!(kind.settled, kinds::Settled::Corrected | kinds::Settled::Seeded);
-			(own_chance < 0.5 && !checked).then_some((model, own_chance))
+			let own_chance = chance_of(kind.kind, weighing.in_ear_chance[model]);
+			let checked = matches!(kind.settled, kinds::Settled::Corrected | kinds::Settled::Seeded | kinds::Settled::Weighed);
+			(!checked && own_chance < 0.5).then_some((model, own_chance))
 		})
 		.collect();
-	leaning.sort_by(|a, b| a.1.total_cmp(&b.1));
-	let sure = leaning.iter().filter(|(_, own_chance)| 1.0 - own_chance >= kind_curves::SURE_SHARE).count();
 	eprintln!(
-		"Models outside the seed whose curves lean against their kind: {}, {sure} of them at least {:.0}% sure. Most doubtful:",
-		leaning.len(),
-		kind_curves::SURE_SHARE * 100.0
+		"  Leaning against the sites' vote without being {:.0}% sure, kept as voted: {}",
+		kinds::FLIP_SURE_CHANCE * 100.0,
+		leaning.iter().map(|&(model, own_chance)| format!("{} {:.0}%", model_name(grouped, model), (1.0 - own_chance) * PERCENT as f32)).collect::<Vec<_>>().join(", ")
 	);
-	for &(model, own_chance) in leaning.iter().take(KIND_REVIEW_LISTED) {
-		let kind = grouped.kind_votes.models[model];
-		eprintln!("  {} {:?}, {:?}: {:.0}% that", model_name(grouped, model), kind.kind, kind.settled, own_chance * PERCENT as f32);
+	let to_headphones = grouped.kind_flips.iter().filter(|flip| flip.to == Category::Headphones).count();
+	eprintln!(
+		"  Moved off the sites' vote: {} models, {to_headphones} to headphones and {} to in-ears",
+		grouped.kind_flips.len(),
+		grouped.kind_flips.len() - to_headphones
+	);
+	let mut flips: Vec<&kinds::Flip> = grouped.kind_flips.iter().collect();
+	flips.sort_by(|a, b| chance_of(b.to, b.in_ear_chance).total_cmp(&chance_of(a.to, a.in_ear_chance)));
+	for flip in flips.iter().take(FLIPS_LISTED) {
+		let evidence = &weighing.evidence[flip.model];
+		let calls: Vec<String> = evidence
+			.calls
+			.iter()
+			.map(|&(site, kind)| {
+				let weight = weighing.site_weights[site][usize::from(kind == Category::Headphones)];
+				format!("{} {} {kind:?} {weight:+.1}", catalog.sites[site].name, grouped.site_folders[site])
+			})
+			.collect();
+		let curves = evidence.curve_share.map_or("no curves".to_string(), |share| format!("curves {:.0}% in-ear", share * PERCENT as f32));
+		eprintln!(
+			"    {} was {:?} ({:?}), now {:?} at {:.0}%: {curves}; {}",
+			model_name(grouped, flip.model),
+			flip.from.kind,
+			flip.from.settled,
+			flip.to,
+			chance_of(flip.to, flip.in_ear_chance) * PERCENT as f32,
+			calls.join(", ")
+		);
 	}
 }

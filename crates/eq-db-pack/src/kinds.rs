@@ -33,8 +33,10 @@ pub enum Settled {
 	Outvoted { sites: usize, against: usize },
 	/// As many sites one way as the other, so its curves' count broke the tie.
 	Tied { sites: usize },
-	/// No site says, so it's guessed to be an in-ear, the commoner kind.
+	/// No site says, so it's taken for an in-ear, the commoner kind, until its curves are weighed.
 	Unlabeled,
+	/// Its sites and curves, weighed together, overrule the sites' vote.
+	Weighed,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -85,6 +87,37 @@ pub fn apply_seed(votes: &mut Votes, seed: &[Option<Category>]) {
 			*model = ModelKind { kind, settled: Settled::Seeded };
 		}
 	}
+}
+
+/// A model whose kind the weighing changed from the sites' vote.
+pub struct Flip {
+	pub model: usize,
+	pub from: ModelKind,
+	pub to: Category,
+	pub in_ear_chance: f32,
+}
+
+/// How sure the weighing must be to overrule the sites' vote. Its chance is calibrated on seed
+/// models, which are easier than the rest: on the first run every checked flip at 90% or more
+/// was right, and below that about half were.
+pub const FLIP_SURE_CHANCE: f32 = 0.9;
+
+/// Models outside the seed and the hand corrections take the kind their weighed chance favors,
+/// when it's sure enough. `in_ear_chance` is per model.
+pub fn settle_by_weight(votes: &mut Votes, in_ear_chance: &[f32]) -> Vec<Flip> {
+	let mut flips = Vec::new();
+	for (model, (kind, &chance)) in votes.models.iter_mut().zip(in_ear_chance).enumerate() {
+		if matches!(kind.settled, Settled::Corrected | Settled::Seeded) {
+			continue;
+		}
+		let weighed = if chance >= 0.5 { Category::Iem } else { Category::Headphones };
+		let weighed_chance = if weighed == Category::Iem { chance } else { 1.0 - chance };
+		if weighed != kind.kind && weighed_chance >= FLIP_SURE_CHANCE {
+			flips.push(Flip { model, from: *kind, to: weighed, in_ear_chance: chance });
+			*kind = ModelKind { kind: weighed, settled: Settled::Weighed };
+		}
+	}
+	flips
 }
 
 /// The kind most sites file it as, with its curves' count breaking a tie.

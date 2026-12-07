@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use eq_core::compensation::{StandIn, BUILTIN_COMPENSATIONS};
 use eq_core::curve::DeviceKind;
-use eq_db::catalog::{Catalog, Category, DiffuseField};
+use eq_db::catalog::{Catalog, Category, Compensation, DiffuseField};
 use eq_db::df_guess::GuessOutput;
 use eq_db::grid;
 
@@ -53,6 +53,15 @@ pub fn for_rig(rig: &str, category: Category) -> Option<u32> {
 }
 
 /// Whether headphones on a rig take off a DF made for another rig.
+/// The DF a measurement's stated rig takes for its kind, and how it's taken off.
+pub fn stated(rig: &str, category: Category) -> (Option<u32>, Compensation) {
+	match for_rig(rig, category) {
+		None => (None, Compensation::None),
+		Some(df) if is_stand_in(rig, category) => (Some(df), Compensation::StandIn),
+		Some(df) => (Some(df), Compensation::Rig),
+	}
+}
+
 pub fn is_stand_in(rig: &str, category: Category) -> bool {
 	category == Category::Headphones && stand_in(rig).is_some()
 }
