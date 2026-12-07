@@ -65,9 +65,9 @@ function movingAverage(values: number[], reach: number): number[] {
 }
 
 /** The level a curve is lined up by: how loud pink noise sounds through it, so curves lined up
- *  at 0 dB sound equally loud. See `loudness.ts`. */
-export function levelOf(values: number[], frequencies: number[] = DISPLAY_GRID): number {
-	return loudnessOf(values, frequencies);
+ *  at 0 dB sound equally loud. A raw curve already has the head in it. See `loudness.ts`. */
+export function levelOf(values: number[], frequencies: number[] = DISPLAY_GRID, domain: 'raw' | 'compensated' = 'compensated'): number {
+	return loudnessOf(values, frequencies, domain);
 }
 
 export function shift(values: number[], by: number): number[] {

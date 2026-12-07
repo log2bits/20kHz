@@ -3,7 +3,7 @@
 
 import type { AveragePreview } from './averages';
 import type { CatalogEntry } from './catalog';
-import { averageOf, resample } from './curveMath';
+import { averageOf, DISPLAY_GRID, levelOf, resample, shift } from './curveMath';
 import { curveFromTexts, type LoadedCurve } from './loading';
 import { plural } from './numberText';
 
@@ -43,7 +43,10 @@ export async function earsPreview(entries: CatalogEntry[]): Promise<AveragePrevi
 	const valuesById = new Map(ears.map((ear) => [ear.id, ear.values]));
 	const curves = entries.flatMap((entry, index) => {
 		const values = valuesById.get(entry.id);
-		return values ? [{ values: resample(frequencies, values), label: entry.name, measurement: index, product: null }] : [];
+		if (!values) return [];
+		// Lined up the way Raw lines up an ear once it's added, so a row's curve doesn't jump.
+		const onGrid = resample(frequencies, values);
+		return [{ values: shift(onGrid, -levelOf(onGrid, DISPLAY_GRID, 'raw')), label: entry.name, measurement: index, product: null }];
 	});
 	return { curves, average: averageOf(curves.map(({ values }) => values)), of: plural(curves.length, 'ear') };
 }

@@ -368,6 +368,12 @@ export class Library {
 		this.sync();
 	}
 
+	/** How far up a drawn curve sits, to line it up at 0 dB. Raw curves still have the head in
+	 *  them, so they're weighed without the head's part. */
+	private levelOf(values: number[]): number {
+		return levelOf(values, DISPLAY_GRID, this.raw ? 'raw' : 'compensated');
+	}
+
 	/** Raw draws every curve as it came, with no DF taken off. */
 	private get raw(): boolean {
 		return deviceMode.current === 'raw';
@@ -432,12 +438,12 @@ export class Library {
 		const prepare = (curve: Curve) => prepareValues(onDisplayGrid(curve));
 		if (item.kind === 'curve') {
 			const values = prepare(item.source.curve);
-			return { values: item.leveled ? shift(values, -levelOf(values)) : values };
+			return { values: item.leveled ? shift(values, -this.levelOf(values)) : values };
 		}
 		const upper = prepare(item.upper.curve);
 		const lower = prepare(item.lower.curve);
 		const center = upper.map((value, index) => (value + lower[index]) / 2);
-		const offset = item.leveled ? -levelOf(center) : 0;
+		const offset = item.leveled ? -this.levelOf(center) : 0;
 		return { values: shift(center, offset), upper: shift(upper, offset), lower: shift(lower, offset) };
 	}
 
@@ -463,7 +469,7 @@ export class Library {
 				values = values.map((value, index) => value + added[index]);
 			}
 			if (item.smoothing !== 0) values = applySmoothing(fillGaps(values), item.smoothing);
-			return { values: item.leveled ? shift(values, -levelOf(values)) : values };
+			return { values: item.leveled ? shift(values, -this.levelOf(values)) : values };
 		} catch (error) {
 			if (!(error instanceof ExpressionError)) throw error;
 			return { values: NO_VALUES, error: error.message };
