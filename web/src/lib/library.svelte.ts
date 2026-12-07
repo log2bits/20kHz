@@ -7,7 +7,7 @@ import { colorsByStart } from './curveColors';
 import { applySmoothing, DISPLAY_GRID, fillGaps, levelOf, onDisplayGrid, PSYCHOACOUSTIC, resample, shift, subtract, type Smoothing } from './curveMath';
 import { estimateSd, estimatedResponse, measurementSd, type ResponseModel } from './responseEstimate';
 import { LISTENER_SD } from './listenerSpread';
-import { combinedSd, EVERY_ERROR, type ErrorKinds, type ErrorPart } from './errorKinds';
+import { combinedSd, countedFor, NO_ANSWERS, type CurveAnswers, type ErrorPart } from './errorKinds';
 import { evaluate, ExpressionError, parse, references } from './expression';
 import { frozen } from './freeze';
 import type { LoadedCurve } from './loading';
@@ -61,6 +61,8 @@ interface ItemCommon {
 	dfStatus: (DfStatus & { df: string }) | null;
 	/** Where it was published, for a curve from the database. */
 	link: SourceLink | null;
+	/** What only the user knows about it, which picks the errors the EQ allows for. */
+	answers: CurveAnswers;
 }
 /** What a product's or brand's average was made from. */
 export interface AverageOf {
@@ -99,7 +101,7 @@ export interface ExpressionItem extends ItemCommon {
 export type LibraryItem = CurveItem | BoundsItem | ExpressionItem;
 /** Anything that can be a measurement or a target curve. */
 export type LineItem = CurveItem | ExpressionItem;
-export type ItemSettings = Partial<Pick<ItemCommon, 'name' | 'display' | 'dashed' | 'convert' | 'smoothing' | 'leveled' | 'adjust'>> & { expression?: string };
+export type ItemSettings = Partial<Pick<ItemCommon, 'name' | 'display' | 'dashed' | 'convert' | 'smoothing' | 'leveled' | 'adjust' | 'answers'>> & { expression?: string };
 
 type KindFields = Omit<CurveItem, keyof ItemCommon> | Omit<BoundsItem, keyof ItemCommon> | Omit<ExpressionItem, keyof ItemCommon>;
 /** What a new item needs. The rest gets defaults. */
@@ -122,8 +124,6 @@ export interface EqChoice {
 	/** Fits the likeliest response of the headphone behind a measurement rather than the
 	 *  measurement itself, which trusts it less where measurements of one headphone disagree. */
 	estimate: boolean;
-	/** Which kinds of error the fit allows for. */
-	errors: ErrorKinds;
 }
 
 type SpreadCategory = 'iem' | 'headphones';
@@ -156,7 +156,7 @@ function withAdjustments(curve: Curve, adjust: Adjustments): Curve {
 
 export class Library {
 	items = $state<LibraryItem[]>([]);
-	eq = $state<EqChoice>({ measurementId: null, targetId: null, estimate: true, errors: { ...EVERY_ERROR } });
+	eq = $state<EqChoice>({ measurementId: null, targetId: null, estimate: true });
 	/** What products measure like and how much one measurement says, per category, on the
 	 *  display grid. */
 	responseModels = $state.raw<Partial<Record<SpreadCategory, ResponseModel>>>({});
@@ -307,10 +307,21 @@ export class Library {
 		return estimate.map((value, point) => value + df[point]);
 	}
 
+	/** Whether the EQ fits the best guess for the item. Never for your own pair, whose bumps
+	 *  are its own. */
+	estimates(item: LineItem): boolean {
+		return this.eq.estimate && !item.answers.ownPair;
+	}
+
+	/** Whether the database has a model for the item, so the questions about it change anything. */
+	hasModel(item: LineItem): boolean {
+		return item.kind === 'curve' && this.modelFor(item) !== null;
+	}
+
 	/** The model the item is estimated with and how many sites it averages, or null when it's
 	 *  used as measured. */
 	private estimatingWith(item: CurveItem): { model: ResponseModel; siteCount: number } | null {
-		return this.eq.estimate ? this.modelFor(item) : null;
+		return this.estimates(item) ? this.modelFor(item) : null;
 	}
 
 	/** The database's model for the item's kind and how many sites it averages, when the item
@@ -319,7 +330,7 @@ export class Library {
 		if (!deviceMode.deviceKind) return null;
 		const kind = this.kindOf(item);
 		const model = kind && this.inReferenceDomain(item) ? this.responseModels[categoryOf(kind)] : undefined;
-		return model ? { model, siteCount: item.average?.sites ?? 1 } : null;
+		return model ? { model, siteCount: item.average?.sites ?? item.answers.sites } : null;
 	}
 
 	/** How far the product may sit from the curve the solver gets for it, as an SD in dB on the
@@ -328,7 +339,7 @@ export class Library {
 	productSdOf(item: LineItem): number[] | null {
 		const modeled = item.kind === 'curve' ? this.modelFor(item) : null;
 		if (!modeled) return null;
-		return this.eq.estimate ? estimateSd(modeled.model, modeled.siteCount) : measurementSd(modeled.model, modeled.siteCount);
+		return this.estimates(item) ? estimateSd(modeled.model, modeled.siteCount) : measurementSd(modeled.model, modeled.siteCount);
 	}
 
 	/** Each kind of error known for EQing `measurement` toward `goal`, as an SD in dB on the
@@ -356,7 +367,7 @@ export class Library {
 	 *  known about any of them. With every kind switched off, it's the floor. */
 	spreadOf(measurement: LineItem, goal: LineItem): number[] | null {
 		const parts = this.errorPartsOf(measurement, goal);
-		return parts.length === 0 ? null : combinedSd(parts, this.eq.errors);
+		return parts.length === 0 ? null : combinedSd(parts, countedFor(measurement.answers));
 	}
 
 	setConvertToReference(on: boolean): void {
@@ -484,6 +495,7 @@ export class Library {
 			catalogId: null,
 			dfStatus: null,
 			link: null,
+			answers: { ...NO_ANSWERS },
 			...fields,
 			id: `curve-${tag}`,
 			tag,
@@ -500,7 +512,7 @@ export class Library {
 		this.flatId = null;
 		this.selectedId = null;
 		const added = items.map((fields) => this.add(fields));
-		this.eq = { measurementId: null, targetId: null, estimate: this.eq.estimate, errors: this.eq.errors, ...eq };
+		this.eq = { measurementId: null, targetId: null, estimate: this.eq.estimate, ...eq };
 		this.sync();
 		return added;
 	}

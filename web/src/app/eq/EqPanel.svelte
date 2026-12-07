@@ -53,7 +53,7 @@
 		overflow-y: auto;
 		background: var(--surface-1);
 		border-right: 1px solid var(--line-soft);
-		--field-label-width: 72px;
+		--field-label-width: 52px;
 	}
 	.eq-panel :global(section) {
 		display: flex;

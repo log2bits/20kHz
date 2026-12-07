@@ -1,6 +1,7 @@
 // The kinds of error the EQ can allow for. Each is an SD in dB at every point on the display
-// grid, and independent ones add as variances. Someone sure of their measurement but not of how
-// their ears differ from the rig can count only the ears.
+// grid, and independent ones add as variances. Which ones count comes from a few yes or no
+// answers about the curve, things the data can't tell. Someone who measured their own pair on a
+// dummy head counts only the ears.
 
 import { DISPLAY_GRID } from './curveMath';
 import { MIN_VARIANCE_DB2 } from './responseEstimate';
@@ -8,7 +9,23 @@ import { MIN_VARIANCE_DB2 } from './responseEstimate';
 export type ErrorKind = 'measurement' | 'unit' | 'goal' | 'ears';
 export type ErrorKinds = Record<ErrorKind, boolean>;
 
-export const EVERY_ERROR: ErrorKinds = { measurement: true, unit: true, goal: true, ears: true };
+/** What only the user knows about a curve. */
+export interface CurveAnswers {
+	/** A measurement of the listener's own pair. */
+	ownPair: boolean;
+	/** Measured in the listener's own ears, like with in-ear mics. */
+	ownEars: boolean;
+	/** For an upload, how many sites it averages. The database knows its own. */
+	sites: number;
+}
+
+export const NO_ANSWERS: CurveAnswers = { ownPair: false, ownEars: false, sites: 1 };
+
+/** A measurement of your own pair is that pair, so neither the curve nor the pair is in doubt.
+ *  One in your own ears already has them in it. */
+export function countedFor(answers: CurveAnswers): ErrorKinds {
+	return { measurement: !answers.ownPair, unit: !answers.ownPair, goal: true, ears: !answers.ownEars };
+}
 
 export const ERROR_LABELS: Record<ErrorKind, { label: string; help: string }> = {
 	measurement: { label: 'The curve', help: 'Whether the curve is right about this model. Measurements from different sites disagree, so a curve from one or two of them could be off. More sites make it surer.' },

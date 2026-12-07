@@ -2,23 +2,17 @@
 	// What the EQ moves toward what. The curve comes from the ones on the graph. The target
 	// can be one of those or any target in the catalog, which goes on the graph when picked.
 	import Field from '../ui/Field.svelte';
-	import Segmented from '../ui/Segmented.svelte';
+	import CurveQuestions from './CurveQuestions.svelte';
 	import { entriesForKind } from '../library/results';
 	import { deviceMode } from '../../lib/deviceMode.svelte';
 	import { isLine, type Library, type LibraryItem } from '../../lib/library.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
-	import { ERROR_LABELS, type ErrorKind } from '../../lib/errorKinds';
 
 	let { library, sources }: { library: Library; sources: Sources } = $props();
 
 	const NOTHING = '';
 	/** Catalog entries in the target menu carry this before their id. */
 	const CATALOG = 'catalog:';
-	type Fit = 'measured' | 'estimated';
-	const FIT_CHOICES: { value: Fit; label: string }[] = [
-		{ value: 'measured', label: 'As is' },
-		{ value: 'estimated', label: 'Best guess' },
-	];
 
 	const lines = $derived(library.items.filter(isLine));
 	const catalogTargets = $derived(entriesForKind(sources.searchEntries, deviceMode.deviceKind).filter((entry) => entry.kind === 'target' && !library.isAdded(entry.id)));
@@ -35,11 +29,6 @@
 
 	const measurement = $derived(library.measurement);
 	const target = $derived(library.target);
-	const errorParts = $derived(measurement && target ? library.errorPartsOf(measurement, target) : []);
-
-	function countError(kind: ErrorKind, counted: boolean) {
-		library.setEq({ errors: { ...library.eq.errors, [kind]: counted } });
-	}
 
 	/** Picking the curve the other side has swaps the two. */
 	function pickMeasurement(id: string) {
@@ -93,24 +82,7 @@
 			{/if}
 		</select>
 	</Field>
-	{#if deviceMode.deviceKind}
-		<Field label="Curve" title="As is fits the curve exactly. Best guess first leans the curve toward a typical headphone where few sites measured it or they disagree, mostly in the treble, so the EQ doesn't chase bumps that may just be one site's measurement.">
-			<Segmented label="Curve" value={library.eq.estimate ? 'estimated' : 'measured'} choices={FIT_CHOICES} onchange={(fit: Fit) => library.setEq({ estimate: fit === 'estimated' })} />
-		</Field>
-	{/if}
-	{#if errorParts.length > 0}
-		<div class="errors" title="What the EQ can't know for sure. Each one checked widens the likely range on the graph, and a miss inside it counts for less against keeping the EQ simple.">
-			<span class="label">Unsure of</span>
-			<div class="checks">
-				{#each errorParts as part (part.kind)}
-					<label class="check" title={ERROR_LABELS[part.kind].help}>
-						<input type="checkbox" checked={library.eq.errors[part.kind]} onchange={(event) => countError(part.kind, event.currentTarget.checked)} />
-						{ERROR_LABELS[part.kind].label}
-					</label>
-				{/each}
-			</div>
-		</div>
-	{/if}
+	{#if measurement && target}<CurveQuestions {library} {measurement} goal={target} />{/if}
 </section>
 
 <style>
@@ -125,27 +97,5 @@
 	.note {
 		margin: 0 0 6px;
 		color: var(--text-quiet);
-	}
-	.errors {
-		display: grid;
-		grid-template-columns: var(--field-label-width, 84px) minmax(0, 1fr);
-		column-gap: 10px;
-		padding-top: 6px;
-	}
-	.label {
-		color: var(--text-quiet);
-		line-height: 28px;
-		white-space: nowrap;
-	}
-	.checks {
-		display: flex;
-		flex-direction: column;
-	}
-	.check {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		height: 28px;
-		white-space: nowrap;
 	}
 </style>
