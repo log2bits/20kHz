@@ -30,7 +30,7 @@
 		const error = item.kind === 'expression' ? library.drawn.get(item.id)?.error : undefined;
 		if (error) badges.push({ text: 'Error', tone: 'danger', title: error });
 		const converted = convertedTitle(item);
-		if (converted) badges.push({ text: 'As 5128', tone: 'muted', title: converted });
+		if (converted) badges.push({ text: 'Rig matched', tone: 'muted', title: converted });
 		return badges;
 	}
 

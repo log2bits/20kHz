@@ -3,6 +3,7 @@
 	import Panel from '../ui/Panel.svelte';
 	import IconButton from '../ui/IconButton.svelte';
 	import Toggle from '../ui/Toggle.svelte';
+	import HelpButton from '../ui/HelpButton.svelte';
 	import Graph, { type Band, type Handle, type Series, type ThinLine } from './Graph.svelte';
 	import { RIG_NAMES } from '../lib/catalog';
 	import { savePng, saveSvg } from '../lib/imageExport';
@@ -219,9 +220,10 @@
 				{#if convertible}
 					<Toggle
 						pressed={library.convertToReference}
-						title={library.convertToReference ? 'Curves from other rigs are converted to read like a B&K 5128. Click to draw them as measured.' : 'Click to convert curves from other rigs to read like a B&K 5128'}
-						onchange={(on) => library.setConvertToReference(on)}>As 5128</Toggle
+						title={library.convertToReference ? 'Curves from other rigs are evened out to read like a B&K 5128. Click to draw them as measured.' : 'Click to even out curves from other rigs to read like a B&K 5128'}
+						onchange={(on) => library.setConvertToReference(on)}>Match rigs</Toggle
 					>
+					<HelpButton topic="rigMatch" />
 				{/if}
 				{#if eqMode}
 					<Toggle pressed={showOriginal} title="The measurement as it was, before the EQ" onchange={(on) => (showOriginal = on)}>Original</Toggle>
