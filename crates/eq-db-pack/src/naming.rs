@@ -29,6 +29,12 @@ fn fold_accent(character: char) -> char {
 	}
 }
 
+/// An "&" after a brand either names a collaboration, as in "Shozy & Neo BG", or joins a
+/// longer brand, as in "Allen & Heath". `resolve_collaborations` tells which.
+fn is_ampersand(word: &str) -> bool {
+	word == "&"
+}
+
 /// "Truthear x Crinacle", also written with a multiplication sign.
 fn is_collaboration_mark(word: &str) -> bool {
 	word.eq_ignore_ascii_case("x") || word == "\u{d7}"
@@ -115,11 +121,12 @@ impl Brands {
 		Brands { keys: names.into_iter().filter(|name| !is_collaboration(name)).filter(|name| kind_tag(name).is_none()).map(compact).filter(|key| !key.is_empty()).collect() }
 	}
 
-	/// How many leading words of `words` make the longest known brand. Falls back to one.
+	/// How many leading words of `words` make the longest known brand. Falls back to one. A
+	/// brand never ends on "&", so "Allen & Heath" isn't the brand "Allen &".
 	fn brand_words(&self, words: &[&str]) -> usize {
 		(1..=LONGEST_BRAND_WORDS.min(words.len().saturating_sub(1)))
 			.rev()
-			.find(|&count| self.keys.contains(&compact(&words[..count].concat())))
+			.find(|&count| self.keys.contains(&compact(&words[..count].concat())) && !is_ampersand(words[count - 1]))
 			.unwrap_or(1)
 	}
 }
@@ -215,10 +222,14 @@ pub fn resolve_collaborations(names: &mut [ParsedName]) {
 			}
 		}
 	}
-	let models: BTreeSet<(String, String)> = names.iter().map(|name| (name.brand_key(), name.model_key())).collect();
+	// A key leaves out the "&", so a model that starts with one would match itself.
+	let starts_with_ampersand = |name: &ParsedName| name.model.split_whitespace().next().is_some_and(is_ampersand);
+	let models: BTreeSet<(String, String)> =
+		names.iter().filter(|name| !starts_with_ampersand(name)).map(|name| (name.brand_key(), name.model_key())).collect();
 	for name in names.iter_mut() {
 		let words: Vec<&str> = name.model.split_whitespace().collect();
-		let marked = usize::from(words.first().is_some_and(|word| is_collaboration_mark(word)));
+		let ampersand = words.first().is_some_and(|word| is_ampersand(word));
+		let marked = usize::from(ampersand || words.first().is_some_and(|word| is_collaboration_mark(word)));
 		// Shortest collaborator first. With a mark, dropping just the mark comes last, for
 		// "x HBB" when the model is "HBB".
 		let lengths = (1..=LONGEST_COLLABORATOR_WORDS).chain((marked == 1).then_some(0));
@@ -228,8 +239,14 @@ pub fn resolve_collaborations(names: &mut [ParsedName]) {
 		let stripped = candidates
 			.map(|length| clean_model(&words[marked + length..].join(" ")))
 			.find(|model| models.contains(&(name.brand_key(), compact(model))));
-		if let Some(model) = stripped {
-			name.model = model;
+		match stripped {
+			Some(model) => name.model = model,
+			// No model of the brand matches what follows, so the "&" was part of the brand.
+			None if ampersand && words.len() > 2 => {
+				name.brand = format!("{} & {}", name.brand, words[1]);
+				name.model = clean_model(&words[2..].join(" "));
+			}
+			None => {}
 		}
 		let variant_words: Vec<&str> = name.variant.split_whitespace().collect();
 		let names_collaboration = match variant_words.as_slice() {
@@ -387,6 +404,19 @@ mod tests {
 		assert!(parsed("KZ", "").is_too_short());
 		assert!(parsed("\u{5fd8}\u{591c} HF16", "").is_too_short());
 		assert!(!parsed("Moondrop Aria", "").is_too_short());
+	}
+
+	#[test]
+	fn an_ampersand_joins_the_brand_unless_the_brand_has_the_rest_as_a_model() {
+		let brands = Brands::new(["Allen", "Shozy", "Astell & Kern"]);
+		let mut names: Vec<ParsedName> =
+			["Allen & Heath XD-53", "Allen Ribbon", "Shozy & Neo BG", "Shozy Neo BG", "Astell & Kern AK ZERO1"].iter().map(|name| parse(name, "", &brands)).collect();
+		resolve_collaborations(&mut names);
+		let brand_and_model = |name: &ParsedName| (name.brand.clone(), name.model.clone());
+		assert_eq!(brand_and_model(&names[0]), ("Allen & Heath".into(), "XD-53".into()));
+		assert_eq!(brand_and_model(&names[1]), ("Allen".into(), "Ribbon".into()));
+		assert_eq!(brand_and_model(&names[2]), ("Shozy".into(), "Neo BG".into()));
+		assert_eq!(brand_and_model(&names[4]), ("Astell & Kern".into(), "AK ZERO1".into()));
 	}
 
 	#[test]
