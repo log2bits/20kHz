@@ -255,6 +255,7 @@ pub struct Confusion {
 }
 
 /// One held-out guess.
+#[derive(Clone)]
 struct HeldOut {
 	class: usize,
 	allowed: ClassSet,
@@ -376,13 +377,51 @@ struct Labeled<'a> {
 	class_df: u32,
 }
 
-/// Guesses every example with networks trained on the other folds of sites, calibrated, and
-/// the sharpness that calibrates them.
-fn cross_validate(prepared: &Prepared) -> (Vec<HeldOut>, f32) {
-	let mut held_out = guess_by_fold(prepared, |example| example.site % FOLDS, NETWORKS);
+/// Every example guessed by networks that never saw its site, before calibration. The trust
+/// check reads these for the stated DFs, and training reuses them for the curves it keeps.
+pub struct CrossValidation {
+	prepared: Prepared,
+	measurement_df: Vec<Option<u32>>,
+	held_out: Vec<HeldOut>,
+}
+
+/// Cross-validates the measurements with a DF in `measurement_df`, and `targets`. None when
+/// fewer than two DFs have measurements.
+pub fn cross_validate(
+	measured: &[Measured],
+	measurement_df: &[Option<u32>],
+	kind_info: &[KindInfo],
+	df_curves: &[Vec<f32>],
+	targets: &[TrainingTarget],
+) -> Option<CrossValidation> {
+	let prepared = prepare(measured, measurement_df, kind_info, df_curves, targets)?;
+	let held_out = guess_by_site(&prepared);
+	Some(CrossValidation { prepared, measurement_df: measurement_df.to_vec(), held_out })
+}
+
+fn guess_by_site(prepared: &Prepared) -> Vec<HeldOut> {
+	guess_by_fold(prepared, |example| example.site % FOLDS, NETWORKS)
+}
+
+/// Fits the sharpness on held-out guesses and applies it.
+fn calibrated(mut held_out: Vec<HeldOut>, prepared: &Prepared) -> (Vec<HeldOut>, f32) {
 	let sharpness = fitted_sharpness(held_out.iter(), &prepared.outputs);
 	calibrate(&mut held_out, prepared, sharpness);
 	(held_out, sharpness)
+}
+
+/// The earlier held-out guesses that still stand for `prepared`: every one, less real curves
+/// whose DF changed or went, so their old label doesn't score them. None when the outputs
+/// changed, as when a DF lost all its curves.
+fn reusable(earlier: &CrossValidation, prepared: &Prepared, measurement_df: &[Option<u32>]) -> Option<Vec<HeldOut>> {
+	if earlier.prepared.outputs != prepared.outputs {
+		return None;
+	}
+	let still_labeled = |guess: &&HeldOut| match guess.source {
+		Source::Measurement(measurement) => measurement_df[measurement] == earlier.measurement_df[measurement],
+		_ => true,
+	};
+	Some(earlier.held_out.iter().filter(still_labeled).cloned().collect())
 }
 
 /// Every example guessed by networks trained on the other folds, before calibration.
@@ -435,7 +474,7 @@ fn kind_held_out(held_out: &[HeldOut], outputs: &[GuessOutput]) -> Vec<KindHeldO
 }
 
 /// What networks that never saw a measurement's site make of it, for every measurement with a
-/// DF in `measurement_df`, to check those DFs against.
+/// stated DF, to check those DFs against.
 pub struct HeldOutGuesses {
 	pub outputs: Vec<GuessOutput>,
 	/// Per measurement, calibrated probabilities of each output that fits a measurement of its kind.
@@ -444,16 +483,9 @@ pub struct HeldOutGuesses {
 	pub accuracy: f64,
 }
 
-pub fn held_out_guesses(
-	measured: &[Measured],
-	measurement_df: &[Option<u32>],
-	kind_info: &[KindInfo],
-	df_curves: &[Vec<f32>],
-	targets: &[TrainingTarget],
-) -> Option<HeldOutGuesses> {
-	let prepared = prepare(measured, measurement_df, kind_info, df_curves, targets)?;
-	let (held_out, _) = cross_validate(&prepared);
-	let mut probabilities = vec![None; measured.len()];
+pub fn held_out_guesses(cross_validation: &CrossValidation) -> HeldOutGuesses {
+	let (held_out, _) = calibrated(cross_validation.held_out.clone(), &cross_validation.prepared);
+	let mut probabilities = vec![None; cross_validation.measurement_df.len()];
 	let mut real_guesses = Vec::new();
 	for guess in &held_out {
 		if let Source::Measurement(measurement) = guess.source {
@@ -462,12 +494,13 @@ pub fn held_out_guesses(
 		}
 	}
 	let accuracy = site_accuracy(&real_guesses, |guess| highest(&guess.as_kind));
-	Some(HeldOutGuesses { outputs: prepared.outputs, probabilities, accuracy })
+	HeldOutGuesses { outputs: cross_validation.prepared.outputs.clone(), probabilities, accuracy }
 }
 
 /// Learns from the measurements with a DF in `measurement_df` and from `targets`. `df_curves`
 /// are the DFs, as both index them. None when fewer than two DFs have measurements.
 pub fn train(
+	earlier: Option<&CrossValidation>,
 	measured: &[Measured],
 	measurement_df: &[Option<u32>],
 	kind_info: &[KindInfo],
@@ -475,7 +508,8 @@ pub fn train(
 	targets: &[TrainingTarget],
 ) -> Option<Training> {
 	let prepared = prepare(measured, measurement_df, kind_info, df_curves, targets)?;
-	let (held_out, sharpness) = cross_validate(&prepared);
+	let raw = earlier.and_then(|earlier| reusable(earlier, &prepared, measurement_df)).unwrap_or_else(|| guess_by_site(&prepared));
+	let (held_out, sharpness) = calibrated(raw, &prepared);
 	let kind_by_site = kind_held_out(&held_out, &prepared.outputs);
 	let Prepared { classes, outputs, examples } = prepared;
 	let from = |wanted: Source| -> Vec<&HeldOut> { held_out.iter().filter(|guess| guess.source == wanted).collect() };

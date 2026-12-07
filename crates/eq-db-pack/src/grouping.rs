@@ -173,17 +173,20 @@ pub fn group(
 			KindInfo { family, seed: seed_kinds[family] }
 		})
 		.collect();
-	let held_out = df_training::held_out_guesses(&measured, &stated_df, &kind_info, &fields.curves, &training_targets);
+	// Headphones on a stand-in rig don't teach the guesser, so they're not checked by it either.
+	let teaching_df: Vec<Option<u32>> = stated_df
+		.iter()
+		.zip(&rig_ids)
+		.zip(&measured)
+		.map(|((&df, rig), entry)| df.filter(|_| diffuse_fields::teaches_guesser(rig, entry.category)))
+		.collect();
+	let cross_validation = df_training::cross_validate(&measured, &teaching_df, &kind_info, &fields.curves, &training_targets);
+	let held_out = cross_validation.as_ref().map(df_training::held_out_guesses);
 	let trust = held_out
 		.as_ref()
-		.map(|held_out| label_trust::check(&measured, &measurements.product, &order, &stated_df, &fields.curves, held_out, &rig_named_site_wide));
-	let mut training_df = trust.as_ref().map_or(stated_df.clone(), |trust| trust.training_df.clone());
-	for ((df, rig), entry) in training_df.iter_mut().zip(&rig_ids).zip(&measured) {
-		if !diffuse_fields::teaches_guesser(rig, entry.category) {
-			*df = None;
-		}
-	}
-	let training = df_training::train(&measured, &training_df, &kind_info, &fields.curves, &training_targets);
+		.map(|held_out| label_trust::check(&measured, &measurements.product, &order, &teaching_df, &fields.curves, held_out, &rig_named_site_wide));
+	let training_df = trust.as_ref().map_or(teaching_df.clone(), |trust| trust.training_df.clone());
+	let training = df_training::train(cross_validation.as_ref(), &measured, &training_df, &kind_info, &fields.curves, &training_targets);
 	let guesser_kinds = training.as_ref().map_or_else(Vec::new, |training| {
 		let family_of: Vec<usize> = kind_info.iter().map(|info| info.family).collect();
 		let seed_of: Vec<Option<Category>> = kind_info.iter().map(|info| info.seed).collect();
