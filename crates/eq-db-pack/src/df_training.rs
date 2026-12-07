@@ -29,31 +29,21 @@ use std::collections::{BTreeSet, HashMap};
 
 use eq_db::catalog::Category;
 use eq_db::df_guess::{
-	average_probabilities, category_share, input_count, inputs, only_category, only_measurements, sharpened, softmax, DfGuesser, GuessOutput, Network,
+	average_probabilities, category_share, inputs, only_category, only_measurements, sharpened, DfGuesser, GuessOutput, Network,
 };
 use eq_db::grid::{frequency_at, GRID_POINTS};
 use rayon::prelude::*;
 
 use crate::compensation::Measured;
 use crate::diffuse_fields;
+use crate::network_fit::{self, Random, Sample};
 
-const HIDDEN: usize = 32;
-const EPOCHS: usize = 20;
-const BATCH: usize = 512;
-const LEARNING_RATE: f32 = 0.01;
-/// Keeps weights small, so it leans on broad features instead of one site's quirks.
-const WEIGHT_DECAY: f32 = 0.01;
-const ADAM_MOMENTUM: f32 = 0.9;
-const ADAM_SCALE_MEMORY: f32 = 0.999;
-const ADAM_EPSILON: f32 = 1e-8;
 /// The check splits sites into this many folds and guesses each with networks trained on
 /// the others.
 const FOLDS: usize = 5;
 const SEED: u64 = 0x005e_eddf;
 /// Networks trained from different random starts, whose guesses are averaged.
 const NETWORKS: u64 = 5;
-/// Significant digits kept in each stored weight.
-const STORED_DIGITS: i32 = 4;
 
 /// One real curve in this many also becomes an already compensated example.
 const COMPENSATED_EVERY: usize = 3;
@@ -812,147 +802,8 @@ pub fn flag_sites(
 }
 
 fn fit(examples: &[&Example], classes: usize, seed: u64) -> Network {
-	let input_size = input_count();
-	let (input_mean, input_scale) = standardization(examples, input_size);
-	let standardized: Vec<Vec<f32>> = examples
-		.iter()
-		.map(|example| {
-			example.inputs.iter().zip(&input_mean).zip(&input_scale).map(|((value, mean), scale)| (value - mean) / scale).collect()
-		})
-		.collect();
-	let mut random = Random(seed);
-	let mut guesser = Network {
-		input_mean,
-		input_scale,
-		hidden_weights: (0..HIDDEN * input_size).map(|_| random.normal() / (input_size as f32).sqrt()).collect(),
-		hidden_bias: vec![0.0; HIDDEN],
-		output_weights: (0..classes * HIDDEN).map(|_| random.normal() / (HIDDEN as f32).sqrt()).collect(),
-		output_bias: vec![0.0; classes],
-	};
-	let mut adam = Adam::new(&guesser);
-	let mut order: Vec<usize> = (0..examples.len()).collect();
-	for _ in 0..EPOCHS {
-		random.shuffle(&mut order);
-		for batch in order.chunks(BATCH) {
-			let gradient = batch_gradient(&guesser, batch, examples, &standardized);
-			adam.step(&mut guesser, gradient);
-		}
-	}
-	for values in parameters_mut(&mut guesser) {
-		values.iter_mut().for_each(|value| *value = to_significant_digits(*value));
-	}
-	guesser
-}
-
-/// Shorter in the catalog's JSON, and far finer than the network can tell.
-fn to_significant_digits(value: f32) -> f32 {
-	if value == 0.0 {
-		return 0.0;
-	}
-	let scale = 10f32.powi(STORED_DIGITS - 1 - value.abs().log10().floor() as i32);
-	(value * scale).round() / scale
-}
-
-fn standardization(examples: &[&Example], size: usize) -> (Vec<f32>, Vec<f32>) {
-	let count = examples.len() as f32;
-	let mean: Vec<f32> = (0..size).map(|index| examples.iter().map(|example| example.inputs[index]).sum::<f32>() / count).collect();
-	let scale = (0..size)
-		.map(|index| {
-			let variance = examples.iter().map(|example| (example.inputs[index] - mean[index]).powi(2)).sum::<f32>() / count;
-			variance.sqrt().max(1e-3)
-		})
-		.collect();
-	(mean, scale)
-}
-
-/// The gradient of the weighted cross entropy over a batch, plus weight decay, in the order
-/// `parameters` lists them.
-fn batch_gradient(guesser: &Network, batch: &[usize], examples: &[&Example], standardized: &[Vec<f32>]) -> Vec<Vec<f32>> {
-	let zero = || parameters(guesser).iter().map(|values| vec![0.0; values.len()]).collect::<Vec<Vec<f32>>>();
-	let total_weight: f32 = batch.iter().map(|&index| examples[index].weight).sum();
-	let mut gradient = batch
-		.par_iter()
-		.fold(zero, |mut sums, &index| {
-			add_example_gradient(guesser, &standardized[index], examples[index].class, examples[index].weight / total_weight, &mut sums);
-			sums
-		})
-		.reduce(zero, |mut a, b| {
-			a.iter_mut().zip(b).for_each(|(a, b)| a.iter_mut().zip(b).for_each(|(a, b)| *a += b));
-			a
-		});
-	for (sums, weights) in [(0, &guesser.hidden_weights), (2, &guesser.output_weights)] {
-		gradient[sums].iter_mut().zip(weights).for_each(|(slope, weight)| *slope += WEIGHT_DECAY * weight);
-	}
-	gradient
-}
-
-fn add_example_gradient(guesser: &Network, input: &[f32], class: usize, weight: f32, sums: &mut [Vec<f32>]) {
-	let hidden: Vec<f32> = guesser
-		.hidden_weights
-		.chunks(input.len())
-		.zip(&guesser.hidden_bias)
-		.map(|(row, bias)| (row.iter().zip(input).map(|(a, b)| a * b).sum::<f32>() + bias).tanh())
-		.collect();
-	let scores: Vec<f32> = guesser
-		.output_weights
-		.chunks(HIDDEN)
-		.zip(&guesser.output_bias)
-		.map(|(row, bias)| row.iter().zip(&hidden).map(|(a, b)| a * b).sum::<f32>() + bias)
-		.collect();
-	let output_slopes: Vec<f32> = softmax(&scores)
-		.iter()
-		.enumerate()
-		.map(|(index, probability)| weight * (probability - if index == class { 1.0 } else { 0.0 }))
-		.collect();
-	let mut hidden_slopes = [0.0; HIDDEN];
-	for (output, slope) in output_slopes.iter().enumerate() {
-		for unit in 0..HIDDEN {
-			sums[2][output * HIDDEN + unit] += slope * hidden[unit];
-			hidden_slopes[unit] += slope * guesser.output_weights[output * HIDDEN + unit];
-		}
-		sums[3][output] += slope;
-	}
-	for unit in 0..HIDDEN {
-		let slope = hidden_slopes[unit] * (1.0 - hidden[unit] * hidden[unit]);
-		sums[1][unit] += slope;
-		sums[0][unit * input.len()..(unit + 1) * input.len()].iter_mut().zip(input).for_each(|(sum, value)| *sum += slope * value);
-	}
-}
-
-fn parameters(guesser: &Network) -> [&Vec<f32>; 4] {
-	[&guesser.hidden_weights, &guesser.hidden_bias, &guesser.output_weights, &guesser.output_bias]
-}
-
-fn parameters_mut(guesser: &mut Network) -> [&mut Vec<f32>; 4] {
-	[&mut guesser.hidden_weights, &mut guesser.hidden_bias, &mut guesser.output_weights, &mut guesser.output_bias]
-}
-
-struct Adam {
-	momentum: Vec<Vec<f32>>,
-	scale: Vec<Vec<f32>>,
-	steps: i32,
-}
-
-impl Adam {
-	fn new(guesser: &Network) -> Adam {
-		let zeros: Vec<Vec<f32>> = parameters(guesser).iter().map(|values| vec![0.0; values.len()]).collect();
-		Adam { momentum: zeros.clone(), scale: zeros, steps: 0 }
-	}
-
-	fn step(&mut self, guesser: &mut Network, gradient: Vec<Vec<f32>>) {
-		self.steps += 1;
-		let momentum_correction = 1.0 - ADAM_MOMENTUM.powi(self.steps);
-		let scale_correction = 1.0 - ADAM_SCALE_MEMORY.powi(self.steps);
-		for (((values, slopes), momentum), scale) in
-			parameters_mut(guesser).into_iter().zip(gradient).zip(&mut self.momentum).zip(&mut self.scale)
-		{
-			for (((value, slope), momentum), scale) in values.iter_mut().zip(slopes).zip(momentum.iter_mut()).zip(scale.iter_mut()) {
-				*momentum = ADAM_MOMENTUM * *momentum + (1.0 - ADAM_MOMENTUM) * slope;
-				*scale = ADAM_SCALE_MEMORY * *scale + (1.0 - ADAM_SCALE_MEMORY) * slope * slope;
-				*value -= LEARNING_RATE * (*momentum / momentum_correction) / ((*scale / scale_correction).sqrt() + ADAM_EPSILON);
-			}
-		}
-	}
+	let samples: Vec<Sample> = examples.iter().map(|example| Sample { inputs: &example.inputs, class: example.class, weight: example.weight }).collect();
+	network_fit::fit(&samples, classes, seed)
 }
 
 fn highest(values: &[f32]) -> usize {
@@ -982,37 +833,6 @@ fn site_share(guesses: &[&HeldOut], test: impl Fn(&HeldOut) -> bool) -> f64 {
 		return 0.0;
 	}
 	per_site.values().map(|(right, total)| *right as f64 / *total as f64).sum::<f64>() / per_site.len() as f64
-}
-
-/// A small deterministic generator, so every pack trains the same network.
-struct Random(u64);
-
-impl Random {
-	fn next(&mut self) -> u64 {
-		self.0 ^= self.0 << 13;
-		self.0 ^= self.0 >> 7;
-		self.0 ^= self.0 << 17;
-		self.0
-	}
-
-	fn uniform(&mut self) -> f32 {
-		((self.next() >> 40) as f32 + 0.5) / (1u64 << 24) as f32
-	}
-
-	fn between(&mut self, from: f32, to: f32) -> f32 {
-		from + self.uniform() * (to - from)
-	}
-
-	/// Box-Muller.
-	fn normal(&mut self) -> f32 {
-		(-2.0 * self.uniform().ln()).sqrt() * (std::f32::consts::TAU * self.uniform()).cos()
-	}
-
-	fn shuffle(&mut self, values: &mut [usize]) {
-		for index in (1..values.len()).rev() {
-			values.swap(index, (self.next() % (index as u64 + 1)) as usize);
-		}
-	}
 }
 
 #[cfg(test)]

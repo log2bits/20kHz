@@ -8,6 +8,7 @@ mod df_training;
 mod diffuse_fields;
 mod grouping;
 mod kinds;
+mod network_fit;
 mod input;
 mod label_trust;
 mod matching;
