@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { FREQUENCY_TICKS, formatFrequency, frequencyScale, levelScale, nearestIndex } from '../lib/plot';
+	import { levelOf } from '../lib/curveMath';
 	import type { NamedCurve } from '../lib/types';
 
 	/** Every DF the app ships, leveled together, with a readout of each at the hovered frequency. */
@@ -7,9 +8,6 @@
 
 	const HEIGHT = 340;
 	const MARGIN = { top: 12, right: 12, bottom: 28, left: 40 };
-	/** DFs agree below 1 kHz, so leveling there lines up the parts that differ. */
-	const LEVEL_FROM_HZ = 300;
-	const LEVEL_TO_HZ = 1000;
 	const LEVEL_STEP_DB = 5;
 
 	let width = $state(0);
@@ -18,8 +16,7 @@
 	const leveled = $derived(
 		fields.map((field) => {
 			const { frequencies, values } = field.curve;
-			const band = values.filter((_, index) => frequencies[index] >= LEVEL_FROM_HZ && frequencies[index] <= LEVEL_TO_HZ);
-			const level = band.reduce((sum, value) => sum + value, 0) / band.length;
+			const level = levelOf(values, frequencies);
 			return { name: field.name, frequencies, values: values.map((value) => value - level) };
 		}),
 	);
@@ -55,7 +52,7 @@
 <figure>
 	<div class="plot" bind:clientWidth={width}>
 		{#if width}
-			<svg {width} height={HEIGHT} onpointermove={pointerMove} onpointerleave={() => (hoverHz = null)} role="img" aria-label="The DFs the app uses, leveled at {LEVEL_FROM_HZ} Hz to {LEVEL_TO_HZ / 1000} kHz">
+			<svg {width} height={HEIGHT} onpointermove={pointerMove} onpointerleave={() => (hoverHz = null)} role="img" aria-label="The DFs the app uses, each leveled to its median">
 				<g transform="translate({MARGIN.left},{MARGIN.top})">
 					{#each FREQUENCY_TICKS as tick (tick)}
 						<line class="grid" x1={xScale(tick)} x2={xScale(tick)} y2={plotHeight} />

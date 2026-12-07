@@ -2,8 +2,8 @@
 
 import { FREQUENCY_RANGE } from './plot';
 import { monotoneThrough } from './monotone.ts';
+import { medianLevel } from './level.ts';
 import { PSYCHOACOUSTIC, psychoacousticSmooth } from './psychoacoustic';
-import { loudnessOf } from './loudness.ts';
 
 export { PSYCHOACOUSTIC };
 
@@ -71,10 +71,9 @@ function movingAverage(values: number[], reach: number): number[] {
 	});
 }
 
-/** The level a curve is lined up by: how loud pink noise sounds through it, so curves lined up
- *  at 0 dB sound equally loud. A raw curve already has the head in it. See `loudness.ts`. */
-export function levelOf(values: number[], frequencies: number[] = DISPLAY_GRID, domain: 'raw' | 'compensated' = 'compensated'): number {
-	return loudnessOf(values, frequencies, domain);
+/** The level a curve is lined up by. See `level.ts`. */
+export function levelOf(values: number[], frequencies: number[] = DISPLAY_GRID): number {
+	return medianLevel(values, frequencies);
 }
 
 export function shift(values: number[], by: number): number[] {

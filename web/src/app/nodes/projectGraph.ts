@@ -65,7 +65,7 @@ export const GRAPH_NODE_ID = 'graph';
 export const AUTO_EQ_NODE_ID = 'auto-eq';
 export const EXPORT_NODE_ID = 'export';
 export const SYSTEM_OUTPUT_NODE_ID = 'system-output';
-const LEVEL_BAND = 'equal loudness';
+const LEVEL_METHOD = 'median level';
 
 export function nodeId(itemId: string, kind: NodeKind): string {
 	return `${itemId}:${kind}`;
@@ -102,7 +102,7 @@ function stepsOf(item: LibraryItem, context: GraphContext): { kind: StepKind; na
 		steps.push({ kind: 'adjust', name: parts.length ? parts.join(', ') : 'Nothing yet', detail: 'dB, on top' });
 	}
 	if (item.smoothing !== 0) steps.push({ kind: 'smooth', name: smoothingLabel(item.smoothing), detail: 'smoothing' });
-	if (item.leveled) steps.push({ kind: 'level', name: '0 dB', detail: LEVEL_BAND });
+	if (item.leveled) steps.push({ kind: 'level', name: '0 dB', detail: LEVEL_METHOD });
 	return steps;
 }
 

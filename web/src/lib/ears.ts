@@ -5,7 +5,7 @@
 // was built to be the average human head and ear, so an ear like the rig's is flat at 0 dB, the
 // way a curve that matches its DF is. The data can't compare to the rig directly. The HRTFs
 // were measured with the canal blocked, and the in-ear wasn't measured on a 5128. Then each ear
-// is leveled to equal loudness like every other curve. Each group's ears come in one file so
+// is leveled to its median like every other curve. Each group's ears come in one file so
 // the list can draw every ear at once, like a brand's products.
 
 import type { AveragePreview } from './averages';
@@ -55,7 +55,7 @@ export function isEarId(catalogId: string | null): boolean {
 
 interface EarPack {
 	frequencies: number[];
-	/** Each ear by id, minus the median ear and leveled to equal loudness. */
+	/** Each ear by id, minus the median ear and leveled to its median. */
 	ears: Map<string, number[]>;
 }
 
@@ -75,8 +75,8 @@ function quantileCurve(ears: number[][], share: number): number[] {
 	return ears[0].map((_, point) => quantile(ears.map((ear) => ear[point]), share));
 }
 
-/** A pack, fetched once, each ear taken relative to the median ear and leveled to equal
- *  loudness over the frequencies it has. A failed fetch is tried again next time. */
+/** A pack, fetched once, each ear taken relative to the median ear and leveled to its
+ *  median over the frequencies it has. A failed fetch is tried again next time. */
 function loadPack(file: string): Promise<EarPack> {
 	let pack = packs.get(file);
 	if (!pack) {

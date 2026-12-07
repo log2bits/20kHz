@@ -315,12 +315,6 @@ export class Library {
 		this.sync();
 	}
 
-	/** How far up a drawn curve sits, to line it up at 0 dB. Raw curves still have the head in
-	 *  them, so they're weighed without the head's part. */
-	private levelOf(values: number[]): number {
-		return levelOf(values, DISPLAY_GRID, this.raw ? 'raw' : 'compensated');
-	}
-
 	/** Whether a measurement waits for its DF to be picked. With none known it can't line up
 	 *  with other curves, so outside Raw it stays off the graph and out of the EQ until then. */
 	needsDf(item: LibraryItem): boolean {
@@ -392,13 +386,13 @@ export class Library {
 		const prepare = (curve: Curve) => prepareValues(onDisplayGrid(curve));
 		if (item.kind === 'curve') {
 			const values = prepare(item.source.curve);
-			const leveled = item.leveled ? shift(values, -this.levelOf(values)) : values;
+			const leveled = item.leveled ? shift(values, -levelOf(values)) : values;
 			return { values: isEarId(item.catalogId) ? blankedOutside(leveled, item.source.curve.frequencies) : leveled };
 		}
 		const upper = prepare(item.upper.curve);
 		const lower = prepare(item.lower.curve);
 		const center = upper.map((value, index) => (value + lower[index]) / 2);
-		const offset = item.leveled ? -this.levelOf(center) : 0;
+		const offset = item.leveled ? -levelOf(center) : 0;
 		// An ear band only covers its own data's frequencies.
 		const drawn = (values: number[]) => (isEarId(item.catalogId) ? blankedOutside(shift(values, offset), item.upper.curve.frequencies) : shift(values, offset));
 		return { values: drawn(center), upper: drawn(upper), lower: drawn(lower) };
@@ -426,7 +420,7 @@ export class Library {
 				values = values.map((value, index) => value + added[index]);
 			}
 			if (item.smoothing !== 0) values = applySmoothing(fillGaps(values), item.smoothing);
-			return { values: item.leveled ? shift(values, -this.levelOf(values)) : values };
+			return { values: item.leveled ? shift(values, -levelOf(values)) : values };
 		} catch (error) {
 			if (!(error instanceof ExpressionError)) throw error;
 			return { values: NO_VALUES, error: error.message };

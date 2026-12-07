@@ -1,6 +1,6 @@
 // Averages of database curves: a product's measurements, or a brand's products, as one line.
 // Each curve has its DF taken off, converted to the 5128 when that's on, and is leveled first,
-// so rigs and loudness line up. Then the most common DF goes back on and the average is
+// so rigs and levels line up. Then the most common DF goes back on and the average is
 // labeled with it, so Raw can show it as that rig reads it.
 
 import { averageCurves } from './core';
@@ -115,7 +115,7 @@ export class Averages {
 		);
 	}
 
-	/** A curve on the display grid with its DF off, leveled to equal loudness. */
+	/** A curve on the display grid with its DF off, leveled to its median. */
 	private withoutDf(curve: Curve, df: string | null, convert: boolean): number[] {
 		const field = df ? this.library.compensationCurve(df, curve.meta.kind, convert) : null;
 		const values = resample(curve.frequencies, curve.values);
