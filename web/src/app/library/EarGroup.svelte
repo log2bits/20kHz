@@ -33,7 +33,7 @@
 </script>
 
 <div class="group-row" class:previewing role="listitem" onpointerenter={() => preview.hoverEars()}>
-	<button class="toggle" aria-expanded={open} onclick={() => (open = !open)}>
+	<button class="toggle" aria-expanded={open} title={group.about} onclick={() => (open = !open)}>
 		<span class="chevron"><Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} /></span>
 		<span class="name" class:open>{group.name}</span>
 	</button>

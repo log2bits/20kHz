@@ -1,14 +1,17 @@
 // Human ear responses, one group per kind of headphone. Over-ears get blocked-canal diffuse
 // fields from HRTF databases, and in-ears get how one in-ear sounds at 25 people's eardrums.
-// Each ear is drawn against its group's median ear, so a group reads as how far real ears sit
-// from a typical one, around 0 dB like every other compensated curve. That's also what the EQ's
-// ear averaging is about. Each group's ears come in one file so the list can draw every ear at
-// once, like a brand's products.
+//
+// Each ear is drawn against its group's median ear, taken as the reference rig's: the B&K 5128
+// was built to be the average human head and ear, so an ear like the rig's is flat at 0 dB, the
+// way a curve that matches its DF is. The data can't compare to the rig directly. The HRTFs
+// were measured with the canal blocked, and the in-ear wasn't measured on a 5128. Then each ear
+// is leveled to equal loudness like every other curve. Each group's ears come in one file so
+// the list can draw every ear at once, like a brand's products.
 
 import type { AveragePreview } from './averages';
 import type { CatalogEntry } from './catalog';
 import type { DeviceKind } from './types';
-import { averageOf, blankedOutside, resample } from './curveMath';
+import { averageOf, blankedOutside, levelOf, resample, shift } from './curveMath';
 import { curveFromTexts, type LoadedCurve } from './loading';
 import { plural } from './numberText';
 
@@ -19,26 +22,40 @@ interface EarGroup {
 	/** The band of ears the group's + adds, as a catalog id that isn't in the catalog. */
 	spreadId: string;
 	credit: string;
+	/** What the curves show, for the group's hover. */
+	about: string;
 }
 
 export const EAR_GROUPS: Record<DeviceKind, EarGroup> = {
-	over_ear: { name: 'Human Diffuse Fields', pack: 'all.json', spreadId: 'ear-spread', credit: 'HUTUBS, ARI, CIPIC, LISTEN, BiLi and Crossmod HRTF databases' },
-	iem: { name: 'Human Ear Canals', pack: 'canals.json', spreadId: 'canal-spread', credit: 'Hearpiece database, F. Denk and B. Kollmeier, University of Oldenburg, CC BY-SA 4.0' },
+	over_ear: {
+		name: 'Human Diffuse Fields',
+		pack: 'all.json',
+		spreadId: 'ear-spread',
+		credit: 'HUTUBS, ARI, CIPIC, LISTEN, BiLi and Crossmod HRTF databases',
+		about: "Each ear's diffuse field against the median ear, taken as the 5128's, since it was built to be the average ear. An ear like the 5128's is flat.",
+	},
+	iem: {
+		name: 'Human Ear Canals',
+		pack: 'canals.json',
+		spreadId: 'canal-spread',
+		credit: 'Hearpiece database, F. Denk and B. Kollmeier, University of Oldenburg, CC BY-SA 4.0',
+		about: "How one in-ear sounds at each ear's eardrum, against the median ear, taken as the rig's, since rigs are built to be the average ear. An ear like the rig's is flat.",
+	},
 };
 /** The band runs from this percentile of ears to its mirror. */
 const SPREAD_PERCENTILE = 10;
 const PACKS_URL = `${import.meta.env.BASE_URL}catalog/ears/`;
 const EAR_ID_PREFIXES = ['ear-', 'canal-'];
 
-/** Whether a catalog id is an ear's. Ears are already leveled at 500 Hz to 1 kHz the way the DF
- *  page levels DFs, and only cover their own data's frequencies. */
+/** Whether a catalog id is an ear's. Ears come leveled over their own data's frequencies, and
+ *  only cover those. */
 export function isEarId(catalogId: string | null): boolean {
 	return EAR_ID_PREFIXES.some((prefix) => catalogId?.startsWith(prefix));
 }
 
 interface EarPack {
 	frequencies: number[];
-	/** Each ear by id, minus the median ear. */
+	/** Each ear by id, minus the median ear and leveled to equal loudness. */
 	ears: Map<string, number[]>;
 }
 
@@ -58,8 +75,8 @@ function quantileCurve(ears: number[][], share: number): number[] {
 	return ears[0].map((_, point) => quantile(ears.map((ear) => ear[point]), share));
 }
 
-/** A pack, fetched once and taken relative to its median ear. A failed fetch is tried again
- *  next time. */
+/** A pack, fetched once, each ear taken relative to the median ear and leveled to equal
+ *  loudness over the frequencies it has. A failed fetch is tried again next time. */
 function loadPack(file: string): Promise<EarPack> {
 	let pack = packs.get(file);
 	if (!pack) {
@@ -70,7 +87,11 @@ function loadPack(file: string): Promise<EarPack> {
 				ears.map((ear) => ear.values),
 				0.5,
 			);
-			return { frequencies, ears: new Map(ears.map((ear) => [ear.id, ear.values.map((value, point) => value - median[point])])) };
+			const againstMedian = (values: number[]) => {
+				const difference = values.map((value, point) => value - median[point]);
+				return shift(difference, -levelOf(difference, frequencies));
+			};
+			return { frequencies, ears: new Map(ears.map((ear) => [ear.id, againstMedian(ear.values)])) };
 		});
 		pack.catch(() => packs.delete(file));
 		packs.set(file, pack);
