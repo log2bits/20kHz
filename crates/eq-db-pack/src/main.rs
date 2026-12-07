@@ -2,6 +2,7 @@
 //!
 //! cargo run --release -p eq-db-pack -- --scrape scraper/out --dest web/public/db
 
+mod brand_names;
 mod compensation;
 mod df_training;
 mod diffuse_fields;
@@ -191,6 +192,7 @@ fn run() -> Result<(), String> {
 	);
 	print_label_checks(&grouped);
 	print_kind_checks(&grouped);
+	print_name_changes(&grouped.name_changes);
 	if let Some(training) = grouped.training.take() {
 		let df_count = training.guesser.outputs.iter().filter(|output| matches!(output, GuessOutput::Measurement { .. })).count();
 		eprintln!(
@@ -392,6 +394,20 @@ fn span_text(span: Option<(f64, f64)>) -> String {
 }
 
 /// Which stated DFs the guesser learned from and which it didn't, and why.
+/// Brand spellings that moved onto another, leaving out changes of letter case alone, and
+/// line words put back on models.
+fn print_name_changes(changes: &brand_names::Changes) {
+	let moved: Vec<&(String, String)> = changes.brands.iter().filter(|(from, to)| naming::compact(from) != naming::compact(to)).collect();
+	eprintln!("{} brand spellings moved onto another, besides letter case:", moved.len());
+	for (from, to) in moved {
+		eprintln!("  {from} -> {to}");
+	}
+	eprintln!("{} line words put back on models that dropped them:", changes.line_words.len());
+	for (brand, line, models) in &changes.line_words {
+		eprintln!("  {brand}: {line} on {models}");
+	}
+}
+
 /// Held-out measurements at least this likely to be the other kind are listed.
 const KIND_DOUBT_SHARE: f32 = 0.9;
 /// Products named per line of the kind checks.

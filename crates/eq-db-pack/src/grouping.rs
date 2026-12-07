@@ -9,6 +9,7 @@ use eq_db::catalog::{self, Catalog, Category, Compensation, Measurements, Produc
 use eq_db::similar;
 use serde::Deserialize;
 
+use crate::brand_names;
 use crate::compensation::{self, Measured};
 use crate::df_training::{self, Training};
 use crate::diffuse_fields;
@@ -57,6 +58,8 @@ impl Aliases {
 
 pub struct Grouped {
 	pub catalog: Catalog,
+	/// How brand and model spellings were lined up.
+	pub name_changes: brand_names::Changes,
 	/// The DF guesser, learned from sites that state their rig. None when too few DFs had
 	/// measurements to learn from.
 	pub training: Option<Training>,
@@ -131,6 +134,7 @@ pub fn group(
 		})
 		.collect();
 	naming::resolve_collaborations(&mut names);
+	let name_changes = brand_names::resolve(&mut names);
 	let site_keys: Vec<String> = records.iter().map(|record| format!("{}|{}", record.source, record.folder)).collect();
 	naming::resolve_sample_suffixes(&mut names, &site_keys.iter().map(String::as_str).collect::<Vec<_>>());
 
@@ -416,6 +420,7 @@ pub fn group(
 		df_guesser: None,
 	};
 	Grouped {
+		name_changes,
 		catalog,
 		curves: blob_curves,
 		shapes,

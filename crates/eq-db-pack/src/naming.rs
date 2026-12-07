@@ -37,6 +37,9 @@ const CATEGORY_TAGS: &[&str] = &["iem", "iems", "headphone", "headphones", "earb
 
 const MIN_NAME_CHARACTERS: usize = 3;
 
+/// Spelled numbers, one first.
+const NUMBER_WORDS: [&str; 10] = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+
 /// Variant words that mean the default, so they don't make a product of their own.
 const STOCK_VARIANTS: &[&str] = &["stock", "default", "standard", "original", "retail", "stockpads", "stocktips", "stockpad"];
 
@@ -56,8 +59,15 @@ impl ParsedName {
 		compact(&self.brand)
 	}
 
+	/// Number words count as their digits, so "HEDDphone Two" and "Heddphone 2" match.
 	pub fn model_key(&self) -> String {
-		compact(&self.model)
+		self.model
+			.split_whitespace()
+			.map(|word| {
+				let key = compact(word);
+				NUMBER_WORDS.iter().position(|number| *number == key).map_or(key, |value| (value + 1).to_string())
+			})
+			.collect()
 	}
 
 	pub fn variant_key(&self) -> String {
