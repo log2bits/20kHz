@@ -6,7 +6,7 @@
 	import Popover from '../ui/Popover.svelte';
 	import Swatch from '../ui/Swatch.svelte';
 	import { dfStatus, productName, type MeasurementInfo, type ProductDetail } from '../../lib/database.svelte';
-	import { databaseEntryId, type Sources } from '../../lib/sources.svelte';
+	import { databaseEntryId, withDf, type Sources } from '../../lib/sources.svelte';
 	import type { Library } from '../../lib/library.svelte';
 	import type { Preview } from './preview.svelte';
 
@@ -24,8 +24,10 @@
 
 	const added = $derived(library.items.find((item) => item.catalogId === databaseEntryId(info.measurement)));
 	const loading = $derived(sources.loading.includes(databaseEntryId(info.measurement)));
-	const highlighted = $derived(preview.highlighted === info.measurement && preview.shown?.product.product === product.product);
+	const highlighted = $derived(preview.highlighted === info.measurement && preview.shown?.product.product === product.product && withDf([info]).length > 0);
 	const status = $derived(dfStatus(info));
+	const drawable = $derived(withDf([info]).length > 0);
+	const addLabel = $derived(drawable ? `Add ${info.measurer}'s ${productName(product)}` : 'No DF, so it can\'t go on the graph');
 	const channels = $derived(info.average ? 'Left and right averaged by the source' : [info.left && 'left', info.right && 'right'].filter(Boolean).join(' and ') || 'Not given');
 </script>
 
@@ -39,7 +41,7 @@
 	{#if added}
 		<span></span>
 	{:else}
-		<button class="bare-icon add" disabled={loading} aria-label="Add {info.measurer}'s {productName(product)}" title="Add {info.measurer}'s {productName(product)}" onclick={() => sources.addMeasurement(product, info)}>
+		<button class="bare-icon add" disabled={loading || !drawable} aria-label={addLabel} title={addLabel} onclick={() => sources.addMeasurement(product, info)}>
 			<Icon name="plus" size={14} />
 		</button>
 	{/if}
@@ -89,7 +91,7 @@
 	.add {
 		color: var(--text-off);
 	}
-	.row:hover .add {
+	.row:hover .add:enabled {
 		color: var(--text-main);
 	}
 	.open {

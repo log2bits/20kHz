@@ -152,7 +152,7 @@ export function dfStatus(info: MeasurementInfo): DfStatus {
 		case 'none':
 			return {
 				kind: 'unknown',
-				text: `No DF. None is verified for this curve and the analysis of its shape isn't sure enough to pick one, so it's raw. Pick its rig's DF in its settings.`,
+				text: `No DF. None is verified for this curve and the analysis of its shape isn't sure enough to pick one. Without a DF it can't line up with other curves, so it stays off the graph.`,
 			};
 	}
 }

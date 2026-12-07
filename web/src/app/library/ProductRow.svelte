@@ -5,7 +5,7 @@
 	import Swatch from '../ui/Swatch.svelte';
 	import MeasurementRow from './MeasurementRow.svelte';
 	import { productName, type MeasurementDb, type ProductSummary } from '../../lib/database.svelte';
-	import { averageable, type Sources } from '../../lib/sources.svelte';
+	import { withDf, type Sources } from '../../lib/sources.svelte';
 	import type { Library } from '../../lib/library.svelte';
 	import type { Preview } from './preview.svelte';
 
@@ -15,9 +15,11 @@
 	let showVariations = $state(false);
 	const detail = $derived(database.product(product.product));
 	const previewing = $derived(preview.shown?.product.product === product.product);
-	const usable = $derived(detail ? averageable(detail.measurement_list).length : 0);
+	const usable = $derived(detail ? withDf(detail.measurement_list).length : 0);
 	const loading = $derived(sources.loading.includes(`average-${product.product}`));
-	const addLabel = $derived(usable > 1 ? `Add the average of ${usable} measurements` : `Add ${productName(product)}`);
+	const addLabel = $derived(
+		usable > 1 ? `Add the average of ${usable} measurements` : usable === 1 ? `Add ${productName(product)}` : 'No measurement of this has a DF, so none can go on the graph',
+	);
 	const shownName = $derived(product.variant ? `${product.model} (${product.variant})` : product.model);
 	const variations = $derived(detail?.variations ?? []);
 	const variationCount = $derived(variations.reduce((total, variation) => total + variation.measurement_list.length, 0));
@@ -33,7 +35,7 @@
 		{/if}
 	</button>
 	<span class="numbers count">{product.measurements}</span>
-	<button class="bare-icon add" disabled={loading} aria-label={addLabel} title={addLabel} onclick={() => sources.addProduct(product)}><Icon name="plus" size={14} /></button>
+	<button class="bare-icon add" disabled={loading || usable === 0} aria-label={addLabel} title={addLabel} onclick={() => sources.addProduct(product)}><Icon name="plus" size={14} /></button>
 </div>
 {#if open && detail}
 	<div role="list">
@@ -113,7 +115,7 @@
 	.variations-toggle:hover {
 		color: var(--text-main);
 	}
-	.product:hover .add {
+	.product:hover .add:enabled {
 		color: var(--text-main);
 	}
 </style>

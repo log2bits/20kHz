@@ -64,11 +64,13 @@ export function compareScene(library: Library, preview: ShownPreview | null): Sc
 
 function previewSeries({ name, curves, highlighted, measurers }: ShownPreview, relative: (values: number[]) => number[]): Series[] {
 	const labelOf = (measurement: number) => `${name}, ${measurers.get(measurement) ?? 'measurement'}`;
-	const lines: Series[] = curves.measurements
-		.filter(({ measurement }) => measurement !== highlighted)
-		.map(({ measurement, values }) => ({ id: `preview-${measurement}`, label: labelOf(measurement), values: relative(values), ...PREVIEW_LINE }));
+	const line = ({ measurement, values }: ProductPreview['measurements'][number], style: Omit<Series, 'id' | 'label' | 'values'>): Series =>
+		({ id: `preview-${measurement}`, label: labelOf(measurement), values: relative(values), ...style });
+	// A lone measurement is what adding the product puts on the graph, so it's drawn like an average.
+	if (curves.measurements.length === 1) return [line(curves.measurements[0], PREVIEW_AVERAGE)];
+	const lines = curves.measurements.filter(({ measurement }) => measurement !== highlighted).map((each) => line(each, PREVIEW_LINE));
 	const picked = curves.measurements.find(({ measurement }) => measurement === highlighted);
-	if (picked) lines.push({ id: `preview-${picked.measurement}`, label: labelOf(picked.measurement), values: relative(picked.values), ...PREVIEW_PICKED });
+	if (picked) lines.push(line(picked, PREVIEW_PICKED));
 	if (curves.average) lines.push({ id: 'preview-average', label: `${name} average`, values: relative(curves.average), ...PREVIEW_AVERAGE });
 	return lines;
 }

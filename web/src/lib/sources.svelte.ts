@@ -299,7 +299,7 @@ export class Sources {
 
 	async addMeasurement(product: ProductSummary, info: MeasurementInfo): Promise<void> {
 		const id = databaseEntryId(info.measurement);
-		if (this.library.isAdded(id)) return;
+		if (this.library.isAdded(id) || withDf([info]).length === 0) return;
 		await this.fetching(id, productName(product), async (add) => add(await this.measurementItem(product, info)));
 	}
 
@@ -308,7 +308,7 @@ export class Sources {
 	async addAverage(product: ProductSummary, measurements: MeasurementInfo[]): Promise<void> {
 		const name = productName(product);
 		await this.fetching(`average-${product.product}`, name, async (add) => {
-			const used = averageable(measurements);
+			const used = withDf(measurements);
 			const curves = await Promise.all(used.map((info) => this.measurementCurve(info, name)));
 			const convert = this.library.convertToReference;
 			const average = averageOf(curves.map(({ curve, df }) => this.leveledWithoutDf(curve, df, convert)));
@@ -333,15 +333,14 @@ export class Sources {
 		const kept = this.previews.get(key);
 		if (kept) return kept;
 		const name = productName(product);
-		const curves = await Promise.all(product.measurement_list.map((info) => this.measurementCurve(info, name)));
+		const drawn = withDf(product.measurement_list);
+		const curves = await Promise.all(drawn.map((info) => this.measurementCurve(info, name)));
 		const leveled = curves.map(({ curve, df }) => this.leveledWithoutDf(curve, df, convert));
-		const used = new Set(averageable(product.measurement_list).map((info) => info.measurement));
-		const averaged = leveled.filter((_, index) => used.has(product.measurement_list[index].measurement));
 		const smoothed = (values: number[]) => applySmoothing(values, DEFAULT_SMOOTHING);
 		const preview: ProductPreview = {
 			product: product.product,
-			measurements: leveled.map((values, index) => ({ measurement: product.measurement_list[index].measurement, values: smoothed(values) })),
-			average: averaged.length > 1 ? smoothed(averageOf(averaged)) : null,
+			measurements: leveled.map((values, index) => ({ measurement: drawn[index].measurement, values: smoothed(values) })),
+			average: leveled.length > 1 ? smoothed(averageOf(leveled)) : null,
 		};
 		this.previews.set(key, preview);
 		return preview;
@@ -359,9 +358,9 @@ export class Sources {
 	async addProduct(product: ProductSummary): Promise<void> {
 		const detail = this.database.product(product.product);
 		if (!detail) return;
-		const usable = averageable(detail.measurement_list);
+		const usable = withDf(detail.measurement_list);
 		if (usable.length === 1) await this.addMeasurement(detail, usable[0]);
-		else await this.addAverage(detail, detail.measurement_list);
+		else if (usable.length > 1) await this.addAverage(detail, usable);
 	}
 
 	async loadExample(example: Example): Promise<void> {
@@ -382,9 +381,10 @@ export class Sources {
 
 /** The measurements to average: those with a DF, since raw curves from different rigs don't
  *  line up. All of them when none has one. */
-export function averageable(measurements: MeasurementInfo[]): MeasurementInfo[] {
-	const compensated = measurements.filter((info) => info.compensation !== 'none');
-	return compensated.length > 0 ? compensated : measurements;
+/** The measurements that can go on the graph. One with no DF can't line up with the rest,
+ *  so outside the raw workspace it stays off it, even in a preview. */
+export function withDf(measurements: MeasurementInfo[]): MeasurementInfo[] {
+	return measurements.filter((info) => info.compensation !== 'none');
 }
 
 /** A database model on the display grid. */

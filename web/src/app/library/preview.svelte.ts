@@ -38,16 +38,17 @@ export class Preview {
 	async #loadWanted(): Promise<void> {
 		if (this.#loading) return;
 		this.#loading = true;
-		while (this.#wanted && this.shown?.product.product !== this.#wanted.product) {
+		let loaded: number | null = null;
+		while (this.#wanted && this.#wanted.product !== loaded) {
 			const product = this.#wanted;
+			loaded = product.product;
 			try {
 				const curves = await this.sources.previewOf(product);
-				if (this.#wanted?.product === product.product) this.shown = { product, curves };
+				// A product with no measurement that can be drawn has nothing to preview.
+				if (this.#wanted?.product === product.product) this.shown = curves.measurements.length > 0 ? { product, curves } : null;
 			} catch {
 				// A curve file that didn't load just means no preview. Adding it shows the error.
-				if (this.#wanted?.product !== product.product) continue;
-				this.shown = null;
-				break;
+				if (this.#wanted?.product === product.product) this.shown = null;
 			}
 		}
 		this.#loading = false;

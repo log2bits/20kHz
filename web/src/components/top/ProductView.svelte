@@ -7,13 +7,13 @@
 	import DfMark from '../../ui/DfMark.svelte';
 	import { CATEGORY_LABELS, dfStatus, productName } from '../../lib/database.svelte';
 	import type { Library } from '../../lib/library.svelte';
-	import { averageable, databaseEntryId, type Sources } from '../../lib/sources.svelte';
+	import { withDf, databaseEntryId, type Sources } from '../../lib/sources.svelte';
 
 	let { library, sources, product, onback }: { library: Library; sources: Sources; product: number; onback: () => void } = $props();
 
 	const detail = $derived(sources.database.product(product));
 	const averaging = $derived(sources.loading.includes(`average-${product}`));
-	const toAverage = $derived(detail ? averageable(detail.measurement_list) : []);
+	const toAverage = $derived(detail ? withDf(detail.measurement_list) : []);
 </script>
 
 {#if detail}
