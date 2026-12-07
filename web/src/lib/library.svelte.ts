@@ -163,6 +163,8 @@ export class Library {
 	flatId = $state<string | null>(null);
 	/** The item whose settings are open, if any. */
 	openId = $state<string | null>(null);
+	/** A curve just added that needs its DF picked, so the legend opens its settings. */
+	askDfFor = $state<string | null>(null);
 	/** The item picked on the graph, marked in the list. */
 	selectedId = $state<string | null>(null);
 	/** Converts every curve that can be to the 5128. Each curve can also opt out on its own. */
@@ -375,6 +377,12 @@ export class Library {
 		return levelOf(values, DISPLAY_GRID, this.raw ? 'raw' : 'compensated');
 	}
 
+	/** Whether a measurement waits for its DF to be picked. With none known it can't line up
+	 *  with other curves, so outside Raw it stays off the graph and out of the EQ until then. */
+	needsDf(item: LibraryItem): boolean {
+		return item.kind === 'curve' && item.measured && item.df === NO_COMPENSATION && item.dfStatus?.kind === 'unknown' && !this.raw;
+	}
+
 	/** Raw draws every curve as it came, with no DF taken off. */
 	private get raw(): boolean {
 		return deviceMode.current === 'raw';
@@ -428,6 +436,7 @@ export class Library {
 
 	/** A file or database curve, or bounds: DF off, smoothed, leveled. */
 	private drawSource(item: CurveItem | BoundsItem): DrawnItem {
+		if (this.needsDf(item)) return { values: NO_VALUES };
 		const dfValues = this.dfOnGrid(item);
 		const added = hasAdjustments(item.adjust) ? adjustmentCurve(item.adjust, DISPLAY_GRID) : null;
 		const prepareValues = (onGrid: number[]) => {
@@ -502,6 +511,7 @@ export class Library {
 			tag,
 		} as LibraryItem;
 		this.items.push(item);
+		if (this.needsDf(item)) this.askDfFor = item.id;
 		this.sync();
 		return this.items[this.items.length - 1];
 	}
@@ -644,9 +654,13 @@ export class Library {
 	}
 
 	/** Hands the EQ's picks to the solver. */
+	private usableForEq(item: LineItem | undefined): LineItem | undefined {
+		return item && !this.needsDf(item) ? item : undefined;
+	}
+
 	sync(): void {
-		const measurement = this.measurement;
-		const goal = this.target;
+		const measurement = this.usableForEq(this.measurement);
+		const goal = this.usableForEq(this.target);
 		const change: Partial<Inputs> = {
 			measurement: measurement ? this.fittedCurveOf(measurement) : null,
 			measurementDf: null,

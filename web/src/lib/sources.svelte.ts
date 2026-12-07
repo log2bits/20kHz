@@ -315,7 +315,7 @@ export class Sources {
 
 	async addMeasurement(product: ProductSummary, info: MeasurementInfo): Promise<void> {
 		const id = databaseEntryId(info.measurement);
-		if (this.library.isAdded(id) || withDf([info]).length === 0) return;
+		if (this.library.isAdded(id)) return;
 		await this.fetching(id, productName(product), async (add) => add(await this.measurementItem(product, info)));
 	}
 

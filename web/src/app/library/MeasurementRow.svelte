@@ -34,7 +34,7 @@
 	const highlighted = $derived(preview.highlighted === info.measurement && preview.shown?.target.key === productKey(product.product) && withDf([info]).length > 0);
 	const status = $derived(dfStatus(info));
 	const drawable = $derived(withDf([info]).length > 0);
-	const addLabel = $derived(drawable ? `Add ${info.measurer}'s ${productName(product)}` : 'No DF, so it can\'t go on the graph');
+	const addLabel = $derived(`Add ${info.measurer}'s ${productName(product)}${drawable ? '' : ". It has no DF, so you'll pick one"}`);
 	const channels = $derived(info.average ? 'Left and right averaged by the source' : [info.left && 'left', info.right && 'right'].filter(Boolean).join(' and ') || 'Not given');
 </script>
 
@@ -56,7 +56,7 @@
 	{#if added}
 		<span></span>
 	{:else}
-		<button class="bare-icon add" disabled={loading || !drawable} aria-label={addLabel} title={addLabel} onclick={() => { preview.dismiss(); sources.addMeasurement(product, info); }}>
+		<button class="bare-icon add" disabled={loading} aria-label={addLabel} title={addLabel} onclick={() => { preview.dismiss(); sources.addMeasurement(product, info); }}>
 			<Icon name="plus" size={14} />
 		</button>
 	{/if}

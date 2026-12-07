@@ -19,7 +19,7 @@
 	const usable = $derived(detail ? withDf(detail.measurement_list).length : 0);
 	const loading = $derived(sources.loading.includes(`average-${product.product}`));
 	const addLabel = $derived(
-		usable > 1 ? `Add the average of ${usable} measurements` : usable === 1 ? `Add ${productName(product)}` : 'No measurement of this has a DF, so none can go on the graph',
+		usable > 1 ? `Add the average of ${usable} measurements` : usable === 1 ? `Add ${productName(product)}` : 'No measurement of this has a DF. Open it to add one and pick its DF',
 	);
 	const shownName = $derived(product.variant ? `${product.model} (${product.variant})` : product.model);
 	const variations = $derived(detail?.variations ?? []);

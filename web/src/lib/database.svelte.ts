@@ -133,8 +133,8 @@ export interface DfStatus {
 	text: string;
 }
 
-/** The measurements that can go on the graph. One with no DF can't line up with the rest,
- *  so outside the raw workspace it stays off it, even in a preview. */
+/** The measurements that can be previewed and averaged. One with no DF can't line up with the
+ *  rest, so it can only be added on its own, and waits there for its DF to be picked. */
 export function withDf(measurements: MeasurementInfo[]): MeasurementInfo[] {
 	return measurements.filter((info) => info.compensation !== 'none');
 }
@@ -158,7 +158,7 @@ export function dfStatus(info: MeasurementInfo): DfStatus {
 		case 'none':
 			return {
 				kind: 'unknown',
-				text: `No DF. None is verified for this curve and the analysis of its shape isn't sure enough to pick one. Without a DF it can't line up with other curves, so it stays off the graph.`,
+				text: `No DF. None is verified for this curve and the analysis of its shape isn't sure enough to pick one. Without a DF it can't line up with other curves, so pick its rig's DF to put it on the graph.`,
 			};
 	}
 }

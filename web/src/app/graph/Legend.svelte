@@ -54,22 +54,35 @@
 		if (!popoverOpen) openId = null;
 	});
 
+	let rowsElement = $state<HTMLElement | null>(null);
+	// A curve added with no DF opens its settings, where the DF is picked.
+	$effect(() => {
+		const id = library.askDfFor;
+		if (!id || !rowsElement) return;
+		const row = rowsElement.querySelector<HTMLElement>(`[data-item="${id}"]`);
+		if (!row) return;
+		library.askDfFor = null;
+		anchor = row;
+		openId = id;
+		popoverOpen = true;
+	});
+
 	const lone = $derived(preview?.curves.curves.length === 1);
 	const highlightedName = $derived(
 		lone || preview?.highlighted == null ? null : (preview.curves.curves.find(({ measurement }) => measurement === preview!.highlighted)?.label ?? null),
 	);
 </script>
 
-<div class="legend" class:dimmed={preview !== null}>
+<div bind:this={rowsElement} class="legend" class:dimmed={preview !== null}>
 	{#each library.items as item (item.id)}
 		{@const inMode = library.inMode(item)}
-		<div class="curve" class:open={item.id === openId} class:out-of-mode={!inMode} title={inMode ? undefined : `Hidden here. It's ${KIND_NOUNS[library.kindOf(item)!]}, so it shows in ${KIND_MODES[library.kindOf(item)!]} and Raw.`}>
+		<div data-item={item.id} class="curve" class:open={item.id === openId} class:out-of-mode={!inMode} title={inMode ? undefined : `Hidden here. It's ${KIND_NOUNS[library.kindOf(item)!]}, so it shows in ${KIND_MODES[library.kindOf(item)!]} and Raw.`}>
 			<button class="swatch" class:off={item.display === 'hidden'} aria-label="{DISPLAY_LABELS[item.display]}. Click for {DISPLAY_LABELS[nextDisplay(item.display)].toLowerCase()}" title="{DISPLAY_LABELS[item.display]}. Click for {DISPLAY_LABELS[nextDisplay(item.display)].toLowerCase()}" onclick={() => library.cycleDisplay(item.id)}>
 				<Swatch color={library.colorOf(item)} dashed={item.dashed || item.id === library.eq.targetId} band={item.kind === 'bounds'} opacity={SWATCH_OPACITY[inMode ? item.display : 'hidden']} />
 			</button>
 			<button class="item" class:off={item.display === 'hidden'} onclick={(event) => toggleSettings(item.id, event)}>
 				<span class="name">{item.name}</span>
-				{#if !inMode}<span class="quiet">{KIND_NOUNS[library.kindOf(item)!]}</span>{/if}
+				{#if !inMode}<span class="quiet">{KIND_NOUNS[library.kindOf(item)!]}</span>{:else if library.needsDf(item)}<span class="quiet">pick a DF</span>{/if}
 			</button>
 			<button class="bare-icon tool" aria-label="Download {item.name} as text" title="Download as .txt" onclick={() => download(item)}><Icon name="download" size={14} /></button>
 			<button class="bare-icon tool" aria-label="Settings for {item.name}" title="Settings" onclick={(event) => toggleSettings(item.id, event)}><Icon name="sliders" size={14} /></button>
