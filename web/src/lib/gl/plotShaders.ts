@@ -118,25 +118,36 @@ export const HAZE_SHADERS = {
 	vertex: `#version 300 es
 in vec2 corner;
 uniform vec4 box;
-uniform vec2 halfCell;
-out vec2 place;
+out vec2 pixel;
 ${TO_CLIP}
 void main() {
-	// Cell centers land on the box's edges, as the curves' first and last points do.
-	place = mix(halfCell, 1.0 - halfCell, corner);
-	gl_Position = clipOf(mix(box.xy, box.zw, corner));
+	pixel = mix(box.xy, box.zw, corner);
+	gl_Position = clipOf(pixel);
 }`,
 	fragment: `#version 300 es
 precision highp float;
-in vec2 place;
+in vec2 pixel;
 uniform sampler2D brightness;
+uniform vec4 box;
+uniform vec2 halfCell;
 uniform vec4 color;
+uniform float cellSize;
+uniform float cellGap;
 out vec4 fragmentColor;
-float noise(vec2 pixel) {
-	return fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));
+float noise(vec2 at) {
+	return fract(52.9829189 * fract(dot(at, vec2(0.06711056, 0.00583715))));
 }
 void main() {
-	float amount = texture(brightness, place).r + (noise(gl_FragCoord.xy) - 0.5) / 255.0;
+	vec2 across = (pixel - box.xy) / (box.zw - box.xy);
+	float amount;
+	if (cellSize > 0.0) {
+		vec2 inside = mod(pixel - box.xy, cellSize);
+		bool inGap = max(inside.x, inside.y) > cellSize - cellGap;
+		amount = inGap ? 0.0 : texture(brightness, across).r;
+	} else {
+		// Cell centers land on the box's edges, as the curves' first and last points do.
+		amount = texture(brightness, mix(halfCell, 1.0 - halfCell, across)).r + (noise(gl_FragCoord.xy) - 0.5) / 255.0;
+	}
 	fragmentColor = color * clamp(amount, 0.0, 1.0);
 }`,
 };

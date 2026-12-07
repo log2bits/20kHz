@@ -6,6 +6,7 @@ import { DISPLAY_GRID, fillGaps, subtract } from '../../lib/curveMath';
 import type { Display, Library } from '../../lib/library.svelte';
 import type { AveragePreview } from '../../lib/averages';
 import { densityOf, type Density } from '../../lib/density';
+import { rangeOf } from '../../lib/spread';
 import type { PreviewBackdrop } from '../library/preview.svelte';
 
 /** A faint curve sits back behind the others, like one that goes into an average. */
@@ -16,6 +17,16 @@ const LINE_WIDTH = 2.6;
 const TARGET_WIDTH = 2.2;
 const PREVIEW_AVERAGE = { color: 'var(--preview)', width: 2.75 };
 const PREVIEW_HAZE = { color: 'var(--preview)', opacity: 0.25 };
+/** Cells have dark gaps between them, so they can be brighter than a smooth haze. */
+const PREVIEW_CELLS = { color: 'var(--preview)', opacity: 0.7 };
+/** The lowest and highest curve around a bounded haze. */
+const PREVIEW_RANGE = { color: 'var(--preview)', width: 1, dashed: true, opacity: 0.6 };
+/** How the haze looks, while it's an experiment: curves counted into square cells, a density
+ *  between lines at the lowest and highest curve, or a smooth density. ?haze=bounded and the
+ *  like in the address picks one. */
+const HAZE_LOOKS = ['cells', 'bounded', 'smooth'] as const;
+const pickedLook = new URLSearchParams(location.search).get('haze');
+const HAZE_LOOK = HAZE_LOOKS.find((look) => look === pickedLook) ?? 'cells';
 /** The graph shows at least this range, and grows in whole steps past it. */
 export const BASE_DOMAIN_DB: [number, number] = [-20, 20];
 const DOMAIN_STEP_DB = 5;
@@ -34,9 +45,11 @@ export interface ShownPreview {
  *  doesn't, since one odd curve, like an in-ear that didn't seal, would stretch it far past
  *  every line. */
 export type SceneBand = Band & { fitsRange: boolean };
+/** A line, and whether the graph's range grows to fit it, which it does unless it says not. */
+export type SceneSeries = Series & { fitsRange?: boolean };
 
 export interface Scene {
-	series: Series[];
+	series: SceneSeries[];
 	bands: SceneBand[];
 	hazes: Haze[];
 }
@@ -88,16 +101,26 @@ function previewScene(
 		return { series: [lone ? line(lone) : { id: 'preview-lone', label: name, values: relative(curves.curves[0]), ...PREVIEW_AVERAGE }], hazes: [] };
 	}
 	const picked = curves.measurements.find(({ measurement }) => measurement === highlighted);
-	return { series: picked ? [line(picked)] : [], hazes: [{ id: 'preview-haze', density: densityAgainst(curves.curves, reference, relative), ...PREVIEW_HAZE }] };
+	const pickedLine = picked ? [line(picked)] : [];
+	if (HAZE_LOOK === 'cells') return { series: pickedLine, hazes: [{ id: 'preview-haze', kind: 'cells', curves: curves.curves.map(relative), ...PREVIEW_CELLS }] };
+	const bounded = HAZE_LOOK === 'bounded';
+	const haze: Haze = { id: 'preview-haze', kind: 'density', density: densityAgainst(curves.curves, reference, relative, bounded), ...PREVIEW_HAZE };
+	if (!bounded) return { series: pickedLine, hazes: [haze] };
+	const range = rangeOf(curves.curves.map(relative));
+	const edges: SceneSeries[] = [
+		{ id: 'preview-highest', label: `${name}, highest`, values: range.upper, ...PREVIEW_RANGE, fitsRange: false },
+		{ id: 'preview-lowest', label: `${name}, lowest`, values: range.lower, ...PREVIEW_RANGE, fitsRange: false },
+	];
+	return { series: [...edges, ...pickedLine], hazes: [haze] };
 }
 
 /** The last density made, since the scene is rebuilt on every change and a brand's takes a
  *  moment. It's kept for the same curves against the same reference. */
 let lastDensity: { curves: number[][]; reference: number[] | null; density: Density } | null = null;
 
-function densityAgainst(curves: number[][], reference: number[] | null, relative: (values: number[]) => number[]): Density {
+function densityAgainst(curves: number[][], reference: number[] | null, relative: (values: number[]) => number[], clipToRange: boolean): Density {
 	if (lastDensity?.curves === curves && lastDensity.reference === reference) return lastDensity.density;
-	lastDensity = { curves, reference, density: densityOf(curves.map(relative)) };
+	lastDensity = { curves, reference, density: densityOf(curves.map(relative), clipToRange) };
 	return lastDensity.density;
 }
 
@@ -109,7 +132,7 @@ export function fittedDomain({ series, bands }: Pick<Scene, 'series' | 'bands'>)
 		low = Math.min(low, Math.floor(value / DOMAIN_STEP_DB) * DOMAIN_STEP_DB);
 		high = Math.max(high, Math.ceil(value / DOMAIN_STEP_DB) * DOMAIN_STEP_DB);
 	};
-	for (const each of series) if (!each.hidden) each.values.forEach(include);
+	for (const each of series) if (!each.hidden && each.fitsRange !== false) each.values.forEach(include);
 	for (const band of bands) if (!band.hidden && band.fitsRange) [...band.upper, ...band.lower].forEach(include);
 	return [low, high];
 }

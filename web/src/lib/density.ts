@@ -2,14 +2,17 @@
 // as a haze. Where curves bunch up it's bright, so a brand with two common sounds shows two
 // bright paths with a dim gap between, rather than one blur in the middle.
 
-/** Brightness from 0 to 255 per cell, straight from the density, so two curves in one place
- *  show twice as bright as one. Screen values already look about even to the eye, so no curve
- *  goes on top. One per cell, a row per level from the top down and a column per
- *  frequency of the curves, covering `highDb` to `lowDb`. */
-export interface Density {
+/** Brightness from 0 to 255 per cell, a row per cell from the top down. Brightness follows how
+ *  many curves pass, so two curves in one place show twice as bright as one. Screen values
+ *  already look about even to the eye, so no curve goes on top. */
+export interface HazeImage {
 	values: Uint8Array;
 	columns: number;
 	rows: number;
+}
+
+/** A haze image with a column per frequency of the curves, covering `highDb` to `lowDb`. */
+export interface Density extends HazeImage {
 	highDb: number;
 	lowDb: number;
 }
@@ -31,7 +34,9 @@ const MAX_ROWS = 2048;
 const COLUMN_NORMALIZATION = 0.5;
 const MAX_BYTE = 255;
 
-export function densityOf(curves: number[][]): Density {
+/** With `clipToRange`, nothing shows above the highest curve or below the lowest at each
+ *  frequency, so lines along those can edge it. */
+export function densityOf(curves: number[][], clipToRange = false): Density {
 	const columns = curves[0].length;
 	const finite = curves.flat().filter(Number.isFinite);
 	const reach = BANDWIDTH_DB * KERNEL_REACH;
@@ -55,6 +60,19 @@ export function densityOf(curves: number[][]): Density {
 		}
 	}
 	blurAcrossFrequency(raw, columns, rows);
+	if (clipToRange) {
+		for (let column = 0; column < columns; column++) {
+			const values = curves.map((curve) => curve[column]).filter(Number.isFinite);
+			const firstInside = Math.ceil((highDb - Math.max(...values)) / rowDb - 0.5);
+			const lastInside = Math.floor((highDb - Math.min(...values)) / rowDb - 0.5);
+			for (let row = 0; row < rows; row++) if (row < firstInside || row > lastInside) raw[row * columns + column] = 0;
+		}
+	}
+	return { values: brightnessOf(raw, columns, rows), columns, rows, highDb, lowDb };
+}
+
+/** Counts or densities per cell, a row at a time, scaled into bytes. */
+export function brightnessOf(raw: Float32Array, columns: number, rows: number): Uint8Array {
 	const columnPeaks = Array.from({ length: columns }, (_, column) => {
 		let peak = 0;
 		for (let row = 0; row < rows; row++) peak = Math.max(peak, raw[row * columns + column]);
@@ -67,7 +85,7 @@ export function densityOf(curves: number[][]): Density {
 		if (scale <= 0) continue;
 		for (let row = 0; row < rows; row++) values[row * columns + column] = Math.round(Math.min(1, raw[row * columns + column] / scale) * MAX_BYTE);
 	}
-	return { values, columns, rows, highDb, lowDb };
+	return values;
 }
 
 function blurAcrossFrequency(raw: Float32Array, columns: number, rows: number): void {

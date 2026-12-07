@@ -3,7 +3,7 @@
 // lines in order, so later lines sit on top.
 
 import { FILL_SHADERS, HAZE_SHADERS, LAYER_SHADERS, LINE_SHADERS } from './plotShaders';
-import type { Density } from '../density';
+import type { HazeImage } from '../density';
 import { compiled, type Program } from './program';
 
 /** Red, green and blue, 0 to 1. */
@@ -28,10 +28,12 @@ export interface PlotBand {
 	 *  for flat color. */
 	hatchWidth: number;
 }
-/** A density drawn as a haze over a box in CSS pixels, its first column at `left` and its
- *  top row at `top`. */
+/** An image of how densely curves pass, over a box in CSS pixels. A smooth one blends
+ *  between cells, whose centers sit on the box's edges. One in square cells fills the box
+ *  with them edge to edge, a gap apart. */
 export interface PlotHaze {
-	density: Density;
+	image: HazeImage;
+	cells: { size: number; gap: number } | null;
 	left: number;
 	top: number;
 	right: number;
@@ -75,8 +77,8 @@ export class PlotRenderer {
 	private readonly lineShape: WebGLVertexArrayObject;
 	private readonly layerShape: WebGLVertexArrayObject;
 	private readonly hazeShape: WebGLVertexArrayObject;
-	/** The last haze's density, uploaded once and kept while it's the same one. */
-	private hazeTexture: { texture: WebGLTexture; density: Density } | null = null;
+	/** The last haze's image, uploaded once and kept while it's the same one. */
+	private hazeTexture: { texture: WebGLTexture; image: HazeImage } | null = null;
 	/** Where a faint line is drawn alone before it's laid over the plot. */
 	private layerTarget: { framebuffer: WebGLFramebuffer; texture: WebGLTexture; width: number; height: number } | null = null;
 
@@ -152,32 +154,35 @@ export class PlotRenderer {
 
 	private drawHaze(scene: PlotScene, haze: PlotHaze): void {
 		const { gl, haze: program } = this;
-		const { density } = haze;
+		const { image, cells } = haze;
 		gl.useProgram(program.program);
 		gl.activeTexture(gl.TEXTURE0);
-		gl.bindTexture(gl.TEXTURE_2D, this.hazeTextureOf(density));
+		gl.bindTexture(gl.TEXTURE_2D, this.hazeTextureOf(image));
+		const filter = cells ? gl.NEAREST : gl.LINEAR;
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
 		gl.uniform1i(program.uniform('brightness'), 0);
 		gl.uniform2f(program.uniform('size'), scene.width, scene.height);
 		gl.uniform4f(program.uniform('box'), haze.left, haze.top, haze.right, haze.bottom);
-		gl.uniform2f(program.uniform('halfCell'), 0.5 / density.columns, 0.5 / density.rows);
+		gl.uniform2f(program.uniform('halfCell'), 0.5 / image.columns, 0.5 / image.rows);
+		gl.uniform1f(program.uniform('cellSize'), cells?.size ?? 0);
+		gl.uniform1f(program.uniform('cellGap'), cells?.gap ?? 0);
 		gl.uniform4f(program.uniform('color'), ...premultiplied(haze.color, haze.opacity));
 		gl.bindVertexArray(this.hazeShape);
 		gl.drawArrays(gl.TRIANGLE_STRIP, 0, QUAD_CORNERS);
 		gl.bindVertexArray(null);
 	}
 
-	private hazeTextureOf(density: Density): WebGLTexture {
+	private hazeTextureOf(image: HazeImage): WebGLTexture {
 		const { gl } = this;
-		if (this.hazeTexture?.density === density) return this.hazeTexture.texture;
+		if (this.hazeTexture?.image === image) return this.hazeTexture.texture;
 		const texture = this.hazeTexture?.texture ?? gl.createTexture();
 		gl.bindTexture(gl.TEXTURE_2D, texture);
 		gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-		gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, density.columns, density.rows, 0, gl.RED, gl.UNSIGNED_BYTE, density.values);
-		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+		gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, image.columns, image.rows, 0, gl.RED, gl.UNSIGNED_BYTE, image.values);
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-		this.hazeTexture = { texture, density };
+		this.hazeTexture = { texture, image };
 		return texture;
 	}
 
