@@ -20,7 +20,8 @@
 	const addLabel = $derived(usable > 1 ? `Add the average of ${usable} measurements` : `Add ${productName(product)}`);
 	const shownName = $derived(product.variant ? `${product.model} (${product.variant})` : product.model);
 	const variations = $derived(detail?.variations ?? []);
-	const variationsLabel = $derived(`${showVariations ? 'Hide' : 'Show'} ${variations.length} ${variations.length === 1 ? 'variation' : 'variations'}`);
+	const variationCount = $derived(variations.reduce((total, variation) => total + variation.measurement_list.length, 0));
+	const variationsLabel = $derived(`${showVariations ? 'Hide' : 'Show'} ${variationCount} ${variationCount === 1 ? 'variation' : 'variations'}`);
 </script>
 
 <div class="product" class:previewing role="listitem" onpointerenter={() => detail && preview.hover(detail)}>
@@ -44,9 +45,8 @@
 		{/if}
 		{#if showVariations}
 			{#each variations as variation (variation.product)}
-				<div class="variation" role="presentation">{variation.variant}</div>
 				{#each variation.measurement_list as info (info.measurement)}
-					<MeasurementRow product={variation} {info} {library} {sources} {preview} />
+					<MeasurementRow product={variation} {info} {library} {sources} {preview} variant={variation.variant} />
 				{/each}
 			{/each}
 		{/if}
@@ -112,15 +112,6 @@
 	}
 	.variations-toggle:hover {
 		color: var(--text-main);
-	}
-	.variation {
-		margin: 0 6px;
-		padding: 6px 0 2px 58px;
-		color: var(--text-quiet);
-		font-size: 12px;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
 	}
 	.product:hover .add {
 		color: var(--text-main);

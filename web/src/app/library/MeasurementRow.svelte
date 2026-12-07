@@ -10,7 +10,14 @@
 	import type { Library } from '../../lib/library.svelte';
 	import type { Preview } from './preview.svelte';
 
-	let { product, info, library, sources, preview }: { product: ProductDetail; info: MeasurementInfo; library: Library; sources: Sources; preview: Preview } = $props();
+	let {
+		product,
+		info,
+		library,
+		sources,
+		preview,
+		variant = '',
+	}: { product: ProductDetail; info: MeasurementInfo; library: Library; sources: Sources; preview: Preview; variant?: string } = $props();
 
 	let infoButton = $state<HTMLButtonElement | null>(null);
 	let showInfo = $state(false);
@@ -26,7 +33,7 @@
 	<span class="lead">
 		{#if added}<Swatch color={library.colorOf(added)} />{:else if highlighted}<Swatch color="var(--preview-picked)" />{/if}
 	</span>
-	<span class="name">{info.measurer || info.site}</span>
+	<span class="name" title={variant ? `${info.measurer || info.site} (${variant})` : undefined}>{info.measurer || info.site}{#if variant}<span class="variant">({variant})</span>{/if}</span>
 	<DfMark {status} />
 	<button bind:this={infoButton} class="bare-icon" class:open={showInfo} aria-label="About this measurement" onclick={() => (showInfo = !showInfo)}><Icon name="info" size={15} /></button>
 	{#if added}
@@ -74,6 +81,10 @@
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
+	}
+	.variant {
+		margin-left: 0.3em;
+		color: var(--text-quiet);
 	}
 	.add {
 		color: var(--text-off);
