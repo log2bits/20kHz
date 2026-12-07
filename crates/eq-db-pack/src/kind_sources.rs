@@ -3,7 +3,6 @@
 
 use eq_db::catalog::Category;
 
-use crate::kind_model::{self, KindShares};
 use crate::kinds::{self, Label};
 
 /// A source's calls on seed models, split by the seed's kind.
@@ -71,10 +70,9 @@ pub struct CalibrationBin {
 	pub share_sum: f64,
 }
 
-pub fn calibration(per_model: impl Iterator<Item = (KindShares, Category)>) -> [CalibrationBin; CALIBRATION_BINS] {
+pub fn calibration(per_model: impl Iterator<Item = (f32, Category)>) -> [CalibrationBin; CALIBRATION_BINS] {
 	let mut bins = [CalibrationBin::default(); CALIBRATION_BINS];
-	for (shares, truth) in per_model {
-		let in_ear = kind_model::in_ear_share(&shares);
+	for (in_ear, truth) in per_model {
 		let bin = ((in_ear * CALIBRATION_BINS as f32) as usize).min(CALIBRATION_BINS - 1);
 		bins[bin].models += 1;
 		bins[bin].in_ears += usize::from(truth == Category::Iem);

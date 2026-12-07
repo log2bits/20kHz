@@ -36,7 +36,8 @@ use rayon::prelude::*;
 
 use crate::compensation::Measured;
 use crate::diffuse_fields;
-use crate::network_fit::{self, Random, Sample};
+use crate::kind_curves;
+use crate::network_fit::{self, ClassSet, Random, Sample};
 
 /// The check splits sites into this many folds and guesses each with networks trained on
 /// the others.
@@ -44,6 +45,13 @@ const FOLDS: usize = 5;
 const SEED: u64 = 0x005e_eddf;
 /// Networks trained from different random starts, whose guesses are averaged.
 const NETWORKS: u64 = 5;
+/// Fewer networks for the check that holds out whole products, which only feeds calibration.
+const PRODUCT_CHECK_NETWORKS: u64 = 2;
+/// Seed curves whose rig isn't known teach only the kind. Together they count this much
+/// against all the curves whose rig is known.
+const KIND_ONLY_SHARE: f32 = 1.0;
+/// The class of an example that only says its kind, which has no one class.
+const NO_SINGLE_CLASS: usize = usize::MAX;
 
 /// One real curve in this many also becomes an already compensated example.
 const COMPENSATED_EVERY: usize = 3;
@@ -106,10 +114,21 @@ pub struct TrainingTarget {
 	pub df: Option<u32>,
 }
 
+/// What's known of a measurement's kind, parallel to the measurements.
+#[derive(Debug, Clone, Copy)]
+pub struct KindInfo {
+	/// Its product family, so the product check can hold a whole product out.
+	pub family: usize,
+	/// Its kind from the checked seed, which lets a seed curve without a DF still teach its kind.
+	pub seed: Option<Category>,
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Source {
-	/// A real measurement, by index.
+	/// A real measurement whose DF is known, by index.
 	Measurement(usize),
+	/// A real measurement whose DF isn't known, teaching only its seed kind, by index.
+	KindOnly(usize),
 	Target,
 	MadeUp,
 }
@@ -118,8 +137,12 @@ struct Example {
 	inputs: Vec<f32>,
 	/// The kind of headphone, for real curves.
 	category: Option<Category>,
+	/// The class reports score it against, or `NO_SINGLE_CLASS`.
 	class: usize,
+	/// The classes training rewards it for.
+	allowed: ClassSet,
 	site: usize,
+	family: Option<usize>,
 	source: Source,
 	weight: f32,
 }
@@ -217,6 +240,17 @@ pub struct Training {
 	/// Per kind of headphone, held out: for each DF taken off, the share of its curves given
 	/// each output, each site counting the same. Rows are DFs in `guesser.outputs` order.
 	pub confusion: Vec<Confusion>,
+	/// Real curves guessed by networks that never saw their site, and by networks that never
+	/// saw their product.
+	pub kind_by_site: Vec<KindHeldOut>,
+	pub kind_by_product: Vec<KindHeldOut>,
+}
+
+/// One real curve's in-ear share from networks that never saw it, before kind calibration.
+#[derive(Debug, Clone, Copy)]
+pub struct KindHeldOut {
+	pub measurement: usize,
+	pub in_ear_share: f32,
 }
 
 pub struct Confusion {
@@ -228,6 +262,7 @@ pub struct Confusion {
 /// One held-out guess.
 struct HeldOut {
 	class: usize,
+	allowed: ClassSet,
 	site: usize,
 	category: Option<Category>,
 	source: Source,
@@ -247,24 +282,37 @@ struct Prepared {
 	examples: Vec<Example>,
 }
 
-/// The measurements with a DF in `measurement_df` and `targets`, as training examples. Each
-/// DF is the one the guesser names for it, so DFs that look the same on a curve share one.
-/// None when fewer than two DFs have measurements.
-fn prepare(measured: &[Measured], measurement_df: &[Option<u32>], df_curves: &[Vec<f32>], targets: &[TrainingTarget]) -> Option<Prepared> {
-	let labeled: Vec<Labeled> = measured
-		.iter()
-		.zip(measurement_df)
-		.enumerate()
-		.filter(|(_, (entry, _))| is_on_grid(entry.curve))
-		.filter_map(|(measurement, (entry, df))| {
+/// The measurements with a DF in `measurement_df` and `targets`, as training examples, plus
+/// seed measurements without one, which teach only their kind. Each DF is the one the guesser
+/// names for it, so DFs that look the same on a curve share one. A measurement outside the seed
+/// keeps its site's kind, since sites file 99.4% of seed models right. None when fewer than two
+/// DFs have measurements.
+fn prepare(
+	measured: &[Measured],
+	measurement_df: &[Option<u32>],
+	kind_info: &[KindInfo],
+	df_curves: &[Vec<f32>],
+	targets: &[TrainingTarget],
+) -> Option<Prepared> {
+	let on_grid = || measured.iter().zip(measurement_df).zip(kind_info).enumerate().filter(|(_, ((entry, _), _))| is_on_grid(entry.curve));
+	let labeled: Vec<Labeled> = on_grid()
+		.filter_map(|(measurement, ((entry, df), info))| {
 			let df = (*df)?;
-			Some(Labeled { measurement, entry, df, class_df: diffuse_fields::guess_class(df) })
+			Some(Labeled { measurement, entry, info, df, class_df: diffuse_fields::guess_class(df) })
 		})
 		.collect();
 	let fields: Vec<Field> = labeled.iter().map(|label| (label.entry.category, label.class_df)).collect::<BTreeSet<Field>>().into_iter().collect();
 	if fields.len() < 2 {
 		return None;
 	}
+	let kind_only: Vec<KindOnly> = on_grid()
+		.filter(|(_, ((_, df), _))| df.is_none())
+		.filter_map(|(measurement, ((entry, _), info))| {
+			let kind = info.seed?;
+			let allowed = ClassSet::of(fields.iter().enumerate().filter(|(_, field)| field.0 == kind).map(|(class, _)| class));
+			(!allowed.is_empty()).then_some(KindOnly { measurement, entry, family: info.family, kind, allowed })
+		})
+		.collect();
 	let outputs: Vec<GuessOutput> = fields
 		.iter()
 		.map(|&(category, df)| GuessOutput::Measurement { df, category })
@@ -274,7 +322,54 @@ fn prepare(measured: &[Measured], measurement_df: &[Option<u32>], df_curves: &[V
 	let classes = Classes { fields };
 	let mut examples = examples(&labeled, targets, &classes, df_curves);
 	set_weights(&mut examples, &classes);
+	let with_rig_total: f32 = examples.iter().filter(|example| matches!(example.source, Source::Measurement(_))).map(|example| example.weight).sum();
+	let mut kind_examples = kind_only_examples(&kind_only);
+	set_kind_only_weights(&mut kind_examples, with_rig_total);
+	// The kind-only curves add to the raw measurements, so the other classes grow with them to
+	// keep their share.
+	for example in examples.iter_mut().filter(|example| !classes.is_measurement(example.class)) {
+		example.weight *= 1.0 + KIND_ONLY_SHARE;
+	}
+	examples.extend(kind_examples);
 	Some(Prepared { classes, outputs, examples })
+}
+
+/// A seed measurement without a DF.
+struct KindOnly<'a> {
+	measurement: usize,
+	entry: &'a Measured<'a>,
+	family: usize,
+	kind: Category,
+	allowed: ClassSet,
+}
+
+fn kind_only_examples(kind_only: &[KindOnly]) -> Vec<Example> {
+	kind_only
+		.iter()
+		.map(|each| Example {
+			inputs: inputs(each.entry.curve),
+			category: Some(each.kind),
+			class: NO_SINGLE_CLASS,
+			allowed: each.allowed,
+			site: each.entry.site,
+			family: Some(each.family),
+			source: Source::KindOnly(each.measurement),
+			weight: 0.0,
+		})
+		.collect()
+}
+
+/// Like the curves with a known rig: each site counts the same, then each kind. Then the whole
+/// group is scaled to `KIND_ONLY_SHARE` of `with_rig_total`.
+fn set_kind_only_weights(examples: &mut [Example], with_rig_total: f32) {
+	let mut site_counts: HashMap<usize, usize> = HashMap::new();
+	examples.iter().for_each(|example| *site_counts.entry(example.site).or_default() += 1);
+	examples.iter_mut().for_each(|example| example.weight = 1.0 / site_counts[&example.site] as f32);
+	let mut kind_totals: HashMap<Category, f32> = HashMap::new();
+	examples.iter().for_each(|example| *kind_totals.entry(example.category.expect("seeded")).or_default() += example.weight);
+	examples.iter_mut().for_each(|example| example.weight /= kind_totals[&example.category.expect("seeded")]);
+	let total: f32 = examples.iter().map(|example| example.weight).sum();
+	examples.iter_mut().for_each(|example| example.weight *= KIND_ONLY_SHARE * with_rig_total / total.max(f32::MIN_POSITIVE));
 }
 
 fn is_on_grid(curve: &[f32]) -> bool {
@@ -284,6 +379,7 @@ fn is_on_grid(curve: &[f32]) -> bool {
 struct Labeled<'a> {
 	measurement: usize,
 	entry: &'a Measured<'a>,
+	info: &'a KindInfo,
 	df: u32,
 	class_df: u32,
 }
@@ -291,14 +387,23 @@ struct Labeled<'a> {
 /// Guesses every example with networks trained on the other folds of sites, calibrated, and
 /// the sharpness that calibrates them.
 fn cross_validate(prepared: &Prepared) -> (Vec<HeldOut>, f32) {
+	let mut held_out = guess_by_fold(prepared, |example| example.site % FOLDS, NETWORKS);
+	let sharpness = fitted_sharpness(held_out.iter(), &prepared.outputs);
+	calibrate(&mut held_out, prepared, sharpness);
+	(held_out, sharpness)
+}
+
+/// Every example guessed by networks trained on the other folds, before calibration.
+fn guess_by_fold(prepared: &Prepared, fold_of: impl Fn(&Example) -> usize + Sync, networks: u64) -> Vec<HeldOut> {
 	let mut held_out: Vec<HeldOut> = Vec::new();
 	for fold in 0..FOLDS {
-		let in_fold = |example: &&Example| example.site % FOLDS == fold;
+		let in_fold = |example: &&Example| fold_of(example) == fold;
 		let training: Vec<&Example> = prepared.examples.iter().filter(|example| !in_fold(example)).collect();
 		let checking: Vec<&Example> = prepared.examples.iter().filter(in_fold).collect();
-		let networks = fit_networks(&training, prepared.classes.count());
+		let networks = fit_networks(&training, prepared.classes.count(), networks);
 		held_out.par_extend(checking.par_iter().map(|example| HeldOut {
 			class: example.class,
+			allowed: example.allowed,
 			site: example.site,
 			category: example.category,
 			source: example.source,
@@ -307,8 +412,11 @@ fn cross_validate(prepared: &Prepared) -> (Vec<HeldOut>, f32) {
 			as_kind: Vec::new(),
 		}));
 	}
-	let sharpness = fitted_sharpness(held_out.iter());
-	for guess in &mut held_out {
+	held_out
+}
+
+fn calibrate(held_out: &mut [HeldOut], prepared: &Prepared, sharpness: f32) {
+	for guess in held_out {
 		guess.probabilities = sharpened(&guess.probabilities, sharpness);
 		guess.as_kind = match (guess.category, guess.source) {
 			(Some(category), Source::Measurement(_)) => only_measurements(&guess.probabilities, &prepared.outputs, category),
@@ -316,7 +424,24 @@ fn cross_validate(prepared: &Prepared) -> (Vec<HeldOut>, f32) {
 			(None, _) => guess.probabilities.clone(),
 		};
 	}
-	(held_out, sharpness)
+}
+
+/// The product check: whole products held out, so a seed product's own curves never taught
+/// the networks its kind. Made-up curves and targets have no product and keep their site's fold.
+fn product_fold(example: &Example) -> usize {
+	example.family.unwrap_or(example.site) % FOLDS
+}
+
+/// Each real curve's in-ear share among the held-out guesses.
+fn kind_held_out(held_out: &[HeldOut], outputs: &[GuessOutput]) -> Vec<KindHeldOut> {
+	held_out
+		.iter()
+		.filter_map(|guess| {
+			let (Source::Measurement(measurement) | Source::KindOnly(measurement)) = guess.source else { return None };
+			let in_ear_share = category_share(&guess.probabilities, outputs, Category::Iem)?;
+			Some(KindHeldOut { measurement, in_ear_share })
+		})
+		.collect()
 }
 
 /// What networks that never saw a measurement's site make of it, for every measurement with a
@@ -332,10 +457,11 @@ pub struct HeldOutGuesses {
 pub fn held_out_guesses(
 	measured: &[Measured],
 	measurement_df: &[Option<u32>],
+	kind_info: &[KindInfo],
 	df_curves: &[Vec<f32>],
 	targets: &[TrainingTarget],
 ) -> Option<HeldOutGuesses> {
-	let prepared = prepare(measured, measurement_df, df_curves, targets)?;
+	let prepared = prepare(measured, measurement_df, kind_info, df_curves, targets)?;
 	let (held_out, _) = cross_validate(&prepared);
 	let mut probabilities = vec![None; measured.len()];
 	let mut real_guesses = Vec::new();
@@ -351,9 +477,22 @@ pub fn held_out_guesses(
 
 /// Learns from the measurements with a DF in `measurement_df` and from `targets`. `df_curves`
 /// are the DFs, as both index them. None when fewer than two DFs have measurements.
-pub fn train(measured: &[Measured], measurement_df: &[Option<u32>], df_curves: &[Vec<f32>], targets: &[TrainingTarget]) -> Option<Training> {
-	let prepared = prepare(measured, measurement_df, df_curves, targets)?;
+pub fn train(
+	measured: &[Measured],
+	measurement_df: &[Option<u32>],
+	kind_info: &[KindInfo],
+	df_curves: &[Vec<f32>],
+	targets: &[TrainingTarget],
+) -> Option<Training> {
+	let prepared = prepare(measured, measurement_df, kind_info, df_curves, targets)?;
 	let (held_out, sharpness) = cross_validate(&prepared);
+	let mut by_product = guess_by_fold(&prepared, product_fold, PRODUCT_CHECK_NETWORKS);
+	calibrate(&mut by_product, &prepared, sharpness);
+	let kind_by_site = kind_held_out(&held_out, &prepared.outputs);
+	let kind_by_product = kind_held_out(&by_product, &prepared.outputs);
+	let family_of: Vec<usize> = kind_info.iter().map(|info| info.family).collect();
+	let seed_of: Vec<Option<Category>> = kind_info.iter().map(|info| info.seed).collect();
+	let kind_calibration = kind_curves::fit_calibration(&kind_curves::per_product(&kind_by_product, &family_of, &seed_of));
 	let Prepared { classes, outputs, examples } = prepared;
 	let from = |wanted: Source| -> Vec<&HeldOut> { held_out.iter().filter(|guess| guess.source == wanted).collect() };
 	let real_guesses: Vec<&HeldOut> = held_out.iter().filter(|guess| matches!(guess.source, Source::Measurement(_))).collect();
@@ -409,9 +548,9 @@ pub fn train(measured: &[Measured], measurement_df: &[Option<u32>], df_curves: &
 	let measurement_kind_right = site_share(&real_guesses, kind_right);
 	let target_kind_right = site_share(&raw_target_guesses, kind_right);
 	let all: Vec<&Example> = examples.iter().collect();
-	let networks = fit_networks(&all, classes.count());
+	let networks = fit_networks(&all, classes.count(), NETWORKS);
 	Some(Training {
-		guesser: DfGuesser { outputs, networks, sharpness },
+		guesser: DfGuesser { outputs, networks, sharpness, kind_calibration },
 		examples: examples.len(),
 		held_out_accuracy: site_accuracy(&real_guesses, |guess| highest(&guess.as_kind)),
 		kind_blind_accuracy: site_accuracy(&real_guesses, |guess| highest(&guess.probabilities)),
@@ -434,6 +573,8 @@ pub fn train(measured: &[Measured], measurement_df: &[Option<u32>], df_curves: &
 		sites_right,
 		sites_missed,
 		confusion,
+		kind_by_site,
+		kind_by_product,
 	})
 }
 
@@ -446,21 +587,25 @@ fn examples(labeled: &[Labeled], targets: &[TrainingTarget], classes: &Classes, 
 	let (compensated_block, target_block, made_up_block) = (site_block, 2 * site_block, 3 * site_block);
 	let mut random = Random(SEED ^ 0xfab1_ca7e);
 	let mut examples = Vec::new();
-	let real = |curve: &[f32], category: Category, class: usize, site: usize, source: Source| Example {
+	let real = |curve: &[f32], category: Category, class: usize, site: usize, family: Option<usize>, source: Source| Example {
 		inputs: inputs(curve),
 		category: Some(category),
 		class,
+		allowed: ClassSet::one(class),
 		site,
+		family,
 		source,
 		weight: 0.0,
 	};
 
 	for (index, label) in labeled.iter().enumerate() {
 		let entry = label.entry;
-		examples.push(real(entry.curve, entry.category, class_of[&(entry.category, label.class_df)], entry.site, Source::Measurement(label.measurement)));
+		let family = Some(label.info.family);
+		let class = class_of[&(entry.category, label.class_df)];
+		examples.push(real(entry.curve, entry.category, class, entry.site, family, Source::Measurement(label.measurement)));
 		if index % COMPENSATED_EVERY == 0 {
 			let curve = compensated(entry.curve, &df_curves[label.df as usize], &mut random);
-			examples.push(real(&curve, entry.category, classes.compensated_measurement(), entry.site + compensated_block, Source::MadeUp));
+			examples.push(real(&curve, entry.category, classes.compensated_measurement(), entry.site + compensated_block, family, Source::MadeUp));
 		}
 	}
 
@@ -469,11 +614,11 @@ fn examples(labeled: &[Labeled], targets: &[TrainingTarget], classes: &Classes, 
 		match target.df {
 			Some(df) => {
 				let Some(&field) = class_of.get(&(target.category, diffuse_fields::guess_class(df))) else { continue };
-				examples.push(real(&target.curve, target.category, classes.target(field), site, Source::Target));
+				examples.push(real(&target.curve, target.category, classes.target(field), site, None, Source::Target));
 				let without_df: Vec<f32> = target.curve.iter().zip(&df_curves[df as usize]).map(|(value, field)| value - field).collect();
-				examples.push(real(&without_df, target.category, classes.compensated_target(), site, Source::MadeUp));
+				examples.push(real(&without_df, target.category, classes.compensated_target(), site, None, Source::MadeUp));
 			}
-			None => examples.push(real(&target.curve, target.category, classes.compensated_target(), site, Source::Target)),
+			None => examples.push(real(&target.curve, target.category, classes.compensated_target(), site, None, Source::Target)),
 		}
 	}
 
@@ -483,7 +628,9 @@ fn examples(labeled: &[Labeled], targets: &[TrainingTarget], classes: &Classes, 
 			inputs: inputs(&curve),
 			category: None,
 			class,
+			allowed: ClassSet::one(class),
 			site: made_up_block + made_up_count / MADE_UP_PER_SITE,
+			family: None,
 			source: Source::MadeUp,
 			weight: 0.0,
 		});
@@ -651,18 +798,27 @@ fn unknown_curve(real: &[f32], random: &mut Random) -> Vec<f32> {
 	}
 }
 
-fn fit_networks(examples: &[&Example], classes: usize) -> Vec<Network> {
-	(0..NETWORKS).map(|seed| fit(examples, classes, SEED + seed)).collect()
+fn fit_networks(examples: &[&Example], classes: usize, count: u64) -> Vec<Network> {
+	(0..count).map(|seed| fit(examples, classes, SEED + seed)).collect()
 }
 
-/// The sharpness that makes held-out guesses likeliest, weighting them as in training.
-fn fitted_sharpness<'a>(guesses: impl Iterator<Item = &'a HeldOut> + Clone) -> f32 {
+/// The sharpness that makes held-out guesses likeliest as they're used, weighting them as in
+/// training: a real measurement among its kind's outputs, since that's how its DF is guessed,
+/// and anything else over its allowed classes. Kind has its own calibration.
+fn fitted_sharpness<'a>(guesses: impl Iterator<Item = &'a HeldOut> + Clone, outputs: &[GuessOutput]) -> f32 {
 	let (from, to) = SHARPNESS_RANGE;
 	let steps = ((to - from) / SHARPNESS_STEP).round() as usize;
 	let loss = |sharpness: f32| -> f64 {
 		guesses
 			.clone()
-			.map(|guess| -(guess.weight as f64) * (sharpened(&guess.probabilities, sharpness)[guess.class] as f64).max(1e-9).ln())
+			.map(|guess| {
+				let sharper = sharpened(&guess.probabilities, sharpness);
+				let likelihood = match (guess.source, guess.category) {
+					(Source::Measurement(_), Some(category)) => only_measurements(&sharper, outputs, category)[guess.class],
+					_ => sharper.iter().enumerate().filter(|(class, _)| guess.allowed.contains(*class)).map(|(_, probability)| probability).sum(),
+				};
+				-(guess.weight as f64) * (likelihood as f64).max(1e-9).ln()
+			})
 			.sum()
 	};
 	(0..=steps).map(|step| from + step as f32 * SHARPNESS_STEP).min_by(|&a, &b| loss(a).total_cmp(&loss(b))).unwrap_or(1.0)
@@ -802,7 +958,7 @@ pub fn flag_sites(
 }
 
 fn fit(examples: &[&Example], classes: usize, seed: u64) -> Network {
-	let samples: Vec<Sample> = examples.iter().map(|example| Sample { inputs: &example.inputs, class: example.class, weight: example.weight }).collect();
+	let samples: Vec<Sample> = examples.iter().map(|example| Sample { inputs: &example.inputs, allowed: example.allowed, weight: example.weight }).collect();
 	network_fit::fit(&samples, classes, seed)
 }
 
@@ -859,7 +1015,9 @@ mod tests {
 			inputs: inputs(&rig_curve(if class == 0 { 4000.0 } else { 8000.0 }, random)),
 			category: Some(Category::Iem),
 			class,
+			allowed: ClassSet::one(class),
 			site: class,
+			family: None,
 			source: Source::MadeUp,
 			weight: 1.0,
 		};
@@ -872,6 +1030,7 @@ mod tests {
 			],
 			networks: vec![network],
 			sharpness: 1.0,
+			kind_calibration: Default::default(),
 		};
 		let checks: Vec<Example> = (0..100).map(|index| example(index % 2, &mut random)).collect();
 		let right = checks.iter().filter(|check| highest(&average_probabilities(&guesser.networks, &check.inputs)) == check.class).count();
@@ -903,6 +1062,7 @@ mod tests {
 		let guesses: Vec<HeldOut> = (0..100)
 			.map(|index| HeldOut {
 				class: usize::from(index % 10 >= 7),
+				allowed: ClassSet::one(usize::from(index % 10 >= 7)),
 				site: 0,
 				category: None,
 				source: Source::MadeUp,
@@ -911,7 +1071,8 @@ mod tests {
 				as_kind: Vec::new(),
 			})
 			.collect();
-		let sharpness = fitted_sharpness(guesses.iter());
+		let outputs = [GuessOutput::Unknown, GuessOutput::CompensatedTarget];
+		let sharpness = fitted_sharpness(guesses.iter(), &outputs);
 		let said = sharpened(&[0.9, 0.1], sharpness)[0];
 		assert!((said - 0.7).abs() < 0.05, "sharpness {sharpness} says {said}");
 	}

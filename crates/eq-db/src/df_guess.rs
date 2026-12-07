@@ -31,6 +31,46 @@ pub struct DfGuesser {
 	/// The averaged probabilities are raised to this power and renormalized, which makes them
 	/// match how often guesses at each level were right on sites held out.
 	pub sharpness: f32,
+	/// Turns the in-ear share of the sharpened outputs into a calibrated chance.
+	#[serde(default)]
+	pub kind_calibration: KindCalibration,
+}
+
+/// A logistic correction fitted on products the networks never saw: the chance of an in-ear
+/// is the logistic of `scale` times the share's log-odds plus `offset`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct KindCalibration {
+	pub scale: f32,
+	pub offset: f32,
+}
+
+impl Default for KindCalibration {
+	fn default() -> KindCalibration {
+		KindCalibration { scale: 1.0, offset: 0.0 }
+	}
+}
+
+/// Shares are kept this far from 0 and 1 before taking log-odds.
+const SHARE_CLAMP: f32 = 1e-4;
+
+pub fn log_odds(probability: f32) -> f32 {
+	let clamped = probability.clamp(SHARE_CLAMP, 1.0 - SHARE_CLAMP);
+	(clamped / (1.0 - clamped)).ln()
+}
+
+pub fn logistic(log_odds: f32) -> f32 {
+	1.0 / (1.0 + (-log_odds).exp())
+}
+
+impl KindCalibration {
+	/// The calibrated log-odds of an in-ear from the networks' in-ear share.
+	pub fn log_odds(&self, in_ear_share: f32) -> f32 {
+		self.scale * log_odds(in_ear_share) + self.offset
+	}
+
+	pub fn in_ear_chance(&self, in_ear_share: f32) -> f32 {
+		logistic(self.log_odds(in_ear_share))
+	}
 }
 
 /// What a curve looks like. DFs are indexes into the catalog's `diffuse_fields`.
@@ -187,6 +227,12 @@ impl DfGuesser {
 	/// Calibrated probabilities of each output for a curve on the grid.
 	pub fn probabilities(&self, curve: &[f32]) -> Vec<f32> {
 		sharpened(&average_probabilities(&self.networks, &inputs(curve)), self.sharpness)
+	}
+
+	/// The calibrated chance that a curve is from an in-ear, or None when it looks like neither
+	/// kind's measurement or target.
+	pub fn in_ear_chance(&self, curve: &[f32]) -> Option<f32> {
+		category_share(&self.probabilities(curve), &self.outputs, Category::Iem).map(|share| self.kind_calibration.in_ear_chance(share))
 	}
 
 	/// The same for a curve known to be from this kind of headphone.

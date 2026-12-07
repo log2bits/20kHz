@@ -16,11 +16,35 @@ const ADAM_EPSILON: f32 = 1e-8;
 /// Significant digits kept in each stored weight.
 const STORED_DIGITS: i32 = 4;
 
-/// One training curve's inputs, the class it belongs to and how much it counts.
+/// One training curve's inputs, the classes it may belong to and how much it counts. With
+/// more than one class allowed, the network is rewarded for their total probability and left
+/// to split it however the curve suggests.
 pub struct Sample<'a> {
 	pub inputs: &'a [f32],
-	pub class: usize,
+	pub allowed: ClassSet,
 	pub weight: f32,
+}
+
+/// A set of classes, one bit each.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ClassSet(u64);
+
+impl ClassSet {
+	pub fn one(class: usize) -> ClassSet {
+		ClassSet(1 << class)
+	}
+
+	pub fn of(classes: impl IntoIterator<Item = usize>) -> ClassSet {
+		ClassSet(classes.into_iter().fold(0, |bits, class| bits | 1 << class))
+	}
+
+	pub fn contains(self, class: usize) -> bool {
+		self.0 >> class & 1 == 1
+	}
+
+	pub fn is_empty(self) -> bool {
+		self.0 == 0
+	}
 }
 
 pub fn fit(samples: &[Sample], classes: usize, seed: u64) -> Network {
@@ -77,28 +101,36 @@ fn standardization(samples: &[Sample], size: usize) -> (Vec<f32>, Vec<f32>) {
 	(mean, scale)
 }
 
+/// Examples per parallel piece of a batch's gradient.
+const GRADIENT_CHUNK: usize = 64;
+
 /// The gradient of the weighted cross entropy over a batch, plus weight decay, in the order
 /// `parameters` lists them.
 fn batch_gradient(guesser: &Network, batch: &[usize], samples: &[Sample], standardized: &[Vec<f32>]) -> Vec<Vec<f32>> {
 	let zero = || parameters(guesser).iter().map(|values| vec![0.0; values.len()]).collect::<Vec<Vec<f32>>>();
 	let total_weight: f32 = batch.iter().map(|&index| samples[index].weight).sum();
-	let mut gradient = batch
-		.par_iter()
-		.fold(zero, |mut sums, &index| {
-			add_example_gradient(guesser, &standardized[index], samples[index].class, samples[index].weight / total_weight, &mut sums);
+	// Fixed chunks summed in order, so the same data always trains the same networks.
+	let chunk_sums: Vec<Vec<Vec<f32>>> = batch
+		.par_chunks(GRADIENT_CHUNK)
+		.map(|chunk| {
+			let mut sums = zero();
+			for &index in chunk {
+				add_example_gradient(guesser, &standardized[index], samples[index].allowed, samples[index].weight / total_weight, &mut sums);
+			}
 			sums
 		})
-		.reduce(zero, |mut a, b| {
-			a.iter_mut().zip(b).for_each(|(a, b)| a.iter_mut().zip(b).for_each(|(a, b)| *a += b));
-			a
-		});
+		.collect();
+	let mut gradient = chunk_sums.into_iter().fold(zero(), |mut a, b| {
+		a.iter_mut().zip(b).for_each(|(a, b)| a.iter_mut().zip(b).for_each(|(a, b)| *a += b));
+		a
+	});
 	for (sums, weights) in [(0, &guesser.hidden_weights), (2, &guesser.output_weights)] {
 		gradient[sums].iter_mut().zip(weights).for_each(|(slope, weight)| *slope += WEIGHT_DECAY * weight);
 	}
 	gradient
 }
 
-fn add_example_gradient(guesser: &Network, input: &[f32], class: usize, weight: f32, sums: &mut [Vec<f32>]) {
+fn add_example_gradient(guesser: &Network, input: &[f32], allowed: ClassSet, weight: f32, sums: &mut [Vec<f32>]) {
 	let hidden: Vec<f32> = guesser
 		.hidden_weights
 		.chunks(input.len())
@@ -111,10 +143,16 @@ fn add_example_gradient(guesser: &Network, input: &[f32], class: usize, weight: 
 		.zip(&guesser.output_bias)
 		.map(|(row, bias)| row.iter().zip(&hidden).map(|(a, b)| a * b).sum::<f32>() + bias)
 		.collect();
-	let output_slopes: Vec<f32> = softmax(&scores)
+	let probabilities = softmax(&scores);
+	let allowed_total: f32 = probabilities.iter().enumerate().filter(|(index, _)| allowed.contains(*index)).map(|(_, probability)| probability).sum();
+	// The gradient of -ln(allowed_total): each allowed class is pulled toward its share of it.
+	let output_slopes: Vec<f32> = probabilities
 		.iter()
 		.enumerate()
-		.map(|(index, probability)| weight * (probability - if index == class { 1.0 } else { 0.0 }))
+		.map(|(index, &probability)| {
+			let wanted = if allowed.contains(index) { probability / allowed_total.max(f32::MIN_POSITIVE) } else { 0.0 };
+			weight * (probability - wanted)
+		})
 		.collect();
 	let mut hidden_slopes = [0.0; HIDDEN];
 	for (output, slope) in output_slopes.iter().enumerate() {
@@ -195,5 +233,38 @@ impl Random {
 		for index in (1..values.len()).rev() {
 			values.swap(index, (self.next() % (index as u64 + 1)) as usize);
 		}
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use eq_db::df_guess::input_count;
+
+	/// Class 0 and 1 curves differ in their first input. Curves allowed either 0 or 2 also look
+	/// like class 0, so with partial labels the network should still learn 0 for them and leave
+	/// 2 unused.
+	#[test]
+	fn a_partial_label_is_split_by_what_the_curve_looks_like() {
+		let mut random = Random(5);
+		let rows: Vec<(Vec<f32>, ClassSet)> = (0..600)
+			.map(|index| {
+				let class = index % 3;
+				let level = if class == 1 { 2.0 } else { -2.0 };
+				let inputs = (0..input_count()).map(|position| if position == 0 { level } else { 0.0 } + 0.3 * random.normal()).collect();
+				let allowed = match class {
+					0 => ClassSet::one(0),
+					1 => ClassSet::one(1),
+					_ => ClassSet::of([0, 2]),
+				};
+				(inputs, allowed)
+			})
+			.collect();
+		let samples: Vec<Sample> = rows.iter().map(|(inputs, allowed)| Sample { inputs, allowed: *allowed, weight: 1.0 }).collect();
+		let network = fit(&samples, 3, 9);
+		let mut probe = vec![0.0; input_count()];
+		probe[0] = -2.0;
+		let probabilities = network.probabilities_for(&probe);
+		assert!(probabilities[0] > 0.8, "{probabilities:?}");
 	}
 }

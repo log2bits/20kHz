@@ -8,8 +8,6 @@ use std::path::Path;
 use eq_db::catalog::Category;
 use serde::Deserialize;
 
-use crate::kind_model::{self, KindShares};
-
 /// Model keys, as `brand/model`, whose kind was checked by hand.
 #[derive(Debug, Default, Deserialize)]
 pub struct Corrections {
@@ -80,42 +78,13 @@ pub fn vote(labels: &[Label], model_keys: &[String], corrections: &Corrections) 
 	Votes { models, unused_corrections }
 }
 
-/// The share the kind model needs to count as sure whether a model is an in-ear. Sure guesses
-/// that disagree with the sites go in the review list, but don't change the kind: on the first
-/// try, sure overrules were mostly wrong on consumer headphones the seed barely covers.
-pub const MODEL_SURE_SHARE: f32 = 0.95;
-
-/// A model whose sites the kind model is sure are wrong, for review.
-pub struct Doubted {
-	pub model: usize,
-	pub from: Category,
-	pub to: Category,
-	pub share: f32,
-}
-
-/// Seeded models take their checked kind, and hand corrections stay as they are. The kind model
-/// never decides a kind. Earbuds and IEMs on a 5128 measure much like headphones, so its
-/// headphone calls on models no site files were mostly wrong. Returns the models whose sites
-/// it's sure are wrong, for review. `shares` are the kind model's, per model.
-pub fn settle_with_checks(votes: &mut Votes, seed: &[Option<Category>], shares: &[Option<KindShares>]) -> Vec<Doubted> {
-	let mut doubted = Vec::new();
-	for (index, model) in votes.models.iter_mut().enumerate() {
-		if model.settled == Settled::Corrected {
-			continue;
-		}
-		if let Some(kind) = seed[index] {
+/// Seeded models take their checked kind, and hand corrections stay as they are.
+pub fn apply_seed(votes: &mut Votes, seed: &[Option<Category>]) {
+	for (model, seed_kind) in votes.models.iter_mut().zip(seed) {
+		if let (Some(kind), false) = (*seed_kind, model.settled == Settled::Corrected) {
 			*model = ModelKind { kind, settled: Settled::Seeded };
-			continue;
-		}
-		let Some(shares) = shares[index] else { continue };
-		let in_ear = kind_model::in_ear_share(&shares);
-		let share = in_ear.max(1.0 - in_ear);
-		let kind = if in_ear >= 0.5 { Category::Iem } else { Category::Headphones };
-		if model.settled != Settled::Unlabeled && share >= MODEL_SURE_SHARE && model.kind != kind {
-			doubted.push(Doubted { model: index, from: model.kind, to: kind, share });
 		}
 	}
-	doubted
 }
 
 /// The kind most sites file it as, with its curves' count breaking a tie.

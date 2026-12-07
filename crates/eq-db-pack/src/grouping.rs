@@ -11,9 +11,9 @@ use serde::Deserialize;
 
 use crate::brand_names;
 use crate::compensation::{self, Measured};
-use crate::df_training::{self, Training};
+use crate::df_training::{self, KindInfo, Training};
 use crate::diffuse_fields;
-use crate::kind_model;
+use crate::kind_curves;
 use crate::kind_seed;
 use crate::kind_sources;
 use crate::kinds;
@@ -67,6 +67,10 @@ pub struct Grouped {
 	/// Each family's kind and how it was settled, by family.
 	pub kind_votes: kinds::Votes,
 	pub kind_check: KindCheck,
+	/// Per measurement, the kind its site files it as, when it says.
+	pub filed_kinds: Vec<Option<Category>>,
+	/// The curve guesser's mean held-out in-ear share per seed product.
+	pub guesser_kinds: GuesserKinds,
 	/// The DF guesser, learned from sites that state their rig. None when too few DFs had
 	/// measurements to learn from.
 	pub training: Option<Training>,
@@ -108,13 +112,19 @@ pub struct Grouped {
 	pub conversions: Vec<Conversion>,
 }
 
-/// How the kind model did on the seed, and where it doubts the sites.
+/// What the curve guesser's kind outputs make of curves it never saw.
+#[derive(Default)]
+pub struct GuesserKinds {
+	/// Per seed product: its family, the mean held-out in-ear share, and its kind.
+	pub by_site: Vec<(usize, f32, Category)>,
+	pub by_product: Vec<(usize, f32, Category)>,
+	/// Per family, the calibrated chance its curves are in-ears, held out by product. None
+	/// for a family without curves the guesser could read.
+	pub in_ear_chance: Vec<Option<f32>>,
+}
+
+/// Where the seed, the hand corrections and the sites disagree.
 pub struct KindCheck {
-	pub report: Option<kind_model::Report>,
-	/// Models whose sites the kind model is sure are wrong, for review.
-	pub sites_doubted: Vec<kinds::Doubted>,
-	/// Each family's mean shares from the kind model.
-	pub kind_shares: Vec<Option<kind_model::KindShares>>,
 	/// Families whose hand correction disagrees with the seed.
 	pub seed_conflicts: Vec<usize>,
 	/// Seeded families the sites' vote puts down as the other kind, with that vote.
@@ -268,16 +278,8 @@ pub fn group(
 		measurements.url.push(record.url.clone());
 	}
 	let mut kind_votes = kinds::vote(&kind_labels, &family_keys, kind_corrections);
+	let filed_kinds: Vec<Option<Category>> = kind_labels.iter().map(|label| label.kind).collect();
 	let seed_kinds = kind_seed.kinds(&family_keys);
-	let kind_curves: Vec<kind_model::Curve> = entries
-		.iter()
-		.zip(&kind_labels)
-		.map(|(entry, label)| kind_model::Curve { model: label.model, site: label.site, curve: &entry.average })
-		.collect();
-	let kind_training = kind_model::train(&kind_curves, &seed_kinds);
-	let kind_shares = kind_training
-		.as_ref()
-		.map_or_else(|| vec![None; family_keys.len()], |trained| kind_model::model_shares(trained, &kind_curves, family_keys.len()));
 	let seed_conflicts: Vec<usize> = (0..family_keys.len())
 		.filter(|&index| kind_votes.models[index].settled == kinds::Settled::Corrected)
 		.filter(|&index| seed_kinds[index].is_some_and(|kind| kind != kind_votes.models[index].kind))
@@ -287,11 +289,8 @@ pub fn group(
 		.filter(|&index| seed_kinds[index].is_some_and(|kind| kind != kind_votes.models[index].kind))
 		.map(|index| (index, kind_votes.models[index]))
 		.collect();
-	let sites_doubted = kinds::settle_with_checks(&mut kind_votes, &seed_kinds, &kind_shares);
+	kinds::apply_seed(&mut kind_votes, &seed_kinds);
 	let kind_check = KindCheck {
-		report: kind_training.map(|trained| trained.report),
-		sites_doubted,
-		kind_shares,
 		seed_conflicts,
 		sites_against_seed,
 		site_tallies: kind_sources::site_tallies(&kind_labels, &seed_kinds, catalog_sites.len()),
@@ -355,7 +354,15 @@ pub fn group(
 		&stated_with,
 		&site_verified_df,
 	);
-	let held_out = df_training::held_out_guesses(&measured, &stated_df, &fields.curves, &training_targets);
+	let kind_info: Vec<KindInfo> = measurements
+		.product
+		.iter()
+		.map(|&product| {
+			let family = products[product as usize].family as usize;
+			KindInfo { family, seed: seed_kinds[family] }
+		})
+		.collect();
+	let held_out = df_training::held_out_guesses(&measured, &stated_df, &kind_info, &fields.curves, &training_targets);
 	let trust = held_out
 		.as_ref()
 		.map(|held_out| label_trust::check(&measured, &measurements.product, &order, &stated_df, &fields.curves, held_out, &rig_named_site_wide));
@@ -365,7 +372,18 @@ pub fn group(
 			*df = None;
 		}
 	}
-	let training = df_training::train(&measured, &training_df, &fields.curves, &training_targets);
+	let training = df_training::train(&measured, &training_df, &kind_info, &fields.curves, &training_targets);
+	let mut guesser_kinds = GuesserKinds::default();
+	if let Some(training) = &training {
+		let family_of: Vec<usize> = kind_info.iter().map(|info| info.family).collect();
+		let seed_of: Vec<Option<Category>> = kind_info.iter().map(|info| info.seed).collect();
+		guesser_kinds.by_site = kind_curves::per_product(&training.kind_by_site, &family_of, &seed_of);
+		guesser_kinds.by_product = kind_curves::per_product(&training.kind_by_product, &family_of, &seed_of);
+		guesser_kinds.in_ear_chance = kind_curves::mean_by_family(&training.kind_by_product, &family_of, family_keys.len())
+			.into_iter()
+			.map(|share| share.map(|share| training.guesser.kind_calibration.in_ear_chance(share)))
+			.collect();
+	}
 	let mut flagged_sites = Vec::new();
 	let mut guess_sureness = vec![0u8; measured.len()];
 	let mut run_fallbacks = 0;
@@ -485,6 +503,8 @@ pub fn group(
 		name_changes,
 		kind_votes,
 		kind_check,
+		filed_kinds,
+		guesser_kinds,
 		catalog,
 		curves: blob_curves,
 		shapes,

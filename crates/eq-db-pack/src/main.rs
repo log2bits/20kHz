@@ -7,7 +7,8 @@ mod compensation;
 mod df_training;
 mod diffuse_fields;
 mod grouping;
-mod kind_model;
+mod kind_curves;
+mod kind_report;
 mod kind_seed;
 mod kind_sources;
 mod kinds;
@@ -210,7 +211,8 @@ fn run() -> Result<(), String> {
 	print_kind_checks(&grouped);
 	print_name_changes(&grouped.name_changes);
 	print_kind_votes(&grouped);
-	print_kind_model(&grouped);
+	kind_report::print_kind_check(&grouped);
+	kind_report::print_guesser_kinds(&grouped);
 	if let Some(training) = grouped.training.take() {
 		let df_count = training.guesser.outputs.iter().filter(|output| matches!(output, GuessOutput::Measurement { .. })).count();
 		eprintln!(
@@ -455,104 +457,6 @@ fn print_kind_votes(grouped: &grouping::Grouped) {
 	eprintln!("  Filed by no site, so taken for in-ears: {}", unlabeled.join(", "));
 	if !votes.unused_corrections.is_empty() {
 		eprintln!("  Kind corrections for models the pack never saw: {}", votes.unused_corrections.join(", "));
-	}
-}
-
-/// Models the kind model leans against, below its sure share, listed most doubtful first.
-const KIND_REVIEW_LISTED: usize = 60;
-const PERCENT: f64 = 100.0;
-
-/// How the kind model did on seed sites it never saw, which seed labels it doubts, and where it
-/// doubts the sites.
-fn print_kind_model(grouped: &grouping::Grouped) {
-	let check = &grouped.kind_check;
-	let name = |model: usize| format!("{} ({})", grouped.family_names[model], grouped.family_keys[model]);
-	let Some(report) = &check.report else {
-		eprintln!("Kind model: the seed needs both kinds to train");
-		return;
-	};
-	let kinds = kind_model::KINDS.map(|kind| format!("{kind:?}"));
-	eprintln!(
-		"Kind model: seeded with {:?} models of {kinds:?} ({:?} curves). On sites it never saw it puts {:?}% of models down right ({:?}% of curves). Of {} seed models it was at least {:.0}% sure were in-ears or not, it got {:.1}% right.",
-		report.seed_models,
-		report.seed_curves,
-		report.models_right.map(|share| (share * PERCENT).round()),
-		report.curves_right.map(|share| (share * PERCENT).round()),
-		report.sure_models,
-		kinds::MODEL_SURE_SHARE * 100.0,
-		report.sure_right * PERCENT,
-	);
-	eprintln!("  Seed models it doubts, below {:.0}% for their checked kind:", kind_model::SEED_DOUBT_SHARE * 100.0);
-	for &(model, share) in &report.doubted {
-		eprintln!("    {}: {:.0}%", name(model), share * 100.0);
-	}
-	for &model in &check.seed_conflicts {
-		eprintln!("  Hand correction disagrees with the seed: {}", name(model));
-	}
-	eprintln!("  Seed models the sites file as the other kind, {}:", check.sites_against_seed.len());
-	for (model, vote) in &check.sites_against_seed {
-		eprintln!("    {}: sites say {:?}, {:?}", name(*model), vote.kind, vote.settled);
-	}
-	print_source_checks(grouped);
-	if !check.unused_seed_rules.is_empty() {
-		eprintln!("  Seed rules matching no model: {}", check.unused_seed_rules.join(", "));
-	}
-	eprintln!("  Sure the sites are wrong on {} models, kept for review:", check.sites_doubted.len());
-	for doubted in &check.sites_doubted {
-		eprintln!("    {}: filed {:?}, looks {:?}, {:.0}% sure", name(doubted.model), doubted.from, doubted.to, doubted.share * 100.0);
-	}
-	let mut leaning: Vec<(usize, f32)> = (0..grouped.kind_votes.models.len())
-		.filter_map(|model| {
-			let in_ear_share = kind_model::in_ear_share(&check.kind_shares[model]?);
-			let kind = grouped.kind_votes.models[model];
-			let own_share = if kind.kind == Category::Iem { in_ear_share } else { 1.0 - in_ear_share };
-			(own_share < 0.5 && !matches!(kind.settled, kinds::Settled::Corrected | kinds::Settled::Seeded)).then_some((model, own_share))
-		})
-		.collect();
-	leaning.sort_by(|a, b| a.1.total_cmp(&b.1));
-	eprintln!("  {} models the kind model leans against without being sure, for review:", leaning.len());
-	for &(model, own_share) in leaning.iter().take(KIND_REVIEW_LISTED) {
-		eprintln!("    {} filed {:?}: {:.0}% that", name(model), grouped.kind_votes.models[model].kind, own_share * 100.0);
-	}
-}
-
-/// Sites with fewer seed models than this aren't listed one by one.
-const SOURCE_CHECK_MIN_MODELS: usize = 20;
-
-/// How often the sites and the kind model call seed models right.
-fn print_source_checks(grouped: &grouping::Grouped) {
-	let check = &grouped.kind_check;
-	let mut all_sites = kind_sources::Tally::default();
-	check.site_tallies.iter().for_each(|tally| all_sites.merge(tally));
-	let line = |tally: &kind_sources::Tally| {
-		format!(
-			"{} of {} right ({:.1}%): in-ears {} of {}, headphones {} of {}",
-			tally.right(),
-			tally.total(),
-			tally.right() as f64 * PERCENT / tally.total().max(1) as f64,
-			tally.in_ears_called_in_ear,
-			tally.in_ears,
-			tally.headphones_called_headphones,
-			tally.headphones
-		)
-	};
-	eprintln!("  Site votes on seed models, every site: {}", line(&all_sites));
-	let mut listed: Vec<(usize, &kind_sources::Tally)> = check.site_tallies.iter().enumerate().filter(|(_, tally)| tally.total() >= SOURCE_CHECK_MIN_MODELS).collect();
-	listed.sort_by(|a, b| (a.1.right() as f64 / a.1.total() as f64).total_cmp(&(b.1.right() as f64 / b.1.total() as f64)));
-	for (site, tally) in listed {
-		eprintln!("    {} {}: {}", grouped.catalog.sites[site].name, grouped.site_folders[site], line(tally));
-	}
-	let Some(report) = &check.report else { return };
-	eprintln!("  Kind model held out on seed models, by how sure it was of in-ear:");
-	for (bin, counts) in report.calibration.iter().enumerate().filter(|(_, counts)| counts.models > 0) {
-		eprintln!(
-			"    {:>3}-{:>3}%: {} models, said {:.0}% on average, {:.1}% really in-ears",
-			bin * 100 / kind_sources::CALIBRATION_BINS,
-			(bin + 1) * 100 / kind_sources::CALIBRATION_BINS,
-			counts.models,
-			counts.share_sum * PERCENT / counts.models as f64,
-			counts.in_ears as f64 * PERCENT / counts.models as f64
-		);
 	}
 }
 
