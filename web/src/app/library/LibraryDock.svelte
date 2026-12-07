@@ -47,15 +47,16 @@
 	const nothing = $derived(!browsing && groups.length === 0 && sections.length === 0 && !prompt);
 </script>
 
+{#if sources.uploadKind}
+	<UploadKindPrompt upload={sources.uploadKind} onmove={(mode) => workspaces.moveUpload(mode)} onstay={() => (sources.uploadKind = null)} />
+{/if}
+
 <aside class="dock" aria-label="Library">
 	<div class="top">
 		<ModeSwitch onswitch={(mode) => workspaces.switchTo(mode)} />
 		<SearchField bind:query placeholder={PLACEHOLDERS[deviceMode.current]} />
 	</div>
 	<div class="results" role="list" onpointerleave={() => preview.clear()}>
-		{#if sources.uploadKind}
-			<UploadKindPrompt upload={sources.uploadKind} onmove={(mode) => workspaces.moveUpload(mode)} onstay={() => (sources.uploadKind = null)} />
-		{/if}
 		{#if prompt}
 			<SwitchPrompt match={prompt} query={query.trim()} onswitch={(mode) => workspaces.switchTo(mode)} onstay={() => (stayedFor = text)} />
 		{/if}
