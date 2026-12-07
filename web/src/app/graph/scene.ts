@@ -3,7 +3,7 @@
 
 import type { Band, Series } from '../../components/Graph.svelte';
 import { DISPLAY_GRID, fillGaps, subtract } from '../../lib/curveMath';
-import type { Display, Library } from '../../lib/library.svelte';
+import type { Display, Library, LibraryItem } from '../../lib/library.svelte';
 import type { AveragePreview, PreviewCurve } from '../../lib/averages';
 import type { PreviewBackdrop } from '../library/preview.svelte';
 
@@ -28,6 +28,10 @@ const FADE_DISTANCE_DB = 4;
 export const BASE_DOMAIN_DB: [number, number] = [-20, 20];
 const DOMAIN_STEP_DB = 5;
 const NOTHING = DISPLAY_GRID.map(() => NaN);
+/** With no flat curve, curves are drawn against this. */
+const ZEROS = DISPLAY_GRID.map(() => 0);
+/** A curve easing out of sight counts as hidden once it's this faint. */
+const HIDDEN_BELOW_OPACITY = 0.01;
 
 export interface ShownPreview {
 	name: string;
@@ -58,27 +62,54 @@ export interface Scene {
 
 const opacityOf = (display: Display) => (display === 'faint' ? FAINT_OPACITY : 1);
 
-export function compareScene(library: Library, preview: ShownPreview | null): Scene {
-	const flat = library.items.find((item) => item.id === library.flatId);
-	const reference = flat ? fillGaps(library.drawn.get(flat.id)?.values ?? NOTHING) : null;
-	const relative = (values: number[]) => (reference ? subtract(values, reference) : values);
-	const backdropOpacity = preview ? DIMMED_OPACITY : 1;
-	const backdropHidden = preview?.backdrop === 'hide';
+/** How a curve is drawn, as numbers that can ease from one setting to the next: its opacity,
+ *  how dashed its line is and how hatched its fill is, each from 0 to 1. */
+type Look = [opacity: number, dash: number, hatch: number];
 
+/** `backdrop` is what a search preview does to the curves under it, if one is showing. */
+function lookOf(item: LibraryItem, library: Library, backdrop: PreviewBackdrop | null): Look {
+	const hidden = item.display === 'hidden' || backdrop === 'hide';
+	// A preview dims the rest down to faint, and a faint one already is.
+	const opacity = hidden ? 0 : Math.min(opacityOf(item.display), backdrop ? DIMMED_OPACITY : 1);
+	const isBounds = item.kind === 'bounds';
+	const dashed = item.dashed || item.id === library.eq.targetId;
+	return [opacity, dashed && !isBounds ? 1 : 0, dashed && isBounds ? 1 : 0];
+}
+
+/** Where each curve's look is headed. */
+export function curveLooks(library: Library, backdrop: PreviewBackdrop | null): Map<string, number[]> {
+	return new Map(library.items.map((item) => [item.id, lookOf(item, library, backdrop)]));
+}
+
+/** What every curve is drawn against: the flat curve, or zeros when there isn't one. */
+export function flatReference(library: Library): number[] {
+	const flat = library.items.find((item) => item.id === library.flatId);
+	return flat ? fillGaps(library.drawn.get(flat.id)?.values ?? NOTHING) : ZEROS;
+}
+
+/** A new curve fades in from nothing. */
+export function lookFadingIn(target: number[]): number[] {
+	const [, dash, hatch] = target;
+	return [0, dash, hatch];
+}
+
+/** The scene with its eased inputs: the flat reference and each curve's look, which may be
+ *  partway from one setting to the next. */
+export function compareScene(library: Library, preview: ShownPreview | null, reference: number[], looks: ReadonlyMap<string, number[]>): Scene {
+	const relative = (values: number[]) => subtract(values, reference);
 	const series: SceneSeries[] = [];
 	const bands: Band[] = [];
 	for (const item of library.items) {
 		const drawn = library.drawn.get(item.id) ?? { values: NOTHING };
-		const hidden = item.display === 'hidden' || backdropHidden;
-		// A preview dims the rest down to faint, and a faint one already is.
-		const opacity = Math.min(opacityOf(item.display), backdropOpacity);
+		const [opacity, dash, hatch] = looks.get(item.id) ?? lookOf(item, library, preview?.backdrop ?? null);
+		const hidden = opacity < HIDDEN_BELOW_OPACITY;
 		const color = library.colorOf(item);
 		if (drawn.upper && drawn.lower) {
-			bands.push({ id: item.id, label: item.name, upper: relative(drawn.upper), lower: relative(drawn.lower), color, hidden, opacity, hatchWidth: item.dashed ? LINE_WIDTH : 0 });
+			bands.push({ id: item.id, label: item.name, upper: relative(drawn.upper), lower: relative(drawn.lower), color, hidden, opacity, hatch });
 			continue;
 		}
 		const isTarget = item.id === library.eq.targetId;
-		series.push({ id: item.id, label: item.name, color, values: relative(drawn.values), dashed: isTarget || item.dashed, width: isTarget ? TARGET_WIDTH : LINE_WIDTH, hidden, opacity });
+		series.push({ id: item.id, label: item.name, color, values: relative(drawn.values), dash, width: isTarget ? TARGET_WIDTH : LINE_WIDTH, hidden, opacity });
 	}
 	if (preview) series.push(...previewSeries(preview, relative));
 	return { series, bands };

@@ -12,6 +12,13 @@
 	import { CUSTOM_PROFILE, Setup } from '../lib/setup.svelte';
 	import { Studio } from '../lib/studio.svelte';
 	import { deviceMode } from '../lib/deviceMode.svelte';
+	import { fly } from 'svelte/transition';
+	import { cubicOut } from 'svelte/easing';
+
+	/** A workspace fades in, rising this far, as it's switched to. */
+	const WORKSPACE_RISE_PX = 6;
+	const WORKSPACE_IN_MS = 180;
+	const reducedMotion = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 	import { Workspaces } from '../lib/workspaces.svelte';
 	import { untrack } from 'svelte';
 
@@ -75,16 +82,18 @@
 	ondrop={drop}
 >
 	<Header bind:workspace />
-	<div class="body">
-		{#if workspace === 'compare'}
-			<LibraryDock {library} {sources} {preview} {workspaces} />
-			<CompareView {library} {sources} {preview} compensations={setup.compensations} />
-		{:else}
-			<p class="not-yet">
-				The {workspace === 'eq' ? 'EQ' : 'Nodes'} workspace isn't built in the new layout yet. <a href="/">The old layout</a> still has the EQ.
-			</p>
-		{/if}
-	</div>
+	{#key workspace}
+		<div class="body" in:fly={{ y: WORKSPACE_RISE_PX, duration: reducedMotion ? 0 : WORKSPACE_IN_MS, easing: cubicOut }}>
+			{#if workspace === 'compare'}
+				<LibraryDock {library} {sources} {preview} {workspaces} />
+				<CompareView {library} {sources} {preview} compensations={setup.compensations} />
+			{:else}
+				<p class="not-yet">
+					The {workspace === 'eq' ? 'EQ' : 'Nodes'} workspace isn't built in the new layout yet. <a href="/">The old layout</a> still has the EQ.
+				</p>
+			{/if}
+		</div>
+	{/key}
 	<footer class:error={status !== ''}>
 		<span>{status || (draggingFile ? 'Drop to add the file' : 'Untitled project')}</span>
 	</footer>

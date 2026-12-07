@@ -16,7 +16,8 @@ export interface PlotLine {
 	color: Rgb;
 	opacity: number;
 	width: number;
-	dashed: boolean;
+	/** How dashed, from 0 for solid to 1. Between, the gaps are partway open. */
+	dash: number;
 	/** Added to the stacked lines next to it rather than laid over them. */
 	stacked: boolean;
 }
@@ -26,8 +27,10 @@ export interface PlotBand {
 	lowers: number[];
 	color: Rgb;
 	opacity: number;
-	/** The width of diagonal stripes to fill it with, as wide as the gaps between them, or 0
-	 *  for flat color. */
+	/** How far it's split into diagonal stripes, from 0 for flat color to 1, where the stripes
+	 *  are as wide as the gaps between them. */
+	hatch: number;
+	/** The stripes' width at full hatching. */
 	hatchWidth: number;
 }
 export interface PlotScene {
@@ -49,6 +52,12 @@ interface Target {
 
 const DASH_ON_PX = 8;
 const DASH_OFF_PX = 5;
+/** Edges blur over a pixel, so closing a gap takes this much more. */
+const ANTIALIAS_PX = 1;
+
+function mix(from: number, to: number, share: number): number {
+	return from + (to - from) * share;
+}
 /** A segment's start and end, then how far along the line it starts. */
 const FLOATS_PER_SEGMENT = 5;
 const FLOATS_PER_POINT = 2;
@@ -158,9 +167,11 @@ export class PlotRenderer {
 		gl.useProgram(program.program);
 		gl.uniform2f(program.uniform('size'), scene.width, scene.height);
 		gl.uniform4f(program.uniform('color'), ...premultiplied(band.color, band.opacity));
-		// A stripe and the gap after it are the same width.
-		gl.uniform1f(program.uniform('hatchPeriod'), band.hatchWidth * 2);
-		gl.uniform1f(program.uniform('hatchWidth'), band.hatchWidth);
+		// At full hatching a stripe and the gap after it are the same width. Partway, the stripes
+		// are wider, and with no hatching they close up into flat color.
+		const period = band.hatchWidth * 2;
+		gl.uniform1f(program.uniform('hatchPeriod'), band.hatch > 0 ? period : 0);
+		gl.uniform1f(program.uniform('hatchWidth'), mix(period + ANTIALIAS_PX, band.hatchWidth, band.hatch));
 		this.drawStrips(this.fillShape, strips);
 	}
 
@@ -172,8 +183,10 @@ export class PlotRenderer {
 		gl.uniform2f(program.uniform('size'), scene.width, scene.height);
 		gl.uniform1f(program.uniform('halfWidth'), line.width / 2);
 		gl.uniform4f(program.uniform('color'), ...premultiplied(line.color, 1));
-		gl.uniform1f(program.uniform('dashOn'), DASH_ON_PX);
-		gl.uniform1f(program.uniform('dashPeriod'), line.dashed ? DASH_ON_PX + DASH_OFF_PX : 0);
+		// Partway dashed, the dashes are longer and the gaps shorter.
+		const period = DASH_ON_PX + DASH_OFF_PX;
+		gl.uniform1f(program.uniform('dashOn'), mix(period + ANTIALIAS_PX, DASH_ON_PX, line.dash));
+		gl.uniform1f(program.uniform('dashPeriod'), line.dash > 0 ? period : 0);
 		gl.bindVertexArray(this.lineShape);
 		gl.bindBuffer(gl.ARRAY_BUFFER, this.segmentBuffer);
 		gl.bufferData(gl.ARRAY_BUFFER, segments, gl.STREAM_DRAW);

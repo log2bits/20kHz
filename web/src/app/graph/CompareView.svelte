@@ -3,7 +3,8 @@
 	// the legend that opens each curve's settings.
 	import Graph from '../../components/Graph.svelte';
 	import Legend from './Legend.svelte';
-	import { BASE_DOMAIN_DB, compareScene, fittedDomain, previewCurveIndex, type ShownPreview } from './scene';
+	import { BASE_DOMAIN_DB, compareScene, curveLooks, fittedDomain, flatReference, lookFadingIn, previewCurveIndex, type ShownPreview } from './scene';
+	import { EasedNumbers } from '../../lib/eased.svelte';
 	import { DISPLAY_GRID } from '../../lib/curveMath';
 	import type { Library } from '../../lib/library.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
@@ -62,7 +63,21 @@
 			backdrop: preview.backdrop,
 		};
 	});
-	const scene = $derived(compareScene(library, shown));
+	// Picking a flat curve or changing a curve's settings eases the graph over rather than
+	// jumping, and a new curve fades in.
+	const REFERENCE = 'reference';
+	const eased = new EasedNumbers();
+	const looks = new EasedNumbers();
+	$effect(() => {
+		const reference = new Map([[REFERENCE, flatReference(library)]]);
+		untrack(() => eased.aim(reference));
+	});
+	const backdrop = $derived(preview.shown ? preview.backdrop : null);
+	$effect(() => {
+		const targets = curveLooks(library, backdrop);
+		untrack(() => looks.aim(targets, (_, target) => lookFadingIn(target)));
+	});
+	const scene = $derived(compareScene(library, shown, eased.current.get(REFERENCE) ?? flatReference(library), looks.current));
 
 	/** A click on a preview's line opens that product, or picks out that measurement. Anything
 	 *  else lets a picked measurement go and picks a curve on the graph, or nothing. */

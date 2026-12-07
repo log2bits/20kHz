@@ -5,7 +5,8 @@
 		label: string;
 		color: string;
 		values: number[];
-		dashed?: boolean;
+		/** How dashed, from 0 for a solid line to 1. */
+		dash?: number;
 		width?: number;
 		/** Under 1 for a curve that sits back, like one that goes into an average. */
 		opacity?: number;
@@ -24,8 +25,8 @@
 		color: string;
 		hidden?: boolean;
 		opacity?: number;
-		/** Filled with diagonal lines this wide, spaced as far apart, instead of a flat shade. */
-		hatchWidth?: number;
+		/** How far its shade has split into diagonal lines, from 0 for a flat shade to 1. */
+		hatch?: number;
 	}
 
 	/** One filter's own curve. The graph draws just its top, fading out toward 0 dB. */
@@ -136,6 +137,8 @@
 	const STACK_CEILING = 0.6;
 	/** Hatching covers about half the area, so its lines are drawn this much stronger. */
 	const HATCH_OPACITY_BOOST = 1.5;
+	/** Hatching's lines are this wide, with gaps as wide between them. */
+	const HATCH_WIDTH_PX = 2.6;
 	const BAND_OUTLINE_OPACITY = 0.5;
 	const BAND_OUTLINE_WIDTH = 1;
 	/** Lines are drawn this far past the plot's edges at most, so a wild value stays drawable. */
@@ -269,8 +272,9 @@
 				uppers: band.upper.map(onPlot),
 				lowers: band.lower.map(onPlot),
 				color: colorOf(band.color),
-				opacity: BAND_OPACITY * (band.hatchWidth ? HATCH_OPACITY_BOOST : 1) * (band.opacity ?? 1),
-				hatchWidth: band.hatchWidth ?? 0,
+				opacity: BAND_OPACITY * (1 + (HATCH_OPACITY_BOOST - 1) * (band.hatch ?? 0)) * (band.opacity ?? 1),
+				hatch: band.hatch ?? 0,
+				hatchWidth: HATCH_WIDTH_PX,
 			})),
 			lines: [...bandOutlines(xs, colorOf), ...seriesLines(xs, colorOf)],
 			stackCeiling: STACK_CEILING,
@@ -286,7 +290,7 @@
 				color: colorOf(band.color),
 				opacity: BAND_OUTLINE_OPACITY * (band.opacity ?? 1),
 				width: BAND_OUTLINE_WIDTH,
-				dashed: false,
+				dash: 0,
 				stacked: false,
 			})),
 		);
@@ -303,7 +307,7 @@
 					color: colorOf(series.color),
 					opacity: standsOut ? 1 : (series.opacity ?? 1),
 					width: (series.width ?? DEFAULT_LINE_WIDTH) + (standsOut ? PICKED_EXTRA_WIDTH : 0),
-					dashed: series.dashed ?? false,
+					dash: series.dash ?? 0,
 					stacked: (series.stacked ?? false) && !standsOut,
 					// A stacked line under the pointer comes out of its stack to sit just above it.
 					lifted: Boolean(series.stacked) && standsOut,

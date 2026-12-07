@@ -5,6 +5,7 @@
 <script lang="ts">
 	// The top bar: the app's mark, the workspaces and the light or dark switch.
 	import Icon from '../ui/Icon.svelte';
+	import { slidingHighlight } from '../ui/slidingHighlight';
 	import { theme } from '../../lib/theme.svelte';
 
 	const WORKSPACES: { value: Workspace; label: string }[] = [
@@ -22,7 +23,7 @@
 		<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 13c3 0 3.5-7 6.5-7s3 9 6 9 2.5-5 3.5-5" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round" /></svg>
 		EQ Studio
 	</span>
-	<nav aria-label="Workspaces">
+	<nav aria-label="Workspaces" use:slidingHighlight>
 		{#each WORKSPACES as choice (choice.value)}
 			<button class="text-button" class:on={workspace === choice.value} aria-current={workspace === choice.value ? 'page' : undefined} onclick={() => (workspace = choice.value)}>
 				{choice.label}

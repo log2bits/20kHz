@@ -138,7 +138,7 @@
 		const lines = drawnItems.filter(({ upper, lower }) => !(upper && lower));
 		const series: Series[] = lines.map(({ item, values }) => {
 			const dashed = item.id === library.eq.targetId;
-			const series: Series = { id: item.id, label: item.name, color: library.colorOf(item), values, dashed, width: dashed ? 2.2 : 2.6 };
+			const series: Series = { id: item.id, label: item.name, color: library.colorOf(item), values, dash: dashed ? 1 : 0, width: dashed ? 2.2 : 2.6 };
 			return { ...series, hidden: item.display === 'hidden', opacity: opacityOf(item.display) };
 		});
 		if (afterValues) series.push({ id: AFTER_ID, label: 'After EQ', color: COLORS.after, values: afterValues, width: 3 });

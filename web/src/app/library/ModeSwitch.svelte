@@ -1,6 +1,7 @@
 <script lang="ts">
 	// What you're listening on. It changes the whole app, so it's big and first in the dock.
 	import Icon from '../ui/Icon.svelte';
+	import { slidingHighlight } from '../ui/slidingHighlight';
 	import { DEVICE_MODE_CHOICES, deviceMode, type DeviceMode } from '../../lib/deviceMode.svelte';
 	import type { DeviceIconName } from '../ui/icons';
 
@@ -12,7 +13,7 @@
 	let { onswitch }: { onswitch: (mode: DeviceMode) => void } = $props();
 </script>
 
-<div class="mode-switch" role="radiogroup" aria-label="What you're listening on">
+<div class="mode-switch" role="radiogroup" aria-label="What you're listening on" use:slidingHighlight>
 	{#each choices as choice (choice.value)}
 		<button
 			role="radio"
@@ -35,6 +36,7 @@
 		background: var(--surface-2);
 		border: 1px solid var(--line-strong);
 		border-radius: var(--radius-floating);
+		--highlight-radius: 4px;
 	}
 	button {
 		flex: 1;
@@ -54,7 +56,6 @@
 		color: var(--text-main);
 	}
 	.on {
-		background: var(--accent-soft);
 		color: var(--accent);
 		font-weight: 600;
 	}
