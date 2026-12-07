@@ -18,12 +18,21 @@ interface Leveled {
 	meta: CurveMeta;
 }
 
-/** What hovering a product or brand draws: its curves and their average, or the one curve,
- *  and for a product each measurement, to pick one out under the pointer. */
+/** One of a preview's curves: a product's measurement or a brand's product, on the display
+ *  grid and smoothed, with what it is. */
+export interface PreviewCurve {
+	values: number[];
+	/** Who measured it, or the product's name. */
+	label: string;
+	/** Set for a product's measurement, so it can be picked out. */
+	measurement: number | null;
+	/** Set for a brand's product, so it can be opened. */
+	product: ProductDetail | null;
+}
+
+/** What hovering a product or brand draws: its curves and their average, or the one curve. */
 export interface AveragePreview {
-	measurements: { measurement: number; values: number[] }[];
-	/** A product's measurements or a brand's products, on the display grid and smoothed. */
-	curves: number[][];
+	curves: PreviewCurve[];
 	average: number[];
 	/** How many curves there are, like "28 measurements" or "140 products". */
 	of: string;
@@ -54,23 +63,28 @@ export class Averages {
 
 	/** The average of a brand's products, each its measurements' average first. */
 	async brandItem(brand: string, kind: DeviceKind): Promise<NewItem> {
-		const groups = await this.brandGroups(brand, kind);
+		const groups = (await this.brandGroups(brand, kind)).map(({ curves }) => curves);
 		return this.item(brand, groups, groups.length);
 	}
 
 	/** A product as hovering draws it. Kept, so hovering back over one is instant. */
 	async productPreview(product: ProductDetail): Promise<AveragePreview> {
 		return this.kept(`product-${product.product}`, async () => {
-			const curves = await this.leveled(withDf(product.measurement_list), productName(product));
-			const values = curves.map((curve) => smoothed(curve.values));
-			return { measurements: curves.map(({ info }, index) => ({ measurement: info.measurement, values: values[index] })), curves: values, average: averageOf(values), of: plural(curves.length, 'measurement') };
+			const leveled = await this.leveled(withDf(product.measurement_list), productName(product));
+			const curves = leveled.map(({ info, values }) => ({ values: smoothed(values), label: info.measurer || info.site, measurement: info.measurement, product: null }));
+			return { curves, average: averageOf(curves.map(({ values }) => values)), of: plural(curves.length, 'measurement') };
 		});
 	}
 
 	async brandPreview(brand: string, kind: DeviceKind): Promise<AveragePreview> {
 		return this.kept(`brand-${kind}-${brand}`, async () => {
-			const productAverages = (await this.brandGroups(brand, kind)).map((group) => smoothed(averageOf(group.map((curve) => curve.values))));
-			return { measurements: [], curves: productAverages, average: averageOf(productAverages), of: plural(productAverages.length, 'product') };
+			const curves = (await this.brandGroups(brand, kind)).map(({ product, curves }) => ({
+				values: smoothed(averageOf(curves.map(({ values }) => values))),
+				label: productName(product),
+				measurement: null,
+				product,
+			}));
+			return { curves, average: averageOf(curves.map(({ values }) => values)), of: plural(curves.length, 'product') };
 		});
 	}
 
@@ -84,10 +98,10 @@ export class Averages {
 	}
 
 	/** Each of a brand's products with a DF on at least one measurement, as its leveled curves. */
-	private async brandGroups(brand: string, kind: DeviceKind): Promise<Leveled[][]> {
+	private async brandGroups(brand: string, kind: DeviceKind): Promise<{ product: ProductDetail; curves: Leveled[] }[]> {
 		const products = this.database.brandProducts(brand, kind).flatMap((summary) => this.database.product(summary.product) ?? []);
-		const groups = await Promise.all(products.map((product) => this.leveled(withDf(product.measurement_list), productName(product))));
-		return groups.filter((group) => group.length > 0);
+		const groups = await Promise.all(products.map(async (product) => ({ product, curves: await this.leveled(withDf(product.measurement_list), productName(product)) })));
+		return groups.filter(({ curves }) => curves.length > 0);
 	}
 
 	private async leveled(measurements: MeasurementInfo[], name: string): Promise<Leveled[]> {

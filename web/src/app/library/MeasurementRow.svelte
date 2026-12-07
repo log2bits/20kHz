@@ -72,9 +72,12 @@
 		border-radius: 4px;
 		font-size: 13.5px;
 	}
-	.row:hover,
-	.highlighted {
+	.row:hover {
 		background: var(--surface-hover);
+	}
+	/* The measurement drawn in the average's place, tinted like it. */
+	.highlighted {
+		background: var(--accent-soft);
 	}
 	.lead {
 		display: flex;
@@ -93,6 +96,10 @@
 	}
 	.row:hover .add:enabled {
 		color: var(--text-main);
+	}
+	/* + puts the accent curve on the graph, so it turns the accent under the pointer. */
+	.add:enabled:hover {
+		color: var(--accent);
 	}
 	.open {
 		color: var(--text-main);

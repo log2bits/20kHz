@@ -10,6 +10,8 @@
 		/** Under 1 for a curve that sits back, like one that goes into an average. */
 		opacity?: number;
 		hidden?: boolean;
+		/** Added up with the stacked series next to it, so overlaps show brighter. */
+		stacked?: boolean;
 	}
 
 	/** A shaded area between two curves, like a pair of bounds. */
@@ -130,6 +132,8 @@
 	const REGION_FILLS = [0.45, 0.8];
 	const HOVERED_REGION_FILL = 'color-mix(in srgb, var(--text) 15%, transparent)';
 	const BAND_OPACITY = 0.14;
+	/** However many stacked lines overlap, they stay this far under a solid line. */
+	const STACK_CEILING = 0.6;
 	/** Hatching covers about half the area, so its lines are drawn this much stronger. */
 	const HATCH_OPACITY_BOOST = 1.5;
 	const BAND_OUTLINE_OPACITY = 0.5;
@@ -269,6 +273,7 @@
 				hatchWidth: band.hatchWidth ?? 0,
 			})),
 			lines: [...bandOutlines(xs, colorOf), ...seriesLines(xs, colorOf)],
+			stackCeiling: STACK_CEILING,
 		};
 	}
 
@@ -282,12 +287,13 @@
 				opacity: BAND_OUTLINE_OPACITY * (band.opacity ?? 1),
 				width: BAND_OUTLINE_WIDTH,
 				dashed: false,
+				stacked: false,
 			})),
 		);
 	}
 
 	function seriesLines(xs: number[], colorOf: (color: string) => Rgb): PlotLine[] {
-		return visibleSeries
+		const lines = visibleSeries
 			.filter((series) => series.values.length === frequencies.length)
 			.map((series) => {
 				const standsOut = series.id === nearId || series.id === pickedId;
@@ -298,8 +304,15 @@
 					opacity: standsOut ? 1 : (series.opacity ?? 1),
 					width: (series.width ?? DEFAULT_LINE_WIDTH) + (standsOut ? PICKED_EXTRA_WIDTH : 0),
 					dashed: series.dashed ?? false,
+					stacked: (series.stacked ?? false) && !standsOut,
+					// A stacked line under the pointer comes out of its stack to sit just above it.
+					lifted: Boolean(series.stacked) && standsOut,
 				};
 			});
+		const lifted = lines.filter((line) => line.lifted);
+		const rest = lines.filter((line) => !line.lifted);
+		const afterStack = rest.reduce((after, line, index) => (line.stacked ? index + 1 : after), 0);
+		return [...rest.slice(0, afterStack), ...lifted, ...rest.slice(afterStack)];
 	}
 	/** Every region gets its stretch of the strip. Its name shows when it fits. */
 	const hoveredFrequency = $derived(hoverIndex === null ? null : frequencies[hoverIndex]);
@@ -315,6 +328,8 @@
 	);
 	const regionTop = $derived(regionNames === 'above' ? MARGIN.top : plotTop + plotHeight + REGION_GAP);
 	const visibleSeries = $derived(series.filter((s) => !s.hidden));
+	/** Stacked lines can number in the hundreds, so the hover box names only the one nearest. */
+	const hoverRows = $derived(visibleSeries.filter((s) => !s.stacked || s.id === nearId));
 	/** Set on each element rather than in CSS, so a saved image draws them the same. */
 	const outlineWidth = (picked: boolean) => (picked ? PICKED_FILTER_OUTLINE_WIDTH : FILTER_OUTLINE_WIDTH);
 	/** A handle's ring and number take its filter's outline at the peak, so the two read as one. */
@@ -597,21 +612,21 @@
 				{@const flip = hx > plotWidth - hoverBoxWidth - 8}
 				<line x1={hx} x2={hx} y1="0" y2={plotHeight} style:stroke="var(--muted)" stroke-width="1" pointer-events="none" />
 				<g transform="translate({flip ? hx - 8 - hoverBoxWidth : hx + 8},4)" pointer-events="none">
-					<rect width={hoverBoxWidth} height={18 + 15 * (visibleSeries.length + labeledBands.length)} rx="4" style:fill="var(--panel)" style:stroke="var(--border)" />
+					<rect width={hoverBoxWidth} height={18 + 15 * (hoverRows.length + labeledBands.length)} rx="4" style:fill="var(--panel)" style:stroke="var(--border)" />
 					<g bind:this={hoverText}>
 						<text x={HOVER_BOX_PADDING} y="14" style:fill="var(--text)" font-size="10.5" font-weight="700">
 							{frequencies[hoverIndex] >= 1000
 								? `${(frequencies[hoverIndex] / 1000).toFixed(2)} kHz`
 								: `${frequencies[hoverIndex].toFixed(0)} Hz`}
 						</text>
-						{#each visibleSeries as s, row (s.id)}
+						{#each hoverRows as s, row (s.id)}
 							<text x={HOVER_BOX_PADDING} y={29 + 15 * row} style:fill={s.color} font-size="10.5">
 								{s.label}: {readout(s.values[hoverIndex] ?? NaN)}
 							</text>
 						{/each}
 						{#each labeledBands as band, row (band.id)}
 							{@const middle = (band.upper[hoverIndex] + band.lower[hoverIndex]) / 2}
-							<text x={HOVER_BOX_PADDING} y={29 + 15 * (visibleSeries.length + row)} style:fill={band.color} font-size="10.5">
+							<text x={HOVER_BOX_PADDING} y={29 + 15 * (hoverRows.length + row)} style:fill={band.color} font-size="10.5">
 								{band.label}: {readout(middle)} +/- {(band.upper[hoverIndex] - middle).toFixed(1)}
 							</text>
 						{/each}

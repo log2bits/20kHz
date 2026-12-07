@@ -1,5 +1,6 @@
-/* The new layout's look. Two text colors, one accent that means "the active thing", data
-   colors only on curves, and lines and spacing instead of boxes. */
+/* The new layout's look. Two text colors, one blue accent that means "the active thing" and
+   marks what's on the graph from the search, data colors only on curves, and lines and spacing
+   instead of boxes. */
 :root {
 	--surface-0: #0d0e11;
 	--surface-1: #131418;
@@ -11,10 +12,13 @@
 	--text-main: #e6e7ea;
 	--text-quiet: #8d919b;
 	--text-off: #4a4d55;
-	--amber: #f2a93b;
-	--on-amber: #131418;
+	--accent: #4d9fff;
+	--on-accent: #0d0e11;
+	/* A tint behind the active thing, like a picked tab or the row on the graph. */
+	--accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
 	--warning-text: #e0a03a;
-	--preview: #f4f5f7;
+	/* What the search shows on the graph is the curve + adds, so it takes the accent. */
+	--preview: var(--accent);
 
 	--font-ui: 'Barlow', system-ui, sans-serif;
 	--font-numbers: 'IBM Plex Mono', ui-monospace, monospace;
@@ -44,8 +48,8 @@
 	--before: #f383b8;
 	--after: #78a6ff;
 	--center: #cfd1d6;
-	--series-1: var(--amber);
-	--locked: var(--amber);
+	--series-1: #f2a93b;
+	--locked: #f2a93b;
 
 	color-scheme: dark;
 	font-family: var(--font-ui);
@@ -82,7 +86,7 @@ button {
 }
 
 a {
-	color: var(--amber);
+	color: var(--accent);
 }
 
 .numbers {
@@ -103,14 +107,14 @@ a {
 	color: var(--text-main);
 }
 .text-button.on {
-	color: var(--text-main);
-	background: var(--surface-picked);
+	color: var(--accent);
+	background: var(--accent-soft);
 }
 /* The one main action in a place. */
 .main-button {
 	border: 0;
-	background: var(--amber);
-	color: var(--on-amber);
+	background: var(--accent);
+	color: var(--on-accent);
 	font-weight: 600;
 	padding: 4px 10px;
 	border-radius: var(--radius-control);
@@ -131,6 +135,6 @@ a {
 }
 
 :focus-visible {
-	outline: 1px solid var(--amber);
+	outline: 1px solid var(--accent);
 	outline-offset: 1px;
 }

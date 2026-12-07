@@ -4,7 +4,7 @@
 import type { Band, Series } from '../../components/Graph.svelte';
 import { DISPLAY_GRID, fillGaps, subtract } from '../../lib/curveMath';
 import type { Display, Library } from '../../lib/library.svelte';
-import type { AveragePreview } from '../../lib/averages';
+import type { AveragePreview, PreviewCurve } from '../../lib/averages';
 import type { PreviewBackdrop } from '../library/preview.svelte';
 
 /** A faint curve sits back behind the others, like one that goes into an average. */
@@ -14,8 +14,16 @@ const DIMMED_OPACITY = 0.22;
 const LINE_WIDTH = 2.6;
 const TARGET_WIDTH = 2.2;
 const PREVIEW_AVERAGE = { color: 'var(--preview)', width: 2.75 };
-/** Each of a preview's curves, sitting back behind their average. */
-const PREVIEW_CURVE = { color: 'var(--preview)', width: 1, opacity: 0.2 };
+/** Each of a preview's curves, sitting back behind their average and added up where they
+ *  overlap. */
+const PREVIEW_CURVE = { color: 'var(--preview)', width: 1, stacked: true };
+/** A curve right on the average shows this opaque, and one far from it fades toward the
+ *  faintest, but never out. Each is still well under the average's full line. */
+const CLOSEST_OPACITY = 0.35;
+const FARTHEST_OPACITY = 0.06;
+/** How far a curve is from the average, as root mean square dB, when it's faded most of the
+ *  way. */
+const FADE_DISTANCE_DB = 4;
 /** The graph shows at least this range, and grows in whole steps past it. */
 export const BASE_DOMAIN_DB: [number, number] = [-20, 20];
 const DOMAIN_STEP_DB = 5;
@@ -24,10 +32,19 @@ const NOTHING = DISPLAY_GRID.map(() => NaN);
 export interface ShownPreview {
 	name: string;
 	curves: AveragePreview;
+	/** The average as drawn, which eases over from the last preview's. */
+	average: number[];
+	/** How far its lines have faded in, from 0 to 1. */
+	appear: number;
 	highlighted: number | null;
 	backdrop: PreviewBackdrop;
-	/** Who measured each measurement, by its id. */
-	measurers: Map<number, string>;
+}
+
+const PREVIEW_CURVE_ID = 'preview-curve-';
+
+/** Which of a preview's curves a line on the graph is, if it's one. */
+export function previewCurveIndex(id: string | null): number | null {
+	return id?.startsWith(PREVIEW_CURVE_ID) ? Number(id.slice(PREVIEW_CURVE_ID.length)) : null;
 }
 
 /** A line, and whether the graph's range grows to fit it, which it does unless it says not. */
@@ -67,19 +84,36 @@ export function compareScene(library: Library, preview: ShownPreview | null): Sc
 }
 
 /** A preview as each of its curves, dimmed, with their average over them. The measurement
- *  under the pointer takes the average's place. One curve on its own is drawn as a line, since
- *  adding it puts just that on the graph. */
-function previewSeries({ name, curves, highlighted, measurers }: ShownPreview, relative: (values: number[]) => number[]): SceneSeries[] {
-	const line = ({ measurement, values }: AveragePreview['measurements'][number]): Series =>
-		({ id: `preview-${measurement}`, label: `${name}, ${measurers.get(measurement) ?? 'measurement'}`, values: relative(values), ...PREVIEW_AVERAGE });
+ *  picked out takes the average's place. One curve on its own is drawn as a line, since adding
+ *  it puts just that on the graph. */
+function previewSeries({ name, curves, average, appear, highlighted }: ShownPreview, relative: (values: number[]) => number[]): SceneSeries[] {
+	const solid = { ...PREVIEW_AVERAGE, opacity: appear };
+	const labelOf = (curve: PreviewCurve) => (curve.measurement === null ? curve.label : `${name}, ${curve.label}`);
 	if (curves.curves.length === 1) {
-		const lone = curves.measurements[0];
-		return [lone ? line(lone) : { id: 'preview-lone', label: name, values: relative(curves.curves[0]), ...PREVIEW_AVERAGE }];
+		const [lone] = curves.curves;
+		return [{ id: 'preview-lone', label: labelOf(lone), values: relative(lone.values), ...solid }];
 	}
 	// One odd curve, like an in-ear that didn't seal, would stretch the range far past the rest.
-	const each: SceneSeries[] = curves.curves.map((values, index) => ({ id: `preview-curve-${index}`, label: name, values: relative(values), ...PREVIEW_CURVE, fitsRange: false }));
-	const picked = curves.measurements.find(({ measurement }) => measurement === highlighted);
-	return [...each, picked ? line(picked) : { id: 'preview-average', label: `${name} average`, values: relative(curves.average), ...PREVIEW_AVERAGE }];
+	const each: SceneSeries[] = curves.curves.map((curve, index) => ({
+		id: `${PREVIEW_CURVE_ID}${index}`,
+		label: labelOf(curve),
+		values: relative(curve.values),
+		opacity: opacityByDistance(curve.values, curves.average) * appear,
+		...PREVIEW_CURVE,
+		fitsRange: false,
+	}));
+	const picked = curves.curves.find(({ measurement }) => measurement !== null && measurement === highlighted);
+	const middle = picked
+		? { id: `preview-${picked.measurement}`, label: labelOf(picked), values: relative(picked.values), ...solid }
+		: { id: 'preview-average', label: `${name} average`, values: relative(average), ...solid };
+	return [...each, middle];
+}
+
+function opacityByDistance(values: number[], average: number[]): number {
+	const squares = values.map((value, index) => (value - average[index]) ** 2).filter(Number.isFinite);
+	const distance = Math.sqrt(squares.reduce((total, square) => total + square, 0) / squares.length);
+	const closeness = Math.exp(-((distance / FADE_DISTANCE_DB) ** 2));
+	return FARTHEST_OPACITY + (CLOSEST_OPACITY - FARTHEST_OPACITY) * closeness;
 }
 
 /** The base range, grown in whole steps to fit anything shown past it. */

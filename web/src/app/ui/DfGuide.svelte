@@ -92,7 +92,7 @@
 		font-weight: 600;
 	}
 	.current .name {
-		color: var(--amber);
+		color: var(--accent);
 	}
 	.source {
 		margin: 6px 0 0;

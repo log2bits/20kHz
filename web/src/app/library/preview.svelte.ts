@@ -1,5 +1,6 @@
-// What the search is previewing on the graph: the product or brand under the pointer, as its
-// curves and their average, and which measurement row the pointer is on.
+// What the search is previewing on the graph: the product or brand under the pointer, or else
+// the one last opened, as its curves and their average, and which measurement row the pointer
+// is on.
 
 import { productName, type ProductDetail } from '../../lib/database.svelte';
 import type { AveragePreview } from '../../lib/averages';
@@ -12,8 +13,6 @@ export type PreviewBackdrop = 'dim' | 'hide';
 export interface PreviewTarget {
 	key: string;
 	name: string;
-	/** Who measured each of a product's measurements, to name the one picked out. */
-	measurers: Map<number, string>;
 	load: () => Promise<AveragePreview>;
 }
 
@@ -36,31 +35,84 @@ export class Preview {
 	/** What's under the pointer, which may not be what's loading. */
 	#wanted: PreviewTarget | null = null;
 	#loading = false;
+	/** Products and brands opened in the list, latest last. The latest stays on the graph
+	 *  while the pointer isn't on something else. */
+	#pinned: PreviewTarget[] = [];
+	/** The key of what the pointer is on in the list, if anything. */
+	#hovered: string | null = null;
 
 	constructor(private sources: Sources) {}
 
 	hoverProduct(product: ProductDetail, measurement: number | null = null): void {
-		const measurers = new Map(product.measurement_list.map((info) => [info.measurement, info.measurer || info.site]));
-		this.hover({ key: productKey(product.product), name: productName(product), measurers, load: () => this.sources.averages.productPreview(product) }, measurement);
+		this.hover(this.productTarget(product), measurement);
 	}
 
 	hoverBrand(brand: string, kind: DeviceKind): void {
-		this.hover({ key: brandKey(brand), name: brand, measurers: new Map(), load: () => this.sources.averages.brandPreview(brand, kind) });
+		this.hover(this.brandTarget(brand, kind));
+	}
+
+	/** Keeps an opened product on the graph. The function it returns lets it go. */
+	pinProduct(product: ProductDetail): () => void {
+		return this.pin(this.productTarget(product));
+	}
+
+	pinBrand(brand: string, kind: DeviceKind): () => void {
+		return this.pin(this.brandTarget(brand, kind));
+	}
+
+	/** Shows a product picked from a brand's lines on the graph, until the pointer goes back to
+	 *  the list. */
+	showProduct(product: ProductDetail): void {
+		this.hover(this.productTarget(product));
+		this.#hovered = null;
+	}
+
+	/** Picks out a measurement clicked on the graph, as hovering its row does. */
+	pickOut(measurement: number): void {
+		this.highlighted = measurement;
+	}
+
+	/** Back to the latest opened product or brand, or to nothing. */
+	clear(): void {
+		this.highlighted = null;
+		this.#hovered = null;
+		const pinned = this.#pinned.at(-1) ?? null;
+		if (!pinned) {
+			this.#wanted = null;
+			this.shown = null;
+			return;
+		}
+		if (this.#wanted?.key === pinned.key) return;
+		this.#wanted = pinned;
+		void this.#loadWanted();
+	}
+
+	private productTarget(product: ProductDetail): PreviewTarget {
+		return { key: productKey(product.product), name: productName(product), load: () => this.sources.averages.productPreview(product) };
+	}
+
+	private brandTarget(brand: string, kind: DeviceKind): PreviewTarget {
+		return { key: brandKey(brand), name: brand, load: () => this.sources.averages.brandPreview(brand, kind) };
 	}
 
 	/** Starts loading right away. While one loads, only the latest one hovered waits its turn,
 	 *  so a fast sweep down the list doesn't pile up loads. */
 	private hover(target: PreviewTarget, measurement: number | null = null): void {
 		this.highlighted = measurement;
+		this.#hovered = target.key;
 		if (this.#wanted?.key === target.key) return;
 		this.#wanted = target;
 		void this.#loadWanted();
 	}
 
-	clear(): void {
-		this.#wanted = null;
-		this.highlighted = null;
-		this.shown = null;
+	private pin(target: PreviewTarget): () => void {
+		this.#pinned = [...this.#pinned.filter((pinned) => pinned.key !== target.key), target];
+		return () => {
+			const wasLatest = this.#pinned.at(-1)?.key === target.key;
+			this.#pinned = this.#pinned.filter((pinned) => pinned !== target);
+			// Closing what's shown falls back to what's still open, unless the pointer is on it.
+			if (wasLatest && this.#wanted?.key === target.key && this.#hovered !== target.key) this.clear();
+		};
 	}
 
 	async #loadWanted(): Promise<void> {

@@ -1,6 +1,7 @@
 // Draws the graph's curves and bands with WebGL 2. Everything comes in CSS pixels from the
 // plot's top left, so the GPU only places and shades it. Bands go first, then lines in order,
-// so later lines sit on top.
+// so later lines sit on top. A run of stacked lines adds up where they overlap, so many lines
+// in one place show brighter than a few.
 
 import { FILL_SHADERS, LAYER_SHADERS, LINE_SHADERS } from './plotShaders';
 import { compiled, type Program } from './program';
@@ -16,6 +17,8 @@ export interface PlotLine {
 	opacity: number;
 	width: number;
 	dashed: boolean;
+	/** Added to the stacked lines next to it rather than laid over them. */
+	stacked: boolean;
 }
 export interface PlotBand {
 	xs: number[];
@@ -33,6 +36,15 @@ export interface PlotScene {
 	height: number;
 	bands: PlotBand[];
 	lines: PlotLine[];
+	/** How opaque stacked lines get, however many overlap. */
+	stackCeiling: number;
+}
+
+interface Target {
+	framebuffer: WebGLFramebuffer;
+	texture: WebGLTexture;
+	width: number;
+	height: number;
 }
 
 const DASH_ON_PX = 8;
@@ -60,8 +72,13 @@ export class PlotRenderer {
 	private readonly fillShape: WebGLVertexArrayObject;
 	private readonly lineShape: WebGLVertexArrayObject;
 	private readonly layerShape: WebGLVertexArrayObject;
-	/** Where a faint line is drawn alone before it's laid over the plot. */
-	private layerTarget: { framebuffer: WebGLFramebuffer; texture: WebGLTexture; width: number; height: number } | null = null;
+	/** Where a line is drawn alone before it's laid over the plot or added to a stack. */
+	private lineTarget: Target | null = null;
+	/** Where a run of stacked lines adds up before it's laid over the plot. Half floats, when
+	 *  the browser can draw into them, so a dense stack runs past 1 without clipping one color
+	 *  before the others and shifting its hue. */
+	private stackTarget: Target | null = null;
+	private readonly stackPrecise: boolean;
 
 	/** Null when the browser has no WebGL 2. */
 	static on(canvas: HTMLCanvasElement): PlotRenderer | null {
@@ -74,6 +91,7 @@ export class PlotRenderer {
 		this.fill = compiled(gl, FILL_SHADERS);
 		this.line = compiled(gl, LINE_SHADERS);
 		this.layer = compiled(gl, LAYER_SHADERS);
+		this.stackPrecise = gl.getExtension('EXT_color_buffer_float') !== null;
 		this.stripBuffer = gl.createBuffer();
 		this.segmentBuffer = gl.createBuffer();
 
@@ -108,7 +126,27 @@ export class PlotRenderer {
 		gl.blendEquation(gl.FUNC_ADD);
 		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 		for (const band of scene.bands) this.drawBand(scene, band);
-		for (const line of scene.lines) this.drawLine(scene, line);
+		const { lines } = scene;
+		for (let index = 0; index < lines.length; ) {
+			if (!lines[index].stacked) {
+				this.drawLine(scene, lines[index], null);
+				index++;
+				continue;
+			}
+			const stack: PlotLine[] = [];
+			while (index < lines.length && lines[index].stacked) stack.push(lines[index++]);
+			this.drawStack(scene, stack);
+		}
+	}
+
+	private drawStack(scene: PlotScene, stack: PlotLine[]): void {
+		const { gl } = this;
+		this.stackTarget = this.targetSized(this.stackTarget, gl.drawingBufferWidth, gl.drawingBufferHeight, this.stackPrecise);
+		gl.bindFramebuffer(gl.FRAMEBUFFER, this.stackTarget.framebuffer);
+		gl.clear(gl.COLOR_BUFFER_BIT);
+		for (const line of stack) this.drawLine(scene, line, this.stackTarget);
+		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+		this.layOver(this.stackTarget, 1, scene.stackCeiling);
 	}
 
 	private drawBand(scene: PlotScene, band: PlotBand): void {
@@ -146,28 +184,37 @@ export class PlotRenderer {
 	/** Each segment's soft edge overlaps the next one's at the joins, so a line is drawn solid
 	 *  on its own first, keeping the most covered at each pixel, then laid over the plot at its
 	 *  opacity. Both passes only touch the line's own box. */
-	private drawLine(scene: PlotScene, line: PlotLine): void {
+	/** Draws a line alone, then lays it over the plot, or adds it to a stack. */
+	private drawLine(scene: PlotScene, line: PlotLine, stack: Target | null): void {
 		const { gl } = this;
-		const target = this.layerTargetSized(gl.drawingBufferWidth, gl.drawingBufferHeight);
+		this.lineTarget = this.targetSized(this.lineTarget, gl.drawingBufferWidth, gl.drawingBufferHeight);
 		const box = boxOf(line, scene, gl.drawingBufferWidth / scene.width);
 		if (!box) return;
 		gl.enable(gl.SCISSOR_TEST);
 		gl.scissor(box.left, box.bottom, box.width, box.height);
-		gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+		gl.bindFramebuffer(gl.FRAMEBUFFER, this.lineTarget.framebuffer);
 		gl.clear(gl.COLOR_BUFFER_BIT);
 		gl.blendEquation(gl.MAX);
 		this.drawSegments(scene, line);
-		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 		gl.blendEquation(gl.FUNC_ADD);
+		gl.bindFramebuffer(gl.FRAMEBUFFER, stack?.framebuffer ?? null);
+		if (stack) gl.blendFunc(gl.ONE, gl.ONE);
+		this.layOver(this.lineTarget, line.opacity, 1);
+		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+		gl.disable(gl.SCISSOR_TEST);
+	}
+
+	private layOver(target: Target, opacity: number, ceiling: number): void {
+		const { gl } = this;
 		gl.useProgram(this.layer.program);
 		gl.activeTexture(gl.TEXTURE0);
 		gl.bindTexture(gl.TEXTURE_2D, target.texture);
 		gl.uniform1i(this.layer.uniform('layer'), 0);
-		gl.uniform1f(this.layer.uniform('opacity'), line.opacity);
+		gl.uniform1f(this.layer.uniform('opacity'), opacity);
+		gl.uniform1f(this.layer.uniform('ceiling'), ceiling);
 		gl.bindVertexArray(this.layerShape);
 		gl.drawArrays(gl.TRIANGLE_STRIP, 0, QUAD_CORNERS);
 		gl.bindVertexArray(null);
-		gl.disable(gl.SCISSOR_TEST);
 	}
 
 	private drawStrips(shape: WebGLVertexArrayObject, strips: Strips): void {
@@ -180,24 +227,25 @@ export class PlotRenderer {
 		gl.bindVertexArray(null);
 	}
 
-	private layerTargetSized(width: number, height: number) {
+	/** The target as it is when it's the drawing's size, or a new one that is. */
+	private targetSized(target: Target | null, width: number, height: number, precise = false): Target {
 		const { gl } = this;
-		if (this.layerTarget?.width === width && this.layerTarget.height === height) return this.layerTarget;
-		if (this.layerTarget) {
-			gl.deleteFramebuffer(this.layerTarget.framebuffer);
-			gl.deleteTexture(this.layerTarget.texture);
+		if (target?.width === width && target.height === height) return target;
+		if (target) {
+			gl.deleteFramebuffer(target.framebuffer);
+			gl.deleteTexture(target.texture);
 		}
 		const texture = gl.createTexture();
 		gl.bindTexture(gl.TEXTURE_2D, texture);
-		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+		if (precise) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, width, height, 0, gl.RGBA, gl.HALF_FLOAT, null);
+		else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
 		const framebuffer = gl.createFramebuffer();
 		gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
 		gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
 		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-		this.layerTarget = { framebuffer, texture, width, height };
-		return this.layerTarget;
+		return { framebuffer, texture, width, height };
 	}
 
 	private pointer(location: number, size: number, stride: number, offset: number, divisor = 0): void {

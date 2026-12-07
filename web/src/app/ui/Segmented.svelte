@@ -33,7 +33,7 @@
 		color: var(--text-main);
 	}
 	.on {
-		background: var(--surface-picked);
-		color: var(--text-main);
+		background: var(--accent-soft);
+		color: var(--accent);
 	}
 </style>

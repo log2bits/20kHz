@@ -22,6 +22,10 @@
 	const shownName = $derived(product.variant ? `${product.model} (${product.variant})` : product.model);
 	const variations = $derived(detail?.variations ?? []);
 	const variationCount = $derived(variations.reduce((total, variation) => total + variation.measurement_list.length, 0));
+	// An opened product stays on the graph until it's closed or leaves the list.
+	$effect(() => {
+		if (open && detail) return preview.pinProduct(detail);
+	});
 	const variationsLabel = $derived(`${showVariations ? 'Hide' : 'Show'} ${variationCount} ${variationCount === 1 ? 'variation' : 'variations'}`);
 </script>
 
@@ -62,9 +66,12 @@
 		padding-right: 16px;
 		border-radius: 4px;
 	}
-	.product:hover,
-	.previewing {
+	.product:hover {
 		background: var(--surface-picked);
+	}
+	/* The row whose curves are on the graph, tinted like them. */
+	.previewing {
+		background: var(--accent-soft);
 	}
 	.name {
 		display: flex;
@@ -87,6 +94,7 @@
 	}
 	.model.open {
 		font-weight: 600;
+		color: var(--accent);
 	}
 	.count {
 		color: var(--text-quiet);
@@ -109,5 +117,9 @@
 	}
 	.product:hover .add:enabled {
 		color: var(--text-main);
+	}
+	/* + puts the accent curve on the graph, so it turns the accent under the pointer. */
+	.add:enabled:hover {
+		color: var(--accent);
 	}
 </style>

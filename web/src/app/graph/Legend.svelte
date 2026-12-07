@@ -33,8 +33,9 @@
 	});
 
 	const lone = $derived(preview?.curves.curves.length === 1);
-	const pickedOut = $derived(!lone && Boolean(preview?.curves.measurements.some(({ measurement }) => measurement === preview!.highlighted)));
-	const highlightedName = $derived(pickedOut && preview?.highlighted != null ? (preview.measurers.get(preview.highlighted) ?? null) : null);
+	const highlightedName = $derived(
+		lone || preview?.highlighted == null ? null : (preview.curves.curves.find(({ measurement }) => measurement === preview!.highlighted)?.label ?? null),
+	);
 </script>
 
 <div class="legend" class:dimmed={preview !== null}>
@@ -55,8 +56,8 @@
 {#if preview}
 	<div class="legend preview-key">
 		{#if lone}
-			{@const measurement = preview.curves.measurements[0]?.measurement}
-			<div class="item"><Swatch color="var(--preview)" thick /><span>{preview.name}</span><span class="quiet">{measurement === undefined ? '' : (preview.measurers.get(measurement) ?? '')}</span></div>
+			{@const [curve] = preview.curves.curves}
+			<div class="item"><Swatch color="var(--preview)" thick /><span>{preview.name}</span><span class="quiet">{curve.measurement === null ? '' : curve.label}</span></div>
 		{:else}
 			{#if highlightedName}
 				<div class="item"><Swatch color="var(--preview)" thick /><span>{highlightedName}</span><span class="quiet">hovered</span></div>

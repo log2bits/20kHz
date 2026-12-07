@@ -3,7 +3,7 @@
 	// the legend that opens each curve's settings.
 	import Graph from '../../components/Graph.svelte';
 	import Legend from './Legend.svelte';
-	import { BASE_DOMAIN_DB, compareScene, fittedDomain, type ShownPreview } from './scene';
+	import { BASE_DOMAIN_DB, compareScene, fittedDomain, previewCurveIndex, type ShownPreview } from './scene';
 	import { DISPLAY_GRID } from '../../lib/curveMath';
 	import type { Library } from '../../lib/library.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
@@ -12,21 +12,61 @@
 	import { Tween } from 'svelte/motion';
 	import { cubicOut } from 'svelte/easing';
 	import { deviceMode } from '../../lib/deviceMode.svelte';
+	import { untrack } from 'svelte';
 
 	/** The plot area's width over its height, 20 Hz to 20 kHz against the dB range. It never
 	 *  changes, so curves keep the same slopes at any window size. */
 	const PLOT_ASPECT_RATIO = 1740 / 927;
 	const RANGE_EASE_MS = 300;
+	/** A new preview's lines fade in over this long, and its average eases over from the last
+	 *  one's, so sweeping down the list doesn't flicker. */
+	const FADE_IN_MS = 120;
+	const AVERAGE_EASE_MS = 180;
+	const reducedMotion = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 	const EMPTY_NOUNS: Record<DeviceKind, string> = { over_ear: 'a headphone', iem: 'an in-ear' };
 
 	let { library, sources, preview, compensations }: { library: Library; sources: Sources; preview: Preview; compensations: NamedCurve[] } = $props();
 
+	const appear = new Tween(0, { duration: reducedMotion ? 0 : FADE_IN_MS, easing: cubicOut });
+	const average = new Tween<number[]>([], { duration: reducedMotion ? 0 : AVERAGE_EASE_MS, easing: cubicOut });
+	let lastKey: string | null = null;
+	$effect(() => {
+		const current = preview.shown;
+		const key = current?.target.key ?? null;
+		if (key === lastKey) return;
+		const easeFromLast = lastKey !== null;
+		lastKey = key;
+		if (!current) return;
+		untrack(() => {
+			void appear.set(0, { duration: 0 });
+			void appear.set(1);
+			void average.set(current.curves.average, easeFromLast ? {} : { duration: 0 });
+		});
+	});
+
 	const shown = $derived.by((): ShownPreview | null => {
 		const current = preview.shown;
 		if (!current) return null;
-		return { name: current.target.name, curves: current.curves, highlighted: preview.highlighted, backdrop: preview.backdrop, measurers: current.target.measurers };
+		return {
+			name: current.target.name,
+			curves: current.curves,
+			average: average.current,
+			appear: appear.current,
+			highlighted: preview.highlighted,
+			backdrop: preview.backdrop,
+		};
 	});
 	const scene = $derived(compareScene(library, shown));
+
+	/** A click on a preview's line opens that product, or picks out that measurement. Anything
+	 *  else picks a curve on the graph, or nothing. */
+	function pick(id: string | null) {
+		const index = previewCurveIndex(id);
+		const curve = index === null ? undefined : preview.shown?.curves.curves[index];
+		if (curve?.product) preview.showProduct(curve.product);
+		else if (curve?.measurement != null) preview.pickOut(curve.measurement);
+		else library.selectedId = id && library.find(id) ? id : null;
+	}
 	/** Eases to a new range rather than jumping, since a preview can grow it on every hover. */
 	const domain = new Tween<[number, number]>(BASE_DOMAIN_DB, { duration: RANGE_EASE_MS, easing: cubicOut });
 	$effect(() => {
@@ -45,7 +85,7 @@
 		aspectRatio={PLOT_ASPECT_RATIO}
 		regionNames="below"
 		pickedId={library.selectedId}
-		onPick={(id) => (library.selectedId = library.find(id) ? id : null)}
+		onPick={pick}
 	/>
 	<Legend {library} {sources} {compensations} preview={shown} />
 	{#if library.items.length === 0 && !shown}

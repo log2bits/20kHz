@@ -44,7 +44,7 @@
 		color: var(--text-quiet);
 	}
 	.search:focus-within {
-		border-color: var(--text-off);
+		border-color: color-mix(in srgb, var(--accent) 60%, transparent);
 	}
 	input {
 		flex: 1;

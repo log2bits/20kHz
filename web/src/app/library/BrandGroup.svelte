@@ -9,7 +9,7 @@
 	import { brandEntryId, type Sources } from '../../lib/sources.svelte';
 	import type { DeviceKind } from '../../lib/types';
 	import type { BrandGroup } from './results';
-	import type { Preview } from './preview.svelte';
+	import { brandKey, type Preview } from './preview.svelte';
 
 	let {
 		group,
@@ -27,6 +27,12 @@
 	const added = $derived(library.isAdded(entryId));
 	const loading = $derived(sources.loading.includes(entryId));
 	const addLabel = $derived(`Add the average of every ${group.brand} product`);
+	// An opened brand stays on the graph until it's closed or leaves the list. A search shows
+	// brands as headings that don't open, so none is open then.
+	$effect(() => {
+		if (browsing && open) return preview.pinBrand(group.brand, deviceKind);
+	});
+	const previewing = $derived(preview.shown?.target.key === brandKey(group.brand));
 </script>
 
 {#snippet addBrand()}
@@ -38,7 +44,7 @@
 {/snippet}
 
 {#if browsing}
-	<div class="brand-row" role="listitem" onpointerenter={() => preview.hoverBrand(group.brand, deviceKind)}>
+	<div class="brand-row" class:previewing role="listitem" onpointerenter={() => preview.hoverBrand(group.brand, deviceKind)}>
 		<button class="toggle" aria-expanded={open} onclick={() => (open = !open)}>
 			<span class="chevron"><Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} /></span>
 			<span class="brand" class:open>{group.brand}</span>
@@ -47,7 +53,7 @@
 		{@render addBrand()}
 	</div>
 {:else}
-	<div class="heading" role="listitem" onpointerenter={() => preview.hoverBrand(group.brand, deviceKind)}>
+	<div class="heading" class:previewing role="listitem" onpointerenter={() => preview.hoverBrand(group.brand, deviceKind)}>
 		<h3>{group.brand}</h3>
 		{@render addBrand()}
 	</div>
@@ -112,6 +118,10 @@
 	.heading:hover .add:enabled {
 		color: var(--text-main);
 	}
+	/* + puts the accent curve on the graph, so it turns the accent under the pointer. */
+	.add:enabled:hover {
+		color: var(--accent);
+	}
 	.chevron {
 		color: var(--text-quiet);
 	}
@@ -120,6 +130,11 @@
 	}
 	.brand.open {
 		font-weight: 600;
+		color: var(--accent);
+	}
+	/* The brand whose products are on the graph, tinted like them. */
+	.previewing {
+		background: var(--accent-soft);
 	}
 	.count {
 		color: var(--text-quiet);

@@ -106,8 +106,11 @@ precision mediump float;
 in vec2 place;
 uniform sampler2D layer;
 uniform float opacity;
+uniform float ceiling;
 out vec4 fragmentColor;
 void main() {
-	fragmentColor = texture(layer, place) * opacity;
+	vec4 color = texture(layer, place) * opacity;
+	// Scaled down where it's more opaque than the ceiling, keeping its color.
+	fragmentColor = color.a > ceiling ? color * (ceiling / color.a) : color;
 }`,
 };

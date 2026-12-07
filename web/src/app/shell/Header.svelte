@@ -15,7 +15,7 @@
 
 <header>
 	<span class="mark">
-		<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 13c3 0 3.5-7 6.5-7s3 9 6 9 2.5-5 3.5-5" fill="none" stroke="var(--amber)" stroke-width="2.2" stroke-linecap="round" /></svg>
+		<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 13c3 0 3.5-7 6.5-7s3 9 6 9 2.5-5 3.5-5" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round" /></svg>
 		EQ Studio
 	</span>
 	<nav aria-label="Workspaces">

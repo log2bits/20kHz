@@ -26,7 +26,7 @@
 		display: inline-flex;
 	}
 	.verified {
-		color: var(--amber);
+		color: var(--accent);
 	}
 	.likely {
 		color: var(--text-quiet);

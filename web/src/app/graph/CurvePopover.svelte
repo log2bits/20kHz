@@ -197,7 +197,7 @@
 	}
 	.guess .text-button {
 		margin-left: -8px;
-		color: var(--amber);
+		color: var(--accent);
 	}
 	.actions {
 		display: flex;
