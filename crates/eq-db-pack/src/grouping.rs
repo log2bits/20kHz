@@ -181,7 +181,7 @@ pub fn group(
 				family_key,
 				product_key,
 				site_key: (record.source.clone(), record.folder.clone()),
-				kind: kind_of(record, info),
+				kind: name.kind_tag.or_else(|| kind_of(record, info)),
 				name,
 				average,
 			})

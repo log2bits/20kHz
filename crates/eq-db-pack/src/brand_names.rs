@@ -226,7 +226,7 @@ mod tests {
 	use super::*;
 
 	fn name(brand: &str, model: &str) -> ParsedName {
-		ParsedName { brand: brand.into(), model: model.into(), variant: String::new(), sample: String::new(), sample_suffix: None }
+		ParsedName { brand: brand.into(), model: model.into(), variant: String::new(), sample: String::new(), sample_suffix: None, kind_tag: None }
 	}
 
 	fn resolved(pairs: &[(&str, &str)]) -> Vec<(String, String)> {

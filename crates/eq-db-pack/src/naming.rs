@@ -4,6 +4,8 @@
 
 use std::collections::{HashMap, HashSet};
 
+use eq_db::catalog::Category;
+
 /// Lowercase ASCII letters and digits only, with accents folded, so "Volür" and "Volur"
 /// match. Two names with the same key are the same name.
 pub fn compact(text: &str) -> String {
@@ -32,8 +34,22 @@ fn is_collaboration_mark(word: &str) -> bool {
 	word.eq_ignore_ascii_case("x") || word == "\u{d7}"
 }
 
-/// Bracketed words some sites put in front of every name, like "[IEMs]".
-const CATEGORY_TAGS: &[&str] = &["iem", "iems", "headphone", "headphones", "earbud", "earbuds", "tws"];
+/// Bracketed words some sites put around a name, like "[IEMs]", to file one model apart from
+/// the rest of the site. Earbuds and true wireless buds count as in-ears.
+const IN_EAR_TAGS: &[&str] = &["iem", "iems", "inear", "inears", "earbud", "earbuds", "tws"];
+const HEADPHONE_TAGS: &[&str] = &["headphone", "headphones", "overear", "onear"];
+
+/// The kind a bracketed tag names, compared without case or punctuation.
+fn kind_tag(text: &str) -> Option<Category> {
+	let key = compact(text);
+	if IN_EAR_TAGS.contains(&key.as_str()) {
+		Some(Category::Iem)
+	} else if HEADPHONE_TAGS.contains(&key.as_str()) {
+		Some(Category::Headphones)
+	} else {
+		None
+	}
+}
 
 const MIN_NAME_CHARACTERS: usize = 3;
 
@@ -52,6 +68,8 @@ pub struct ParsedName {
 	/// A last word like "S2" that may be a sample number or part of the model. Kept in the
 	/// model unless the model without it also turns up, which `resolve_sample_suffixes` checks.
 	pub sample_suffix: Option<String>,
+	/// The kind a tag in the name files it as, which beats the site's own filing.
+	pub kind_tag: Option<Category>,
 }
 
 impl ParsedName {
@@ -93,7 +111,7 @@ impl Brands {
 	/// `resolve_collaborations` takes it off.
 	pub fn new<'a>(names: impl IntoIterator<Item = &'a str>) -> Brands {
 		let is_collaboration = |name: &str| name.split_whitespace().any(is_collaboration_mark);
-		Brands { keys: names.into_iter().filter(|name| !is_collaboration(name)).map(compact).filter(|key| !key.is_empty()).collect() }
+		Brands { keys: names.into_iter().filter(|name| !is_collaboration(name)).filter(|name| kind_tag(name).is_none()).map(compact).filter(|key| !key.is_empty()).collect() }
 	}
 
 	/// How many leading words of `words` make the longest known brand. Falls back to one.
@@ -111,7 +129,8 @@ pub fn parse(name: &str, extra: &str, brands: &Brands) -> ParsedName {
 	// Some sites mark fakes and mods with a leading "*".
 	let name = name.trim_start_matches(|character: char| !character.is_alphanumeric() && character != '(' && character != '[');
 	let (head, mut parts) = split_parentheses(name);
-	parts.retain(|part| !CATEGORY_TAGS.contains(&compact(part).as_str()));
+	let tagged_kind = parts.iter().find_map(|part| kind_tag(part));
+	parts.retain(|part| kind_tag(part).is_none());
 	let words: Vec<&str> = head.split_whitespace().collect();
 	let brand_count = brands.brand_words(&words);
 	let brand = words[..brand_count.min(words.len())].join(" ");
@@ -150,7 +169,7 @@ pub fn parse(name: &str, extra: &str, brands: &Brands) -> ParsedName {
 			variants.push(rest);
 		}
 	}
-	ParsedName { brand, model, variant: variants.join(", "), sample, sample_suffix }
+	ParsedName { brand, model, variant: variants.join(", "), sample, sample_suffix, kind_tag: tagged_kind }
 }
 
 /// Moves a last word like "S2" out of the model when the same site also has the model
@@ -314,6 +333,15 @@ mod tests {
 		let mut names = vec![parse(name, extra, &brands())];
 		resolve_sample_suffixes(&mut names, &["site"]);
 		names.remove(0)
+	}
+
+	#[test]
+	fn a_kind_tag_comes_off_the_name_and_files_its_kind() {
+		let tagged = parsed("[IEMs] Valco NL25", "");
+		assert_eq!((tagged.brand.as_str(), tagged.model.as_str(), tagged.kind_tag), ("Valco", "NL25", Some(Category::Iem)));
+		assert_eq!(parsed("QianYun Qian39 (Earbuds)", "").kind_tag, Some(Category::Iem));
+		assert_eq!(parsed("Apple AirPods Pro (TWS)", "").kind_tag, Some(Category::Iem));
+		assert_eq!(parsed("Sennheiser HD 600", "").kind_tag, None);
 	}
 
 	#[test]
