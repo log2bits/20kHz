@@ -165,7 +165,7 @@ pub fn parse(name: &str, extra: &str, brands: &Brands) -> ParsedName {
 			sample = found;
 		}
 		let rest = rest.trim_matches(|character: char| character.is_whitespace() || "-:,;".contains(character)).to_string();
-		if !rest.is_empty() && !STOCK_VARIANTS.contains(&compact(&rest).as_str()) && !crate::variants::is_cosmetic(&rest) && !variants.contains(&rest) {
+		if !rest.is_empty() && !STOCK_VARIANTS.contains(&compact(&rest).as_str()) && !variants.contains(&rest) {
 			variants.push(rest);
 		}
 	}

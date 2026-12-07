@@ -1,12 +1,7 @@
 //! What a product's variant text changes, and which product of a family stands for the rest.
+//! A color stays a variation, since colors often name tuning filters, as on the FLC 8.
 
 use eq_db::catalog::{Product, VariantKind};
-
-/// Finishes that don't change the sound, so a variant of only these joins the plain product.
-const COLORS: &[&str] = &[
-	"black", "white", "red", "blue", "gold", "silver", "green", "purple", "pink", "grey", "gray", "yellow", "orange", "brown", "clear",
-	"transparent", "matte", "glossy", "color", "colour",
-];
 
 /// Words that mark each kind, checked in this order, so "ANC on, foam" is a mode.
 const VERSION_WORDS: &[&str] = &["gen", "generation", "prototype", "proto", "custom", "ciem", "revision", "rev", "mk2", "mkii", "v1", "v2", "v3", "batch", "pre-production", "preproduction", "og", "pre-2020"];
@@ -34,12 +29,6 @@ fn words(text: &str) -> Vec<String> {
 		.map(|word| word.trim_matches(|character: char| "-.'\"".contains(character)).to_string())
 		.filter(|word| !word.is_empty())
 		.collect()
-}
-
-/// A variant like "Black" or "gold edition" that names only a finish.
-pub fn is_cosmetic(text: &str) -> bool {
-	let words = words(text);
-	!words.is_empty() && words.iter().all(|word| COLORS.contains(&word.as_str()))
 }
 
 /// Switch positions written as a code: "UUDD", "0110", "on-off-on".
@@ -128,7 +117,6 @@ mod tests {
 		] {
 			assert_eq!(classify(text), kind, "{text}");
 		}
-		assert!(is_cosmetic("Black") && is_cosmetic("matte black") && !is_cosmetic("black nozzle"));
 	}
 
 	#[test]
