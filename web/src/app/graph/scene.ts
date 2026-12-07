@@ -8,7 +8,7 @@ import type { AveragePreview, PreviewCurve } from '../../lib/averages';
 import type { PreviewBackdrop } from '../library/preview.svelte';
 
 /** A faint curve sits back behind the others, like one that goes into an average. */
-const FAINT_OPACITY = 0.22;
+const FAINT_OPACITY = 0.4;
 /** The curves on the graph while the search previews a product over them. */
 const DIMMED_OPACITY = 0.22;
 const LINE_WIDTH = 2.6;

@@ -1,22 +1,56 @@
 /* The new layout's look. Two text colors, one blue accent that means "the active thing" and
    marks what's on the graph from the search, data colors only on curves, and lines and spacing
-   instead of boxes. */
+   instead of boxes. Colors are Catppuccin Mocha from its darkest shades, with the graph on
+   crust, or Latte in light mode. The names after each value are Catppuccin's. */
 :root {
-	--surface-0: #0d0e11;
-	--surface-1: #131418;
-	--surface-2: #1b1c21;
-	--surface-hover: #1c1d23;
-	--surface-picked: #22242b;
-	--line-soft: #24262d;
-	--line-strong: #2e3038;
-	--text-main: #e6e7ea;
-	--text-quiet: #8d919b;
-	--text-off: #4a4d55;
-	--accent: #4d9fff;
-	--on-accent: #0d0e11;
+	--surface-0: #11111b; /* crust */
+	--surface-1: #181825; /* mantle */
+	--surface-2: #1e1e2e; /* base */
+	--surface-hover: #1e1e2e; /* base */
+	--surface-picked: #313244; /* surface0 */
+	--line-soft: #1e1e2e; /* base */
+	--line-strong: #313244; /* surface0 */
+	--text-main: #cdd6f4; /* text */
+	--text-quiet: #9399b2; /* overlay2 */
+	--text-off: #585b70; /* surface2 */
+	--accent: #89b4fa; /* blue */
+	--on-accent: #11111b; /* crust */
+	--warning-text: #f9e2af; /* yellow */
+	--before: #f5c2e7; /* pink */
+	--after: #89b4fa; /* blue */
+	--center: #9399b2; /* overlay2 */
+	--series-1: #fab387; /* peach */
+	--locked: #fab387; /* peach */
+	--shadow-floating: 0 8px 24px rgb(0 0 0 / 0.45);
+	color-scheme: dark;
+}
+
+:root[data-theme='light'] {
+	--surface-0: #eff1f5; /* base */
+	--surface-1: #e6e9ef; /* mantle */
+	--surface-2: #dce0e8; /* crust */
+	--surface-hover: #dce0e8; /* crust */
+	--surface-picked: #ccd0da; /* surface0 */
+	--line-soft: #dce0e8; /* crust */
+	--line-strong: #ccd0da; /* surface0 */
+	--text-main: #4c4f69; /* text */
+	--text-quiet: #6c6f85; /* subtext0 */
+	--text-off: #9ca0b0; /* overlay0 */
+	--accent: #1e66f5; /* blue */
+	--on-accent: #eff1f5; /* base */
+	--warning-text: #df8e1d; /* yellow */
+	--before: #ea76cb; /* pink */
+	--after: #1e66f5; /* blue */
+	--center: #7c7f93; /* overlay2 */
+	--series-1: #fe640b; /* peach */
+	--locked: #fe640b; /* peach */
+	--shadow-floating: 0 8px 24px rgb(76 79 105 / 0.18);
+	color-scheme: light;
+}
+
+:root {
 	/* A tint behind the active thing, like a picked tab or the row on the graph. */
 	--accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
-	--warning-text: #e0a03a;
 	/* What the search shows on the graph is the curve + adds, so it takes the accent. */
 	--preview: var(--accent);
 
@@ -30,7 +64,6 @@
 	--status-height: 24px;
 	--radius-control: 3px;
 	--radius-floating: 6px;
-	--shadow-floating: 0 8px 24px rgb(0 0 0 / 0.45);
 
 	/* Names the shared graph component and curve colors read. */
 	--background: var(--surface-0);
@@ -46,13 +79,7 @@
 	--font-sans: var(--font-ui);
 	--font-mono: var(--font-numbers);
 	--r-card: var(--radius-floating);
-	--before: #f383b8;
-	--after: #78a6ff;
-	--center: #cfd1d6;
-	--series-1: #f2a93b;
-	--locked: #f2a93b;
 
-	color-scheme: dark;
 	font-family: var(--font-ui);
 	font-size: var(--size-body);
 	line-height: 1.4;

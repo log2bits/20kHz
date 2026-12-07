@@ -3,7 +3,10 @@
 </script>
 
 <script lang="ts">
-	// The top bar: the app's mark and the workspaces.
+	// The top bar: the app's mark, the workspaces and the light or dark switch.
+	import Icon from '../ui/Icon.svelte';
+	import { theme } from '../../lib/theme.svelte';
+
 	const WORKSPACES: { value: Workspace; label: string }[] = [
 		{ value: 'compare', label: 'Compare' },
 		{ value: 'eq', label: 'EQ' },
@@ -11,6 +14,7 @@
 	];
 
 	let { workspace = $bindable() }: { workspace: Workspace } = $props();
+	const otherTheme = $derived(theme.current === 'dark' ? 'light' : 'dark');
 </script>
 
 <header>
@@ -25,7 +29,11 @@
 			</button>
 		{/each}
 	</nav>
-	<span class="balance" aria-hidden="true"></span>
+	<span class="tools">
+		<button class="bare-icon" aria-label="Switch to {otherTheme} mode" title="Switch to {otherTheme} mode" onclick={() => theme.toggle()}>
+			<Icon name={theme.current === 'dark' ? 'sun' : 'moon'} size={16} />
+		</button>
+	</span>
 </header>
 
 <style>
@@ -48,5 +56,9 @@
 	nav {
 		display: flex;
 		gap: 2px;
+	}
+	.tools {
+		display: flex;
+		justify-content: flex-end;
 	}
 </style>

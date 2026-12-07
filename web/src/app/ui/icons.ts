@@ -13,6 +13,8 @@ export const ICONS = {
 	info: 'M8 1.8a6.2 6.2 0 1 1 0 12.4A6.2 6.2 0 0 1 8 1.8zM8 7.2v4M8 4.9h.01',
 	file: 'M4 1.8h5l3 3v9.4H4zM9 1.8v3h3',
 	link: 'M9 3h4v4M13 3 7 9M11 9.5V13H3V5h3.5',
+	sun: 'M8 5a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1',
+	moon: 'M13 9.5A5.5 5.5 0 1 1 6.5 3a4.5 4.5 0 0 0 6.5 6.5z',
 } as const;
 
 export const DEVICE_ICONS = {
