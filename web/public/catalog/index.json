@@ -1,44 +1,6 @@
 {
 	"entries": [
 		{
-			"id": "ear-median",
-			"kind": "ear",
-			"name": "Median ear",
-			"keywords": [
-				"median",
-				"average",
-				"hrtf",
-				"ear",
-				"listener",
-				"diffuse field",
-				"blocked canal"
-			],
-			"source": "1042 ears from 8 HRTF databases, the band the EQ's tolerance comes from",
-			"files": [
-				"ears/median.txt"
-			],
-			"deviceKind": "over_ear"
-		},
-		{
-			"id": "ear-spread",
-			"kind": "bounds",
-			"name": "Ear spread, 10th to 90th percentile",
-			"keywords": [
-				"spread",
-				"percentile",
-				"variance",
-				"hrtf",
-				"ear",
-				"listener",
-				"diffuse field",
-				"blocked canal"
-			],
-			"source": "1042 ears from 8 HRTF databases, the band the EQ's tolerance comes from",
-			"upper": "ears/p90.txt",
-			"lower": "ears/p10.txt",
-			"deviceKind": "over_ear"
-		},
-		{
 			"id": "ear-ari-hrtf_nh10-left",
 			"kind": "ear",
 			"name": "ARI NH10, left ear",
@@ -14021,26 +13983,6 @@
 			"earPack": "all.json",
 			"url": "https://sofacoustics.org/data/database/listen%20(hrtf)/",
 			"deviceKind": "over_ear"
-		},
-		{
-			"id": "canal-median",
-			"kind": "ear",
-			"name": "Median ear canal",
-			"keywords": [
-				"median",
-				"average",
-				"in-ear",
-				"iem",
-				"ear canal",
-				"eardrum",
-				"insertion",
-				"hearpiece"
-			],
-			"source": "50 ears, Hearpiece database, F. Denk and B. Kollmeier, University of Oldenburg, CC BY-SA 4.0",
-			"deviceKind": "iem",
-			"files": [
-				"ears/canal-median.txt"
-			]
 		},
 		{
 			"id": "canal-au05rd24-left",

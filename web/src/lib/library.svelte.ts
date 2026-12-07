@@ -399,7 +399,9 @@ export class Library {
 		const lower = prepare(item.lower.curve);
 		const center = upper.map((value, index) => (value + lower[index]) / 2);
 		const offset = item.leveled ? -this.levelOf(center) : 0;
-		return { values: shift(center, offset), upper: shift(upper, offset), lower: shift(lower, offset) };
+		// An ear band only covers its own data's frequencies.
+		const drawn = (values: number[]) => (isEarId(item.catalogId) ? blankedOutside(shift(values, offset), item.upper.curve.frequencies) : shift(values, offset));
+		return { values: drawn(center), upper: drawn(upper), lower: drawn(lower) };
 	}
 
 	private drawExpression(

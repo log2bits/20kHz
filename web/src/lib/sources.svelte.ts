@@ -21,7 +21,7 @@ import {
 } from './database.svelte';
 import { plural } from './numberText';
 import { DEFAULT_SMOOTHING, NO_COMPENSATION, type Library, type LibraryItem, type NewItem } from './library.svelte';
-import { earCurve } from './ears';
+import { EAR_GROUPS, earCurve, earSpread } from './ears';
 import { curveFromFiles, fetchCurve, fetchExampleCurve, type Example, type LoadedCurve } from './loading';
 import type { Setup } from './setup.svelte';
 import type { Curve, CurveMeta, DeviceKind, NamedCurve, RigConversion } from './types';
@@ -250,6 +250,16 @@ export class Sources {
 		} catch (error) {
 			this.library.error = `${files[0].name}: ${errorText(error)}`;
 		}
+	}
+
+	/** Adds the band most of a kind's ears fall in, around the median ear. */
+	async addEarSpread(kind: DeviceKind): Promise<void> {
+		const group = EAR_GROUPS[kind];
+		await this.fetching(group.spreadId, group.name, async (add) => {
+			const { upper, lower } = await earSpread(kind);
+			for (const loaded of [upper, lower]) Object.assign(loaded.curve.meta, { kind, source: group.credit });
+			add({ kind: 'bounds', name: `${group.name}, 10th to 90th percentile`, catalogId: group.spreadId, upper, lower, leveled: false });
+		});
 	}
 
 	/** Adds a search result, with its DF picked and its source credited. */

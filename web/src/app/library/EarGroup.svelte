@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Every human ear response for the kind of headphone shown, as one group listed like a brand.
 	// Hovering it draws all of them and their average, opening it lists each ear, and + adds the
-	// median ear.
+	// band most ears fall in.
 	import Icon from '../ui/Icon.svelte';
 	import EntryRow from './EntryRow.svelte';
 	import { builtInSteps } from '../../lib/builtInSteps.svelte';
@@ -21,10 +21,9 @@
 	const EAR_ROW_PX = 30;
 	const NOTHING_BUILT: typeof ears = [];
 	const builtEars = builtInSteps(() => (open ? ears : NOTHING_BUILT), EAR_ROW_PX);
-	const median = $derived(sources.catalog.find((entry) => entry.id === group.medianId));
-	const added = $derived(!median || library.isAdded(median.id));
-	const loading = $derived(sources.loading.includes(group.medianId));
-	const addLabel = 'Add the median ear';
+	const added = $derived(library.isAdded(group.spreadId));
+	const loading = $derived(sources.loading.includes(group.spreadId));
+	const addLabel = 'Add the band most ears fall in, 10th to 90th percentile';
 	// Opened, it stays on the graph until it's closed or leaves the list, like a brand.
 	$effect(() => {
 		if (open) return preview.pinEars();
@@ -42,7 +41,7 @@
 	{#if added}
 		<span class="add-space"></span>
 	{:else}
-		<button class="bare-icon add" disabled={loading} aria-label={addLabel} title={addLabel} onclick={() => { preview.dismiss(); if (median) sources.addEntry(median); }}><Icon name="plus" size={14} /></button>
+		<button class="bare-icon add" disabled={loading} aria-label={addLabel} title={addLabel} onclick={() => { preview.dismiss(); sources.addEarSpread(kind); }}><Icon name="plus" size={14} /></button>
 	{/if}
 </div>
 {#if open}

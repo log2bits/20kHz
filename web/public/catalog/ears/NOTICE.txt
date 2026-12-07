@@ -18,18 +18,17 @@ crossmod/  Crossmod HRTF database. Copyright (c) 2014 - 2017 IRCAM. All Rights R
            or commercial, as long as the copyright notice comes with them.
            UMR 9912 - STMS - IRCAM/CNRS/UPMC, 1, place Stravinsky 75004 PARIS FRANCE
 
-median.txt, p10.txt and p90.txt are percentiles across all 1042 ears, which also count the
-Aachen (ITA, RWTH Aachen) and RIEC databases. Those two aren't shared here as curves, since their
-licenses don't allow it.
+The Aachen (ITA, RWTH Aachen) and RIEC databases count toward the EQ's statistics but aren't
+shared here as curves, since their licenses don't allow it.
 
 All files came from https://sofacoustics.org/data/database/.
 
-canals.json and canal-median.txt come from the Hearpiece database by Florian Denk and Birger
+canals.json comes from the Hearpiece database by Florian Denk and Birger
 Kollmeier, University of Oldenburg, Medizinische Physik, by tools/iem-spread. CC BY-SA 4.0, and
 these derived curves are shared under the same license.
 https://creativecommons.org/licenses/by-sa/4.0/
 F. Denk and B. Kollmeier (2021), "The Hearpiece database of individual transfer functions of an
 in-the-ear earpiece for hearing device research," Acta Acustica 5 (2).
 Each curve is one ear's eardrum response to the Hearpiece's inner driver, averaged over up to 5
-insertions, smoothed to 1/12 octave, minus a KEMAR's and leveled to its 500 Hz to 1 kHz mean.
+insertions, smoothed to 1/12 octave and leveled to its 500 Hz to 1 kHz mean.
 From https://zenodo.org/records/4280526.

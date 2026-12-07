@@ -19,9 +19,10 @@ cd tools/hrtf-spread && python -m venv .venv && .venv/bin/pip install -r require
   500 Hz to 1 kHz mean. It writes the 5th to 95th percentiles and the listener SD to
   `crates/eq-core/assets/tolerance/hrtf_spread.csv` and every ear to `data/curves.csv`. It takes
   about 40 seconds.
-- `catalog.py` writes the ears from the six databases whose licenses allow it, plus the median
-  and the 10th to 90th band, into `web/public/catalog/`. Aachen is CC BY-NC-SA and RIEC is for
-  non-profit academic use only, so they count toward the spread but don't ship as curves.
+- `catalog.py` writes the ears from the six databases whose licenses allow it into
+  `web/public/catalog/`. The app draws each against the median ear and works out the 10th to
+  90th band itself. Aachen is CC BY-NC-SA and RIEC is for non-profit academic use only, so they
+  count toward the spread but don't ship as curves.
 - `shifts.py` finds, in one-octave bands, how far each ear moves features up or down from its
   database's median, and writes the spread of those shifts to
   `crates/eq-core/assets/tolerance/ear_shifts.csv`. It's about 0.04 octaves at 500 Hz, 0.13 at

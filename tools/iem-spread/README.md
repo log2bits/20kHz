@@ -28,10 +28,11 @@ cd tools/iem-spread && python -m venv .venv && .venv/bin/pip install -r requirem
   16 kHz. About two thirds of that variance is the person and one third is the insertion. A shift explains
   23 to 51% of how curves differ, less than for over-ears, since a different seal also changes
   the level. Below 2 kHz the median has nothing sharp to line up, so the bands start there.
-- `catalog.py` writes each ear, averaged over its insertions and taken relative to the KEMAR's,
-  into `web/public/catalog/ears/canals.json`, with the median as `canal-median.txt`. It runs
-  100 Hz to 16 kHz, since past 16 kHz the probe tube's distance from the eardrum matters more than
-  the ear.
+- `catalog.py` writes each ear, averaged over its insertions, into
+  `web/public/catalog/ears/canals.json`. It runs 100 Hz to 16 kHz, since past 16 kHz the probe
+  tube's distance from the eardrum matters more than the ear. The app draws each ear against the
+  median ear, so the Hearpiece's own sound drops out, and its + adds the 10th to 90th percentile
+  band.
 
 ## How sure this is
 
