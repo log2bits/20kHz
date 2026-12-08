@@ -59,7 +59,7 @@
 		border-radius: var(--radius-floating);
 		background: none;
 		color: var(--text-quiet);
-		font-size: 11px;
+		font-size: var(--size-caption);
 	}
 	button:hover {
 		color: var(--text-main);

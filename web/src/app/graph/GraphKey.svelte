@@ -102,10 +102,10 @@
 				paint-order="stroke"
 				stroke-width={RIM_WIDTH}
 				stroke-linejoin="round"
-				style:fill="var(--text)"
-				style:stroke="var(--card)"
+				style:fill="var(--text-main)"
+				style:stroke="var(--surface-0)"
 			>
-				{row.name}{#if row.note}<tspan dx={NOTE_GAP} style:fill="var(--muted)">{row.note}</tspan>{/if}
+				{row.name}{#if row.note}<tspan dx={NOTE_GAP} style:fill="var(--text-quiet)">{row.note}</tspan>{/if}
 			</text>
 		</g>
 	{/each}

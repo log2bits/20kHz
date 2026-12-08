@@ -74,11 +74,25 @@
 	--accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
 	/* What the search shows on the graph is the curve + adds, so it takes the accent. */
 	--preview: var(--accent);
+	/* The graph's lines. Faint on the black, so the curves carry the picture. */
+	--grid: color-mix(in srgb, var(--text-main) 5%, transparent);
+	--grid-major: color-mix(in srgb, var(--text-main) 9%, transparent);
 	--font-ui: 'Geist Sans', system-ui, sans-serif;
 	--font-numbers: 'Geist Mono', ui-monospace, monospace;
+	/* The type scale. Every text size in the app is one of these. Small caps labels and the
+	   rail use caption, notes and column headings use small, and titles use heading. */
+	--size-caption: 11px;
 	--size-small: 12px;
 	--size-body: 13.5px;
 	--size-heading: 14.5px;
+	/* The spacing scale, for padding, gaps and margins in new pieces. */
+	--space-1: 2px;
+	--space-2: 4px;
+	--space-3: 6px;
+	--space-4: 8px;
+	--space-5: 12px;
+	--space-6: 16px;
+	--space-7: 24px;
 	--row-height: 30px;
 	/* The percentile and measurement columns in the library, and their header. */
 	--number-column: 28px;
@@ -91,23 +105,6 @@
 	--status-height: 24px;
 	--radius-control: 3px;
 	--radius-floating: 6px;
-
-	/* Names the shared graph component and curve colors read. */
-	--background: var(--surface-0);
-	--background-b: var(--surface-1);
-	--panel: var(--surface-1);
-	--card: var(--surface-0);
-	/* The graph's lines. Faint on the black, so the curves carry the picture. */
-	--grid: color-mix(in srgb, var(--text-main) 5%, transparent);
-	--grid-major: color-mix(in srgb, var(--text-main) 9%, transparent);
-	--border: var(--line-strong);
-	--line: var(--line-soft);
-	--text: var(--text-main);
-	--text-secondary: var(--text-main);
-	--muted: var(--text-quiet);
-	--font-sans: var(--font-ui);
-	--font-mono: var(--font-numbers);
-	--r-card: var(--radius-floating);
 
 	font-family: var(--font-ui);
 	font-size: var(--size-body);
@@ -148,7 +145,7 @@ a {
 
 .numbers {
 	font-family: var(--font-numbers);
-	font-size: 12px;
+	font-size: var(--size-small);
 	font-variant-numeric: tabular-nums;
 }
 

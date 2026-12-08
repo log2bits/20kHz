@@ -136,7 +136,7 @@
 		border: 0;
 		background: none;
 		color: var(--text-quiet);
-		font-size: 13px;
+		font-size: var(--size-body);
 		text-align: left;
 	}
 	.variations-toggle:hover {

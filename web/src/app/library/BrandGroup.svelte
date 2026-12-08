@@ -100,7 +100,7 @@
 		margin: 0 6px;
 		padding: 0 16px 0 10px;
 		border-radius: var(--radius-control);
-		font-size: 14.5px;
+		font-size: var(--size-heading);
 	}
 	.brand-row:hover {
 		background: var(--surface-hover);

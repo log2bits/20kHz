@@ -103,14 +103,14 @@
 		stroke: var(--grid);
 	}
 	.grid.zero {
-		stroke: var(--border);
+		stroke: var(--line-strong);
 	}
 	.cursor {
-		stroke: var(--muted);
+		stroke: var(--text-quiet);
 		stroke-dasharray: 3 3;
 	}
 	.tick {
-		fill: var(--muted);
+		fill: var(--text-quiet);
 		font-size: var(--size-small);
 	}
 	figcaption {
@@ -118,10 +118,10 @@
 		flex-wrap: wrap;
 		gap: 6px 16px;
 		font-size: var(--size-body);
-		color: var(--text-secondary);
+		color: var(--text-main);
 	}
 	.readout-hz {
-		color: var(--muted);
+		color: var(--text-quiet);
 		min-width: 9em;
 	}
 	.key {

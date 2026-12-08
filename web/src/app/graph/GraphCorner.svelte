@@ -20,6 +20,6 @@
 		gap: 12px;
 		padding: 4px 4px 4px 8px;
 		border-radius: 6px;
-		background: var(--card);
+		background: var(--surface-0);
 	}
 </style>

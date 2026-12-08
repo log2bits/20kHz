@@ -132,7 +132,7 @@
 		width: 100%;
 		border-collapse: collapse;
 		table-layout: fixed;
-		font-size: 13px;
+		font-size: var(--size-body);
 	}
 	th {
 		position: sticky;

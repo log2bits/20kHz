@@ -54,7 +54,7 @@
 	.filter-popover {
 		width: 232px;
 		padding: 10px 12px 12px;
-		font-size: 13.5px;
+		font-size: var(--size-body);
 		--field-label-width: 70px;
 	}
 	.head {

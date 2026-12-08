@@ -53,12 +53,12 @@
 		background: none;
 		outline: none;
 		color: var(--text-main);
-		font-size: 14px;
+		font-size: var(--size-heading);
 	}
 	input::placeholder {
 		color: var(--text-quiet);
 	}
 	.key {
-		font-size: 11px;
+		font-size: var(--size-caption);
 	}
 </style>

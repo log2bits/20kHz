@@ -130,7 +130,7 @@
 		padding: 0 10px;
 		background: var(--surface-1);
 		color: var(--text-quiet);
-		font-size: 12px;
+		font-size: var(--size-small);
 	}
 	.error {
 		color: var(--warning-text);

@@ -85,7 +85,7 @@
 		margin: 0 6px;
 		padding: 0 16px 0 30px;
 		border-radius: var(--radius-control);
-		font-size: 13.5px;
+		font-size: var(--size-body);
 	}
 	.row:hover {
 		background: var(--surface-hover);

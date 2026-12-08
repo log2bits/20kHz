@@ -94,7 +94,7 @@
 		justify-content: space-between;
 		margin-top: 4px;
 		color: var(--text-quiet);
-		font-size: 11px;
+		font-size: var(--size-caption);
 	}
 	dl {
 		display: grid;
@@ -111,7 +111,7 @@
 	p {
 		margin: 0;
 		color: var(--text-quiet);
-		font-size: 12px;
+		font-size: var(--size-small);
 		line-height: 1.45;
 	}
 </style>

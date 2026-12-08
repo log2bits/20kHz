@@ -81,8 +81,8 @@
 	}
 	.kind {
 		color: var(--kind-color);
-		font-size: 10.5px;
-		font-weight: 700;
+		font-size: var(--size-caption);
+		font-weight: 600;
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
 	}
@@ -103,7 +103,7 @@
 	}
 	.mono {
 		font-family: var(--font-numbers);
-		font-size: 13px;
+		font-size: var(--size-body);
 	}
 	.detail {
 		color: var(--text-quiet);

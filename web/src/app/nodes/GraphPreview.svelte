@@ -87,8 +87,8 @@
 	.title {
 		margin-bottom: 6px;
 		color: var(--text-quiet);
-		font-size: 10.5px;
-		font-weight: 700;
+		font-size: var(--size-caption);
+		font-weight: 600;
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
 	}

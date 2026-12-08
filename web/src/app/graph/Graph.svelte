@@ -166,7 +166,7 @@
 	const REGION_GAP = 4;
 	/** Every other region is shaded lighter, so neighbors read apart. */
 	const REGION_FILLS = [0.45, 0.8];
-	const HOVERED_REGION_FILL = 'color-mix(in srgb, var(--text) 15%, transparent)';
+	const HOVERED_REGION_FILL = 'color-mix(in srgb, var(--text-main) 15%, transparent)';
 	const BAND_OPACITY = 0.14;
 	/** However many stacked lines overlap, they stay this far under a solid line. */
 	const STACK_CEILING = 0.6;
@@ -389,7 +389,7 @@
 	const outlineWidth = (picked: boolean) => (picked ? PICKED_FILTER_OUTLINE_WIDTH : FILTER_OUTLINE_WIDTH);
 	/** A handle's ring and number take its filter's outline at the peak, so the two read as one. */
 	const filterOutlineColor = (picked: boolean) =>
-		`color-mix(in srgb, var(--text) ${(picked ? PICKED_FILTER_OUTLINE : FILTER_OUTLINE) * 100}%, transparent)`;
+		`color-mix(in srgb, var(--text-main) ${(picked ? PICKED_FILTER_OUTLINE : FILTER_OUTLINE) * 100}%, transparent)`;
 	const selectedHandle = $derived(handles.find((handle) => handle.slot === selectedSlot));
 	/** Right of the handle, or left of it near the right edge, kept inside the plot. It's placed
 	 *  when a filter is picked, a drag ends or the graph resizes, and stays put while knobs turn
@@ -642,8 +642,8 @@
 <figure class="graph">
 	<div class="room" bind:clientWidth={availableWidth} bind:clientHeight={availableHeight}>
 	<div class="plot" bind:this={plotElement} style:width="{width}px" style:height="{svgHeight}px">
-	<svg class="back" {width} height={svgHeight} aria-hidden="true" style:font-family="var(--font-sans)">
-		<rect {width} height={svgHeight} style:fill="var(--card)" />
+	<svg class="back" {width} height={svgHeight} aria-hidden="true" style:font-family="var(--font-ui)">
+		<rect {width} height={svgHeight} style:fill="var(--surface-0)" />
 		<defs>
 			<linearGradient id={edgeFadeId} gradientUnits="userSpaceOnUse" x1="0" x2={plotWidth} y1="0" y2="0">
 				<stop offset="0" style:stop-color="var(--grid)" stop-opacity="0" />
@@ -668,7 +668,7 @@
 							y={REGION_ROW / 2}
 							dy="0.35em"
 							text-anchor="middle"
-							style:fill={region.hovered ? 'var(--text)' : 'var(--muted)'}
+							style:fill={region.hovered ? 'var(--text-main)' : 'var(--text-quiet)'}
 							font-size="10"
 							font-weight="500"
 							letter-spacing="0.1em">{region.name.toUpperCase()}</text
@@ -685,12 +685,12 @@
 				{@const labeled = FREQUENCY_TICKS.includes(frequency)}
 				<line x1={x(frequency)} x2={x(frequency)} y1="0" y2={plotHeight} style:stroke={labeled ? 'var(--grid-major)' : 'var(--grid)'} />
 			{/each}
-			<g class="axis-labels" font-size="11" pointer-events="none" style:font-family="var(--font-mono)">
+			<g class="axis-labels" font-size="11" pointer-events="none" style:font-family="var(--font-numbers)">
 				{#each uncoveredLevelLabels as label (label.tick)}
-					<text x={AXIS_INSET} y={label.y - 3} style:fill="var(--muted)">{label.text}</text>
+					<text x={AXIS_INSET} y={label.y - 3} style:fill="var(--text-quiet)">{label.text}</text>
 				{/each}
 				{#each frequencyLabels as label (label.text)}
-					<text x={label.x} y={plotHeight - 6} text-anchor={label.anchor} style:fill="var(--muted)">{label.text}</text>
+					<text x={label.x} y={plotHeight - 6} text-anchor={label.anchor} style:fill="var(--text-quiet)">{label.text}</text>
 				{/each}
 			</g>
 			{#if notes.length > 0}
@@ -719,7 +719,7 @@
 			nearId = null;
 		}}
 		onpointerdown={pointerDown}
-		style:font-family="var(--font-sans)"
+		style:font-family="var(--font-ui)"
 	>
 		<defs>
 			<clipPath id={clipId}><rect x="0" y="0" width={plotWidth} height={plotHeight} /></clipPath>
@@ -728,19 +728,19 @@
 			<g clip-path="url(#{clipId})">
 			{#each filterShapes as shape (shape.id)}
 				<linearGradient id={shape.id} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={shape.peakY} y2={shape.zero}>
-					<stop offset="0" style:stop-color="var(--text)" stop-opacity={shape.highlighted ? PICKED_FILTER_FILL : FILTER_FILL} />
-					<stop offset="1" style:stop-color="var(--text)" stop-opacity="0" />
+					<stop offset="0" style:stop-color="var(--text-main)" stop-opacity={shape.highlighted ? PICKED_FILTER_FILL : FILTER_FILL} />
+					<stop offset="1" style:stop-color="var(--text-main)" stop-opacity="0" />
 				</linearGradient>
 				<linearGradient id="{shape.id}-outline" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={shape.peakY} y2={shape.zero}>
-					<stop offset="0" style:stop-color="var(--text)" stop-opacity={shape.highlighted ? PICKED_FILTER_OUTLINE : FILTER_OUTLINE} />
-					<stop offset="1" style:stop-color="var(--text)" stop-opacity="0" />
+					<stop offset="0" style:stop-color="var(--text-main)" stop-opacity={shape.highlighted ? PICKED_FILTER_OUTLINE : FILTER_OUTLINE} />
+					<stop offset="1" style:stop-color="var(--text-main)" stop-opacity="0" />
 				</linearGradient>
 				<path d={shape.area} fill="url(#{shape.id})" />
 				<path d={shape.outline} fill="none" stroke-width={outlineWidth(shape.highlighted)} stroke-linejoin="round" stroke="url(#{shape.id}-outline)" />
 			{/each}
 			{#each peakLabels as peak, i (i)}
 				{#if handles.length === 0}
-					<text x={peak.x} y={peak.y + (peak.up ? -5 : 13)} text-anchor="middle" style:fill="var(--text-secondary)" font-size="11" font-weight="700">
+					<text x={peak.x} y={peak.y + (peak.up ? -5 : 13)} text-anchor="middle" style:fill="var(--text-main)" font-size="11" font-weight="700">
 						{peak.label}
 					</text>
 				{/if}
@@ -785,10 +785,10 @@
 					<circle
 						r={HANDLE_RADIUS}
 						stroke-width={outlineWidth(selectedSlot === handle.slot)}
-						style:fill={handle.locked ? COLORS.locked : 'var(--card)'}
+						style:fill={handle.locked ? COLORS.locked : 'var(--surface-0)'}
 						style:stroke={outline}
 					/>
-					<text dy="0.35em" text-anchor="middle" style:fill={handle.locked ? 'var(--background)' : outline} font-size="9" font-weight="700">
+					<text dy="0.35em" text-anchor="middle" style:fill={handle.locked ? 'var(--surface-0)' : outline} font-size="9" font-weight="700">
 						{handle.label}
 					</text>
 				</g>
@@ -798,11 +798,11 @@
 				{@const flip = hx > plotWidth - hoverBoxWidth - 8}
 				{@const boxLeft = flip ? hx - 8 - hoverBoxWidth : hx + 8}
 				{@const underControls = boxLeft + hoverBoxWidth > plotWidth - controlsWidth}
-				<line x1={hx} x2={hx} y1="0" y2={plotHeight} style:stroke="var(--muted)" stroke-width="1" pointer-events="none" />
+				<line x1={hx} x2={hx} y1="0" y2={plotHeight} style:stroke="var(--text-quiet)" stroke-width="1" pointer-events="none" />
 				<g transform="translate({boxLeft},{underControls ? controlsHeight + 4 : 4})" pointer-events="none">
-					<rect width={hoverBoxWidth} height={18 + 15 * (hoverRows.length + labeledBands.length)} rx="4" style:fill="var(--panel)" style:stroke="var(--border)" />
+					<rect width={hoverBoxWidth} height={18 + 15 * (hoverRows.length + labeledBands.length)} rx="4" style:fill="var(--surface-1)" style:stroke="var(--line-strong)" />
 					<g bind:this={hoverText}>
-						<text x={HOVER_BOX_PADDING} y="14" style:fill="var(--text)" font-size="10.5" font-weight="700">
+						<text x={HOVER_BOX_PADDING} y="14" style:fill="var(--text-main)" font-size="10.5" font-weight="700">
 							{frequencies[hoverIndex] >= 1000
 								? `${(frequencies[hoverIndex] / 1000).toFixed(2)} kHz`
 								: `${frequencies[hoverIndex].toFixed(0)} Hz`}
@@ -884,7 +884,7 @@
 	.no-gpu {
 		margin: 0;
 		padding: 16px;
-		color: var(--muted);
+		color: var(--text-quiet);
 	}
 	.canvases canvas {
 		position: absolute;
@@ -910,9 +910,9 @@
 		z-index: 2;
 		width: max-content;
 		overflow: clip;
-		border: 1px solid var(--line);
-		border-radius: var(--r-card);
-		background: var(--background-b);
+		border: 1px solid var(--line-soft);
+		border-radius: var(--radius-floating);
+		background: var(--surface-1);
 		box-shadow: var(--shadow-floating);
 	}
 </style>

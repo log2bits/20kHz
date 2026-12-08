@@ -39,7 +39,7 @@
 		border-bottom: 2px solid transparent;
 		background: none;
 		color: var(--text-quiet);
-		font-size: 13px;
+		font-size: var(--size-body);
 	}
 	button:hover {
 		color: var(--text-main);

@@ -147,8 +147,8 @@
 	.kind,
 	h4 {
 		margin: 0 0 4px;
-		font-size: 10.5px;
-		font-weight: 700;
+		font-size: var(--size-caption);
+		font-weight: 600;
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
 	}

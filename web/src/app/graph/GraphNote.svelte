@@ -17,7 +17,7 @@
 	});
 </script>
 
-<g class="note" font-size={FONT_SIZE} font-weight="600" fill-opacity={FAINT_OPACITY} style:fill="var(--text)" text-anchor={alignRight ? 'end' : 'start'} pointer-events="none">
+<g class="note" font-size={FONT_SIZE} font-weight="600" fill-opacity={FAINT_OPACITY} style:fill="var(--text-main)" text-anchor={alignRight ? 'end' : 'start'} pointer-events="none">
 	{#each lines as line, index (line)}
 		<text bind:this={texts[index]} x={alignRight ? width : 0} y={(index + 0.5) * NOTE_LINE_HEIGHT} dy="0.35em">{line}</text>
 	{/each}

@@ -20,7 +20,7 @@
 		background: var(--surface-2);
 		border: 1px solid var(--line-strong);
 		border-radius: var(--radius-floating);
-		font-size: 13.5px;
+		font-size: var(--size-body);
 		line-height: 1.45;
 	}
 	.heading {

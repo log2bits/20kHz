@@ -59,7 +59,7 @@
 		border: 1px solid var(--line-strong);
 		border-radius: var(--radius-floating);
 		box-shadow: var(--shadow-floating);
-		font-size: 13px;
+		font-size: var(--size-body);
 		pointer-events: none;
 	}
 </style>

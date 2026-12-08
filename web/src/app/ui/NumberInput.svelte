@@ -83,7 +83,7 @@
 	.unit {
 		margin-left: 4px;
 		color: var(--text-quiet);
-		font-size: 12px;
+		font-size: var(--size-small);
 	}
 	.disabled {
 		opacity: 0.45;

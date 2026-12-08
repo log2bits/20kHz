@@ -141,7 +141,7 @@
 		box-shadow: var(--shadow-floating);
 		max-height: calc(100vh - 16px);
 		overflow-y: auto;
-		font-size: 13.5px;
+		font-size: var(--size-body);
 		cursor: grab;
 		touch-action: none;
 	}
