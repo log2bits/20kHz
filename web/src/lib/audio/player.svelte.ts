@@ -54,10 +54,7 @@ interface Engine {
 	input: GainNode;
 	chains: [Chain, Chain];
 	master: GainNode;
-	/** Listens after the EQ, to what's heard. */
 	analyser: AnalyserNode;
-	/** Listens before the EQ, to the sound as recorded. */
-	inputAnalyser: AnalyserNode;
 }
 
 export class Player {
@@ -76,8 +73,7 @@ export class Player {
 	/** Empty for the system's default output. */
 	outputId = $state('');
 	/** Reads the spectrum for a graph each frame, or null when there's nothing to draw. */
-	/** Set whenever the spectrum is switched on, so the graph keeps its lane while paused. */
-	readonly liveSpectrum = $derived(this.spectrumShown ? (frequencies: Float64Array, heard: Float32Array, recorded: Float32Array) => this.spectrum(frequencies, heard, recorded) : null);
+	readonly liveSpectrum = $derived(this.spectrumShown && this.playing ? (frequencies: Float64Array, levels: Float32Array) => this.spectrum(frequencies, levels) : null);
 	readonly canPickOutput = typeof AudioContext !== 'undefined' && 'setSinkId' in AudioContext.prototype;
 	error = $state('');
 
@@ -254,26 +250,24 @@ export class Player {
 		}
 	}
 
-	/** Writes the live spectrum at each of `frequencies`, in dBFS per sixth of an octave: what's
-	 *  heard after the EQ into `heard`, and the sound before it into `recorded`. False when
-	 *  nothing plays. Runs every frame, so it allocates nothing once a graph's frequencies have
-	 *  a reader. */
-	spectrum(frequencies: Float64Array, heard: Float32Array, recorded: Float32Array): boolean {
+	/** Writes the live spectrum at each of `frequencies` into `levels`, in dBFS per sixth of an
+	 *  octave. False when nothing plays. Runs every frame, so it allocates nothing once a graph's
+	 *  frequencies have a reader. */
+	spectrum(frequencies: Float64Array, levels: Float32Array): boolean {
 		if (!this.ready || !this.playing) return false;
-		const { analyser, inputAnalyser, context } = this.ready;
+		if (this.silent()) {
+			levels.fill(-Infinity);
+			return true;
+		}
+		const { analyser, context } = this.ready;
+		if (this.bins.length !== analyser.frequencyBinCount) this.bins = new Float32Array(analyser.frequencyBinCount);
+		analyser.getFloatFrequencyData(this.bins);
 		let reader = this.spectrumReaders.get(frequencies);
 		if (!reader) {
 			reader = new SpectrumReader(spectrumPlan(frequencies, analyser.frequencyBinCount, context.sampleRate));
 			this.spectrumReaders.set(frequencies, reader);
 		}
-		if (this.bins.length !== analyser.frequencyBinCount) this.bins = new Float32Array(analyser.frequencyBinCount);
-		inputAnalyser.getFloatFrequencyData(this.bins);
-		reader.read(this.bins, recorded);
-		if (this.silent()) heard.fill(-Infinity);
-		else {
-			analyser.getFloatFrequencyData(this.bins);
-			reader.read(this.bins, heard);
-		}
+		reader.read(this.bins, levels);
 		return true;
 	}
 	private bins = new Float32Array(0);
@@ -307,15 +301,9 @@ export class Player {
 		const mix = context.createGain();
 		const master = context.createGain();
 		master.gain.value = this.masterGain();
-		const newAnalyser = () => {
-			const analyser = context.createAnalyser();
-			analyser.fftSize = FFT_SIZE;
-			analyser.smoothingTimeConstant = ANALYSER_SMOOTHING;
-			return analyser;
-		};
-		const analyser = newAnalyser();
-		const inputAnalyser = newAnalyser();
-		input.connect(inputAnalyser);
+		const analyser = context.createAnalyser();
+		analyser.fftSize = FFT_SIZE;
+		analyser.smoothingTimeConstant = ANALYSER_SMOOTHING;
 		const chain = (): Chain => {
 			const eq = new AudioWorkletNode(context, 'eq', { outputChannelCount: [2] });
 			const gain = context.createGain();
@@ -326,7 +314,7 @@ export class Player {
 		const chains: [Chain, Chain] = [chain(), chain()];
 		mix.connect(analyser);
 		mix.connect(master).connect(context.destination);
-		return { context, input, chains, master, analyser, inputAnalyser };
+		return { context, input, chains, master, analyser };
 	}
 
 	private chainGain(eq: PlayingEq | null): number {
