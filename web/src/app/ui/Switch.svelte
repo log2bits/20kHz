@@ -1,16 +1,46 @@
 <script lang="ts">
-	// An on and off switch drawn by the app, for a setting that's either on or off.
+	// An on and off switch drawn by the app, for any setting that's either on or off. Given text,
+	// it's a row with the text on the left, which clicks the switch too.
+	import type { Snippet } from 'svelte';
+
 	let {
 		checked,
 		label,
 		disabled = false,
 		onchange,
-	}: { checked: boolean; label: string; disabled?: boolean; onchange: (checked: boolean) => void } = $props();
+		children,
+	}: { checked: boolean; label: string; disabled?: boolean; onchange: (checked: boolean) => void; children?: Snippet } = $props();
 </script>
 
-<button type="button" class="switch" class:on={checked} role="switch" aria-checked={checked} aria-label={label} {disabled} onclick={() => onchange(!checked)}></button>
+{#snippet toggle()}
+	<button type="button" class="switch" class:on={checked} role="switch" aria-checked={checked} aria-label={label} {disabled} onclick={() => onchange(!checked)}></button>
+{/snippet}
+
+{#if children}
+	<label class="row" class:disabled>
+		<span class="text">{@render children()}</span>
+		{@render toggle()}
+	</label>
+{:else}
+	{@render toggle()}
+{/if}
 
 <style>
+	.row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		min-height: 26px;
+		cursor: pointer;
+	}
+	.row.disabled {
+		cursor: default;
+		color: var(--text-off);
+	}
+	.text {
+		min-width: 0;
+	}
 	.switch {
 		position: relative;
 		flex: none;

@@ -3,7 +3,7 @@
 	// since only people who know what a DF is will want to change it. Which curve the EQ fits and
 	// aims for is picked on the EQ page.
 	import Select from '../ui/Select.svelte';
-	import Checkbox from '../ui/Checkbox.svelte';
+	import Switch from '../ui/Switch.svelte';
 	import Segmented from '../ui/Segmented.svelte';
 	import Swatch from '../ui/Swatch.svelte';
 	import DfMark from '../ui/DfMark.svelte';
@@ -110,7 +110,7 @@
 </div>
 <div class="field" title="Draws every other curve relative to this one, so this one lies flat at 0 dB">
 	<span class="label">Flat</span>
-	<Checkbox checked={library.flatId === item.id} onchange={() => library.toggleFlat(item.id)}>Others relative to this</Checkbox>
+	<Switch label="Others relative to this" checked={library.flatId === item.id} onchange={() => library.toggleFlat(item.id)}>Others relative to this</Switch>
 </div>
 
 {#if item.kind === 'curve' && deviceMode.current !== 'raw'}

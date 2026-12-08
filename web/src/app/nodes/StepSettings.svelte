@@ -2,7 +2,7 @@
 	// A step's own settings in the inspector: which DF and whether to read it as a 5128, how
 	// much smoothing, or the adjustments. Level has nothing to set.
 	import Select from '../ui/Select.svelte';
-	import Checkbox from '../ui/Checkbox.svelte';
+	import Switch from '../ui/Switch.svelte';
 	import DfMark from '../ui/DfMark.svelte';
 	import Field from '../ui/Field.svelte';
 	import NumberInput from '../ui/NumberInput.svelte';
@@ -36,7 +36,7 @@
 		<Select ariaLabel="DF" value={item.df} choices={[{ value: NO_COMPENSATION, label: 'None' }, ...compensations.map((compensation) => ({ value: compensation.id, label: compensation.name }))]} onchange={(df) => library.chooseDf(item.id, df)} />
 	</Field>
 	<div class="check" title={conversion ? 'Reads the curve as a B&K 5128 would' : "This DF has no conversion to the 5128"}>
-		<Checkbox checked={item.convert && conversion !== null} disabled={!conversion} onchange={(convert) => library.change(item.id, { convert })}>Then read as 5128</Checkbox>
+		<Switch label="Then read as 5128" checked={item.convert && conversion !== null} disabled={!conversion} onchange={(convert) => library.change(item.id, { convert })}>Then read as 5128</Switch>
 	</div>
 	{#if item.dfStatus && item.dfStatus.df === item.df}
 		<p class="note"><DfMark status={item.dfStatus} /><span>{item.dfStatus.text}</span></p>
@@ -60,9 +60,7 @@
 
 <style>
 	.check {
-		display: flex;
-		align-items: center;
-		min-height: 32px;
+		padding: 3px 0;
 	}
 	.note {
 		display: flex;

@@ -3,7 +3,7 @@
 	// every filter can take, how they're shaped, what the software does with volume, and the
 	// span the fit runs over. A software preset fills most of it in.
 	import Select from '../ui/Select.svelte';
-	import Checkbox from '../ui/Checkbox.svelte';
+	import Switch from '../ui/Switch.svelte';
 	import Field from '../ui/Field.svelte';
 	import Icon from '../ui/Icon.svelte';
 	import NumberInput from '../ui/NumberInput.svelte';
@@ -152,7 +152,7 @@
 					<NumberInput label="Shelf Q to" value={fitLimits.shelf_q_max} onchange={(text) => setFitLimit('shelf_q_max', text)} />
 				</Field>
 			</div>
-			<Field label="Shelves at" title="Low shelves go below this frequency and high shelves above it">
+			<Field label="Shelf split" title="Low shelves go below this frequency and high shelves above it">
 				<NumberInput label="Shelves split at" unit="Hz" value={fitLimits.shelf_split_hz} onchange={(text) => setFitLimit('shelf_split_hz', text)} />
 			</Field>
 
@@ -161,7 +161,7 @@
 				<Select ariaLabel="Volume" value={studio.inputs.volume} choices={Object.entries(VOLUME_LABELS).map(([value, label]) => ({ value, label }))} onchange={(volume) => studio.update({ volume: volume as AppVolume })} />
 			</Field>
 			<Field label="Preamp">
-				<Checkbox checked={profile.preamp} onchange={(preamp) => setup.editDevice({ preamp })}>The software has one</Checkbox>
+				<Switch label="The software has a preamp" checked={profile.preamp} onchange={(preamp) => setup.editDevice({ preamp })}>The software has one</Switch>
 			</Field>
 			<Field label="Most boost" title="The highest the whole EQ may go. Empty is no limit.">
 				<NumberInput label="Most boost" unit="dB" placeholder="any" value={profile.max_boost ?? null} onchange={(text) => setup.editDevice({ max_boost: numberOrNull(text) ?? undefined })} />

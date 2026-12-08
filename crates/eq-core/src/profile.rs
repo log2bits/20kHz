@@ -290,7 +290,7 @@ pub fn builtin_profiles() -> Vec<DeviceProfile> {
 	BUILTIN_PROFILES.iter().map(|json| DeviceProfile::from_json(json).expect("built-in profiles are valid")).collect()
 }
 
-/// Finds a built-in profile by name, ignoring case and punctuation ("nothing-x" finds "Nothing X (Ear 3)").
+/// Finds a built-in profile by name, ignoring case and punctuation ("nothing-x" finds "Nothing X").
 pub fn builtin_profile(name: &str) -> Option<DeviceProfile> {
 	let key = simplify(name);
 	builtin_profiles().into_iter().find(|p| simplify(&p.name).starts_with(&key))
