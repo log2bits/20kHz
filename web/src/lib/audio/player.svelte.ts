@@ -35,6 +35,16 @@ const DEFAULT_TONE_HZ = 1000;
 const TONE_LEVEL = 0.25;
 const OFF_KEY = 'off';
 
+const SPECTRUM_STORAGE_KEY = '20khz-spectrum-shown';
+
+function storedSpectrumShown(): boolean {
+	try {
+		return localStorage.getItem(SPECTRUM_STORAGE_KEY) !== 'false';
+	} catch {
+		return true;
+	}
+}
+
 const decibelsToGain = (decibels: number) => 10 ** (decibels / 20);
 
 interface Chain {
@@ -59,6 +69,10 @@ export class Player {
 	volumeDb = $state(DEFAULT_VOLUME_DB);
 	/** Turns each preset down by what it adds, so the louder one doesn't win. */
 	levelMatched = $state(true);
+	/** Off plays the sound untouched, to hear what the EQ changes. */
+	eqOn = $state(true);
+	/** Draws what's playing on the graphs, after the EQ. */
+	spectrumShown = $state(storedSpectrumShown());
 	outputs = $state<Output[]>([]);
 	/** Empty for the system's default output. */
 	outputId = $state('');
@@ -145,6 +159,15 @@ export class Player {
 	setLevelMatched(on: boolean): void {
 		this.levelMatched = on;
 		this.applyEq(true);
+	}
+
+	showSpectrum(on: boolean): void {
+		this.spectrumShown = on;
+		try {
+			localStorage.setItem(SPECTRUM_STORAGE_KEY, String(on));
+		} catch {
+			// Without storage the choice lasts until the tab closes.
+		}
 	}
 
 	/** Changes what the EQ does. A new preset crossfades in, and the same one updates in place. */

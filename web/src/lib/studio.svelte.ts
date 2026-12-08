@@ -96,6 +96,8 @@ export class Studio {
 	locks = $state<Lock[]>([]);
 	selectedSlot = $state<number | null>(null);
 	timing = $state<Timing | null>(null);
+	/** The EQ on screen as it plays: its filters and the preamp it'll export with. */
+	readonly heard = $derived(this.shown ? { filters: this.shown.filters, preamp: this.solution?.preamp ?? 0 } : null);
 	/** The measurement and filters drawn while there's no goal, so nothing to solve. */
 	preview = $state.raw<Preview | null>(null);
 

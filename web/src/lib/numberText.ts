@@ -24,3 +24,8 @@ export function decibelText(value: number): string {
 export function plural(count: number, word: string): string {
 	return `${count} ${word}${count === 1 ? '' : 's'}`;
 }
+
+/** A frequency in Hz below 1 kHz and in kHz above, like 250 Hz or 2.50 kHz. */
+export function frequencyText(hertz: number, kilohertzDecimals = 2): string {
+	return hertz >= 1000 ? `${(hertz / 1000).toFixed(kilohertzDecimals)} kHz` : `${hertz.toFixed(0)} Hz`;
+}

@@ -75,6 +75,7 @@
 	import { PlotRenderer, type PlotLine, type PlotScene, type Rgb } from '../../lib/gl/plotRenderer';
 	import { theme } from '../../lib/theme.svelte';
 	import { FREQUENCY_GRID, FREQUENCY_RANGE, FREQUENCY_REGIONS, FREQUENCY_TICKS, COLORS, formatFrequency, frequencyScale, levelScale, nearestIndex } from '../../lib/plot';
+	import { frequencyText } from '../../lib/numberText';
 
 	interface Props {
 		/** Read out by screen readers. The card around the graph shows the visible title. */
@@ -803,9 +804,7 @@
 					<rect width={hoverBoxWidth} height={18 + 15 * (hoverRows.length + labeledBands.length)} rx="4" style:fill="var(--surface-1)" style:stroke="var(--line-strong)" />
 					<g bind:this={hoverText}>
 						<text x={HOVER_BOX_PADDING} y="14" style:fill="var(--text-main)" font-size="10.5" font-weight="700">
-							{frequencies[hoverIndex] >= 1000
-								? `${(frequencies[hoverIndex] / 1000).toFixed(2)} kHz`
-								: `${frequencies[hoverIndex].toFixed(0)} Hz`}
+							{frequencyText(frequencies[hoverIndex])}
 						</text>
 						{#each hoverRows as s, row (s.id)}
 							<text x={HOVER_BOX_PADDING} y={29 + 15 * row} style:fill={s.color} font-size="10.5">

@@ -16,6 +16,9 @@
 	import { Studio } from '../lib/studio.svelte';
 	import { deviceMode } from '../lib/deviceMode.svelte';
 	import { Workspaces } from '../lib/workspaces.svelte';
+	import { Player } from '../lib/audio/player.svelte';
+	import { Presets } from '../lib/presets.svelte';
+	import PlayerBar, { type PlayingPreset } from './shell/PlayerBar.svelte';
 	import { untrack } from 'svelte';
 	import { fly } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
@@ -32,6 +35,8 @@
 	const preview = new Preview(sources);
 	const workspaces = new Workspaces(library, sources);
 	const nodeView = new NodeView();
+	const player = new Player();
+	const presets = new Presets();
 
 	let workspace = $state<Workspace>('curves');
 	/** The EQ graph's extra lines, kept while switching workspaces. */
@@ -61,6 +66,14 @@
 
 	const status = $derived(loadFailed || library.error);
 
+	$effect(() => {
+		const heard = studio.heard;
+		player.setEq(player.eqOn && heard ? { key: presets.selectedId ?? 'studio', filters: $state.snapshot(heard.filters), preamp: heard.preamp } : null);
+	});
+	const playingPreset = $derived<PlayingPreset | null>(studio.heard && { name: presets.selected?.name ?? 'This EQ', number: null, previous: null, next: null });
+
+	const isSound = (file: File) => file.type.startsWith('audio/');
+
 	function hasFiles(event: DragEvent): boolean {
 		return event.dataTransfer?.types.includes('Files') ?? false;
 	}
@@ -69,7 +82,9 @@
 		if (!hasFiles(event)) return;
 		event.preventDefault();
 		draggingFile = false;
-		void sources.addFiles([...(event.dataTransfer?.files ?? [])]);
+		const files = [...(event.dataTransfer?.files ?? [])];
+		void player.addFiles(files.filter(isSound));
+		void sources.addFiles(files.filter((file) => !isSound(file)));
 	}
 </script>
 
@@ -100,9 +115,14 @@
 				{/if}
 			</div>
 		{/key}
-		<footer class:error={status !== ''}>
-			<span>{status || (draggingFile ? 'Drop to add the file' : 'Untitled project')}</span>
-		</footer>
+		{#if workspace !== 'nodes'}
+			<PlayerBar {player} preset={playingPreset} />
+		{/if}
+		{#if status || draggingFile}
+			<footer class:error={status !== ''}>
+				<span>{status || 'Drop to add the file'}</span>
+			</footer>
+		{/if}
 	</div>
 </div>
 

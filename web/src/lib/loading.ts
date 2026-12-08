@@ -2,6 +2,7 @@
 
 import { averageCurves, parseCurve } from './core';
 import type { Curve } from './types';
+import { frequencyText } from './numberText';
 
 /** What the file pickers offer for a measurement, target or DF curve. */
 export const CURVE_FILE_TYPES = '.txt,.csv,.json,.tsv,.dat,text/*';
@@ -16,8 +17,7 @@ export interface LoadedCurve {
 function describeRange(curve: Curve): string {
 	const first = curve.frequencies[0];
 	const last = curve.frequencies[curve.frequencies.length - 1];
-	const hz = (value: number) => (value >= 1000 ? `${(value / 1000).toFixed(1)} kHz` : `${value.toFixed(0)} Hz`);
-	return `${curve.frequencies.length} points, ${hz(first)} to ${hz(last)}`;
+	return `${curve.frequencies.length} points, ${frequencyText(first, 1)} to ${frequencyText(last, 1)}`;
 }
 
 /** Parses one or more files (say, left and right) into one curve, averaging in dB. */
