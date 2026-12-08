@@ -7,7 +7,8 @@
 	import Icon from '../ui/Icon.svelte';
 	import ProductRow from './ProductRow.svelte';
 	import { MODE_WORDS } from './modeWords';
-	import { BRAND_PERCENTILES } from '../../lib/brandPercentiles';
+	import BrandSpread from './BrandSpread.svelte';
+	import { BRAND_PERCENTILES, BRAND_SPREADS } from '../../lib/brandPercentiles';
 	import { plural } from '../../lib/numberText';
 	import type { MeasurementDb } from '../../lib/database.svelte';
 	import type { Library } from '../../lib/library.svelte';
@@ -40,6 +41,7 @@
 	});
 	const previewing = $derived(preview.shown?.target.key === brandKey(group.brand));
 	const percentile = $derived(BRAND_PERCENTILES[deviceKind][group.brand]);
+	const spread = $derived(BRAND_SPREADS[deviceKind][group.brand]);
 	const percentileTitle = $derived(
 		percentile === undefined
 			? 'No sound percentile: none of its products could be ranked'
@@ -61,6 +63,9 @@
 			<span class="chevron"><Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} /></span>
 			<span class="brand" class:open>{group.brand}</span>
 		</button>
+		<span class="spread" title={spread ? `How its products spread over sound percentiles, worst at the left` : undefined}>
+			{#if spread}<BrandSpread {spread} />{/if}
+		</span>
 		<span class="numbers percentile" style:color={percentile === undefined ? undefined : percentileColor(percentile)} title={percentileTitle}>{percentile ?? '-'}</span>
 		<span class="numbers count" title={plural(group.total, 'product')}>{group.total}</span>
 		{@render addBrand()}
@@ -98,7 +103,7 @@
 	/* Its numbers line up with ProductRow's. */
 	.brand-row {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) var(--number-column) var(--number-column) 16px;
+		grid-template-columns: minmax(0, 1fr) auto var(--number-column) var(--number-column) 16px;
 		align-items: center;
 		column-gap: 8px;
 		height: 34px;

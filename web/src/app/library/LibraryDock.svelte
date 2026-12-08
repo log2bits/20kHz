@@ -7,6 +7,7 @@
 	import { MODE_WORDS } from './modeWords';
 	import ModeSwitch from './ModeSwitch.svelte';
 	import SearchField from './SearchField.svelte';
+	import SpreadDefs from './SpreadDefs.svelte';
 	import SwitchPrompt from './SwitchPrompt.svelte';
 	import UploadKindPrompt from './UploadKindPrompt.svelte';
 	import { allBrands, entriesForKind, entrySections, otherMatches, productGroups } from './results';
@@ -55,6 +56,7 @@
 {/if}
 
 <aside class="dock" aria-label="Library">
+	<SpreadDefs />
 	<ModeSwitch onswitch={(mode) => workspaces.switchTo(mode)} />
 	<div class="search"><SearchField bind:query placeholder={PLACEHOLDERS[deviceMode.current]} /></div>
 	<div class="results" role="list" onpointerleave={() => preview.clear()}>
