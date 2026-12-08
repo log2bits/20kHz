@@ -40,3 +40,8 @@ test('the key stays put unless another corner is clearly better', () => {
 	assert.equal(bestCorner(boxes, fewPoints, [], 'top-left'), 'top-left');
 	assert.equal(bestCorner(boxes, flatLine(40), [], 'top-left'), 'bottom-left');
 });
+
+test('a corner left out is never picked', () => {
+	const leftHalf = flatLine(40).filter((point) => point.x < 500);
+	assert.equal(bestCorner(boxes, leftHalf, [], 'top-right', ['top-left', 'bottom-left', 'bottom-right']), 'bottom-left');
+});

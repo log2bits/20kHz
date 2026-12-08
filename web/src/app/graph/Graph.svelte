@@ -69,6 +69,7 @@
 <script lang="ts">
 	import { untrack, type Snippet } from 'svelte';
 	import GraphKey, { KEY_ROW_HEIGHT } from './GraphKey.svelte';
+	import GraphNote, { NOTE_LINE_HEIGHT } from './GraphNote.svelte';
 	import { bestCorner, cornerBox, CORNERS, type Box, type Corner, type Point, type Span } from '../../lib/keyPlacement';
 	import { glColor, resolvedColor } from '../../lib/canvasColor';
 	import { PlotRenderer, type PlotLine, type PlotScene, type Rgb } from '../../lib/gl/plotRenderer';
@@ -108,6 +109,9 @@
 		/** A click on a row's swatch. Without this, it counts as a click on its name. */
 		onKeySwatch?: (id: string) => void;
 		onKeyName?: (id: string, row: Element) => void;
+		/** What was done to the curves between their data and the plot, one step a line, drawn
+		 *  faintly behind them in a corner the key doesn't take. */
+		notes?: string[];
 	}
 
 	let {
@@ -132,6 +136,7 @@
 		openKeyId = null,
 		onKeySwatch,
 		onKeyName,
+		notes = [],
 	}: Props = $props();
 
 	const uid = $props.id();
@@ -457,12 +462,22 @@
 	const avoidedSeries = $derived(visibleSeries.filter((s) => keyAvoids.has(s.id) && !s.stacked && s.values.length === frequencies.length));
 	const avoidedBands = $derived(visibleBands.filter((band) => keyAvoids.has(band.id)));
 	const keySize = $derived({ width: keyWidth, height: settledKeyRows.length * KEY_ROW_HEIGHT });
-	const keyBoxes = $derived(Object.fromEntries(CORNERS.map((corner) => [corner, cornerBox(corner, keySize, { width: plotWidth, height: plotHeight }, KEY_INSETS)])) as Record<Corner, Box>);
+	const keyBoxes = $derived(cornerBoxes(keySize));
+
+	let noteWidth = $state(0);
+	let noteCorner = $state<Corner>('bottom-left');
+	const noteBoxes = $derived(cornerBoxes({ width: noteWidth, height: notes.length * NOTE_LINE_HEIGHT }));
+
+	function cornerBoxes(size: { width: number; height: number }): Record<Corner, Box> {
+		return Object.fromEntries(CORNERS.map((corner) => [corner, cornerBox(corner, size, { width: plotWidth, height: plotHeight }, KEY_INSETS)])) as Record<Corner, Box>;
+	}
 	/** Changes when the key's rows change, or what's under it moves enough to matter. */
 	const keySignature = $derived.by(() => {
 		const coarse = (values: number[]) => values.filter((_, index) => index % KEY_SIGNATURE_STEP === 0).map((value) => Math.round(value / KEY_SIGNATURE_DB));
 		return JSON.stringify([
 			keyWidth,
+			noteWidth,
+			notes.length,
 			plotWidth,
 			plotHeight,
 			yDomain.map(Math.round),
@@ -479,7 +494,12 @@
 		// New or removed curves pick the best corner afresh. Otherwise it only moves for a clearly better one.
 		const fresh = rowIds !== placedRowIds;
 		placedRowIds = rowIds;
-		keyCorner = untrack(() => bestCorner(keyBoxes, keyObstacles(), keySpans(), fresh ? null : keyCorner));
+		untrack(() => {
+			const [obstacles, spans] = [keyObstacles(), keySpans()];
+			keyCorner = bestCorner(keyBoxes, obstacles, spans, fresh ? null : keyCorner);
+			const free = CORNERS.filter((corner) => corner !== keyCorner);
+			noteCorner = bestCorner(noteBoxes, obstacles, spans, fresh ? null : noteCorner, free);
+		});
 	});
 
 	function keyObstacles(): Point[] {
@@ -651,6 +671,11 @@
 					<text x={label.x} y={plotHeight - 6} text-anchor={label.anchor} style:fill="var(--muted)">{label.text}</text>
 				{/each}
 			</g>
+			{#if notes.length > 0}
+				<g transform="translate({noteBoxes[noteCorner].left},{noteBoxes[noteCorner].top})">
+					<GraphNote lines={notes} alignRight={noteCorner.endsWith('right')} bind:width={noteWidth} />
+				</g>
+			{/if}
 		</g>
 	</svg>
 	<div class="canvases" style:left="0" style:top="{plotTop}px" style:width="{plotWidth}px" style:height="{plotHeight}px">

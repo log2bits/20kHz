@@ -5,6 +5,7 @@
 	import GraphBar from './GraphBar.svelte';
 	import CurveTable from './CurveTable.svelte';
 	import CurvePopover from './CurvePopover.svelte';
+	import { drawingNotes } from './drawingNotes';
 	import Popover from '../ui/Popover.svelte';
 	import { BASE_DOMAIN_DB, compareScene, curveLooks, FAINT_OPACITY, fittedDomain, flatReference, lookFadingIn, previewCurveIndex, type Hearing, type ShownPreview } from './scene';
 	import { asHeard, heardView } from '../../lib/heardView.svelte';
@@ -40,6 +41,15 @@
 		const kind = deviceMode.deviceKind;
 		return heardView.on && kind ? (values) => asHeard(values, kind) : (values) => values;
 	});
+
+	const notes = $derived(
+		drawingNotes(
+			library,
+			library.items.filter((item) => library.shownAs(item) !== 'hidden'),
+			heardView.on ? deviceMode.deviceKind : null,
+			deviceMode.current === 'raw',
+		),
+	);
 
 	const appear = new Tween(0, { duration: reducedMotion ? 0 : FADE_IN_MS, easing: cubicOut });
 	const solid = new Tween<number[]>([], { duration: reducedMotion ? 0 : SOLID_EASE_MS, easing: cubicOut });
@@ -194,6 +204,7 @@
 		openKeyId={settingsOpen ? settingsId : null}
 		onKeySwatch={(id) => library.cycleDisplay(id)}
 		onKeyName={toggleSettings}
+		{notes}
 		bind:plotElement={plot}
 	/>
 	<CurveTable {library} {sources} openId={settingsOpen ? settingsId : null} onOpenSettings={toggleSettings} />

@@ -62,13 +62,14 @@ export function coveredScore(box: Box, points: Point[], spans: Span[]): number {
 	return score;
 }
 
-/** The corner with the least under the key. It stays at `current` unless another is clearly
- *  better. */
-export function bestCorner(boxes: Record<Corner, Box>, points: Point[], spans: Span[], current: Corner | null): Corner {
-	const scores = CORNERS.map((corner) => ({ corner, score: coveredScore(boxes[corner], points, spans) }));
+/** The corner with the least under the key, out of `corners`. It stays at `current` unless
+ *  another is clearly better. */
+export function bestCorner(boxes: Record<Corner, Box>, points: Point[], spans: Span[], current: Corner | null, corners: Corner[] = CORNERS): Corner {
+	const scores = corners.map((corner) => ({ corner, score: coveredScore(boxes[corner], points, spans) }));
 	const best = scores.reduce((lowest, each) => (each.score < lowest.score ? each : lowest));
-	if (current === null) return best.corner;
-	const currentScore = scores.find((each) => each.corner === current)!.score;
+	const kept = scores.find((each) => each.corner === current);
+	if (!kept) return best.corner;
+	const currentScore = kept.score;
 	const clearlyBetter = best.score < currentScore * MOVE_BELOW_SHARE && currentScore - best.score >= MOVE_MARGIN;
-	return clearlyBetter ? best.corner : current;
+	return clearlyBetter ? best.corner : kept.corner;
 }

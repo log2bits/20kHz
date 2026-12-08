@@ -1,8 +1,8 @@
 <script lang="ts">
 	// The curves on the graph as a table under it: each one's sound percentile, how its bass,
-	// mids and treble sit against the preference bounds, the DF that comes off it and where
-	// it's from, with its download and remove. Clicking a name opens its
-	// settings. Another mode's curves stay listed, faded, since they're still in the project.
+	// mids and treble sit against the preference bounds, and where it's from with the DF that
+	// comes off it. Download and remove show on the row under the pointer. Clicking a name opens
+	// its settings. Another mode's curves stay listed, faded, since they're still in the project.
 	import { percentileColor } from '../ui/percentileColor';
 	import Icon from '../ui/Icon.svelte';
 	import Swatch from '../ui/Swatch.svelte';
@@ -69,7 +69,8 @@
 				elsewhere: inMode || !kind ? null : { noun: KIND_NOUNS[kind], hint: `Hidden here. It's ${KIND_NOUNS[kind]}, so it shows in ${KIND_MODES[kind]} and Raw.` },
 				percentile: percentileOf(item),
 				levels: levelsOf(item),
-				df: library.needsDf(item) ? 'Pick a DF' : (library.dfNameOf(item) ?? NO_VALUE),
+				needsDf: library.needsDf(item),
+				df: library.dfNameOf(item),
 				from: fromOf(item),
 			};
 		}),
@@ -81,15 +82,14 @@
 		<thead>
 			<tr>
 				<th class="name">Curve</th>
-				<th class="percentile" title={PERCENTILE_TITLE}>Sound percentile</th>
+				<th class="percentile" title={PERCENTILE_TITLE}>Percentile</th>
 				{#each TONE_RANGES as { name, range } (name)}<th class="level" title={toneTitle(name, range)}>{name}</th>{/each}
-				<th>DF</th>
-				<th>From</th>
+				<th class="source">Source</th>
 				<th class="tools"></th>
 			</tr>
 		</thead>
 		<tbody>
-			{#each rows as { item, inMode, elsewhere, percentile, levels, df, from } (item.id)}
+			{#each rows as { item, inMode, elsewhere, percentile, levels, needsDf, df, from } (item.id)}
 				<tr data-item={item.id} class:selected={item.id === library.selectedId || item.id === openId} class:elsewhere={!inMode} title={elsewhere?.hint}>
 					<td class="name">
 						<button onclick={(event) => onOpenSettings(item.id, (event.currentTarget as Element).closest('tr')!)} title="Open its settings">
@@ -100,8 +100,9 @@
 					</td>
 					<td class="percentile numbers" style:color={percentile === null ? undefined : percentileColor(percentile)}>{percentile ?? NO_VALUE}</td>
 					{#each levels as level, index (index)}<td class="level numbers">{levelText(level)}</td>{/each}
-					<td class="quiet">{df}</td>
-					<td class="quiet">{from}</td>
+					<td class="quiet">
+						{from}{#if needsDf}<span class="needs-df">pick a DF</span>{:else if df}<span class="df">{df} off</span>{/if}
+					</td>
 					<td class="tools">
 						<button class="bare-icon tool" aria-label="Download {item.name} as text" title="Download as .txt" onclick={() => download(item)}><Icon name="download" size={14} /></button>
 						<button class="bare-icon tool" aria-label="Remove {item.name}" title="Remove {item.name}" onclick={() => library.remove(item.id)}><Icon name="close" size={13} /></button>
@@ -155,15 +156,25 @@
 		width: 30%;
 	}
 	.percentile {
-		width: 120px;
+		width: 96px;
 		text-align: right;
 	}
 	.level {
 		width: 64px;
 		text-align: right;
 	}
+	.df,
+	.needs-df {
+		margin-left: 8px;
+	}
+	.df {
+		color: var(--text-off);
+	}
+	.needs-df {
+		color: var(--accent);
+	}
 	.tools {
-		width: 64px;
+		width: 56px;
 		text-align: right;
 	}
 	tbody tr:hover,
@@ -178,12 +189,15 @@
 	.elsewhere td.name button {
 		color: var(--text-off);
 	}
-	/* Always there, so they're easy to find, but quiet until their row is hovered. */
+	/* Only on the row under the pointer or picked, so the table reads as a list of curves. */
 	.tool {
-		color: var(--text-off);
-	}
-	tr:hover .tool {
+		visibility: hidden;
 		color: var(--text-quiet);
+	}
+	tr:hover .tool,
+	tr:focus-within .tool,
+	.selected .tool {
+		visibility: visible;
 	}
 	tr .tool:hover {
 		color: var(--text-main);

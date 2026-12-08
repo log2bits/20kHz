@@ -5,6 +5,7 @@
 	import Graph, { type DragPhase, type KeyRow } from '../graph/Graph.svelte';
 	import GraphBar from '../graph/GraphBar.svelte';
 	import FilterPopover from './FilterPopover.svelte';
+	import { drawingNotes } from '../graph/drawingNotes';
 	import { BASE_DOMAIN_DB, eqLines, eqSeriesId, fittedDomain, type ShownLines } from './eqLines';
 	import { asHeard, heardView } from '../../lib/heardView.svelte';
 	import { deviceMode } from '../../lib/deviceMode.svelte';
@@ -25,6 +26,14 @@
 		return heardView.on && deviceMode.deviceKind && kind ? (values) => asHeard(values, kind) : (values) => values;
 	});
 	const lines = $derived(eqLines(library, studio, shown, hear));
+	const notes = $derived(
+		drawingNotes(
+			library,
+			[library.measurement, library.target].filter((item) => item !== undefined),
+			heardView.on && deviceMode.deviceKind ? library.earKind() : null,
+			deviceMode.current === 'raw',
+		),
+	);
 	/** Held while a handle is dragged, so the scale doesn't move under the pointer. */
 	let heldDomain = $state<[number, number] | null>(null);
 	const domain = new Tween<[number, number]>(BASE_DOMAIN_DB, { duration: RANGE_EASE_MS, easing: cubicOut });
@@ -76,6 +85,7 @@
 		onHandleDoubleClick={(slot) => studio.togglePin(slot)}
 		{keyRows}
 		onKeyName={toggleLine}
+		{notes}
 		bind:plotElement={plot}
 	/>
 	{#if !library.measurement}
