@@ -16,7 +16,8 @@
 	import { Studio } from '../lib/studio.svelte';
 	import { deviceMode } from '../lib/deviceMode.svelte';
 	import { Workspaces } from '../lib/workspaces.svelte';
-	import { Player } from '../lib/audio/player.svelte';
+	import { Player, type PlayingEq } from '../lib/audio/player.svelte';
+	import BlindCompare from './eq/BlindCompare.svelte';
 	import { Presets } from '../lib/presets.svelte';
 	import PlayerBar, { type PlayingPreset } from './shell/PlayerBar.svelte';
 	import PresetKeys from './shell/PresetKeys.svelte';
@@ -43,6 +44,8 @@
 	const editor = new PresetEditor(presets, studio, setup, library);
 	const goals = new GoalChoices(library, sources);
 	let blindComparing = $state(false);
+	/** What blind compare plays, which takes over from the picked preset while it's open. */
+	let blindEq = $state.raw<PlayingEq | null>(null);
 
 	let workspace = $state<Workspace>('curves');
 	/** The EQ graph's extra lines, kept while switching workspaces. */
@@ -74,9 +77,15 @@
 
 	$effect(() => {
 		const heard = studio.heard;
+		if (blindComparing && blindEq) {
+			player.setEq(blindEq);
+			return;
+		}
 		player.setEq(player.eqOn && heard ? { key: presets.selectedId ?? 'studio', filters: $state.snapshot(heard.filters), preamp: heard.preamp } : null);
 	});
 	const playingPreset = $derived.by((): PlayingPreset | null => {
+		// Naming what plays would give the blind compare away.
+		if (blindComparing) return { name: 'Blind compare', number: null, previous: null, next: null };
 		const selected = presets.selected;
 		if (!selected || !studio.heard) return null;
 		const at = editor.list.findIndex((preset) => preset.id === selected.id);
@@ -138,6 +147,19 @@
 		{/if}
 	</div>
 </div>
+
+{#if blindComparing}
+	<BlindCompare
+		presets={editor.list}
+		{player}
+		onplay={(eq) => (blindEq = eq)}
+		onclose={(pickedId) => {
+			blindComparing = false;
+			blindEq = null;
+			if (pickedId) editor.select(pickedId);
+		}}
+	/>
+{/if}
 
 <style>
 	.app {
