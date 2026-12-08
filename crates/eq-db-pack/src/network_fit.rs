@@ -1,7 +1,7 @@
 //! Fits the small one hidden layer networks the pack trains, the DF guesser's and the kind
 //! model's, with Adam on a weighted cross entropy.
 
-use eq_db::df_guess::{Network, input_count, softmax};
+use eq_db::df_guess::{input_count, softmax, Network};
 use rayon::prelude::*;
 
 const HIDDEN: usize = 32;
@@ -115,7 +115,13 @@ fn batch_gradient(guesser: &Network, batch: &[usize], samples: &[Sample], standa
 		.map(|chunk| {
 			let mut sums = zero();
 			for &index in chunk {
-				add_example_gradient(guesser, &standardized[index], samples[index].allowed, samples[index].weight / total_weight, &mut sums);
+				add_example_gradient(
+					guesser,
+					&standardized[index],
+					samples[index].allowed,
+					samples[index].weight / total_weight,
+					&mut sums,
+				);
 			}
 			sums
 		})
@@ -144,7 +150,8 @@ fn add_example_gradient(guesser: &Network, input: &[f32], allowed: ClassSet, wei
 		.map(|(row, bias)| row.iter().zip(&hidden).map(|(a, b)| a * b).sum::<f32>() + bias)
 		.collect();
 	let probabilities = softmax(&scores);
-	let allowed_total: f32 = probabilities.iter().enumerate().filter(|(index, _)| allowed.contains(*index)).map(|(_, probability)| probability).sum();
+	let allowed_total: f32 =
+		probabilities.iter().enumerate().filter(|(index, _)| allowed.contains(*index)).map(|(_, probability)| probability).sum();
 	// The gradient of -ln(allowed_total): each allowed class is pulled toward its share of it.
 	let output_slopes: Vec<f32> = probabilities
 		.iter()

@@ -45,10 +45,18 @@ const EARLIEST_YEAR: u32 = 1900;
 /// What one date string says.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Parsed {
-	Known { year: i32, month: u32, day: u32 },
+	Known {
+		year: i32,
+		month: u32,
+		day: u32,
+	},
 	/// Year last with two bare numbers before it, day and month in an order the string alone
 	/// doesn't settle.
-	EitherWay { year: i32, first: u32, second: u32 },
+	EitherWay {
+		year: i32,
+		first: u32,
+		second: u32,
+	},
 }
 
 /// Per record, a number that orders a site's measurements by when they were made, or None

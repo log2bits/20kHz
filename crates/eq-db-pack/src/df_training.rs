@@ -276,7 +276,8 @@ fn prepare(
 			Some(Labeled { measurement, entry, df, class_df: diffuse_fields::guess_class(df) })
 		})
 		.collect();
-	let fields: Vec<Field> = labeled.iter().map(|label| (label.entry.category, label.class_df)).collect::<BTreeSet<Field>>().into_iter().collect();
+	let fields: Vec<Field> =
+		labeled.iter().map(|label| (label.entry.category, label.class_df)).collect::<BTreeSet<Field>>().into_iter().collect();
 	if fields.len() < 2 {
 		return None;
 	}
@@ -297,7 +298,8 @@ fn prepare(
 	let classes = Classes { fields };
 	let mut examples = examples(&labeled, targets, &classes, df_curves);
 	set_weights(&mut examples, &classes);
-	let with_rig_total: f32 = examples.iter().filter(|example| matches!(example.source, Source::Measurement(_))).map(|example| example.weight).sum();
+	let with_rig_total: f32 =
+		examples.iter().filter(|example| matches!(example.source, Source::Measurement(_))).map(|example| example.weight).sum();
 	let mut kind_examples = kind_only_examples(&kind_only);
 	set_kind_only_weights(&mut kind_examples, with_rig_total);
 	// The kind-only curves add to the raw measurements, so the other classes grow with them to
@@ -493,7 +495,8 @@ pub fn train(
 	let from = |wanted: Source| -> Vec<&HeldOut> { held_out.iter().filter(|guess| guess.source == wanted).collect() };
 	let real_guesses: Vec<&HeldOut> = held_out.iter().filter(|guess| matches!(guess.source, Source::Measurement(_))).collect();
 	let target_guesses = from(Source::Target);
-	let raw_target_guesses: Vec<&HeldOut> = target_guesses.iter().copied().filter(|guess| guess.class != classes.compensated_target()).collect();
+	let raw_target_guesses: Vec<&HeldOut> =
+		target_guesses.iter().copied().filter(|guess| guess.class != classes.compensated_target()).collect();
 	let made_up = from(Source::MadeUp);
 	let found = |wanted: &dyn Fn(usize) -> bool| {
 		share_right(made_up.iter().copied().filter(|guess| wanted(guess.class)), |guess| highest(&guess.probabilities))
@@ -504,7 +507,8 @@ pub fn train(
 		})
 	};
 	let alarm_share = |probabilities: &dyn Fn(&HeldOut) -> &[f32]| {
-		real_guesses.iter().filter(|guess| !classes.is_measurement(highest(probabilities(guess)))).count() as f64 / real_guesses.len().max(1) as f64
+		real_guesses.iter().filter(|guess| !classes.is_measurement(highest(probabilities(guess)))).count() as f64
+			/ real_guesses.len().max(1) as f64
 	};
 	let false_alarms = alarm_share(&|guess| &guess.as_kind);
 	let kind_blind_false_alarms = alarm_share(&|guess| &guess.probabilities);
@@ -631,7 +635,11 @@ fn examples(labeled: &[Labeled], targets: &[TrainingTarget], classes: &Classes, 
 	for (field, &(_, df)) in classes.fields.iter().enumerate() {
 		for _ in 0..MADE_UP_TARGETS_PER_DF {
 			let shape = preference_shape(&mut random);
-			made_up(shape.iter().zip(&df_curves[df as usize]).map(|(shape, field)| shape + field).collect(), classes.target(field), &mut examples);
+			made_up(
+				shape.iter().zip(&df_curves[df as usize]).map(|(shape, field)| shape + field).collect(),
+				classes.target(field),
+				&mut examples,
+			);
 		}
 	}
 	for _ in 0..MADE_UP_COMPENSATED_TARGETS {
@@ -661,7 +669,8 @@ fn set_weights(examples: &mut [Example], classes: &Classes) {
 	}
 	let mut totals: BTreeMap<usize, f32> = BTreeMap::new();
 	examples.iter().for_each(|example| *totals.entry(example.class).or_default() += example.weight);
-	let measurement_totals: Vec<f32> = totals.iter().filter(|(class, _)| classes.is_measurement(**class)).map(|(_, total)| *total).collect();
+	let measurement_totals: Vec<f32> =
+		totals.iter().filter(|(class, _)| classes.is_measurement(**class)).map(|(_, total)| *total).collect();
 	let average_df = measurement_totals.iter().sum::<f32>() / measurement_totals.len().max(1) as f32;
 	for example in examples.iter_mut().filter(|example| !classes.is_measurement(example.class)) {
 		example.weight *= average_df / totals[&example.class];
@@ -685,7 +694,12 @@ fn fitted_sharpness<'a>(guesses: impl Iterator<Item = &'a HeldOut> + Clone, outp
 				let sharper = sharpened(&guess.probabilities, sharpness);
 				let likelihood = match (guess.source, guess.category) {
 					(Source::Measurement(_), Some(category)) => only_measurements(&sharper, outputs, category)[guess.class],
-					_ => sharper.iter().enumerate().filter(|(class, _)| guess.allowed.contains(*class)).map(|(_, probability)| probability).sum(),
+					_ => sharper
+						.iter()
+						.enumerate()
+						.filter(|(class, _)| guess.allowed.contains(*class))
+						.map(|(_, probability)| probability)
+						.sum(),
 				};
 				-(guess.weight as f64) * (likelihood as f64).max(1e-9).ln()
 			})
@@ -700,7 +714,9 @@ pub fn probabilities(guesser: &DfGuesser, measured: &[Measured], measurement_df:
 	measured
 		.par_iter()
 		.zip(measurement_df)
-		.map(|(entry, df)| (df.is_none() && is_on_grid(entry.curve)).then(|| guesser.measurement_probabilities(entry.curve, entry.category)))
+		.map(|(entry, df)| {
+			(df.is_none() && is_on_grid(entry.curve)).then(|| guesser.measurement_probabilities(entry.curve, entry.category))
+		})
 		.collect()
 }
 
@@ -743,7 +759,8 @@ pub fn flag_sites(
 }
 
 fn fit(examples: &[&Example], classes: usize, seed: u64) -> Network {
-	let samples: Vec<Sample> = examples.iter().map(|example| Sample { inputs: &example.inputs, allowed: example.allowed, weight: example.weight }).collect();
+	let samples: Vec<Sample> =
+		examples.iter().map(|example| Sample { inputs: &example.inputs, allowed: example.allowed, weight: example.weight }).collect();
 	network_cache::fit_or_load(&samples, classes, seed, || network_fit::fit(&samples, classes, seed))
 }
 

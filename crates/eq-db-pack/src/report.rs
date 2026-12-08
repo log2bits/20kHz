@@ -122,13 +122,7 @@ pub fn print_training(grouped: &Grouped, training: &Training) {
 	for &(site, own, guess) in &training.sites_missed {
 		let entry = &grouped.catalog.sites[site];
 		let name = |df: Option<u32>| df.map_or("none", |df| grouped.catalog.diffuse_fields[df as usize].name.as_str());
-		detail!(
-			"  missed {} {}: takes off {}, guessed {}",
-			entry.name,
-			grouped.site_folders[site],
-			name(Some(own)),
-			name(Some(guess))
-		);
+		detail!("  missed {} {}: takes off {}, guessed {}", entry.name, grouped.site_folders[site], name(Some(own)), name(Some(guess)));
 	}
 	let output_name = |output: &GuessOutput| match output {
 		GuessOutput::Measurement { df, category } => format!("{category:?} on the {}", grouped.catalog.diffuse_fields[*df as usize].name),
@@ -153,7 +147,8 @@ pub fn print_training(grouped: &Grouped, training: &Training) {
 	for &(site, looks) in &grouped.flagged_sites {
 		detail!(
 			"  {} {} doesn't state its rig and its curves mostly look {looks:?}",
-			grouped.catalog.sites[site].name, grouped.site_folders[site]
+			grouped.catalog.sites[site].name,
+			grouped.site_folders[site]
 		);
 	}
 }

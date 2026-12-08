@@ -407,14 +407,17 @@ impl MeasurementDatabase {
 	/// likelier a compensated curve or not a headphone at all. No guesses when the database has no guesser.
 	pub fn guess_curve(&self, frequencies: &[f64], values: &[f64], category: Option<String>) -> JsResult<String> {
 		let category: Option<Category> = category
-			.map(|name| serde_json::from_value(serde_json::Value::String(name.clone())).map_err(|_| JsError::new(&format!("no category {name}"))))
+			.map(|name| {
+				serde_json::from_value(serde_json::Value::String(name.clone())).map_err(|_| JsError::new(&format!("no category {name}")))
+			})
 			.transpose()?;
 		let Some(guesser) = &self.catalog.df_guesser else { return Ok(to_json(&CurveGuess { guesses: Vec::new(), kind: None })) };
 		let points: Vec<(f64, f64)> = frequencies.iter().copied().zip(values.iter().copied()).collect();
 		let resampled = grid::resample(&points).ok_or_else(|| JsError::new("the curve needs at least two points"))?;
 		let every = guesser.probabilities(&resampled.values);
 		let share = |category: Category| df_guess::category_share(&every, &guesser.outputs, category);
-		let from_a_headphone: f32 = every.iter().zip(&guesser.outputs).filter(|(_, output)| output.category().is_some()).map(|(probability, _)| probability).sum();
+		let from_a_headphone: f32 =
+			every.iter().zip(&guesser.outputs).filter(|(_, output)| output.category().is_some()).map(|(probability, _)| probability).sum();
 		let kind = (from_a_headphone >= KIND_NEEDS_SHARE)
 			.then(|| share(Category::Iem).zip(share(Category::Headphones)).map(|(iem, headphones)| KindShares { iem, headphones }))
 			.flatten();
@@ -453,7 +456,11 @@ impl MeasurementDatabase {
 				}
 			}
 			let average: Vec<f64> = sum.into_iter().map(|total| total / count as f64).collect();
-			out[index * at.len()..(index + 1) * at.len()].copy_from_slice(&eq_core::grid::monotone_through(&log_frequencies, &average, &log_at));
+			out[index * at.len()..(index + 1) * at.len()].copy_from_slice(&eq_core::grid::monotone_through(
+				&log_frequencies,
+				&average,
+				&log_at,
+			));
 		}
 		Ok(out)
 	}

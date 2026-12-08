@@ -4,20 +4,137 @@
 use eq_db::catalog::{Product, VariantKind};
 
 /// Words that mark each kind, checked in this order, so "ANC on, foam" is a mode.
-const VERSION_WORDS: &[&str] = &["gen", "generation", "prototype", "proto", "custom", "ciem", "revision", "rev", "mk2", "mkii", "v1", "v2", "v3", "batch", "pre-production", "preproduction", "og", "pre-2020"];
+const VERSION_WORDS: &[&str] = &[
+	"gen",
+	"generation",
+	"prototype",
+	"proto",
+	"custom",
+	"ciem",
+	"revision",
+	"rev",
+	"mk2",
+	"mkii",
+	"v1",
+	"v2",
+	"v3",
+	"batch",
+	"pre-production",
+	"preproduction",
+	"og",
+	"pre-2020",
+];
 const IMPEDANCE_WORDS: &[&str] = &["ohm", "ohms", "impedance", "\u{3a9}"];
 const MODE_WORDS: &[&str] = &[
-	"anc", "nc", "passive", "active", "wired", "wireless", "bluetooth", "bt", "usb", "3.5mm", "4.4mm", "2.5mm", "balanced", "dsp", "analog",
-	"analogue", "transparency", "ambient", "aware", "eq", "mode", "dongle", "amp", "dac", "ldac", "aac", "sbc", "powered", "unpowered", "cable",
-	"lightning", "usb-c", "preset", "normal", "reference", "monitor", "classic", "classical", "rock", "pop", "music", "hifi", "balance",
-	"atmospheric", "studio", "gaming", "movie", "vocal", "dynamic",
+	"anc",
+	"nc",
+	"passive",
+	"active",
+	"wired",
+	"wireless",
+	"bluetooth",
+	"bt",
+	"usb",
+	"3.5mm",
+	"4.4mm",
+	"2.5mm",
+	"balanced",
+	"dsp",
+	"analog",
+	"analogue",
+	"transparency",
+	"ambient",
+	"aware",
+	"eq",
+	"mode",
+	"dongle",
+	"amp",
+	"dac",
+	"ldac",
+	"aac",
+	"sbc",
+	"powered",
+	"unpowered",
+	"cable",
+	"lightning",
+	"usb-c",
+	"preset",
+	"normal",
+	"reference",
+	"monitor",
+	"classic",
+	"classical",
+	"rock",
+	"pop",
+	"music",
+	"hifi",
+	"balance",
+	"atmospheric",
+	"studio",
+	"gaming",
+	"movie",
+	"vocal",
+	"dynamic",
 ];
-const SWITCH_WORDS: &[&str] = &["switch", "switches", "dip", "setting", "settings", "bass", "treble", "max", "min", "half", "mid", "low", "high"];
+const SWITCH_WORDS: &[&str] =
+	&["switch", "switches", "dip", "setting", "settings", "bass", "treble", "max", "min", "half", "mid", "low", "high"];
 const FIT_WORDS: &[&str] = &[
-	"foam", "foams", "tip", "tips", "eartips", "eartip", "pad", "pads", "earpads", "earpad", "nozzle", "nozzles", "filter", "filters", "insert",
-	"insertion", "deep", "shallow", "seal", "fit", "cup", "cups", "spinfit", "spinfits", "velour", "leather", "suede", "pleather", "protein",
-	"hybrid", "alcantara", "mesh", "damper", "dampers", "module", "grill", "grille", "silicone", "wing", "wings", "fins", "sleeve", "spacer",
-	"dekoni", "azla", "sedna", "comply", "tape", "taped", "filterless", "micropore", "ring", "universal", "mod", "modded", "modified",
+	"foam",
+	"foams",
+	"tip",
+	"tips",
+	"eartips",
+	"eartip",
+	"pad",
+	"pads",
+	"earpads",
+	"earpad",
+	"nozzle",
+	"nozzles",
+	"filter",
+	"filters",
+	"insert",
+	"insertion",
+	"deep",
+	"shallow",
+	"seal",
+	"fit",
+	"cup",
+	"cups",
+	"spinfit",
+	"spinfits",
+	"velour",
+	"leather",
+	"suede",
+	"pleather",
+	"protein",
+	"hybrid",
+	"alcantara",
+	"mesh",
+	"damper",
+	"dampers",
+	"module",
+	"grill",
+	"grille",
+	"silicone",
+	"wing",
+	"wings",
+	"fins",
+	"sleeve",
+	"spacer",
+	"dekoni",
+	"azla",
+	"sedna",
+	"comply",
+	"tape",
+	"taped",
+	"filterless",
+	"micropore",
+	"ring",
+	"universal",
+	"mod",
+	"modded",
+	"modified",
 ];
 /// Four-digit numbers in this range read as a year, like "2021".
 const YEARS: std::ops::RangeInclusive<u32> = 1980..=2100;
@@ -87,7 +204,8 @@ pub fn link(products: &mut [Product], measurement_counts: &[usize]) {
 	}
 	for (index, product) in products.iter_mut().enumerate() {
 		let head = stands_for[product.family as usize];
-		product.variant_of = head.filter(|&head| head != index && product.variant_kind != Some(VariantKind::Version)).map(|head| head as u32);
+		product.variant_of =
+			head.filter(|&head| head != index && product.variant_kind != Some(VariantKind::Version)).map(|head| head as u32);
 	}
 }
 
@@ -130,7 +248,14 @@ mod tests {
 			family,
 			category: Category::Headphones,
 		};
-		let mut products = vec![product("ANC on", 0), product("", 0), product("ANC off", 0), product("2nd Gen", 0), product("foam", 1), product("pads", 1)];
+		let mut products = vec![
+			product("ANC on", 0),
+			product("", 0),
+			product("ANC off", 0),
+			product("2nd Gen", 0),
+			product("foam", 1),
+			product("pads", 1),
+		];
 		link(&mut products, &[3, 1, 2, 1, 1, 4]);
 		let heads: Vec<Option<u32>> = products.iter().map(|product| product.variant_of).collect();
 		assert_eq!(heads, [Some(1), None, Some(1), None, Some(5), None]);

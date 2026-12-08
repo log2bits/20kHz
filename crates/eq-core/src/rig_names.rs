@@ -11,7 +11,11 @@ pub struct RigName {
 }
 
 pub const RIG_NAMES: &[RigName] = &[
-	RigName { id: "iec-60318-4", name: "IEC 60318-4 ear simulator", also_called: &["IEC 711", "711 coupler", "711 clone", "GRAS RA0045", "B&K 4157"] },
+	RigName {
+		id: "iec-60318-4",
+		name: "IEC 60318-4 ear simulator",
+		also_called: &["IEC 711", "711 coupler", "711 clone", "GRAS RA0045", "B&K 4157"],
+	},
 	RigName { id: "bk-5128", name: "Bruel & Kjaer 5128 head", also_called: &["B&K 5128", "5128"] },
 	RigName { id: "gras-43ag", name: "GRAS 43AG ear and cheek simulator", also_called: &["43AG", "43AG-7"] },
 	RigName { id: "gras-43ac", name: "GRAS 43AC ear and cheek simulator", also_called: &["43AC"] },

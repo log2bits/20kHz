@@ -163,7 +163,15 @@ mod tests {
 			brands: vec!["Brand".into()],
 			products: products
 				.into_iter()
-				.map(|(family, category)| Product { brand: 0, model: "M".into(), variant: String::new(), variant_kind: None, variant_of: None, family, category })
+				.map(|(family, category)| Product {
+					brand: 0,
+					model: "M".into(),
+					variant: String::new(),
+					variant_kind: None,
+					variant_of: None,
+					family,
+					category,
+				})
 				.collect(),
 			measurements: Measurements::default(),
 			targets: vec![],

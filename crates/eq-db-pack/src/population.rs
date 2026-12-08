@@ -52,7 +52,11 @@ fn population_of(spread: &Spread, products: &[&ProductSites]) -> Option<Populati
 	let weights = steadiness(&spread.variance);
 	let mut consensus: Vec<Consensus> = products
 		.iter()
-		.map(|product| Consensus { curve: mean_of(&product.site_averages(&weights)), sites: product.sites.len(), measurements: product.measurements() })
+		.map(|product| Consensus {
+			curve: mean_of(&product.site_averages(&weights)),
+			sites: product.sites.len(),
+			measurements: product.measurements(),
+		})
 		.collect();
 	let mut mean = vec![0.0; GRID_POINTS];
 	for _ in 0..OUTLIER_ROUNDS {

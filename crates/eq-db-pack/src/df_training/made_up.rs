@@ -92,8 +92,17 @@ pub(super) enum Fake {
 	Speaker,
 }
 
-pub(super) const FAKES: [Fake; 9] =
-	[Fake::Flat, Fake::Noise, Fake::EqPeaks, Fake::UpsideDown, Fake::Backwards, Fake::Impedance, Fake::LinearInHz, Fake::Zigzag, Fake::Speaker];
+pub(super) const FAKES: [Fake; 9] = [
+	Fake::Flat,
+	Fake::Noise,
+	Fake::EqPeaks,
+	Fake::UpsideDown,
+	Fake::Backwards,
+	Fake::Impedance,
+	Fake::LinearInHz,
+	Fake::Zigzag,
+	Fake::Speaker,
+];
 pub(super) const LOWEST_OCTAVE: f32 = -5.6;
 pub(super) const HIGHEST_OCTAVE: f32 = 4.3;
 

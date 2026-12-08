@@ -88,7 +88,11 @@ pub fn print_guesser_kinds(grouped: &Grouped) {
 }
 
 fn share_of(kind: Category, in_ear_share: f32) -> f32 {
-	if kind == Category::Iem { in_ear_share } else { 1.0 - in_ear_share }
+	if kind == Category::Iem {
+		in_ear_share
+	} else {
+		1.0 - in_ear_share
+	}
 }
 
 /// Seed products whose held-out share leans the wrong way, most wrong first, each with every

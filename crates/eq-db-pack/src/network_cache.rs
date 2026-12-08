@@ -39,7 +39,8 @@ pub fn fit_or_load(samples: &[Sample], classes: usize, seed: u64, fit: impl FnOn
 		return network;
 	}
 	let network = fit();
-	let saved = std::fs::create_dir_all(folder).and_then(|()| std::fs::write(&path, serde_json::to_vec(&network).expect("networks serialize")));
+	let saved =
+		std::fs::create_dir_all(folder).and_then(|()| std::fs::write(&path, serde_json::to_vec(&network).expect("networks serialize")));
 	if let Err(error) = saved {
 		eprintln!("couldn't cache a network in {}: {error}", folder.display());
 	}

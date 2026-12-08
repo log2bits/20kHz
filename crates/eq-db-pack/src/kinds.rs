@@ -29,10 +29,17 @@ pub enum Settled {
 	/// In the seed, checked outside the measurement sites.
 	Seeded,
 	/// Every site that files it agrees.
-	Agreed { sites: usize },
-	Outvoted { sites: usize, against: usize },
+	Agreed {
+		sites: usize,
+	},
+	Outvoted {
+		sites: usize,
+		against: usize,
+	},
 	/// As many sites one way as the other, so its curves' count broke the tie.
-	Tied { sites: usize },
+	Tied {
+		sites: usize,
+	},
 	/// No site says, so it's taken for an in-ear, the commoner kind.
 	Unlabeled,
 }
@@ -136,9 +143,8 @@ mod tests {
 
 	#[test]
 	fn a_correction_wins_and_an_unknown_one_is_reported() {
-		let corrections = Corrections {
-			models: [("audeze/lcd2".to_string(), Category::Headphones), ("gone/model".to_string(), Category::Iem)].into(),
-		};
+		let corrections =
+			Corrections { models: [("audeze/lcd2".to_string(), Category::Headphones), ("gone/model".to_string(), Category::Iem)].into() };
 		let votes = vote(&[label(0, 0, Category::Iem)], &["audeze/lcd2".into()], &corrections);
 		assert_eq!(votes.models[0].kind, Category::Headphones);
 		assert_eq!(votes.unused_corrections, vec!["gone/model".to_string()]);

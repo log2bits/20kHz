@@ -68,8 +68,12 @@ pub fn resolve(names: &mut [ParsedName]) -> Changes {
 	fold_line_brands(names);
 	strip_brand_from_models(names);
 	let line_words = add_dropped_line_words(names);
-	let brands: std::collections::BTreeSet<(String, String)> =
-		before.into_iter().zip(names.iter()).filter(|(was, name)| *was != name.brand).map(|(was, name)| (was, name.brand.clone())).collect();
+	let brands: std::collections::BTreeSet<(String, String)> = before
+		.into_iter()
+		.zip(names.iter())
+		.filter(|(was, name)| *was != name.brand)
+		.map(|(was, name)| (was, name.brand.clone()))
+		.collect();
 	Changes { brands: brands.into_iter().collect(), line_words }
 }
 
@@ -136,10 +140,13 @@ fn fold_line_brands(names: &mut [ParsedName]) {
 	for longer in &brand_cores {
 		for shorter in brand_cores.iter().filter(|shorter| shorter.len() >= MIN_BRAND_KEY && longer.len() > shorter.len()) {
 			let Some(rest) = longer.strip_prefix(shorter.as_str()) else { continue };
-			let starts_with = |line: &str| models_of[shorter].iter().filter(|model| model.starts_with(line) && model.len() > line.len()).count();
+			let starts_with =
+				|line: &str| models_of[shorter].iter().filter(|model| model.starts_with(line) && model.len() > line.len()).count();
 			// The line as the other brand's models write it: the extra words, or the whole
 			// brand when it's one word like "HEDDphone".
-			let Some(line) = [rest, longer.as_str()].into_iter().find(|line| line.len() >= MIN_LINE_KEY && starts_with(line) >= MIN_LINE_MODELS) else {
+			let Some(line) =
+				[rest, longer.as_str()].into_iter().find(|line| line.len() >= MIN_LINE_KEY && starts_with(line) >= MIN_LINE_MODELS)
+			else {
 				continue;
 			};
 			if line == rest && starts_with(line) == models_of[shorter].len() {
@@ -168,14 +175,18 @@ fn fold_line_brands(names: &mut [ParsedName]) {
 /// `model` without the leading words that spell `line`, or as it was when they don't.
 fn without_line(model: &str, line: &str) -> String {
 	let words: Vec<&str> = model.split_whitespace().collect();
-	(1..words.len()).find(|&count| compact(&words[..count].concat()) == line).map_or_else(|| model.to_string(), |count| words[count..].join(" "))
+	(1..words.len())
+		.find(|&count| compact(&words[..count].concat()) == line)
+		.map_or_else(|| model.to_string(), |count| words[count..].join(" "))
 }
 
 /// The words of `brand` that spell `line`, as the brand writes them: "Salnotes" from
 /// "7Hz Salnotes", or the whole brand when the line is all of it.
 fn line_as_written(brand: &str, line: &str) -> String {
 	let words: Vec<&str> = brand.split_whitespace().collect();
-	(0..words.len()).find(|&start| compact(&words[start..].concat()) == line).map_or_else(|| brand.to_string(), |start| words[start..].join(" "))
+	(0..words.len())
+		.find(|&start| compact(&words[start..].concat()) == line)
+		.map_or_else(|| brand.to_string(), |start| words[start..].join(" "))
 }
 
 /// Within a brand, "D1" becomes "HEDDphone D1" when "HEDDphone D1" is written too and the
@@ -226,7 +237,14 @@ mod tests {
 	use super::*;
 
 	fn name(brand: &str, model: &str) -> ParsedName {
-		ParsedName { brand: brand.into(), model: model.into(), variant: String::new(), sample: String::new(), sample_suffix: None, kind_tag: None }
+		ParsedName {
+			brand: brand.into(),
+			model: model.into(),
+			variant: String::new(),
+			sample: String::new(),
+			sample_suffix: None,
+			kind_tag: None,
+		}
 	}
 
 	fn resolved(pairs: &[(&str, &str)]) -> Vec<(String, String)> {

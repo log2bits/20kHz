@@ -84,9 +84,10 @@ mod tests {
 				rule("sony/mdr7506", SeedKind::Headphones, true),
 			],
 		};
-		let keys: Vec<String> = ["kinera/celest", "kinera/freya", "apple/airpodspro2", "apple/airpodsmax", "sony/mdr7506", "sony/mdr7506x", "x/y"]
-			.map(String::from)
-			.into();
+		let keys: Vec<String> =
+			["kinera/celest", "kinera/freya", "apple/airpodspro2", "apple/airpodsmax", "sony/mdr7506", "sony/mdr7506x", "x/y"]
+				.map(String::from)
+				.into();
 		assert_eq!(
 			seed.kinds(&keys),
 			vec![Some(Category::Iem), None, Some(Category::Iem), Some(Category::Headphones), Some(Category::Headphones), None, None]

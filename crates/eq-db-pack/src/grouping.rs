@@ -7,21 +7,21 @@ use eq_db::catalog::{self, Catalog, Category};
 
 use crate::brand_names;
 use crate::compensation::Measured;
-use crate::df_training::{self, KindInfo, Training};
 use crate::derive;
 use crate::df_guessing::{self, DfColumns};
+use crate::df_training::{self, KindInfo, Training};
 use crate::diffuse_fields;
 use crate::identify::{self, Aliases, Identified};
-use crate::kind_curves;
-use crate::kind_settling::{self, FirstKinds};
-use crate::kind_seed;
-use crate::kinds;
 use crate::input::{Record, SiteInfo, TargetRecord};
-use crate::site_targets;
+use crate::kind_curves;
+use crate::kind_seed;
+use crate::kind_settling::{self, FirstKinds};
+use crate::kinds;
 use crate::label_trust::{self, Trust};
 use crate::measured_at;
 use crate::population::Population;
 use crate::rig_conversion::Conversion;
+use crate::site_targets;
 use crate::spread::Spread;
 use crate::variants;
 use eq_db::df_guess::GuessOutput;
@@ -78,7 +78,6 @@ pub struct Grouped {
 	/// Conversions to the 5128, by index into the DFs before unused ones are dropped.
 	pub conversions: Vec<Conversion>,
 }
-
 
 /// The files kept by hand that grouping reads.
 pub struct HandKept {
@@ -182,9 +181,9 @@ pub fn group(
 		.collect();
 	let cross_validation = df_training::cross_validate(&measured, &teaching_df, &kind_info, &fields.curves, &training_targets);
 	let held_out = cross_validation.as_ref().map(df_training::held_out_guesses);
-	let trust = held_out
-		.as_ref()
-		.map(|held_out| label_trust::check(&measured, &measurements.product, &order, &teaching_df, &fields.curves, held_out, &rig_named_site_wide));
+	let trust = held_out.as_ref().map(|held_out| {
+		label_trust::check(&measured, &measurements.product, &order, &teaching_df, &fields.curves, held_out, &rig_named_site_wide)
+	});
 	let training_df = trust.as_ref().map_or(teaching_df.clone(), |trust| trust.training_df.clone());
 	let training = df_training::train(cross_validation.as_ref(), &measured, &training_df, &kind_info, &fields.curves, &training_targets);
 	let guesser_kinds = training.as_ref().map_or_else(Vec::new, |training| {
@@ -194,8 +193,9 @@ pub fn group(
 	});
 	let measurement_families: Vec<u32> = measurements.product.iter().map(|&product| products[product as usize].family).collect();
 	let same_rig = df_guessing::same_rig_groups(&measurements.site, &measurements.measurer, &measurement_families);
-	let guessing =
-		training.as_ref().map(|training| df_guessing::guess_unstated(training, &measured, &order, &same_rig, &mut columns, catalog_sites.len()));
+	let guessing = training
+		.as_ref()
+		.map(|training| df_guessing::guess_unstated(training, &measured, &order, &same_rig, &mut columns, catalog_sites.len()));
 	if let Some(trust) = &trust {
 		df_guessing::apply_rig_changes(trust, &same_rig, &mut columns);
 	}
@@ -249,7 +249,6 @@ pub fn group(
 	}
 }
 
-
 /// Per site, the DF its measurements take off when every one of them has the same DF from
 /// its stated rig, so its targets are likely drawn on that rig.
 fn site_dfs(site_count: usize, measurement_sites: &[u16], measurement_df: &[Option<u32>]) -> Vec<Option<u32>> {
@@ -264,4 +263,3 @@ fn site_dfs(site_count: usize, measurement_sites: &[u16], measurement_df: &[Opti
 	}
 	site_df.into_iter().map(Option::flatten).collect()
 }
-

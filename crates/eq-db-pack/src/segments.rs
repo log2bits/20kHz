@@ -53,7 +53,8 @@ pub fn find(members: &[Member]) -> Vec<Segment> {
 			vec![run]
 		};
 		for piece in pieces {
-			let span = dated.then(|| (members[piece[0]].order.unwrap_or_default(), members[*piece.last().unwrap()].order.unwrap_or_default()));
+			let span =
+				dated.then(|| (members[piece[0]].order.unwrap_or_default(), members[*piece.last().unwrap()].order.unwrap_or_default()));
 			segments.push(Segment { site, category, stated_df, vote: mean_probabilities(&piece, members), members: piece, span });
 		}
 	}
@@ -123,8 +124,7 @@ mod tests {
 
 	#[test]
 	fn a_rig_change_splits_a_site_where_it_happened() {
-		let members: Vec<Member> =
-			(0..90).map(|day| member(Some(day as f64), if day < 50 { &FIRST_RIG } else { &SECOND_RIG })).collect();
+		let members: Vec<Member> = (0..90).map(|day| member(Some(day as f64), if day < 50 { &FIRST_RIG } else { &SECOND_RIG })).collect();
 		let segments = find(&members);
 		assert_eq!(segments.len(), 2);
 		assert_eq!(segments[0].members.len(), 50);

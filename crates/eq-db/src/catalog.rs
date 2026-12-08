@@ -327,7 +327,15 @@ mod tests {
 			sites: vec![],
 			measurers: vec![],
 			brands: vec!["Moondrop".into()],
-			products: vec![Product { brand: 0, model: "Aria".into(), variant: "foam".into(), variant_kind: None, variant_of: None, family: 0, category: Category::Iem }],
+			products: vec![Product {
+				brand: 0,
+				model: "Aria".into(),
+				variant: "foam".into(),
+				variant_kind: None,
+				variant_of: None,
+				family: 0,
+				category: Category::Iem,
+			}],
 			measurements: Measurements { product: vec![0, 0, 0], channels: vec![LEFT | RIGHT, LEFT, RIGHT], ..Default::default() },
 			targets: vec![Target {
 				name: "Bounds".into(),

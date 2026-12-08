@@ -70,7 +70,8 @@ fn monotone_slopes(positions: &[f64], values: &[f64]) -> Vec<f64> {
 	if count < 2 {
 		return vec![0.0; count];
 	}
-	let secants: Vec<f64> = (0..count - 1).map(|index| (values[index + 1] - values[index]) / (positions[index + 1] - positions[index])).collect();
+	let secants: Vec<f64> =
+		(0..count - 1).map(|index| (values[index + 1] - values[index]) / (positions[index + 1] - positions[index])).collect();
 	(0..count)
 		.map(|index| {
 			if index == 0 {

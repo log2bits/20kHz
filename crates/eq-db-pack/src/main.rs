@@ -13,19 +13,19 @@ mod df_training;
 mod diffuse_fields;
 mod grouping;
 mod identify;
+mod input;
 mod kind_curves;
 mod kind_report;
 mod kind_seed;
 mod kind_settling;
 mod kind_sources;
 mod kinds;
-mod network_cache;
-mod network_fit;
-mod input;
 mod label_trust;
 mod matching;
 mod measured_at;
 mod naming;
+mod network_cache;
+mod network_fit;
 mod population;
 mod review;
 mod rig_conversion;
@@ -165,7 +165,8 @@ fn run() -> Result<(), String> {
 		Some(path) if path.exists() => identify::Aliases::load(path)?,
 		_ => identify::Aliases::default(),
 	};
-	let site_target_curves: Vec<Option<Vec<f32>>> = targets.par_iter().map(|record| scrape.target(record).map(|curve| curve.values)).collect();
+	let site_target_curves: Vec<Option<Vec<f32>>> =
+		targets.par_iter().map(|record| scrape.target(record).map(|curve| curve.values)).collect();
 	let kind_corrections = kinds::Corrections::load(&options.kinds)?;
 	let kind_seed = kind_seed::Seed::load(&options.kind_seed)?;
 	let hand_kept = grouping::HandKept { aliases, kind_corrections, kind_seed };
@@ -347,4 +348,3 @@ fn main() -> ExitCode {
 		}
 	}
 }
-

@@ -124,7 +124,13 @@ pub fn guess_unstated(
 		.filter(|run| runs_per_site.get(&(run.site, run.category)).is_some_and(|&count| count > 1) && run.span.is_some())
 		.map(|run| {
 			let likeliest = segments::likeliest(&run.vote);
-			RunSummary { site: run.site, span: run.span, curves: run.members.len(), looks_like: outputs[likeliest], share: run.vote[likeliest] }
+			RunSummary {
+				site: run.site,
+				span: run.span,
+				curves: run.members.len(),
+				looks_like: outputs[likeliest],
+				share: run.vote[likeliest],
+			}
 		})
 		.collect();
 	let mut run_fallbacks = 0;
@@ -167,7 +173,8 @@ fn share_within_groups(same_rig: &[usize], columns: &mut DfColumns) {
 			*count += 1;
 			*sureness = (*sureness).max(columns.sureness[member]);
 		}
-		let Some((&df, &(_, sureness))) = counts.iter().max_by_key(|(&df, &(count, sureness))| (count, sureness, std::cmp::Reverse(df))) else {
+		let Some((&df, &(_, sureness))) = counts.iter().max_by_key(|(&df, &(count, sureness))| (count, sureness, std::cmp::Reverse(df)))
+		else {
 			continue;
 		};
 		for &member in group {

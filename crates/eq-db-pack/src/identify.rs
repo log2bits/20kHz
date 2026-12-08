@@ -183,7 +183,8 @@ pub fn identify(records: &[Record], curves: &[[Option<Vec<f32>>; 3]], sites: &[S
 		let site = ids.site.id(format!("{}|{}", entry.site_key.0, entry.site_key.1), || {
 			catalog_sites.push(site_entry(record, sites));
 			site_folders.push(record.folder.clone());
-			rig_named_site_wide.push(site_info.get(&(record.source.as_str(), record.folder.as_str())).is_some_and(|info| info.rig_named_site_wide()));
+			rig_named_site_wide
+				.push(site_info.get(&(record.source.as_str(), record.folder.as_str())).is_some_and(|info| info.rig_named_site_wide()));
 		});
 		kind_labels.push(kinds::Label { model: family, site, kind: entry.kind });
 		let rig = ids.rig.id(record.rig.clone(), || rigs.push(Rig { id: record.rig.clone(), label: record.rig_label.clone() }));
@@ -404,7 +405,10 @@ fn drop_rehost_copies(entries: &mut Vec<Entry>, records: &[Record]) -> BTreeMap<
 				return true;
 			}
 			let same_product = &by_product[entry.product_key.as_str()];
-			if same_product.iter().any(|&other| ranks[other] < ranks[index] && rms_difference(&shapes[index], &shapes[other]) < DUPLICATE_RMS_DB) {
+			if same_product
+				.iter()
+				.any(|&other| ranks[other] < ranks[index] && rms_difference(&shapes[index], &shapes[other]) < DUPLICATE_RMS_DB)
+			{
 				return false;
 			}
 			if same_product.iter().any(|&other| same_take(index, other)) {
@@ -462,7 +466,14 @@ mod tests {
 
 	#[test]
 	fn a_site_naming_a_rig_takes_its_kind_from_the_folder() {
-		let info = |folder: &str, category: &str| SiteInfo { source: "site".into(), folder: folder.into(), base: None, category: Some(category.into()), rig_source: None, rig_marker: None };
+		let info = |folder: &str, category: &str| SiteInfo {
+			source: "site".into(),
+			folder: folder.into(),
+			base: None,
+			category: Some(category.into()),
+			rig_source: None,
+			rig_marker: None,
+		};
 		let kind = |folder: &str, category: &str| site_kind("site", folder, Some(&info(folder, category)));
 		assert_eq!(kind("/headphones/", "5128"), Some(Category::Headphones));
 		assert_eq!(kind("/iem/5128/", "5128"), Some(Category::Iem));
@@ -520,7 +531,9 @@ mod tests {
 		];
 		let current: Vec<f32> = (0..eq_db::grid::GRID_POINTS).map(|point| (point as f32 / 40.0).sin() * 6.0).collect();
 		let revised: Vec<f32> = current.iter().map(|value| -value).collect();
-		let mut entries: Vec<Entry> = (0..records.len()).map(|record| entry_of(record, &records, if record == 0 { current.clone() } else { revised.clone() })).collect();
+		let mut entries: Vec<Entry> = (0..records.len())
+			.map(|record| entry_of(record, &records, if record == 0 { current.clone() } else { revised.clone() }))
+			.collect();
 		let superseded = drop_rehost_copies(&mut entries, &records);
 		let kept: Vec<usize> = entries.iter().map(|entry| entry.record).collect();
 		assert_eq!(kept, [0, 2, 3], "another rig or another measurer stays");

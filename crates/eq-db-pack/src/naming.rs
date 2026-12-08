@@ -135,7 +135,15 @@ impl Brands {
 	/// `resolve_collaborations` takes it off.
 	pub fn new<'a>(names: impl IntoIterator<Item = &'a str>) -> Brands {
 		let is_collaboration = |name: &str| name.split_whitespace().any(is_collaboration_mark);
-		Brands { keys: names.into_iter().filter(|name| !is_collaboration(name)).filter(|name| kind_tag(name).is_none()).map(compact).filter(|key| !key.is_empty()).collect() }
+		Brands {
+			keys: names
+				.into_iter()
+				.filter(|name| !is_collaboration(name))
+				.filter(|name| kind_tag(name).is_none())
+				.map(compact)
+				.filter(|key| !key.is_empty())
+				.collect(),
+		}
 	}
 
 	/// How many leading words of `words` make the longest known brand. Falls back to one. A
@@ -470,7 +478,10 @@ mod tests {
 	fn an_ampersand_joins_the_brand_unless_the_brand_has_the_rest_as_a_model() {
 		let brands = Brands::new(["Allen", "Shozy", "Astell & Kern"]);
 		let mut names: Vec<ParsedName> =
-			["Allen & Heath XD-53", "Allen Ribbon", "Shozy & Neo BG", "Shozy Neo BG", "Astell & Kern AK ZERO1"].iter().map(|name| parse(name, "", &brands)).collect();
+			["Allen & Heath XD-53", "Allen Ribbon", "Shozy & Neo BG", "Shozy Neo BG", "Astell & Kern AK ZERO1"]
+				.iter()
+				.map(|name| parse(name, "", &brands))
+				.collect();
 		resolve_collaborations(&mut names);
 		let brand_and_model = |name: &ParsedName| (name.brand.clone(), name.model.clone());
 		assert_eq!(brand_and_model(&names[0]), ("Allen & Heath".into(), "XD-53".into()));
@@ -524,7 +535,12 @@ mod tests {
 
 	#[test]
 	fn a_bracketed_word_is_a_model_only_beside_numbered_ones() {
-		let mut names = vec![parsed("Nothing Ear (2)", ""), parsed("Nothing Ear (a)", ""), parsed("Nothing Ear (open) (ANC off)", ""), parsed("QDC 8PRO (H)", "")];
+		let mut names = vec![
+			parsed("Nothing Ear (2)", ""),
+			parsed("Nothing Ear (a)", ""),
+			parsed("Nothing Ear (open) (ANC off)", ""),
+			parsed("QDC 8PRO (H)", ""),
+		];
 		resolve_bracketed_words(&mut names);
 		let models: Vec<(&str, &str)> = names.iter().map(|name| (name.model.as_str(), name.variant.as_str())).collect();
 		assert_eq!(models, [("Ear (2)", ""), ("Ear (a)", ""), ("Ear (open)", "ANC off"), ("8PRO", "H")]);

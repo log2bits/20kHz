@@ -10,7 +10,8 @@ use super::*;
 pub(super) const CALIBRATION_EDGES: [f32; 6] = [0.0, 0.5, 0.7, 0.9, 0.97, 1.0001];
 
 pub(super) fn share_right<'a>(guesses: impl Iterator<Item = &'a HeldOut>, guess: impl Fn(&HeldOut) -> usize) -> f64 {
-	let (right, total) = guesses.fold((0, 0), |(right, total), held_out| (right + usize::from(guess(held_out) == held_out.class), total + 1));
+	let (right, total) =
+		guesses.fold((0, 0), |(right, total), held_out| (right + usize::from(guess(held_out) == held_out.class), total + 1));
 	right as f64 / total.max(1) as f64
 }
 
