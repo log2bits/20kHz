@@ -153,6 +153,7 @@ The bar along the bottom has the rest.
 
 - **Left:** every control. The headphone and what it should sound like, the presets (the "..." holds Rename, Duplicate, Delete and adding the result as a curve), the Auto EQ switch, the EQ software, the preamp and Export.
 - **Middle:** only the graph, with the filters as handles, and the filter strip right under it. The strip moves up against the graph when the graph can't use the height.
+- **No headphone needed.** With none picked, the graph draws the EQ's own curve and you shape it by hand. Its presets are for any headphone. Auto EQ needs a headphone and a target.
 - **Auto EQ** is off by default. Off, filters move only by hand, and any filter moved by hand is pinned. On, every filter that isn't pinned is fit to the target. A pinned filter is taste added on purpose, so its curve is added to the target, and the rest refit around it instead of undoing it. Re-solve searches again with a new seed.
 - A preset keeps its filters, its pins and whether Auto EQ is on. Loading one never solves, so it plays as saved.
 

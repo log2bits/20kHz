@@ -47,11 +47,9 @@
 	<PresetColumn {library} {goals} {editor} {studio} {setup} {workspaces} {player} {onopendb} onimport={(anchor) => toggle('import', anchor)} onexport={(anchor) => toggle('export', anchor)} {onblind} />
 	<main class="center">
 		<EqGraph {library} {studio} {player} {editor} bind:shown />
-		{#if editor.device}
-			<div class="filters">
-				<FilterList {studio} {setup} />
-			</div>
-		{/if}
+		<div class="filters">
+			<FilterList {studio} {setup} />
+		</div>
 	</main>
 </div>
 

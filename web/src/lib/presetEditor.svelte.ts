@@ -96,9 +96,8 @@ export class PresetEditor {
 		if (this.previousId) this.select(this.previousId);
 	}
 
-	/** A flat preset for this headphone, with Auto EQ off. */
+	/** A flat preset for this headphone, or for any with none picked, with Auto EQ off. */
 	create(): void {
-		if (!this.device) return;
 		this.previousId = this.presets.selectedId;
 		this.switchTo(this.presets.create({ name: NEW_NAME, device: this.device, software: this.softwareName() }));
 	}
@@ -124,7 +123,6 @@ export class PresetEditor {
 	/** Makes a preset from a file's text, pinned as written. Returns warnings about values the
 	 *  software can't do. Throws if it can't be read. */
 	importText(text: string, name = IMPORTED_NAME): string[] {
-		if (!this.device) throw new Error('Pick a headphone first.');
 		const before = this.presets.selectedId;
 		const preset = this.presets.create({ name, device: this.device, origin: 'import', software: this.softwareName() });
 		try {
@@ -145,7 +143,7 @@ export class PresetEditor {
 		const own = this.presets.all.filter((preset) => preset.device === device);
 		const newest = own.reduce<Preset | null>((latest, preset) => (latest && latest.createdAt > preset.createdAt ? latest : preset), null);
 		this.previousId = null;
-		this.makeFirstPreset = device !== null && newest === null;
+		this.makeFirstPreset = newest === null;
 		if (newest) {
 			const target = this.targetOf(newest);
 			if (target) this.library.setEq({ targetId: target });
@@ -154,8 +152,9 @@ export class PresetEditor {
 		else {
 			this.presets.selectedId = null;
 			this.loadedId = null;
-			// A headphone with no presets starts flat, not with the last headphone's EQ.
-			if (device !== null && this.setup.profile) this.studio.loadPreset([], []);
+			// A headphone with no presets starts flat, not with the last headphone's EQ. So does
+			// EQ with no headphone picked, when there are no presets for any headphone yet.
+			if (this.setup.profile) this.studio.loadPreset([], []);
 		}
 	}
 
@@ -184,7 +183,7 @@ export class PresetEditor {
 		const selected = this.presets.selectedId;
 		if (selected === null) {
 			// Nothing to keep until a filter moves off 0 dB.
-			if (!this.makeFirstPreset || !this.device || heard.filters.every(isIdle)) return;
+			if (!this.makeFirstPreset || heard.filters.every(isIdle)) return;
 			this.makeFirstPreset = false;
 			const preset = this.presets.create({ name: NEW_NAME, device: this.device, software: this.softwareName(), targetId: this.library.eq.targetId });
 			this.presets.selectedId = preset.id;

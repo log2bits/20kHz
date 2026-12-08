@@ -100,6 +100,10 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines, hea
 		line({ key: 'before', name: 'Before EQ', note: '', title: 'The measurement as it was, before the EQ', color: library.colorOf(measurement), dashed: false, thick: false }, hear(before), LINE_WIDTH);
 		line({ key: 'eqCurve', name: 'EQ curve', note: '', title: "The EQ's own curve, every filter added up", color: COLORS.eq, dashed: false, thick: false }, curves && onDisplayGrid(curves.eq), EQ_CURVE_WIDTH);
 		rows.push({ key: 'filters', name: 'Each filter', note: '', title: "Each filter's own curve", color: 'var(--text-quiet)', dashed: false, thick: false });
+	} else {
+		// With no headphone, the EQ itself is the thing being shaped, so its curve is the main line.
+		line({ key: 'after', name: 'EQ curve', note: '', title: "The EQ's own curve, every filter added up", color: COLORS.after, dashed: false, thick: true }, curves && onDisplayGrid(curves.eq), AFTER_WIDTH);
+		rows.push({ key: 'filters', name: 'Each filter', note: '', title: "Each filter's own curve", color: 'var(--text-quiet)', dashed: false, thick: false });
 	}
 
 	const filters = studio.shown?.filters ?? [];

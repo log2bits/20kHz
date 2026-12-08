@@ -94,7 +94,7 @@
 		<Section title="Presets" aside={editor.list.length > 0 ? String(editor.list.length) : undefined}>
 			{#snippet actions()}<Menu label="More for this preset" items={menuItems} />{/snippet}
 			{#if editor.list.length === 0}
-				<p class="note">{editor.device ? 'Its first preset shows up here.' : 'Pick a headphone, and its presets show up here.'}</p>
+				<p class="note">{editor.device ? 'Its first preset shows up here.' : 'Drag a filter on the graph, and your first preset shows up here. Pick a headphone to EQ it to a target.'}</p>
 			{:else}
 				<ol class="presets">
 					{#each editor.list as preset, index (preset.id)}
@@ -135,13 +135,12 @@
 				</ol>
 			{/if}
 			<div class="actions">
-				<button class="text-button" disabled={!editor.device} title="A flat preset to EQ by hand, or with Auto EQ" onclick={() => editor.create()}>New</button>
-				<button bind:this={importButton} class="text-button" disabled={!editor.device} title="Make a preset from one you already have, every filter pinned where it's set" onclick={() => importButton && onimport(importButton)}>Import</button>
+				<button class="text-button" title="A flat preset to EQ by hand, or with Auto EQ" onclick={() => editor.create()}>New</button>
+				<button bind:this={importButton} class="text-button" title="Make a preset from one you already have, every filter pinned where it's set" onclick={() => importButton && onimport(importButton)}>Import</button>
 				<button class="text-button" disabled={editor.list.length < 2} title="Hear presets without knowing which is which, and rank them" onclick={onblind}>Blind compare</button>
 			</div>
 		</Section>
-		{#if editor.device}
-			<AutoEqSection {studio} hasTarget={library.target !== undefined} />
+		<AutoEqSection {studio} hasMeasurement={library.measurement !== undefined} hasTarget={library.target !== undefined} />
 			<SoftwareSection {studio} {setup} />
 			<Section label="Export">
 				<div class="export">
@@ -152,7 +151,6 @@
 					<button bind:this={exportButton} class="main-button" disabled={!studio.heard} title="Copy or download it for your EQ software" onclick={() => exportButton && onexport(exportButton)}>Export</button>
 				</div>
 			</Section>
-		{/if}
 		<p class="keys note">Keys <kbd>1</kbd> to <kbd>9</kbd> play a preset, <kbd>0</kbd> turns the EQ off and <kbd>Tab</kbd> goes back to the last one.</p>
 	</div>
 	<PlayerDock {player} />

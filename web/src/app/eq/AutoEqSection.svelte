@@ -6,7 +6,7 @@
 	import Switch from '../ui/Switch.svelte';
 	import { STAGE_LABELS, type Studio } from '../../lib/studio.svelte';
 
-	let { studio, hasTarget }: { studio: Studio; hasTarget: boolean } = $props();
+	let { studio, hasMeasurement, hasTarget }: { studio: Studio; hasMeasurement: boolean; hasTarget: boolean } = $props();
 
 	const solving = $derived(studio.status === 'solving');
 	const stage = $derived(solving && studio.shown ? STAGE_LABELS[studio.shown.stage] : null);
@@ -20,6 +20,8 @@
 	</Switch>
 	{#if !studio.autoEq}
 		<p class="note">Off. Drag the filters on the graph to EQ by hand. Turn it on to fit them to the target.</p>
+	{:else if !hasMeasurement}
+		<p class="note">Pick a headphone and what it should sound like, and the filters fit to it.</p>
 	{:else if !hasTarget}
 		<p class="note">Pick what it should sound like, and the filters fit to it.</p>
 	{:else}

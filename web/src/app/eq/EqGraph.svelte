@@ -75,8 +75,8 @@
 		{title}
 		frequencies={DISPLAY_GRID}
 		series={lines.series}
-		thinLines={library.measurement ? lines.thinLines : []}
-		handles={library.measurement ? lines.handles : []}
+		thinLines={lines.thinLines}
+		handles={lines.handles}
 		selectedSlot={studio.selectedSlot}
 		yDomain={domain.current}
 		regionNames="below"
@@ -92,23 +92,12 @@
 		liveSpectrum={player.liveSpectrum}
 		bind:plotElement={plot}
 	/>
-	{#if !library.measurement}
-		<p class="empty">Pick a headphone on the left.</p>
-	{/if}
 </div>
 
 <style>
 	/* The graph sits straight in the screen's column, so it can stop short of the filters and
-	   leave the spare room below them. The note centers on that column. */
+	   leave the spare room below them. */
 	.eq-graph {
 		display: contents;
-	}
-	.empty {
-		position: absolute;
-		left: 50%;
-		top: 45%;
-		transform: translateX(-50%);
-		margin: 0;
-		color: var(--text-quiet);
 	}
 </style>
