@@ -1,6 +1,7 @@
 <script lang="ts">
 	// A brand and its products. Found by a query, it lists what matched under a heading. Browsing
-	// with nothing typed, it's one row that opens to list all its products. Hovering the brand
+	// with nothing typed, it's one row that opens to list all its products. Products list best sound
+	// percentile first, once every one is ranked. Hovering the brand
 	// previews all its products as one average, and + adds that.
 	import Icon from '../ui/Icon.svelte';
 	import ProductRow from './ProductRow.svelte';
@@ -25,7 +26,8 @@
 	}: { group: BrandGroup; browsing: boolean; deviceKind: DeviceKind; database: MeasurementDb; library: Library; sources: Sources; preview: Preview } = $props();
 
 	let open = $state(false);
-	const products = $derived(browsing ? (open ? database.brandProducts(group.brand, deviceKind) : []) : group.products);
+	const listed = $derived(browsing ? (open ? database.brandProducts(group.brand, deviceKind) : []) : group.products);
+	const products = $derived(sources.scores.ranked(listed));
 	const entryId = $derived(brandEntryId(group.brand, deviceKind));
 	const added = $derived(library.isAdded(entryId));
 	const loading = $derived(sources.loading.includes(entryId));
@@ -68,7 +70,9 @@
 		{@render addBrand()}
 	</div>
 {/if}
-{#if products.length > 0}
+{#if !products}
+	<p class="ranking" class:indented={browsing}>Ranking {plural(listed.length, 'product')}...</p>
+{:else if products.length > 0}
 	<div role="list" class:indented={browsing}>
 		{#each products as product (product.product)}
 			<ProductRow {product} {database} {library} {sources} {preview} />
@@ -154,6 +158,17 @@
 	.count {
 		text-align: right;
 		color: var(--text-quiet);
+	}
+	.ranking {
+		height: var(--row-height);
+		margin: 0 6px;
+		padding: 0 0 0 30px;
+		color: var(--text-quiet);
+		font-size: var(--size-small);
+		line-height: var(--row-height);
+	}
+	.ranking.indented {
+		padding-left: 50px;
 	}
 	.indented :global(.product) {
 		padding-left: 20px;

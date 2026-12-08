@@ -1,7 +1,8 @@
 // What the library dock lists for a query: products grouped under their brand, then targets,
-// bounds and DF curves. With nothing typed, it lists every brand A to Z.
+// bounds and DF curves. With nothing typed, it lists every brand, best sound percentile first.
 
 import { nameMatch, search, WORD_START_MATCH, type CatalogEntry, type EntryKind } from '../../lib/catalog';
+import { BRAND_PERCENTILES } from '../../lib/brandPercentiles';
 import type { MeasurementDb, ProductSummary } from '../../lib/database.svelte';
 import type { DeviceMode } from '../../lib/deviceMode.svelte';
 import type { DeviceKind } from '../../lib/types';
@@ -43,9 +44,14 @@ export function entriesForKind(entries: CatalogEntry[], kind: DeviceKind | null)
 	);
 }
 
-/** Every brand A to Z, with its products listed once it's opened. */
+/** Every brand, best sound percentile first and A to Z among ties, with its products listed once
+ *  it's opened. Brands with no percentile go last. */
 export function allBrands(database: MeasurementDb, kind: DeviceKind): BrandGroup[] {
-	return database.brands(kind).map((brand) => ({ brand: brand.brand, products: [], total: brand.products }));
+	const percentiles = BRAND_PERCENTILES[kind];
+	return database
+		.brands(kind)
+		.map((brand) => ({ brand: brand.brand, products: [], total: brand.products }))
+		.sort((a, b) => (percentiles[b.brand] ?? -1) - (percentiles[a.brand] ?? -1));
 }
 
 export function productGroups(database: MeasurementDb, text: string, kind: DeviceKind): BrandGroup[] {

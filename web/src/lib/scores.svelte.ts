@@ -8,7 +8,7 @@ import { DISPLAY_GRID, resample } from './curveMath';
 import { averagedOverShifts } from './earShifts';
 import { EAR_SHIFT_SD_STEPS, EDGE_FIT_STEPS } from './earShiftTable';
 import { distanceFromMiddle, soundPercentile } from './soundPercentile';
-import { productName, type MeasurementDb, type ProductCategory, type ProductDetail } from './database.svelte';
+import { productName, type MeasurementDb, type ProductCategory, type ProductDetail, type ProductSummary } from './database.svelte';
 import type { Averages } from './averages';
 import type { DeviceKind } from './types';
 
@@ -21,8 +21,8 @@ interface Bounds {
 }
 
 export class Scores {
-	/** Each product's percentile once worked out. Null when it can't be scored. */
-	private products = new SvelteMap<number, number | null>();
+	/** Each product's distance from the middle of its bounds once worked out. Null when it can't be scored. */
+	private distances = new SvelteMap<number, number | null>();
 	private pending = new Set<number>();
 	private bounds = new Map<DeviceKind, Bounds | null>();
 
@@ -33,8 +33,21 @@ export class Scores {
 
 	/** A product's percentile, null when it has nothing to score, or undefined while it's worked out. */
 	ofProduct(product: ProductDetail): number | null | undefined {
-		if (!this.products.has(product.product)) void this.score(product);
-		return this.products.get(product.product);
+		const distance = this.distanceOfProduct(product);
+		return distance == null ? distance : soundPercentile(distance, KIND_OF_CATEGORY[product.category]);
+	}
+
+	/** `products`, best sound percentile first and in their own order among ties, with those that
+	 *  can't be scored last. Undefined until every one is worked out. */
+	ranked(products: ProductSummary[]): ProductSummary[] | undefined {
+		const distances = new Map<number, number | null>();
+		for (const summary of products) {
+			const detail = this.database.product(summary.product);
+			const distance = detail ? this.distanceOfProduct(detail) : null;
+			if (distance === undefined) return undefined;
+			distances.set(summary.product, distance);
+		}
+		return [...products].sort((a, b) => (distances.get(a.product) ?? Infinity) - (distances.get(b.product) ?? Infinity));
 	}
 
 	/** The percentile of a compensated curve on the display grid, as the rig measured it. */
@@ -51,14 +64,19 @@ export class Scores {
 		return distanceFromMiddle(heard, bounds.upper, bounds.lower, DISPLAY_GRID);
 	}
 
+	private distanceOfProduct(product: ProductDetail): number | null | undefined {
+		if (!this.distances.has(product.product)) void this.score(product);
+		return this.distances.get(product.product);
+	}
+
 	private async score(product: ProductDetail): Promise<void> {
 		if (this.pending.has(product.product)) return;
 		this.pending.add(product.product);
 		try {
 			const average = await this.averages.compensatedAverage(product.measurement_list, productName(product));
-			this.products.set(product.product, average ? this.ofCurve(average, KIND_OF_CATEGORY[product.category]) : null);
+			this.distances.set(product.product, average ? this.distanceOf(average, KIND_OF_CATEGORY[product.category]) : null);
 		} catch {
-			this.products.set(product.product, null);
+			this.distances.set(product.product, null);
 		} finally {
 			this.pending.delete(product.product);
 		}
