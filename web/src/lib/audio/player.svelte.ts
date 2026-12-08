@@ -1,4 +1,4 @@
-// Plays a sound through the EQ: a built-in sound or the user's own file, into two EQ chains
+// Plays a sound through the EQ: a built-in sound, a test track or the user's own file, into two EQ chains
 // that crossfade when the preset changes, then the volume and the output. The live spectrum
 // listens before the volume, so it shows the sound itself, the same at any volume. Nothing starts until the first press of play, since browsers only allow
 // sound after a click.
@@ -8,9 +8,10 @@ import { coefficientsOf } from '../biquad.ts';
 import { loudnessChangeDb } from '../loudness.ts';
 import type { Filter } from '../types';
 import { demoLoop, pinkNoise, sineSweep, type SampleId } from './samples.ts';
+import { TRACKS, loadTrackFiles, trackUrl, type TrackFiles } from './tracks.ts';
 import { SpectrumReader, spectrumPlan } from './spectrum.ts';
 
-export type Source = { kind: 'sample'; id: SampleId } | { kind: 'file'; name: string };
+export type Source = { kind: 'sample'; id: SampleId } | { kind: 'track'; id: string } | { kind: 'file'; name: string };
 
 /** What the EQ does. Null plays the sound untouched. */
 export interface PlayingEq {
@@ -96,6 +97,14 @@ export class Player {
 	private eqKey = OFF_KEY;
 	private sourceNode: AudioScheduledSourceNode | null = null;
 	private samples = new Map<SampleId, AudioBuffer>();
+	/** The playing test track's length in seconds, or 0 before it loads. */
+	trackLength = $state(0);
+	/** Which test tracks are uploaded, by id. */
+	trackFiles = $state<TrackFiles>({});
+	/** The uploaded tracks, in the list's order. */
+	readonly tracks = $derived(TRACKS.filter((track) => this.trackFiles[track.id]));
+	/** Streams test tracks. One for good, since an element can only feed one source node. */
+	private trackAudio: { element: HTMLAudioElement; node: MediaElementAudioSourceNode } | null = null;
 	/** Where in the sound play stopped, so it picks up from there. */
 	private offsetSeconds = 0;
 	private startedAt = 0;
@@ -113,7 +122,7 @@ export class Player {
 	}
 
 	pause(): void {
-		if (!this.ready || !this.sourceNode) return;
+		if (!this.ready || (!this.sourceNode && this.source.kind !== 'track')) return;
 		this.offsetSeconds = this.elapsed();
 		this.stopSource();
 		this.playing = false;
@@ -126,16 +135,25 @@ export class Player {
 
 	/** Seconds into the sound, wrapped to its length. */
 	elapsed(): number {
+		if (this.source.kind === 'track' && this.trackAudio) return this.trackAudio.element.currentTime;
 		if (!this.ready || !this.playing) return this.offsetSeconds;
 		const length = this.bufferLength();
 		const seconds = this.offsetSeconds + this.ready.context.currentTime - this.startedAt;
 		return length ? seconds % length : seconds;
 	}
 
+	async loadTracks(): Promise<void> {
+		this.trackFiles = await loadTrackFiles();
+	}
+
 	choose(source: Source): void {
 		this.source = source;
 		this.offsetSeconds = 0;
-		if (this.playing && this.ready) void this.connectSource(this.ready);
+		if (this.playing && this.ready) {
+			this.connectSource(this.ready).catch((error: unknown) => {
+				this.error = `Couldn't play: ${error instanceof Error ? error.message : String(error)}`;
+			});
+		}
 	}
 
 	async addFiles(files: File[]): Promise<void> {
@@ -315,6 +333,7 @@ export class Player {
 	private async buffer(engine: Engine): Promise<AudioBuffer | null> {
 		const source = this.source;
 		if (source.kind === 'file') return this.files.find((each) => each.name === source.name)?.buffer ?? null;
+		if (source.kind === 'track') return null;
 		if (source.id === 'tone') return null;
 		let buffer = this.samples.get(source.id);
 		if (!buffer) {
@@ -330,6 +349,7 @@ export class Player {
 	}
 
 	private async connectSource(engine: Engine): Promise<void> {
+		if (this.source.kind === 'track') return this.playTrack(engine, this.source.id);
 		const buffer = await this.buffer(engine);
 		this.stopSource();
 		const { context } = engine;
@@ -355,7 +375,40 @@ export class Player {
 		this.sourceNode = node;
 	}
 
+	private async playTrack(engine: Engine, id: string): Promise<void> {
+		const file = this.trackFiles[id];
+		if (!file) throw new Error("that track isn't uploaded");
+		this.stopSource();
+		this.trackAudio ??= this.trackAudioFor(engine);
+		const { element } = this.trackAudio;
+		const url = trackUrl(file);
+		if (element.src !== url) element.src = url;
+		element.currentTime = this.offsetSeconds;
+		await element.play();
+	}
+
+	private trackAudioFor(engine: Engine): { element: HTMLAudioElement; node: MediaElementAudioSourceNode } {
+		const element = new Audio();
+		// Without CORS the browser hands the EQ silence from a track on another domain.
+		element.crossOrigin = 'anonymous';
+		element.preload = 'auto';
+		element.addEventListener('ended', () => this.playNextTrack());
+		element.addEventListener('durationchange', () => (this.trackLength = Number.isFinite(element.duration) ? element.duration : 0));
+		const node = engine.context.createMediaElementSource(element);
+		node.connect(engine.input);
+		return { element, node };
+	}
+
+	/** At a track's end, the next uploaded one plays, back to the first after the last. */
+	private playNextTrack(): void {
+		if (this.source.kind !== 'track') return;
+		const ids = this.tracks.map((track) => track.id);
+		const next = ids[(ids.indexOf(this.source.id) + 1) % ids.length];
+		if (next) this.choose({ kind: 'track', id: next });
+	}
+
 	private stopSource(): void {
+		this.trackAudio?.element.pause();
 		if (!this.sourceNode) return;
 		this.sourceNode.stop();
 		this.sourceNode.disconnect();

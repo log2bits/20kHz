@@ -227,6 +227,7 @@
 		gap: 6px;
 		height: 26px;
 		min-width: 0;
+		max-width: 100%;
 		padding: 0 6px 0 8px;
 		border: 1px solid transparent;
 		border-radius: var(--radius-control);

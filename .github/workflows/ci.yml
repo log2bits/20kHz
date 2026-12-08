@@ -33,6 +33,7 @@ jobs:
       - run: npx vite build
         env:
           VITE_DATABASE_URL: https://db.20khz.app/
+          VITE_MUSIC_URL: https://db.20khz.app/music/
       - run: node scripts/bench-wasm.mjs
       - uses: actions/upload-artifact@v4
         with:

@@ -24,3 +24,6 @@
 /tools/iem-spread/data
 /tools/hptf-spread/data
 __pycache__/
+
+# Test tracks for the player, hosted next to the database rather than in the repo
+/web/public/music

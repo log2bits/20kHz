@@ -30,12 +30,17 @@
 	/** Redrawn every frame while playing, for the sweep's frequency and a file's time. */
 	let now = $state(0);
 
-	const sourceValue = $derived(player.source.kind === 'sample' ? `sample:${player.source.id}` : `file:${player.source.name}`);
+	const sourceValue = $derived(player.source.kind === 'file' ? `file:${player.source.name}` : `${player.source.kind}:${player.source.id}`);
 	const sourceChoices = $derived<ChoiceGroup[]>([
 		{ group: 'Built in', choices: SAMPLES.map((sample) => ({ value: `sample:${sample.id}`, label: sample.name })) },
+		...(player.tracks.length > 0 ? [{ group: 'Music', choices: player.tracks.map((track) => ({ value: `track:${track.id}`, label: `${track.title}, ${track.artist}` })) }] : []),
 		{ group: 'Your sounds', choices: [...player.files.map((file) => ({ value: `file:${file.name}`, label: file.name })), { value: ADD_FILE, label: 'Add a sound file...' }] },
 	]);
 	const outputChoices = $derived([{ value: DEFAULT_OUTPUT, label: 'Default output' }, ...player.outputs.map((output) => ({ value: output.id, label: output.label }))]);
+
+	$effect(() => {
+		void player.loadTracks();
+	});
 
 	$effect(() => {
 		if (!player.playing) return;
@@ -53,7 +58,7 @@
 		}
 		const [kind, ...rest] = value.split(':');
 		const name = rest.join(':');
-		player.choose(kind === 'file' ? { kind: 'file', name } : ({ kind: 'sample', id: name } as Source));
+		player.choose(kind === 'file' ? { kind: 'file', name } : kind === 'track' ? { kind: 'track', id: name } : ({ kind: 'sample', id: name } as Source));
 	}
 
 	function clock(seconds: number): string {
@@ -78,6 +83,8 @@
 			{player.playing ? frequencyText(sweepFrequencyAt(now)) : ''}
 		{:else if player.source.kind === 'file'}
 			{clock(now)} / {clock(fileLength)}
+		{:else if player.source.kind === 'track'}
+			{clock(now)} / {clock(player.trackLength)}
 		{/if}
 	</span>
 
@@ -174,7 +181,7 @@
 		color: var(--on-accent);
 	}
 	.source {
-		width: 150px;
+		width: 190px;
 		flex: none;
 	}
 	.source-detail {
