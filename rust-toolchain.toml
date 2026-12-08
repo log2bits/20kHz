@@ -1,0 +1,6 @@
+# CI installs this exact version, so its clippy and rustfmt match what runs locally. Newer
+# releases add lints, so moving to one is its own change.
+[toolchain]
+channel = "1.94.0"
+components = ["clippy", "rustfmt"]
+targets = ["wasm32-unknown-unknown"]
