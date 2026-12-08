@@ -5,7 +5,7 @@
 
 import type { Handle, Series, ThinLine } from '../../components/Graph.svelte';
 import { DISPLAY_GRID, fillGaps, levelOf, resample, shift } from '../../lib/curveMath';
-import type { Library } from '../../lib/library.svelte';
+import type { Library, LineItem } from '../../lib/library.svelte';
 import type { Hearing } from '../graph/scene';
 import { COLORS } from '../../lib/plot';
 import { isIdle, type Studio } from '../../lib/studio.svelte';
@@ -51,7 +51,7 @@ export interface EqLines {
 }
 
 /** The EQ's own curve and each filter are electrical, so ears don't move them and `hear` leaves
- *  them alone. */
+ *  them alone. A curve whose Approximate is off, like a target by default, is drawn as is. */
 export function eqLines(library: Library, studio: Studio, shown: ShownLines, hear: Hearing): EqLines {
 	const report = studio.report;
 	const curves = studio.curves;
@@ -65,6 +65,7 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines, hea
 	const measurementGap = (measurement && library.solverGapOf(measurement)) ?? NO_GAP;
 	const targetGap = (target && library.solverGapOf(target)) ?? NO_GAP;
 	const withGap = (fitted: number[], gap: number[]) => fitted.map((value, point) => value + gap[point]);
+	const hearIf = (item: LineItem | undefined, values: number[]) => (item?.answers.accountsForEars ? hear(values) : values);
 	const drawnTarget = target ? fillGaps(library.drawn.get(target.id)?.values ?? NOTHING) : null;
 
 	// The solver's curves all share one level. Moving them together by the one amount that puts
@@ -84,14 +85,14 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines, hea
 
 	if (target && drawnTarget) {
 		const values = report ? withGap(fromSolver(report.center), targetGap) : drawnTarget;
-		line({ key: 'target', name: target.name, note: 'target', title: 'The target', color: library.colorOf(target), dashed: true, thick: false }, hear(values), TARGET_WIDTH);
+		line({ key: 'target', name: target.name, note: 'target', title: 'The target', color: library.colorOf(target), dashed: true, thick: false }, hearIf(target, values), TARGET_WIDTH);
 	}
 	if (measurement) {
 		const after = curves ? (report ? fromSolver(curves.after) : onDisplayGrid(curves.after)) : null;
-		line({ key: 'after', name: measurement.name, note: 'with EQ', title: 'The measurement with the EQ on', color: COLORS.after, dashed: false, thick: true }, after && hear(withGap(after, measurementGap)), AFTER_WIDTH);
+		line({ key: 'after', name: measurement.name, note: 'with EQ', title: 'The measurement with the EQ on', color: COLORS.after, dashed: false, thick: true }, after && hearIf(measurement, withGap(after, measurementGap)), AFTER_WIDTH);
 		const drawnMeasurement = fillGaps(library.drawn.get(measurement.id)?.values ?? NOTHING);
 		const before = report ? withGap(fromSolver(report.before), measurementGap) : drawnMeasurement;
-		line({ key: 'before', name: 'Before EQ', note: '', title: 'The measurement as it was, before the EQ', color: library.colorOf(measurement), dashed: false, thick: false }, hear(before), LINE_WIDTH);
+		line({ key: 'before', name: 'Before EQ', note: '', title: 'The measurement as it was, before the EQ', color: library.colorOf(measurement), dashed: false, thick: false }, hearIf(measurement, before), LINE_WIDTH);
 		line({ key: 'eqCurve', name: 'EQ curve', note: '', title: "The EQ's own curve, every filter added up", color: COLORS.eq, dashed: false, thick: false }, curves && onDisplayGrid(curves.eq), EQ_CURVE_WIDTH);
 		rows.push({ key: 'filters', name: 'Each filter', note: '', title: "Each filter's own curve", color: 'var(--text-quiet)', dashed: false, thick: false });
 	}

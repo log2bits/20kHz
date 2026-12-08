@@ -90,7 +90,9 @@ export type Hearing = (values: number[]) => number[];
 /** What every curve is drawn against: the flat curve, or zeros when there isn't one. */
 export function flatReference(library: Library, hear: Hearing): number[] {
 	const flat = library.items.find((item) => item.id === library.flatId);
-	return flat ? fillGaps(hear(library.drawn.get(flat.id)?.values ?? NOTHING)) : ZEROS;
+	if (!flat) return ZEROS;
+	const values = library.drawn.get(flat.id)?.values ?? NOTHING;
+	return fillGaps(flat.answers.accountsForEars ? hear(values) : values);
 }
 
 /** A new curve fades in from nothing. */
@@ -100,8 +102,9 @@ export function lookFadingIn(target: number[]): number[] {
 }
 
 /** The scene with its eased inputs: the flat reference and each curve's look, which may be
- *  partway from one setting to the next. Lines go through `hear`, and bounds don't. A preview's
- *  solid line comes in already heard. */
+ *  partway from one setting to the next. Lines go through `hear` when their Approximate is on,
+ *  which it isn't for a target by default, and bounds don't. A preview's solid line comes in
+ *  already heard. */
 export function compareScene(library: Library, preview: ShownPreview | null, reference: number[], looks: ReadonlyMap<string, number[]>, hear: Hearing): Scene {
 	const relative = (values: number[]) => keptFor(againstReference, values, reference, () => subtract(values, reference));
 	const series: SceneSeries[] = [];
@@ -116,7 +119,7 @@ export function compareScene(library: Library, preview: ShownPreview | null, ref
 			continue;
 		}
 		const isTarget = item.id === library.eq.targetId;
-		series.push({ id: item.id, label: item.name, color, values: relative(hear(drawn.values)), dash, width: isTarget ? TARGET_WIDTH : LINE_WIDTH, hidden, opacity });
+		series.push({ id: item.id, label: item.name, color, values: relative(item.answers.accountsForEars ? hear(drawn.values) : drawn.values), dash, width: isTarget ? TARGET_WIDTH : LINE_WIDTH, hidden, opacity });
 	}
 	if (preview) series.push(...previewSeries(preview, (values) => relative(hear(values)), relative));
 	return { series, bands };

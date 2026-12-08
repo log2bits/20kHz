@@ -19,7 +19,8 @@
 		<InfoButton title="As most hear it">
 			<p>Ears move a headphone's peaks and dips. Bigger ears put them lower and smaller ones higher, so a sharp peak the rig measured lands a little differently for everyone.</p>
 			<p><b>As most hear it</b> averages each curve over how 648 people's ears moved those peaks, and for in-ears over how ear canals and fit move the treble. A sharp spike becomes the wider, lower bump most people hear. It's how the sound percentile scores curves too.</p>
-			<p>It only changes how the lines are drawn. The EQ fits each curve the way its Approximate switch says, and bounds stay as they are.</p>
+			<p>A curve follows its own Approximate switch. With it off, like a target until you turn it on, the curve is drawn as measured. Bounds stay as they are.</p>
+			<p>It only changes how the lines are drawn. The EQ and the scores keep the curves as they are.</p>
 		</InfoButton>
 	</div>
 {/if}
