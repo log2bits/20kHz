@@ -30,7 +30,7 @@ const SPREAD_BASE = 36;
 const MIN_SPREAD_PRODUCTS = 3;
 
 const { openPage } = await import(BROWSER_TOOLS);
-const { browser, page } = await openPage(`${DEV_SERVER}/next.html`, { width: 800, height: 600 });
+const { browser, page } = await openPage(`${DEV_SERVER}/`, { width: 800, height: 600 });
 await page.waitForSelector('.rail', { timeout: LOAD_TIMEOUT_MS });
 
 const scored = await page.evaluate(async () => {
