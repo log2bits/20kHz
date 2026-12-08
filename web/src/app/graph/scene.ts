@@ -13,10 +13,10 @@ export const FAINT_OPACITY = 0.4;
 const DIMMED_OPACITY = 0.22;
 const LINE_WIDTH = 2.6;
 const TARGET_WIDTH = 2.2;
-const PREVIEW_AVERAGE = { color: 'var(--preview)', width: 2.75 };
+const PREVIEW_AVERAGE = { width: 2.75 };
 /** Each of a preview's curves, sitting back behind their average and added up where they
  *  overlap. */
-const PREVIEW_CURVE = { color: 'var(--preview)', width: 1, stacked: true };
+const PREVIEW_CURVE = { width: 1, stacked: true };
 /** A curve right on the average shows this opaque, and one far from it fades toward the
  *  faintest, but never out. Each is still well under the average's full line. */
 const CLOSEST_OPACITY = 0.35;
@@ -43,6 +43,8 @@ export interface ShownPreview {
 	appear: number;
 	highlighted: number | null;
 	backdrop: PreviewBackdrop;
+	/** Each curve's color, in the order of its curves, and its average's. */
+	colors: { each: string[]; average: string };
 }
 
 const PREVIEW_CURVE_ID = 'preview-curve-';
@@ -119,8 +121,9 @@ export function compareScene(library: Library, preview: ShownPreview | null, ref
 /** A preview as each of its curves, dimmed, with their average over them. The measurement
  *  picked out takes the average's place. One curve on its own is drawn as a line, since adding
  *  it puts just that on the graph. */
-function previewSeries({ name, curves, solid, appear, highlighted }: ShownPreview, relative: (values: number[]) => number[]): SceneSeries[] {
-	const solidStyle = { ...PREVIEW_AVERAGE, opacity: appear };
+function previewSeries(preview: ShownPreview, relative: (values: number[]) => number[]): SceneSeries[] {
+	const { name, curves, solid, appear, highlighted, colors } = preview;
+	const solidStyle = { ...PREVIEW_AVERAGE, color: solidColorOf(preview), opacity: appear };
 	const labelOf = (curve: PreviewCurve) => (curve.measurement === null ? curve.label : `${name}, ${curve.label}`);
 	if (curves.curves.length === 1) {
 		const [lone] = curves.curves;
@@ -133,6 +136,7 @@ function previewSeries({ name, curves, solid, appear, highlighted }: ShownPrevie
 		values: relative(curve.values),
 		opacity: keptFor(opacityNearAverage, curve.values, curves.average, () => opacityByDistance(curve.values, curves.average)) * appear,
 		...PREVIEW_CURVE,
+		color: colors.each[index],
 		fitsRange: false,
 	}));
 	const picked = curves.curves.find(({ measurement }) => measurement !== null && measurement === highlighted);
@@ -140,6 +144,12 @@ function previewSeries({ name, curves, solid, appear, highlighted }: ShownPrevie
 		? { id: `preview-${picked.measurement}`, label: labelOf(picked), values: relative(solid), ...solidStyle }
 		: { id: 'preview-average', label: `${name} average`, values: relative(solid), ...solidStyle };
 	return [...each, middle];
+}
+
+/** The solid line's color: the measurement picked out, or else the average. */
+export function solidColorOf({ curves, highlighted, colors }: ShownPreview): string {
+	const pickedIndex = highlighted === null ? -1 : curves.curves.findIndex(({ measurement }) => measurement === highlighted);
+	return pickedIndex < 0 ? colors.average : colors.each[pickedIndex];
 }
 
 /** Results kept by the curve they came from, and what it was compared with. The scene is built

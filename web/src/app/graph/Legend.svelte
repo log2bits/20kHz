@@ -12,10 +12,10 @@
 	import { DISPLAY_CYCLE, DISPLAY_LABELS, type Display, type Library, type LibraryItem } from '../../lib/library.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
 	import type { DeviceKind, NamedCurve } from '../../lib/types';
-	import { FAINT_OPACITY, type ShownPreview } from './scene';
+	import { FAINT_OPACITY, solidColorOf, type ShownPreview } from './scene';
 
 	/** The preview's curves sit back behind their average, so their swatch does too. */
-	const DIMMED_PREVIEW = 'color-mix(in srgb, var(--preview) 35%, transparent)';
+	const DIMMED_SHARE = '35%';
 	const KIND_NOUNS: Record<DeviceKind, string> = { iem: 'in-ear', over_ear: 'headphones' };
 	const KIND_MODES: Record<DeviceKind, string> = { iem: 'In-ear', over_ear: 'Headphones' };
 	/** A hidden curve's swatch stays, faint enough to read as off, so it can be clicked back on. */
@@ -68,6 +68,7 @@
 		popoverOpen = true;
 	});
 
+	const solidColor = $derived(preview ? solidColorOf(preview) : '');
 	const lone = $derived(preview?.curves.curves.length === 1);
 	const highlightedName = $derived(
 		lone || preview?.highlighted == null ? null : (preview.curves.curves.find(({ measurement }) => measurement === preview!.highlighted)?.label ?? null),
@@ -98,14 +99,14 @@
 	<div class="legend preview-key">
 		{#if lone}
 			{@const [curve] = preview.curves.curves}
-			<div class="item"><Swatch color="var(--preview)" thick /><span>{preview.name}</span><span class="quiet">{curve.measurement === null ? '' : curve.label}</span></div>
+			<div class="item"><Swatch color={solidColor} thick /><span>{preview.name}</span><span class="quiet">{curve.measurement === null ? '' : curve.label}</span></div>
 		{:else}
 			{#if highlightedName}
-				<div class="item"><Swatch color="var(--preview)" thick /><span>{highlightedName}</span><span class="quiet">measurement</span></div>
+				<div class="item"><Swatch color={solidColor} thick /><span>{highlightedName}</span><span class="quiet">measurement</span></div>
 			{:else}
-				<div class="item"><Swatch color="var(--preview)" thick /><span>{preview.name}</span><span class="quiet">average</span></div>
+				<div class="item"><Swatch color={solidColor} thick /><span>{preview.name}</span><span class="quiet">average</span></div>
 			{/if}
-			<div class="item"><Swatch color={DIMMED_PREVIEW} /><span class="quiet">{preview.curves.of}</span></div>
+			<div class="item"><Swatch color={`color-mix(in oklab, ${preview.colors.average} ${DIMMED_SHARE}, transparent)`} /><span class="quiet">{preview.curves.of}</span></div>
 		{/if}
 	</div>
 {/if}
