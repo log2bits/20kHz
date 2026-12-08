@@ -1,0 +1,293 @@
+// Plays a sound through the EQ: a built-in sound or the user's own file, into two EQ chains
+// that crossfade when the preset changes, then the volume, the analyser for the live spectrum,
+// and the output. Nothing starts until the first press of play, since browsers only allow
+// sound after a click.
+
+import eqProcessorUrl from '../../workers/eqProcessor.ts?worker&url';
+import { coefficientsOf } from '../biquad.ts';
+import { loudnessChangeDb } from '../loudness.ts';
+import type { Filter } from '../types';
+import { demoLoop, pinkNoise, sineSweep, type SampleId } from './samples.ts';
+import { spectrumLine } from './spectrum.ts';
+
+export type Source = { kind: 'sample'; id: SampleId } | { kind: 'file'; name: string };
+
+/** What the EQ does. Null plays the sound untouched. */
+export interface PlayingEq {
+	/** Which preset, so a change to the same one updates in place and a new one crossfades. */
+	key: string;
+	filters: Filter[];
+	preamp: number;
+}
+
+export interface Output {
+	id: string;
+	label: string;
+}
+
+const CROSSFADE_SECONDS = 0.01;
+/** Gain changes ramp over this, so a volume drag doesn't zipper. */
+const SMOOTHING_SECONDS = 0.02;
+const FFT_SIZE = 8192;
+const ANALYSER_SMOOTHING = 0.8;
+const DEFAULT_VOLUME_DB = -12;
+const DEFAULT_TONE_HZ = 1000;
+const TONE_LEVEL = 0.25;
+const OFF_KEY = 'off';
+
+const decibelsToGain = (decibels: number) => 10 ** (decibels / 20);
+
+interface Chain {
+	eq: AudioWorkletNode;
+	gain: GainNode;
+}
+
+interface Engine {
+	context: AudioContext;
+	input: GainNode;
+	chains: [Chain, Chain];
+	master: GainNode;
+	analyser: AnalyserNode;
+}
+
+export class Player {
+	playing = $state(false);
+	source = $state<Source>({ kind: 'sample', id: 'demo' });
+	/** The user's own sounds, decoded, by name. */
+	files = $state.raw<{ name: string; buffer: AudioBuffer }[]>([]);
+	toneHz = $state(DEFAULT_TONE_HZ);
+	volumeDb = $state(DEFAULT_VOLUME_DB);
+	/** Turns each preset down by what it adds, so the louder one doesn't win. */
+	levelMatched = $state(true);
+	outputs = $state<Output[]>([]);
+	/** Empty for the system's default output. */
+	outputId = $state('');
+	readonly canPickOutput = typeof AudioContext !== 'undefined' && 'setSinkId' in AudioContext.prototype;
+	error = $state('');
+
+	private engine: Promise<Engine> | null = null;
+	private ready: Engine | null = null;
+	private eq: PlayingEq | null = null;
+	private activeChain = 0;
+	private eqKey = OFF_KEY;
+	private sourceNode: AudioScheduledSourceNode | null = null;
+	private samples = new Map<SampleId, AudioBuffer>();
+	/** Where in the sound play stopped, so it picks up from there. */
+	private offsetSeconds = 0;
+	private startedAt = 0;
+
+	async play(): Promise<void> {
+		try {
+			const engine = await this.start();
+			await engine.context.resume();
+			await this.connectSource(engine);
+			this.playing = true;
+			this.error = '';
+		} catch (error) {
+			this.error = `Couldn't play: ${error instanceof Error ? error.message : String(error)}`;
+		}
+	}
+
+	pause(): void {
+		if (!this.ready || !this.sourceNode) return;
+		this.offsetSeconds = this.elapsed();
+		this.stopSource();
+		this.playing = false;
+	}
+
+	toggle(): void {
+		if (this.playing) this.pause();
+		else void this.play();
+	}
+
+	/** Seconds into the sound, wrapped to its length. */
+	elapsed(): number {
+		if (!this.ready || !this.playing) return this.offsetSeconds;
+		const length = this.bufferLength();
+		const seconds = this.offsetSeconds + this.ready.context.currentTime - this.startedAt;
+		return length ? seconds % length : seconds;
+	}
+
+	choose(source: Source): void {
+		this.source = source;
+		this.offsetSeconds = 0;
+		if (this.playing && this.ready) void this.connectSource(this.ready);
+	}
+
+	async addFiles(files: File[]): Promise<void> {
+		const engine = await this.start();
+		for (const file of files) {
+			try {
+				const buffer = await engine.context.decodeAudioData(await file.arrayBuffer());
+				this.files = [...this.files.filter((each) => each.name !== file.name), { name: file.name, buffer }];
+				this.choose({ kind: 'file', name: file.name });
+			} catch {
+				this.error = `${file.name} isn't a sound this browser can open`;
+			}
+		}
+	}
+
+	removeFile(name: string): void {
+		this.files = this.files.filter((each) => each.name !== name);
+		if (this.source.kind === 'file' && this.source.name === name) this.choose({ kind: 'sample', id: 'demo' });
+	}
+
+	setTone(frequency: number): void {
+		this.toneHz = frequency;
+		if (this.sourceNode instanceof OscillatorNode) this.sourceNode.frequency.setTargetAtTime(frequency, this.sourceNode.context.currentTime, SMOOTHING_SECONDS);
+	}
+
+	setVolume(decibels: number): void {
+		this.volumeDb = decibels;
+		if (this.ready) this.ready.master.gain.setTargetAtTime(decibelsToGain(decibels), this.ready.context.currentTime, SMOOTHING_SECONDS);
+	}
+
+	setLevelMatched(on: boolean): void {
+		this.levelMatched = on;
+		this.applyEq(true);
+	}
+
+	/** Changes what the EQ does. A new preset crossfades in, and the same one updates in place. */
+	setEq(eq: PlayingEq | null): void {
+		this.eq = eq;
+		this.applyEq(false);
+	}
+
+	async chooseOutput(id: string): Promise<void> {
+		this.outputId = id;
+		if (!this.ready) return;
+		try {
+			await (this.ready.context as AudioContext & { setSinkId(id: string): Promise<void> }).setSinkId(id);
+		} catch {
+			this.error = "That output isn't available";
+			this.outputId = '';
+		}
+	}
+
+	/** The live spectrum at each of `frequencies`, centered on 0 dB, or null when nothing plays. */
+	spectrum(frequencies: number[]): (number | null)[] | null {
+		if (!this.ready || !this.playing) return null;
+		const bins = new Float32Array(this.ready.analyser.frequencyBinCount);
+		this.ready.analyser.getFloatFrequencyData(bins);
+		return spectrumLine(bins, this.ready.context.sampleRate, frequencies);
+	}
+
+	/** The outputs the browser lists. Their names stay hidden until a site has microphone access,
+	 *  so they're numbered instead. */
+	async listOutputs(): Promise<void> {
+		if (!this.canPickOutput || !navigator.mediaDevices?.enumerateDevices) return;
+		const devices = await navigator.mediaDevices.enumerateDevices();
+		this.outputs = devices
+			.filter((device) => device.kind === 'audiooutput' && device.deviceId !== 'default' && device.deviceId !== '')
+			.map((device, index) => ({ id: device.deviceId, label: device.label || `Output ${index + 1}` }));
+	}
+
+	private start(): Promise<Engine> {
+		this.engine ??= this.build().then((engine) => {
+			this.ready = engine;
+			this.applyEq(true);
+			if (this.outputId) void this.chooseOutput(this.outputId);
+			return engine;
+		});
+		return this.engine;
+	}
+
+	private async build(): Promise<Engine> {
+		const context = new AudioContext({ latencyHint: 'interactive' });
+		await context.audioWorklet.addModule(eqProcessorUrl);
+		const input = context.createGain();
+		const master = context.createGain();
+		master.gain.value = decibelsToGain(this.volumeDb);
+		const analyser = context.createAnalyser();
+		analyser.fftSize = FFT_SIZE;
+		analyser.smoothingTimeConstant = ANALYSER_SMOOTHING;
+		const chain = (): Chain => {
+			const eq = new AudioWorkletNode(context, 'eq', { outputChannelCount: [2] });
+			const gain = context.createGain();
+			gain.gain.value = 0;
+			input.connect(eq).connect(gain).connect(master);
+			return { eq, gain };
+		};
+		const chains: [Chain, Chain] = [chain(), chain()];
+		master.connect(analyser).connect(context.destination);
+		return { context, input, chains, master, analyser };
+	}
+
+	private chainGain(eq: PlayingEq | null): number {
+		if (!eq) return 1;
+		const levelMatch = this.levelMatched ? -loudnessChangeDb(eq.filters, eq.preamp) : 0;
+		return decibelsToGain(eq.preamp + levelMatch);
+	}
+
+	private coefficients(eq: PlayingEq | null, sampleRate: number): number[] {
+		return (eq?.filters ?? []).flatMap((filter) => coefficientsOf(filter, sampleRate));
+	}
+
+	/** Sends the EQ to the audio. Only a different preset crossfades, unless `inPlace` says the
+	 *  same chain should just take the new settings. */
+	private applyEq(inPlace: boolean): void {
+		if (!this.ready) return;
+		const { context, chains } = this.ready;
+		const key = this.eq?.key ?? OFF_KEY;
+		const now = context.currentTime;
+		const crossfade = !inPlace && key !== this.eqKey;
+		this.eqKey = key;
+		if (crossfade) {
+			chains[this.activeChain].gain.gain.setTargetAtTime(0, now, CROSSFADE_SECONDS / 3);
+			this.activeChain = 1 - this.activeChain;
+		}
+		const chain = chains[this.activeChain];
+		chain.eq.port.postMessage({ coefficients: this.coefficients(this.eq, context.sampleRate) });
+		chain.gain.gain.setTargetAtTime(this.chainGain(this.eq), now, (crossfade ? CROSSFADE_SECONDS : SMOOTHING_SECONDS) / 3);
+	}
+
+	private async buffer(engine: Engine): Promise<AudioBuffer | null> {
+		const source = this.source;
+		if (source.kind === 'file') return this.files.find((each) => each.name === source.name)?.buffer ?? null;
+		if (source.id === 'tone') return null;
+		let buffer = this.samples.get(source.id);
+		if (!buffer) {
+			const { context } = engine;
+			buffer = source.id === 'demo' ? await demoLoop(context.sampleRate) : source.id === 'pink' ? pinkNoise(context) : sineSweep(context);
+			this.samples.set(source.id, buffer);
+		}
+		return buffer;
+	}
+
+	private bufferLength(): number {
+		return this.sourceNode instanceof AudioBufferSourceNode ? (this.sourceNode.buffer?.duration ?? 0) : 0;
+	}
+
+	private async connectSource(engine: Engine): Promise<void> {
+		const buffer = await this.buffer(engine);
+		this.stopSource();
+		const { context } = engine;
+		let node: AudioScheduledSourceNode;
+		if (buffer) {
+			const player = context.createBufferSource();
+			player.buffer = buffer;
+			player.loop = true;
+			node = player;
+			player.start(0, this.offsetSeconds % buffer.duration);
+		} else {
+			const oscillator = context.createOscillator();
+			oscillator.frequency.value = this.toneHz;
+			const level = context.createGain();
+			level.gain.value = TONE_LEVEL;
+			oscillator.connect(level);
+			node = oscillator;
+			level.connect(engine.input);
+			oscillator.start();
+		}
+		if (buffer) node.connect(engine.input);
+		this.startedAt = context.currentTime;
+		this.sourceNode = node;
+	}
+
+	private stopSource(): void {
+		if (!this.sourceNode) return;
+		this.sourceNode.stop();
+		this.sourceNode.disconnect();
+		this.sourceNode = null;
+	}
+}
