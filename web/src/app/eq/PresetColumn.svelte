@@ -87,7 +87,16 @@
 			{/if}
 		</Section>
 		<Section title="What should it sound like?">
-			<Select ariaLabel="The target" value={goals.targetValue} choices={goals.targetChoices} onchange={(value) => void goals.pickTarget(value)} />
+			<!-- No EQ aims at nothing, so it shows no target. Picking one plays the preset again. -->
+			<Select
+				ariaLabel="The target"
+				value={player.eqOn ? goals.targetValue : NOTHING}
+				choices={goals.targetChoices}
+				onchange={(value) => {
+					player.eqOn = true;
+					void goals.pickTarget(value);
+				}}
+			/>
 		</Section>
 		<Section title="Presets" aside={editor.list.length > 0 ? String(editor.list.length) : undefined}>
 			{#snippet actions()}<Menu label="More for this preset" items={menuItems} />{/snippet}

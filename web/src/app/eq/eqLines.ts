@@ -57,14 +57,15 @@ export interface EqLines {
 /** `hear` is the graphs' ear-shift smoothing, drawn on every response, the target too. The
  *  EQ's own curve and each filter are electrical, so ears don't move them and it leaves them
  *  alone. It only changes the drawing, never what the EQ fits. With `bypassed`, No EQ is
- *  playing, so the EQ draws flat with no handles or filter lines. */
+ *  playing, so the EQ draws flat with no target, handles or filter lines. */
 export function eqLines(library: Library, studio: Studio, shown: ShownLines, hear: Hearing, bypassed: boolean): EqLines {
 	const report = studio.report;
 	const curves = studio.curves;
 	const solverFrequencies = report?.frequencies ?? studio.preview?.frequencies ?? [];
 	const onDisplayGrid = (values: number[]) => resample(solverFrequencies, values);
 	const measurement = library.measurement;
-	const target = library.target;
+	// No EQ aims at nothing, so it draws no target.
+	const target = bypassed ? undefined : library.target;
 
 	// The solver fits copies of the curves that can be averaged over ears and smoothed. From
 	// those only the EQ is drawn. The lines are the curves in full detail, so Approximate
