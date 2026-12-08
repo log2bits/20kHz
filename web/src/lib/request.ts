@@ -56,6 +56,8 @@ export interface Inputs {
 	fitLimits: FitLimits;
 	/** How many of each type the solver may use, when the device lets it pick. */
 	typeLimits: Required<TypeLimits>;
+	/** On, the solver fits the filters and pins add to the target. Off, filters move by hand. */
+	autoEq: boolean;
 }
 
 export function withDomain(curve: Curve, domain: Curve['meta']['domain']): Curve {
@@ -88,6 +90,7 @@ export function buildRequest(inputs: Inputs): { request: SolveRequest } | { miss
 				volume: inputs.volume,
 				fit_limits: inputs.fitLimits,
 				free_types: inputs.profile.type_choices?.length ? inputs.typeLimits : undefined,
+				pins_shape_target: inputs.autoEq,
 			},
 		},
 	};

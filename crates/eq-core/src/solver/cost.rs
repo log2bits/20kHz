@@ -134,7 +134,8 @@ fn eq_terms(problem: &Problem, eq: &[f64], offset: f64, out: &mut Vec<f64>, mut 
 
 	if problem.zero_mean {
 		let scale = ZERO_MEAN_WEIGHT.sqrt() / GAIN_SCALE_DB;
-		let mean: f64 = eq.iter().zip(&problem.erb_weights).map(|(e, w)| e * w).sum();
+		// Pins that shape the target are the user's on purpose, so only the rest keep the level.
+		let mean: f64 = eq.iter().zip(&problem.pinned_eq).zip(&problem.erb_weights).map(|((e, pinned), w)| (e - pinned) * w).sum();
 		push(scale * mean, Slope::ErbMean { scale });
 	}
 	let mut hinge = |weight: f64, threshold: f64| {

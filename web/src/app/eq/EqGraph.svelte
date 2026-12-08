@@ -100,12 +100,10 @@
 </div>
 
 <style>
+	/* The graph sits straight in the screen's column, so it can stop short of the filters and
+	   leave the spare room below them. The note centers on that column. */
 	.eq-graph {
-		position: relative;
-		flex: 1 1 0;
-		min-height: 0;
-		display: flex;
-		flex-direction: column;
+		display: contents;
 	}
 	.empty {
 		position: absolute;

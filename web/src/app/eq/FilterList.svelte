@@ -34,13 +34,12 @@
 <Section title="Filters" aside={slots.length > 0 ? `${inUse} of ${slots.length}` : undefined}>
 	{#snippet actions()}
 		<button class="text-button" disabled={!setup.profile} title="Add a peak by hand. It's pinned, so drag it where you want it." onclick={() => setup.addFilter()}>Add</button>
-		<button class="text-button" disabled={!studio.request} title="Search again from scratch with a new seed, with any pins held. Each press can give a different EQ." onclick={() => studio.solveFromScratch()}>Re-solve</button>
 		<button bind:this={detailsButton} class="bare-icon details" class:open={showDetails} disabled={!setup.profile} aria-label="Filter details" title="Every filter's type, knockout and own limits" onclick={() => (showDetails = !showDetails)}>
 			<Icon name="sliders" size={15} />
 		</button>
 	{/snippet}
 	{#if !setup.profile}
-		<p class="note">Pick EQ software above, and its filters show up here.</p>
+		<p class="note">Pick EQ software on the left, and its filters show up here.</p>
 	{:else if rows.length === 0}
 		<p class="note">{slots.length === 0 ? 'No filters yet. Add one, or set how many the software has.' : 'No filters in use yet.'}</p>
 	{:else}

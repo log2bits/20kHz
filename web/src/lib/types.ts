@@ -119,6 +119,8 @@ export interface SolveOptions {
 	fit_limits?: FitLimits;
 	/** Lets the solver pick each filter's type, for a profile with type choices. */
 	free_types?: TypeLimits;
+	/** Pinned filters add their curve to the target, so the rest don't undo them. */
+	pins_shape_target?: boolean;
 	seed?: number;
 	fit_range?: [number, number];
 	volume?: Volume;

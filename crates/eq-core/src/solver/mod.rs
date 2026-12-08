@@ -119,6 +119,9 @@ pub struct SolveOptions {
 	/// When set, and the profile has `type_choices`, the solver picks each filter's type itself,
 	/// using at most this many of each. Otherwise every slot keeps its profile type.
 	pub free_types: Option<TypeLimits>,
+	/// When set, a pinned filter is taste the user added on purpose. Its curve is added to the
+	/// target, so the other filters don't undo it and only take over its old job.
+	pub pins_shape_target: bool,
 }
 
 /// The most filters of each type a solve may use. `None` is no limit beyond the slot count.
@@ -196,6 +199,7 @@ impl Default for SolveOptions {
 			band_weight: 1.0,
 			fit_limits: FitLimits::default(),
 			free_types: None,
+			pins_shape_target: false,
 		}
 	}
 }
@@ -414,5 +418,21 @@ pub(crate) mod tests {
 			assert!((converted.center[index] - (80.0 - target_df.value_at(frequency))).abs() < 0.05, "{frequency} Hz");
 			assert!((same_rig.center[index] - (80.0 - measurement_df.value_at(frequency))).abs() < 0.05, "{frequency} Hz");
 		}
+	}
+
+	/// A pinned bass boost that shapes the target moves the target by its own curve, so the
+	/// fit leaves it alone instead of cutting the bass to undo it.
+	#[test]
+	fn a_pin_that_shapes_the_target_moves_the_center() {
+		let mut request = small_request(false);
+		request.options.pins_shape_target = true;
+		let boost = Lock { slot: 0, frequency: 100.0, gain: 6.0, q: 0.7, filter_type: None };
+		let mut pinned = Problem::new(&request).unwrap();
+		pinned.lock(&[boost]).unwrap();
+		let plain = Problem::new(&request).unwrap();
+		let low = pinned.frequencies.iter().position(|&frequency| frequency >= 30.0).unwrap();
+		let high = pinned.frequencies.iter().position(|&frequency| frequency >= 10000.0).unwrap();
+		assert!(pinned.center[low] - plain.center[low] > 5.0);
+		assert!((pinned.center[high] - plain.center[high]).abs() < 0.1);
 	}
 }

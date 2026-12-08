@@ -1,12 +1,9 @@
 <script lang="ts">
-	// The EQ screen: the headphone and its presets on the left, and the picked preset in the
-	// middle with its header, the graph and its filters. Auto EQ, export and import open as
-	// floating panels.
+	// The EQ screen: every control in the column on the left, and the graph with its filters
+	// in the middle. Export and import open as floating panels.
 	import EqGraph from './EqGraph.svelte';
 	import PresetColumn from './PresetColumn.svelte';
-	import PresetHeader from './PresetHeader.svelte';
 	import FilterList from './FilterList.svelte';
-	import AutoEqPanel from './AutoEqPanel.svelte';
 	import ExportPopover from './ExportPopover.svelte';
 	import ImportPopover from './ImportPopover.svelte';
 	import type { GoalChoices } from './goalChoices.svelte';
@@ -34,12 +31,12 @@
 	}: { studio: Studio; setup: Setup; library: Library; sources: Sources; workspaces: Workspaces; player: Player; editor: PresetEditor; goals: GoalChoices; shown: ShownLines; onopendb: () => void; onblind: () => void } = $props();
 
 	/** One floating panel at a time, beside the button that opened it. */
-	let panel = $state<{ kind: 'autoEq' | 'export' | 'import'; anchor: HTMLElement } | null>(null);
-	const isOpen = (kind: 'autoEq' | 'export' | 'import') => panel?.kind === kind;
-	function toggle(kind: 'autoEq' | 'export' | 'import', anchor: HTMLElement) {
+	let panel = $state<{ kind: 'export' | 'import'; anchor: HTMLElement } | null>(null);
+	const isOpen = (kind: 'export' | 'import') => panel?.kind === kind;
+	function toggle(kind: 'export' | 'import', anchor: HTMLElement) {
 		panel = isOpen(kind) ? null : { kind, anchor };
 	}
-	function closer(kind: 'autoEq' | 'export' | 'import') {
+	function closer(kind: 'export' | 'import') {
 		return (open: boolean) => {
 			if (!open && isOpen(kind)) panel = null;
 		};
@@ -47,9 +44,8 @@
 </script>
 
 <div class="eq-workspace">
-	<PresetColumn {library} {goals} {editor} {workspaces} {onopendb} onimport={(anchor) => toggle('import', anchor)} {onblind} />
+	<PresetColumn {library} {goals} {editor} {studio} {setup} {workspaces} {onopendb} onimport={(anchor) => toggle('import', anchor)} onexport={(anchor) => toggle('export', anchor)} {onblind} />
 	<main class="center">
-		<PresetHeader {library} {studio} {editor} onautoeq={(anchor) => toggle('autoEq', anchor)} onexport={(anchor) => toggle('export', anchor)} />
 		<EqGraph {library} {studio} {player} {editor} bind:shown />
 		{#if editor.device}
 			<div class="filters">
@@ -59,7 +55,6 @@
 	</main>
 </div>
 
-<AutoEqPanel {library} {goals} {editor} {studio} {setup} anchor={panel?.anchor ?? null} bind:open={() => isOpen('autoEq'), closer('autoEq')} />
 <ExportPopover {studio} anchor={panel?.anchor ?? null} bind:open={() => isOpen('export'), closer('export')} />
 <ImportPopover {editor} anchor={panel?.anchor ?? null} bind:open={() => isOpen('import'), closer('import')} />
 
@@ -70,6 +65,7 @@
 		display: flex;
 	}
 	.center {
+		position: relative;
 		flex: 1;
 		min-width: 0;
 		min-height: 0;

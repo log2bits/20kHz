@@ -25,8 +25,8 @@ interface Carry {
 	start: Progress;
 	locks: Lock[];
 	/** Settle where the filters are, search again keeping them as a candidate, or search
-	 *  again without them so the search can land somewhere new. */
-	then: 'settle' | 'search' | 'fresh search';
+	 *  again without them so the search can land somewhere new. Keep only shows them. */
+	then: 'settle' | 'search' | 'fresh search' | 'keep';
 	selected?: number | null;
 }
 
@@ -40,7 +40,8 @@ function lockFor(slot: number, filter: Pick<Filter, 'frequency' | 'gain' | 'q' |
 	return lock;
 }
 
-export type Status = 'waiting' | 'solving' | 'dragging' | 'solved' | 'error';
+/** Manual: there's a goal, but Auto EQ is off, so the filters are only moved by hand. */
+export type Status = 'waiting' | 'solving' | 'dragging' | 'solved' | 'manual' | 'error';
 
 export interface Timing {
 	totalMs: number;
@@ -70,6 +71,7 @@ function initialInputs(): Inputs {
 		seed: 0,
 		fitLimits: { ...DEFAULT_FIT_LIMITS },
 		typeLimits: { peak: null, low_shelf: null, high_shelf: null },
+		autoEq: false,
 	};
 }
 
@@ -97,7 +99,7 @@ export class Studio {
 	selectedSlot = $state<number | null>(null);
 	timing = $state<Timing | null>(null);
 	/** The EQ on screen as it plays: its filters and the preamp it'll export with. */
-	readonly heard = $derived(this.shown ? { filters: this.shown.filters, preamp: this.solution?.preamp ?? 0 } : null);
+	readonly heard = $derived(this.shown ? { filters: this.shown.filters, preamp: this.preamp() } : null);
 	/** The measurement and filters drawn while there's no goal, so nothing to solve. */
 	preview = $state.raw<Preview | null>(null);
 
@@ -169,22 +171,89 @@ export class Studio {
 			}
 		}
 		if (resume) {
+			const keep = resume.then === 'keep' || !inputs.autoEq;
 			// The carried EQ's numbers under the new request, until the new answer replaces them.
+			// Kept as it is, nothing else sets its level, so it's lined up with the target here.
 			try {
-				this.report = this.session!.report(resume.start, resume.locks);
+				if (keep) this.shown = this.aligned(resume.start);
+				this.report = this.session!.report($state.snapshot(this.shown) as Progress, resume.locks);
 			} catch (error) {
 				this.fail(error);
 				return;
 			}
 			this.drawShown();
+			if (keep) {
+				this.status = inputs.autoEq ? 'solved' : 'manual';
+				return;
+			}
 			if (resume.then === 'settle') this.solve({ kind: 'settle', start: resume.start });
 			else this.solve({ kind: 'full', warmStart: resume.then === 'search' ? resume.start : null });
 			return;
 		}
 		this.clearResults();
+		if (!inputs.autoEq) {
+			this.status = 'manual';
+			if (this.shown) this.shown = this.aligned($state.snapshot(this.shown) as Progress);
+			this.refreshReport();
+			this.drawShown();
+			return;
+		}
 		// Before and band curves to draw while the first solve runs.
 		this.report = this.session!.report({ stage: 'fit', cost: 0, filters: [], offset_db: 0 }, []);
 		this.solve({ kind: 'full', warmStart: null });
+	}
+
+	/** The report's preamp when there's a goal. Without one, room for the biggest boost, when
+	 *  the software has a preamp and the volume avoids clipping. */
+	private preamp(): number {
+		if (this.report) return this.report.preamp;
+		const eq = this.curves?.eq;
+		if (!eq || !this.inputs.profile?.preamp || this.inputs.volume !== 'avoid_clipping') return 0;
+		return -Math.max(0, ...eq);
+	}
+
+	get autoEq(): boolean {
+		return this.inputs.autoEq;
+	}
+
+	/** Turns Auto EQ on, which fits every filter that isn't pinned, or off, which leaves the
+	 *  filters where they are for moving by hand. */
+	setAutoEq(on: boolean): void {
+		this.update({ autoEq: on });
+	}
+
+	/** True while filters only move by hand, with or without a goal. */
+	private get byHand(): boolean {
+		return !this.session || !this.inputs.autoEq;
+	}
+
+	/** `progress` at the level that lines it up with the target, when there's a target. */
+	private aligned(progress: Progress): Progress {
+		return this.session ? this.session.align(progress, $state.snapshot(this.locks)) : progress;
+	}
+
+	/** The statistics for the EQ on screen, when there's a goal to measure it against. */
+	private refreshReport(): void {
+		if (!this.session || !this.shown) return;
+		try {
+			this.report = this.session.report($state.snapshot(this.shown) as Progress, $state.snapshot(this.locks));
+		} catch (error) {
+			this.fail(error);
+		}
+	}
+
+	/** Moves a filter by hand and pins it, so Auto EQ keeps it when it's turned on. */
+	private moveByHand(slot: number, values: Partial<Pick<Filter, 'frequency' | 'gain' | 'q'>>): void {
+		this.setByHand(slot, values);
+		const filter = this.shown?.filters[slot];
+		if (filter) this.upsertLock({ slot, ...filter });
+	}
+
+	/** After a change by hand: the numbers catch up, and the preset can save. */
+	private finishByHand(): void {
+		this.status = this.session ? 'manual' : 'waiting';
+		this.refreshReport();
+		this.drawShown();
 	}
 
 	private clearResults(): void {
@@ -281,7 +350,7 @@ export class Studio {
 		const next = { ...filter, ...values };
 		const filters = [...this.shown.filters];
 		filters[slot] = { ...next, frequency: clamp(limits.fc, next.frequency), gain: clamp(limits.gain, next.gain), q: clamp(limits.q, next.q) };
-		this.show({ ...this.shown, filters });
+		this.show(this.aligned({ ...($state.snapshot(this.shown) as Progress), filters }));
 	}
 
 	private fail(error: unknown): void {
@@ -304,12 +373,12 @@ export class Studio {
 		return !!profile && this.inputs.volume === 'avoid_clipping' && !profile.preamp;
 	}
 
-	/** A filter the solver left unused, which the list leaves out. Only once there's a target,
-	 *  since by hand every filter is the user's. A fixed band, like a graphic EQ's, always shows. */
+	/** A filter the solver left unused, which the list leaves out. Only with Auto EQ on, since
+	 *  by hand every filter is the user's. A fixed band, like a graphic EQ's, always shows. */
 	isSpare(slot: number, filter: Filter): boolean {
 		const limits = this.inputs.profile ? slotsOf(this.inputs.profile)[slot] : undefined;
 		const fixedBand = limits !== undefined && rangeMin(limits.fc) === rangeMax(limits.fc);
-		return this.request !== null && isIdle(filter) && !this.isLocked(slot) && !fixedBand;
+		return !this.byHand && isIdle(filter) && !this.isLocked(slot) && !fixedBand;
 	}
 
 	isLocked(slot: number): boolean {
@@ -320,9 +389,11 @@ export class Studio {
 	 *  filter is pinned and the others refit around it as it moves. Letting go settles them. */
 	drag(slot: number, phase: 'start' | 'move' | 'end', frequency: number, gain: number, q?: number): void {
 		if (!this.shown) return;
-		if (!this.session) {
+		if (this.byHand) {
 			this.selectedSlot = slot;
-			if (phase !== 'start') this.setByHand(slot, { frequency, gain, q: q ?? this.shown.filters[slot].q });
+			if (phase === 'start') this.status = 'dragging';
+			else this.moveByHand(slot, { frequency, gain, q: q ?? this.shown.filters[slot].q });
+			if (phase === 'end') this.finishByHand();
 			return;
 		}
 		if (phase === 'start') {
@@ -348,8 +419,9 @@ export class Studio {
 	wheelQ(slot: number, factor: number): void {
 		if (!this.shown) return;
 		const filter = this.latest(slot);
-		if (!this.session) {
-			this.setByHand(slot, { q: filter.q * factor });
+		if (this.byHand) {
+			this.moveByHand(slot, { q: filter.q * factor });
+			if (this.status !== 'dragging') this.finishByHand();
 			return;
 		}
 		this.solver.cancel();
@@ -373,8 +445,9 @@ export class Studio {
 	/** Typed values from the filter table. With a goal they pin the filter there. */
 	setFilter(slot: number, values: { frequency: number; gain: number; q: number }): void {
 		if (!this.shown) return;
-		if (!this.session) {
-			this.setByHand(slot, values);
+		if (this.byHand) {
+			this.moveByHand(slot, values);
+			this.finishByHand();
 			return;
 		}
 		this.solver.cancel();
@@ -386,8 +459,9 @@ export class Studio {
 	/** Pins a filter where it is. Without a goal the pin carries into the first solve. */
 	pin(slot: number): void {
 		if (!this.shown) return;
-		if (!this.session) {
+		if (this.byHand) {
 			this.upsertLock({ slot, ...this.shown.filters[slot] });
+			this.finishByHand();
 			return;
 		}
 		this.setFilter(slot, this.shown.filters[slot]);
@@ -407,6 +481,7 @@ export class Studio {
 		this.pinAt(slot, filter);
 		// A shelf has a smaller Q range, so pull the filter inside it.
 		if (!this.session) this.setByHand(slot, {});
+		if (this.byHand) this.finishByHand();
 	}
 
 	/** Puts `filter` in a slot and pins it there. */
@@ -417,7 +492,7 @@ export class Studio {
 		this.solver.cancel();
 		this.show({ ...this.shown, filters });
 		this.upsertLock({ slot, ...filter });
-		if (this.session) this.solve({ kind: 'settle', start: { ...this.shown, filters } });
+		if (!this.byHand) this.solve({ kind: 'settle', start: { ...this.shown, filters } });
 	}
 
 	/** Applies a hand-edited profile. `sources[i]` is the old slot new slot i came from, or null
@@ -454,25 +529,29 @@ export class Studio {
 		this.selectedSlot = selected;
 	}
 
-	/** Loads a preset as the EQ with every filter pinned, then settles any spare slots.
+	/** Loads a preset as the EQ, as it was saved. `pinned` are the slots to pin, every one when
+	 *  left out. Nothing is solved, even with Auto EQ on, so loading never changes a preset.
 	 *  Returns warnings about values the device can't do. Throws if it can't be placed. */
-	importPreset(text: string): string[] {
+	importPreset(text: string, { pinned, autoEq = this.inputs.autoEq }: { pinned?: number[]; autoEq?: boolean } = {}): string[] {
 		const profile = this.inputs.profile;
 		if (!profile) throw new Error('Pick EQ software first.');
 		const placement = placePreset(text, $state.snapshot(profile) as typeof profile);
 		const start: Progress = { stage: 'done', cost: 0, filters: placement.filters, offset_db: this.shown?.offset_db ?? 0 };
-		this.update({ profile: placement.profile }, { start, locks: placement.locks, then: 'settle' });
+		const locks = pinned ? placement.locks.filter((lock) => pinned.includes(lock.slot)) : placement.locks;
+		this.update({ profile: placement.profile, autoEq }, { start, locks, then: 'keep' });
 		return placement.warnings;
 	}
 
 	unlock(slot: number): void {
 		this.locks = this.locks.filter((lock) => lock.slot !== slot);
-		this.settleFromShown();
+		if (this.byHand) this.finishByHand();
+		else this.settleFromShown();
 	}
 
 	unlockAll(): void {
 		this.locks = [];
-		this.solveFromScratch();
+		if (this.byHand) this.finishByHand();
+		else this.solveFromScratch();
 	}
 
 	/** A full search with the locks held and a new seed, so each press can land on a different

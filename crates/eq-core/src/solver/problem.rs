@@ -67,6 +67,11 @@ pub struct Problem {
 	device_upper: Vec<f64>,
 	/// Slots holding a filter the user placed. The solver works around them.
 	pub(crate) locked: Vec<bool>,
+	/// From `SolveOptions::pins_shape_target`.
+	pins_shape_target: bool,
+	/// The pinned filters' summed curve when they shape the target, so zero-mean can leave
+	/// them out. Zero otherwise.
+	pub(crate) pinned_eq: Vec<f64>,
 	pub(crate) initial_offset: f64,
 	pub(crate) seed: u64,
 }
@@ -175,6 +180,8 @@ impl Problem {
 			parked: vec![false; filter_types.len()],
 			fit_limits: options.fit_limits,
 			locked: vec![false; filter_types.len()],
+			pins_shape_target: options.pins_shape_target,
+			pinned_eq: vec![0.0; points],
 			peak_pairs: peak_pairs(&filter_types),
 			filter_types,
 			lower,
@@ -225,7 +232,23 @@ impl Problem {
 			self.park_unlocked();
 			self.fill_parked_slots();
 		}
+		if self.pins_shape_target {
+			self.move_target_by_pins();
+		}
 		Ok(())
+	}
+
+	/// Adds the pinned filters' curve to the target. A pin's bounds are equal, so its curve
+	/// comes from them.
+	fn move_target_by_pins(&mut self) {
+		let mut curve = vec![0.0; self.frequencies.len()];
+		for slot in (0..self.filter_count()).filter(|&slot| self.locked[slot]) {
+			self.filter_curve_into(&self.lower, slot, &mut curve);
+			for (index, value) in curve.iter().enumerate() {
+				self.pinned_eq[index] += value;
+				self.center[index] += value;
+			}
+		}
 	}
 
 	pub(crate) fn picks_types(&self) -> bool {

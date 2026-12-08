@@ -1,13 +1,20 @@
 <script lang="ts">
-	// The EQ screen's left column: which headphone, then its presets as a numbered list. The
-	// number is the key that plays it, so presets compare by tapping 1, 2, 3.
+	// The EQ screen's left column, everything but the graph and its filters: which headphone
+	// and what it should sound like, its presets as a numbered list, Auto EQ, the software and
+	// export. A preset's number is the key that plays it, so presets compare by tapping 1, 2, 3.
 	import ModeSwitch from '../library/ModeSwitch.svelte';
 	import Section from '../ui/Section.svelte';
 	import Select from '../ui/Select.svelte';
 	import Icon from '../ui/Icon.svelte';
+	import Menu, { type MenuItem } from '../ui/Menu.svelte';
 	import NumberInput from '../ui/NumberInput.svelte';
 	import ApproximateSwitch from './ApproximateSwitch.svelte';
+	import AutoEqSection from './AutoEqSection.svelte';
+	import SoftwareSection from './SoftwareSection.svelte';
 	import { NOTHING, type GoalChoices } from './goalChoices.svelte';
+	import { decibelText } from '../../lib/numberText';
+	import type { Setup } from '../../lib/setup.svelte';
+	import type { Studio } from '../../lib/studio.svelte';
 	import { deviceMode } from '../../lib/deviceMode.svelte';
 	import { MODE_WORDS } from '../library/modeWords';
 	import type { Library } from '../../lib/library.svelte';
@@ -19,11 +26,25 @@
 		library,
 		goals,
 		editor,
+		studio,
+		setup,
 		workspaces,
 		onopendb,
 		onimport,
+		onexport,
 		onblind,
-	}: { library: Library; goals: GoalChoices; editor: PresetEditor; workspaces: Workspaces; onopendb: () => void; onimport: (anchor: HTMLElement) => void; onblind: () => void } = $props();
+	}: {
+		library: Library;
+		goals: GoalChoices;
+		editor: PresetEditor;
+		studio: Studio;
+		setup: Setup;
+		workspaces: Workspaces;
+		onopendb: () => void;
+		onimport: (anchor: HTMLElement) => void;
+		onexport: (anchor: HTMLElement) => void;
+		onblind: () => void;
+	} = $props();
 
 	const ORIGIN_WORDS: Record<Preset['origin'], string> = { auto: 'Auto EQ', hand: 'By hand', import: 'Imported' };
 	/** Keys 1 to 9 play the presets, so only that many get numbers. */
@@ -32,10 +53,22 @@
 	const words = $derived(MODE_WORDS[deviceMode.current]);
 	let renamingId = $state<string | null>(null);
 	let importButton = $state<HTMLButtonElement | null>(null);
+	let exportButton = $state<HTMLButtonElement | null>(null);
+
+	const picked = $derived(editor.selected);
+	const canAddCurve = $derived(studio.curves !== null && library.measurement !== undefined && library.target !== undefined);
+	const menuItems = $derived<MenuItem[]>([
+		{ label: 'Rename', disabled: !picked, run: () => picked && (renamingId = picked.id) },
+		{ label: 'Duplicate', title: 'A copy to change without losing this one', disabled: !picked, run: () => picked && editor.duplicate(picked.id) },
+		{ label: 'Delete', title: 'Remove this preset from this browser', disabled: !picked, run: () => picked && editor.remove(picked.id) },
+		{ label: 'Add result as a curve', title: 'Add the curve with this EQ on to the library', disabled: !canAddCurve, run: () => library.addFromEq('after') },
+		{ label: 'Add EQ curve', title: "Add the EQ's own curve to the library", disabled: !canAddCurve, run: () => library.addFromEq('eq') },
+	]);
 
 	function subtitle(preset: Preset): string {
 		if (preset.device === null) return 'For any headphone';
-		return preset.origin === 'auto' && preset.recipe?.target ? `Fit to ${preset.recipe.target}` : ORIGIN_WORDS[preset.origin];
+		if (preset.autoEq) return preset.recipe?.target ? `Auto EQ to ${preset.recipe.target}` : 'Auto EQ';
+		return ORIGIN_WORDS[preset.origin];
 	}
 </script>
 
@@ -49,9 +82,14 @@
 		{/if}
 		<ApproximateSwitch {library} curve={library.measurement} />
 	</Section>
+	<Section title="What should it sound like?">
+		<Select ariaLabel="The target" value={goals.targetValue} choices={goals.targetChoices} onchange={(value) => void goals.pickTarget(value)} />
+		<ApproximateSwitch {library} curve={library.target} defaultOn={false} />
+	</Section>
 	<Section title="Presets" aside={editor.list.length > 0 ? String(editor.list.length) : undefined}>
+		{#snippet actions()}<Menu label="More for this preset" items={menuItems} />{/snippet}
 		{#if editor.list.length === 0}
-			<p class="note">{editor.device ? 'Its first preset shows up here once Auto EQ has a target to aim at.' : 'Pick a headphone, and its presets show up here.'}</p>
+			<p class="note">{editor.device ? 'Its first preset shows up here.' : 'Pick a headphone, and its presets show up here.'}</p>
 		{:else}
 			<ol class="presets">
 				{#each editor.list as preset, index (preset.id)}
@@ -92,10 +130,24 @@
 			</ol>
 		{/if}
 		<div class="actions">
+			<button class="text-button" disabled={!editor.device} title="A flat preset to EQ by hand, or with Auto EQ" onclick={() => editor.create()}>New</button>
 			<button bind:this={importButton} class="text-button" disabled={!editor.device} title="Make a preset from one you already have, every filter pinned where it's set" onclick={() => importButton && onimport(importButton)}>Import</button>
 			<button class="text-button" disabled={editor.list.length < 2} title="Hear presets without knowing which is which, and rank them" onclick={onblind}>Blind compare</button>
 		</div>
 	</Section>
+	{#if editor.device}
+		<AutoEqSection {studio} hasTarget={library.target !== undefined} />
+		<SoftwareSection {studio} {setup} />
+		<Section label="Export">
+			<div class="export">
+				{#if studio.inputs.profile?.preamp && studio.heard}
+					<span class="label" title="What to set the software's preamp to">Preamp</span>
+					<span class="numbers">{decibelText(studio.heard.preamp)}</span>
+				{/if}
+				<button bind:this={exportButton} class="main-button" disabled={!studio.heard} title="Copy or download it for your EQ software" onclick={() => exportButton && onexport(exportButton)}>Export</button>
+			</div>
+		</Section>
+	{/if}
 	<p class="keys note">Keys <kbd>1</kbd> to <kbd>9</kbd> play a preset, <kbd>0</kbd> turns the EQ off and <kbd>Tab</kbd> goes back to the last one.</p>
 </aside>
 
@@ -183,6 +235,17 @@
 		display: flex;
 		gap: var(--space-2);
 		margin-top: var(--space-4);
+	}
+	.export {
+		display: flex;
+		align-items: center;
+		gap: var(--space-4);
+	}
+	.export .label {
+		color: var(--text-quiet);
+	}
+	.export .main-button {
+		margin-left: auto;
 	}
 	.keys {
 		margin-top: auto;

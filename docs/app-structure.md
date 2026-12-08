@@ -123,37 +123,35 @@ A bar along the bottom of Library and EQ.
 
 - **In.** In the browser: built-in tracks and samples, your own files, and a generated tone, sweep or noise. In the desktop app also virtual devices, apps and mics.
 - The playing preset, with arrows to step through, and whether it's level matched.
-- **Live spectrum.** A switch that draws the FFT of what's playing as a line on the graph, on the same axes as the measurement and the EQ.
+- **Live spectrum.** A switch that draws the FFT of what's playing on the graph. Each point is the power in a sixth of an octave, so pink noise draws flat. It shares the graph's frequencies but has its own level scale, -12 to -84 dBFS, since music swings far wider than a headphone's curve.
 - **Out.** Chrome and Edge can pick an output device. Elsewhere it says Default.
 - In the desktop app the player is also an input node, so it can be routed like anything else.
 
 ## The EQ screen
 
 ```
-+----+------------------+-----------------------------------------------------+
-| ~  | Presets for      | Less 6 kHz cut  [Equalizer APO]  Preamp -4.0 dB     |
-|Lib | HD 600       v   |                        [Auto EQ] [Export]  ...      |
-|EQ  |------------------|-----------------------------------------------------|
-|Node| 0 -- Off         |  HD 600                     (i) Ear-shift  [on] ... |
-|    | 1 -- Auto EQ,    |  Less 6 kHz cut                                     |
-|    |      pref middle |         (1)                                         |
-|    | 2 -- Less 6 kHz  |   ~~~~~~~~~~~~~~~~~~~~~~~~~~(2)~~(3)~~~~~~~~~~~~~   |
-|    |      cut  <))    |                                                     |
-|    | 3 -- More bass   |                         Ear-shift smoothing, over-ear|
-|    | 4 -- Oratory1990 |-----------------------------------------------------|
-|    |                  | Filter        Freq      Gain     Q                  |
-|    | + New preset     | 1 Low shelf   105 Hz    +4.0     0.71         pin   |
-|    | Import a preset  | 2 Peak        2.9 kHz   -3.1     2.10         pin   |
-|    | Blind compare    | + Add filter, or double-click the graph             |
-|sun +------------------+-----------------------------------------------------+
-|    | > [Acoustic guitar]  [< 2 Less 6 kHz cut >]  Level matched   Live spectrum [on]  [Out: Default] |
-+--------------------------------------------------------------------------------------------------+
++----+------------------------+-----------------------------------------------+
+| ~  | Which headphone?       |  (i) Ear-shift  [on]                      ... |
+|Lib | HD 600             v   |                                               |
+|EQ  | What should it sound   |         (1)                                   |
+|Node| like? Pref middle  v   |   ~~~~~~~~~~~~~~~~~~~~~~(2)~~(3)~~~~~~~~~~~   |
+|    |------------------------|                                               |
+|    | Presets            ... |-----------------------------------------------|
+|    | 1 My EQ, by hand       | Filters                          Add  sliders |
+|    | 2 Less 6 kHz cut       |      1        2        3                      |
+|    | New  Import  Blind     | Freq 105 Hz   2.9 kHz  ...                    |
+|    |------------------------| Gain +4.0     -3.1                            |
+|    | Auto EQ           [on] | Q    0.71     2.10                            |
+|    | Error 2.3 to 0.2 dB    |                                               |
+|    | Which EQ software?     |                                               |
+|    | Preamp -4.0  [Export]  |                                               |
++----+------------------------+-----------------------------------------------+
 ```
 
-- **Left:** the headphone picker and its presets, numbered. New preset, Import a preset and Blind compare at the bottom.
-- **Middle:** the picked preset. Its name (click to rename), its EQ software and preamp, then Auto EQ and Export. The "..." holds Duplicate, Delete and Show in Nodes. The graph has the filters as handles, with the key and note on the plot. A dense filter table sits under it.
-- **Auto EQ** is a floating panel, closed by default. It asks for the measurement, what it should sound like, ear-shift smoothing, how many filters and the fit range. Device limits come from the preset's EQ software. Solve makes a new preset. The fit numbers show in the panel after a solve.
-- Today's "Which headphone?", "What should it sound like?", Approximate and Result all move into the Auto EQ panel or the preset header.
+- **Left:** every control. The headphone and what it should sound like, the presets (the "..." holds Rename, Duplicate, Delete and adding the result as a curve), the Auto EQ switch, the EQ software, the preamp and Export.
+- **Middle:** only the graph, with the filters as handles, and the filter strip right under it. The strip moves up against the graph when the graph can't use the height.
+- **Auto EQ** is off by default. Off, filters move only by hand, and any filter moved by hand is pinned. On, every filter that isn't pinned is fit to the target. A pinned filter is taste added on purpose, so its curve is added to the target, and the rest refit around it instead of undoing it. Re-solve searches again with a new seed.
+- A preset keeps its filters, its pins and whether Auto EQ is on. Loading one never solves, so it plays as saved.
 
 ## The Library screen
 

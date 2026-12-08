@@ -97,6 +97,10 @@ export class Session {
 		return JSON.parse(this.inner.refit(JSON.stringify(current), JSON.stringify(locks)));
 	}
 
+	align(current: Progress, locks: Lock[]): Progress {
+		return JSON.parse(this.inner.align(JSON.stringify(current), JSON.stringify(locks)));
+	}
+
 	report(current: Progress, locks: Lock[]): Report {
 		return JSON.parse(this.inner.report(JSON.stringify(current), JSON.stringify(locks)));
 	}

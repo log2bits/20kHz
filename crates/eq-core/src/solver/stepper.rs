@@ -271,6 +271,22 @@ impl Refitter {
 		Ok(progress_of(&problem, Stage::Fit, cost, &params))
 	}
 
+	/// `current` with only its level offset fitted, for an EQ set by hand. The offset is
+	/// alignment, so it's the weighted mean miss, with each point weighted as the fit weights it.
+	pub fn align(&self, current: &Progress, locks: &[Lock]) -> Result<Progress, SolveError> {
+		let problem = self.locked(current, locks)?;
+		let params = params_of(&problem, current);
+		let eq = problem.eq_curve(&params);
+		let (mut weighted_miss, mut total_weight) = (0.0, 0.0);
+		for index in 0..problem.frequencies.len() {
+			let weight = (problem.point_weights[index] / problem.half_width[index]).powi(2);
+			weighted_miss += weight * (problem.center[index] - problem.response[index] - eq[index]);
+			total_weight += weight;
+		}
+		let offset_db = if total_weight > 0.0 { weighted_miss / total_weight } else { current.offset_db };
+		Ok(Progress { offset_db, ..current.clone() })
+	}
+
 	/// Curves and statistics for an EQ in slot order, as `refit` returns it.
 	pub fn report(&self, current: &Progress, locks: &[Lock]) -> Result<Report, SolveError> {
 		let problem = self.locked(current, locks)?;

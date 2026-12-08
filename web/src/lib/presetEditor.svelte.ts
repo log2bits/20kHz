@@ -1,6 +1,6 @@
-// Ties the saved presets to the EQ on screen. Picking a preset loads it into the studio with
-// every filter pinned, and the studio's settled changes save back into it. A headphone with no
-// presets yet gets one from its first Auto EQ, so there's always something to play.
+// Ties the saved presets to the EQ on screen. Picking a preset loads it into the studio as it
+// was saved, pins and Auto EQ included, and the studio's settled changes save back into it. A
+// headphone with no presets yet gets a flat one, so there's always something to play.
 
 import { untrack } from 'svelte';
 import { exportPreset } from './core';
@@ -9,7 +9,7 @@ import type { Library } from './library.svelte';
 import type { Preset, Presets } from './presets.svelte';
 import type { Studio } from './studio.svelte';
 
-const AUTO_EQ_NAME = 'Auto EQ';
+const NEW_NAME = 'My EQ';
 const IMPORTED_NAME = 'Imported';
 
 export class PresetEditor {
@@ -20,7 +20,7 @@ export class PresetEditor {
 	/** The preset the studio holds now. Saving waits until it matches the pick, so a newly
 	 *  picked preset isn't overwritten by the one before it. */
 	private loadedId: string | null = null;
-	/** Set when a headphone with no presets is picked, so its first solve becomes one. */
+	/** Set when a headphone with no presets is picked, so the first EQ shown becomes one. */
 	private makeFirstPreset = false;
 	/** The preset picked before this one, for Tab. */
 	previousId = $state<string | null>(null);
@@ -75,14 +75,11 @@ export class PresetEditor {
 		if (this.previousId) this.select(this.previousId);
 	}
 
-	/** Solves from scratch into a new preset, so each run can be compared with the last. */
-	autoEq(): void {
+	/** A flat preset for this headphone, with Auto EQ off. */
+	create(): void {
 		if (!this.device) return;
 		this.previousId = this.presets.selectedId;
-		const preset = this.presets.create({ name: AUTO_EQ_NAME, device: this.device, origin: 'auto', recipe: this.recipe() });
-		this.presets.selectedId = preset.id;
-		this.loadedId = preset.id;
-		this.studio.unlockAll();
+		this.load(this.presets.create({ name: NEW_NAME, device: this.device, software: this.softwareName() }));
 	}
 
 	duplicate(id: string): void {
@@ -141,7 +138,10 @@ export class PresetEditor {
 		const profile = this.setup.profile;
 		if (!profile) return;
 		try {
-			this.studio.importPreset(exportPreset({ preamp: preset.preamp, filters: $state.snapshot(preset.filters) }, 'apo', profile.sample_rate));
+			// Before presets kept their pins, an Auto EQ preset had none and the others had all.
+			const pinned = preset.pinned ?? (preset.origin === 'auto' ? [] : undefined);
+			const text = exportPreset({ preamp: preset.preamp, filters: $state.snapshot(preset.filters) }, 'apo', profile.sample_rate);
+			this.studio.importPreset(text, { pinned: pinned && [...pinned], autoEq: preset.autoEq ?? false });
 		} catch {
 			// The software can't hold this preset, so the studio keeps what it has. Saving stays
 			// off until something else is picked, so the preset isn't overwritten.
@@ -154,13 +154,21 @@ export class PresetEditor {
 		if (!heard) return;
 		const selected = this.presets.selectedId;
 		if (selected === null) {
-			if (!this.makeFirstPreset || !this.studio.solved || !this.device) return;
+			if (!this.makeFirstPreset || !this.device) return;
 			this.makeFirstPreset = false;
-			const preset = this.presets.create({ name: AUTO_EQ_NAME, device: this.device, origin: 'auto', recipe: this.recipe(), software: this.softwareName() });
+			const preset = this.presets.create({ name: NEW_NAME, device: this.device, software: this.softwareName() });
 			this.presets.selectedId = preset.id;
 			this.loadedId = preset.id;
 		} else if (selected !== this.loadedId) return;
-		this.presets.change(this.loadedId!, { filters: $state.snapshot(heard.filters), preamp: heard.preamp, software: this.softwareName() });
+		const autoEq = this.studio.autoEq;
+		this.presets.change(this.loadedId!, {
+			filters: $state.snapshot(heard.filters),
+			preamp: heard.preamp,
+			software: this.softwareName(),
+			autoEq,
+			pinned: this.studio.locks.map((lock) => lock.slot),
+			...(autoEq && { recipe: this.recipe() }),
+		});
 	}
 
 	private softwareName(): string | null {
