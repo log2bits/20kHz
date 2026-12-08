@@ -236,7 +236,7 @@ Steps 1 to 7 are built, as of December 2026.
 
 1. The shared UI kit and tokens, so new screens are built from the same pieces (see "UI kit" below).
 2. Presets as data, and the EQ screen rebuilt around them, with Auto EQ as a floating panel.
-3. The player bar with Web Audio: tracks, your files, the generator, level matching and crossfading.
+3. The player with Web Audio: tracks, your files, the generator, level matching and crossfading.
 4. A/B with number keys, then blind compare.
 5. Live spectrum on the graph.
 6. Groups in Nodes, then audio nodes and templates.
@@ -250,7 +250,7 @@ Steps 1 to 7 are built, as of December 2026.
 - `web/src/lib/blindRanking.ts`: the pairwise ranking behind blind compare.
 - `web/src/lib/audioRouting.ts` and `audioGraph.svelte.ts`: the audio graph as data, its templates and the path the player takes through it.
 - `web/src/lib/roomTargets.ts`: the Speakers room targets.
-- `web/src/app/eq/`: the EQ screen. `web/src/app/shell/PlayerDock.svelte` and `SoundPicker.svelte`: what plays. `PlayerBar.svelte`: the bar along the bottom. `web/src/app/nodes/`: Nodes, with `audioLevel.ts` for the top level.
+- `web/src/app/eq/`: the EQ screen. `web/src/app/shell/PlayerDock.svelte`, `SoundPicker.svelte` and `OutputPicker.svelte`: what plays and where it goes. `web/src/app/nodes/`: Nodes, with `audioLevel.ts` for the top level.
 
 ## UI kit
 
