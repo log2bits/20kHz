@@ -20,7 +20,6 @@
 	import BlindCompare from './eq/BlindCompare.svelte';
 	import { Presets } from '../lib/presets.svelte';
 	import { AudioGraph } from '../lib/audioGraph.svelte';
-	import PlayerBar, { type PlayingPreset } from './shell/PlayerBar.svelte';
 	import PresetKeys from './shell/PresetKeys.svelte';
 	import { PresetEditor } from '../lib/presetEditor.svelte';
 	import { GoalChoices } from './eq/goalChoices.svelte';
@@ -100,15 +99,6 @@
 				: null,
 		);
 	});
-	const playingPreset = $derived.by((): PlayingPreset | null => {
-		// Naming what plays would give the blind compare away.
-		if (blindComparing) return { name: 'Blind compare', number: null, previous: null, next: null };
-		const selected = presets.selected;
-		if (!selected || !studio.heard) return null;
-		const at = editor.list.findIndex((preset) => preset.id === selected.id);
-		const canStep = editor.list.length > 1;
-		return { name: selected.name, number: at >= 0 && at < 9 ? at + 1 : null, previous: canStep ? () => editor.step(-1) : null, next: canStep ? () => editor.step(1) : null };
-	});
 
 	const isSound = (file: File) => file.type.startsWith('audio/');
 
@@ -154,7 +144,6 @@
 			</div>
 		{/key}
 		{#if workspace !== 'nodes'}
-			<PlayerBar {player} preset={playingPreset} />
 			<PresetKeys {editor} {player} />
 		{/if}
 		{#if status || draggingFile}

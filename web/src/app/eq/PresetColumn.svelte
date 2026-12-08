@@ -22,6 +22,7 @@
 	import type { Workspaces } from '../../lib/workspaces.svelte';
 	import type { Player } from '../../lib/audio/player.svelte';
 	import PlayerDock from '../shell/PlayerDock.svelte';
+	import Switch from '../ui/Switch.svelte';
 
 	let {
 		library,
@@ -94,8 +95,18 @@
 				<p class="note">{editor.device ? 'Its first preset shows up here.' : 'Drag a filter on the graph, and your first preset shows up here. Pick a headphone to EQ it to a target.'}</p>
 			{:else}
 				<ol class="presets">
+					<li>
+						<button class="preset" class:picked={!player.eqOn} aria-current={!player.eqOn ? 'true' : undefined} title="Hear it with no EQ (0)" onclick={() => (player.eqOn = false)}>
+							<span class="number numbers">0</span>
+							<span class="text">
+								<span class="name quiet">No EQ</span>
+								<span class="subtitle">Plays untouched</span>
+							</span>
+						</button>
+					</li>
 					{#each editor.list as preset, index (preset.id)}
-						{@const picked = preset.id === editor.presets.selectedId}
+						{@const chosen = preset.id === editor.presets.selectedId}
+						{@const picked = chosen && player.eqOn}
 						<li>
 							{#if renamingId === preset.id}
 								<div class="preset picked" {@attach (box) => box.querySelector('input')?.select()}>
@@ -114,9 +125,13 @@
 								<button
 									class="preset"
 									class:picked
+									class:resting={chosen && !player.eqOn}
 									aria-current={picked ? 'true' : undefined}
 									title={index < NUMBERED ? `Play ${preset.name} (${index + 1}). Double-click to rename.` : `Play ${preset.name}. Double-click to rename.`}
-									onclick={() => editor.select(preset.id)}
+									onclick={() => {
+										player.eqOn = true;
+										editor.select(preset.id);
+									}}
 									ondblclick={() => (renamingId = preset.id)}
 								>
 									<span class="number numbers">{index < NUMBERED ? index + 1 : ''}</span>
@@ -136,18 +151,22 @@
 				<button bind:this={importButton} class="text-button" title="Make a preset from one you already have, every filter pinned where it's set" onclick={() => importButton && onimport(importButton)}>Import</button>
 				<button class="text-button" disabled={editor.list.length < 2} title="Hear presets without knowing which is which, and rank them" onclick={onblind}>Blind compare</button>
 			</div>
+			<div class="level-matched">
+				<Switch checked={player.levelMatched} label="Level matched" onchange={(on) => player.setLevelMatched(on)}>
+					<span title="Turns each preset down by how much louder it makes things, so the louder one doesn't win by being louder">Level matched</span>
+				</Switch>
+			</div>
 		</Section>
 		<AutoEqSection {studio} {library} hasMeasurement={library.measurement !== undefined} hasTarget={library.target !== undefined} />
-			<SoftwareSection {studio} {setup} />
-			<Section label="Export">
-				<div class="export">
-					{#if studio.inputs.profile?.preamp && studio.heard}
-						<span class="label" title="What to set the software's preamp to">Preamp</span>
-						<span class="numbers">{decibelText(studio.heard.preamp)}</span>
-					{/if}
-					<button bind:this={exportButton} class="main-button" disabled={!studio.heard} title="Copy or download it for your EQ software" onclick={() => exportButton && onexport(exportButton)}>Export</button>
-				</div>
-			</Section>
+		<SoftwareSection {studio} {setup}>
+			<div class="export">
+				{#if studio.inputs.profile?.preamp && studio.heard}
+					<span class="label" title="What to set the software's preamp to">Preamp</span>
+					<span class="numbers">{decibelText(studio.heard.preamp)}</span>
+				{/if}
+				<button bind:this={exportButton} class="main-button" disabled={!studio.heard} title="Copy or download it for your EQ software" onclick={() => exportButton && onexport(exportButton)}>Export</button>
+			</div>
+		</SoftwareSection>
 		<p class="keys note">Keys <kbd>1</kbd> to <kbd>9</kbd> play a preset, <kbd>0</kbd> turns the EQ off and <kbd>Tab</kbd> goes back to the last one.</p>
 	</div>
 	<PlayerDock {player} />
@@ -213,8 +232,16 @@
 		color: var(--text-quiet);
 		text-align: center;
 	}
-	.picked .number {
+	.picked .number,
+	.resting .number {
 		color: var(--accent);
+	}
+	.quiet {
+		color: var(--text-quiet);
+	}
+	.level-matched {
+		margin-top: var(--space-3);
+		color: var(--text-quiet);
 	}
 	.text {
 		min-width: 0;
@@ -245,6 +272,7 @@
 		margin-top: var(--space-4);
 	}
 	.export {
+		margin-top: var(--space-4);
 		display: flex;
 		align-items: center;
 		gap: var(--space-4);

@@ -193,7 +193,7 @@
 </script>
 
 <main class="compare" bind:this={compareElement}>
-	{#snippet corner()}<GraphCorner {plot} filename={library.items.length === 1 ? library.items[0].name : '20kHz graph'} />{/snippet}
+	{#snippet corner()}<GraphCorner {plot} {player} filename={library.items.length === 1 ? library.items[0].name : '20kHz graph'} />{/snippet}
 	<Graph
 		{title}
 		frequencies={DISPLAY_GRID}

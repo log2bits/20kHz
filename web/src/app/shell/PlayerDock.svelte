@@ -1,11 +1,13 @@
 <script lang="ts">
-	// What's playing, at the bottom of the left panel: its cover, name, a scrubber and the play
-	// controls. The name opens the list of everything that can play. Previous and next step
-	// through the playing sound's own group, so tracks go to tracks and test sounds to test sounds.
+	// What's playing, at the bottom of the left panel: its cover, name, a scrubber, the play
+	// controls and where the sound goes. The name opens the list of everything that can play.
+	// Previous and next step through the playing sound's own group, so tracks go to tracks and
+	// test sounds to test sounds. Space plays and pauses.
 	import Icon from '../ui/Icon.svelte';
 	import NumberInput from '../ui/NumberInput.svelte';
 	import Slider from '../ui/Slider.svelte';
 	import SoundPicker from './SoundPicker.svelte';
+	import OutputPicker from './OutputPicker.svelte';
 	import { keyOf, soundsOf, stepped } from '../../lib/audio/soundList';
 	import { sweepFrequencyAt } from '../../lib/audio/samples';
 	import { frequencyText } from '../../lib/numberText';
@@ -14,6 +16,7 @@
 
 	let { player }: { player: Player } = $props();
 
+	const TYPING_TAGS = ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'];
 	const TONE_MIN_HZ = 20;
 	const TONE_MAX_HZ = 20000;
 	/** Scrubbing steps in tenths of a second, fine enough to feel smooth. */
@@ -45,6 +48,18 @@
 		});
 		return () => cancelAnimationFrame(frame);
 	});
+
+	$effect(() => {
+		void player.loadTracks();
+	});
+
+	function keyDown(event: KeyboardEvent) {
+		const target = event.target;
+		const typing = target instanceof HTMLElement && (target.isContentEditable || TYPING_TAGS.includes(target.tagName));
+		if (event.key !== ' ' || typing || event.repeat) return;
+		event.preventDefault();
+		player.toggle();
+	}
 
 	function step(steps: number) {
 		const next = stepped(sounds, player.source, steps);
@@ -82,6 +97,7 @@
 		</button>
 		<button class="bare-icon" aria-label="Next" title="Next" onclick={() => step(1)}><Icon name="next" size={14} /></button>
 		<span class="numbers quiet time end">{length ? clock(length) : ''}</span>
+		<OutputPicker {player} />
 	</div>
 	{#if player.error}<p class="note problem">{player.error}</p>{/if}
 
@@ -97,6 +113,8 @@
 		}}
 	/>
 </div>
+
+<svelte:window onfocus={() => void player.listOutputs()} onkeydown={keyDown} />
 
 <SoundPicker {player} bind:open={pickerOpen} anchor={dock} onaddfile={() => fileInput?.click()} />
 

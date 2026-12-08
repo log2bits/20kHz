@@ -70,7 +70,7 @@
 {/snippet}
 
 <div class="eq-graph">
-	{#snippet corner()}<GraphCorner {plot} filename={library.measurement ? `${library.measurement.name} EQ` : '20kHz EQ'} />{/snippet}
+	{#snippet corner()}<GraphCorner {plot} {player} filename={library.measurement ? `${library.measurement.name} EQ` : '20kHz EQ'} />{/snippet}
 	<Graph
 		{title}
 		frequencies={DISPLAY_GRID}

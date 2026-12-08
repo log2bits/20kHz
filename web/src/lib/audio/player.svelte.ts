@@ -1,6 +1,7 @@
 // Plays a sound through the EQ: a built-in sound, a test track or the user's own file, into two EQ chains
-// that crossfade when the preset changes, then the volume and the output. The live spectrum
-// listens before the volume, so it shows the sound itself, the same at any volume. Nothing starts until the first press of play, since browsers only allow
+// that crossfade when the preset changes, then the output. There's no volume of its own, since
+// level matching evens out the presets and the system volume does the rest. The live spectrum
+// listens before the route's gain, so it shows the sound itself. Nothing starts until the first press of play, since browsers only allow
 // sound after a click.
 
 import eqProcessorUrl from '../../workers/eqProcessor.ts?worker&url';
@@ -27,17 +28,13 @@ export interface Output {
 }
 
 const CROSSFADE_SECONDS = 0.01;
-/** Gain changes ramp over this, so a volume drag doesn't zipper. */
+/** Gain changes ramp over this, so they don't zipper. */
 const SMOOTHING_SECONDS = 0.02;
 /** 8192 samples is a sixth of a second at 48 kHz, short enough that notes don't run together,
  *  with bins 5.9 Hz apart. */
 const FFT_SIZE = 8192;
 /** Light, so each note shows as it plays. The spectrum's drawing eases the falls itself. */
 const ANALYSER_SMOOTHING = 0.5;
-const DEFAULT_VOLUME_DB = -12;
-/** The volume slider's range. Its bottom is silence. */
-export const VOLUME_MIN_DB = -48;
-export const VOLUME_MAX_DB = 0;
 const DEFAULT_TONE_HZ = 1000;
 const TONE_LEVEL = 0.25;
 const OFF_KEY = 'off';
@@ -64,7 +61,6 @@ export class Player {
 	/** The user's own sounds, decoded, by name. */
 	files = $state.raw<{ name: string; buffer: AudioBuffer }[]>([]);
 	toneHz = $state(DEFAULT_TONE_HZ);
-	volumeDb = $state(DEFAULT_VOLUME_DB);
 	/** Turns each preset down by what it adds, so the louder one doesn't win. */
 	levelMatched = $state(true);
 	/** Off plays the sound untouched, to hear what the EQ changes. */
@@ -79,8 +75,8 @@ export class Player {
 	readonly canPickOutput = typeof AudioContext !== 'undefined' && 'setSinkId' in AudioContext.prototype;
 	error = $state('');
 
-	/** Gain nodes on the player's way out, added to the volume, or null when it isn't wired to
-	 *  an output and stays silent. */
+	/** Gain nodes on the player's way out, or null when it isn't wired to an output and stays
+	 *  silent. */
 	private routeGainDb: number | null = 0;
 	private engine: Promise<Engine> | null = null;
 	private ready: Engine | null = null;
@@ -206,11 +202,6 @@ export class Player {
 		if (this.sourceNode instanceof OscillatorNode) this.sourceNode.frequency.setTargetAtTime(frequency, this.sourceNode.context.currentTime, SMOOTHING_SECONDS);
 	}
 
-	setVolume(decibels: number): void {
-		this.volumeDb = decibels;
-		this.applyMaster();
-	}
-
 	/** Follows the node graph: extra gain on the way out, or null for no way out at all. */
 	setRoute(gainDb: number | null): void {
 		if (gainDb === this.routeGainDb) return;
@@ -219,12 +210,12 @@ export class Player {
 	}
 
 	private masterGain(): number {
-		return this.silent() ? 0 : decibelsToGain(this.volumeDb + this.routeGainDb!);
+		return this.silent() ? 0 : decibelsToGain(this.routeGainDb!);
 	}
 
-	/** Muted, or wired to no output in the node graph. */
+	/** Wired to no output in the node graph. */
 	private silent(): boolean {
-		return this.routeGainDb === null || this.volumeDb <= VOLUME_MIN_DB;
+		return this.routeGainDb === null;
 	}
 
 	private applyMaster(): void {

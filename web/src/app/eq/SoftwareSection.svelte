@@ -1,16 +1,19 @@
 <script lang="ts">
 	// Which EQ software the filters are for. Picking one fills in how many filters it has and
-	// their limits, and the sliders open every setting to change by hand.
+	// their limits, and the sliders open every setting to change by hand. What the software can
+	// do is behind the (i). The EQ screen puts the export under it.
 	import Section from '../ui/Section.svelte';
 	import Select, { type Choice, type ChoiceGroup } from '../ui/Select.svelte';
 	import DevicePopover from './DevicePopover.svelte';
 	import Icon from '../ui/Icon.svelte';
+	import InfoButton from '../ui/InfoButton.svelte';
+	import type { Snippet } from 'svelte';
 	import { slotsOf } from '../../lib/profileEdit';
 	import { CUSTOM_PROFILE, type Setup } from '../../lib/setup.svelte';
 	import type { Studio } from '../../lib/studio.svelte';
 	import type { DeviceProfile } from '../../lib/types';
 
-	let { studio, setup }: { studio: Studio; setup: Setup } = $props();
+	let { studio, setup, children }: { studio: Studio; setup: Setup; children?: Snippet } = $props();
 
 	const NO_SOFTWARE = '';
 	/** A graphic EQ's every band has one frequency it can't leave. */
@@ -37,9 +40,12 @@
 		<button bind:this={settingsButton} class="bare-icon" class:open={showSettings} aria-label="Software settings" title="Every setting: filters, their limits, volume and the fit" disabled={!setup.profile} onclick={() => (showSettings = !showSettings)}>
 			<Icon name="sliders" size={15} />
 		</button>
+		{#if setup.profile?.notes}
+			<InfoButton title={setup.profileName ?? 'This software'}><p>{setup.profile.notes}</p></InfoButton>
+		{/if}
 	</div>
-	{#if setup.profile?.notes}<p class="note">{setup.profile.notes}</p>{/if}
 	{#if setup.loadError}<p class="note problem">{setup.loadError}</p>{/if}
+	{@render children?.()}
 </Section>
 
 <DevicePopover {studio} {setup} anchor={settingsButton} bind:open={showSettings} />

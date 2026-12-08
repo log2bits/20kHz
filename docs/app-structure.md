@@ -119,28 +119,38 @@ Project / HD 600 EQ
 
 ## The player
 
-What plays is in a dock at the bottom of the left panel in Library and EQ. It shows the cover, name, a scrubber, the time, and previous, play and next. Previous and next stay in the playing sound's group, so tracks step through tracks.
+What plays is in a dock at the bottom of the left panel in Library and EQ. It shows the cover, name, a scrubber, the time, previous, play and next, and a speaker button for where the sound goes. Previous and next stay in the playing sound's group, so tracks step through tracks. Space plays and pauses. There's no bar along the bottom.
 
 - **In.** The dock's name opens a floating list of everything that can play, with search and a filter for each group. Inputs come first: system sound and the mic, which need the desktop app and say so in the browser. Then music, test sounds (the demo loop, pink noise, a sweep and a tone) and your own files. The music group has the Lossless switch.
-
-The bar along the bottom has the rest.
-
-- The playing preset, with arrows to step through, and whether it's level matched.
-- **Live spectrum.** A switch that draws the FFT of what's playing on the graph, with a point for every pixel from an 8192 sample FFT. Levels jump up as a note hits and ease back down. Each point averages at least a 24th of an octave and reads as the power in a sixth of an octave, so pink noise draws flat. It shares the graph's frequencies but has its own level scale, 0 to -100 dBFS, since music swings far wider than a headphone's curve. Silence sits on the bottom edge. The bins behind each pixel are worked out once per graph width, so a frame costs about 0.1 ms.
-- **Out.** Chrome and Edge can pick an output device. Elsewhere it says Default.
+- **Out.** The speaker button lists outputs. Chrome and Edge can pick one. Elsewhere it says the system's default plays.
+- **No volume.** Level matching evens out the presets and the system volume does the rest, so the player plays at full level.
+- **Which preset plays** is picked in the presets list or with the keys, never in the dock. Row 0, No EQ, plays the sound untouched.
+- **Live spectrum.** A switch in the graph's corner, beside Ear-shift smoothing, that draws the FFT of what's playing on the graph, with a point for every pixel from an 8192 sample FFT. Levels jump up as a note hits and ease back down. Each point averages at least a 24th of an octave and reads as the power in a sixth of an octave, so pink noise draws flat. It shares the graph's frequencies but has its own level scale, 0 to -100 dBFS, since music swings far wider than a headphone's curve. Silence sits on the bottom edge. The bins behind each pixel are worked out once per graph width, so a frame costs about 0.1 ms.
 - In the desktop app the player is also an input node, so it can be routed like anything else.
+
+### Several devices, each with its own EQ
+
+Routing stays in Nodes: which virtual devices there are, what they go through and where they come out. The EQ screen never grows a section per device. Instead, **what plays is what you EQ.**
+
+- Picking an input in the dock's list, like the Media virtual device, picks the EQ node on its path. The presets list then sets that node. Clicking a preset or pressing 1 to 9 or 0 changes what Media hears, and Games keeps its own.
+- Under the dock, the path reads as one line, like "Media > Speakers in front > Media EQ > Focusrite", with "Open in Nodes".
+- Each preset is tagged with the EQ nodes using it, so a preset live on Games isn't a surprise.
+- An EQ shared by two inputs (Media and Games mixed, then EQ'd) is one node, so either input picks it.
+- An input with no EQ on its path says so, with a way to add one in Nodes. A path with two EQs is only set in Nodes.
+- In the browser there's one path, the player through the EQ to the output, so none of this shows.
 
 ## The EQ screen
 
 ```
 +----+------------------------+-----------------------------------------------+
-| ~  | Which headphone?       |  (i) Ear-shift  [on]                      ... |
+| ~  | Which headphone?       | Spectrum [on]  (i) Ear-shift  [on]        ... |
 |Lib | HD 600             v   |                                               |
 |EQ  | What should it sound   |         (1)                                   |
 |Node| like? Pref middle  v   |   ~~~~~~~~~~~~~~~~~~~~~~(2)~~(3)~~~~~~~~~~~   |
 |    |------------------------|                                               |
 |    | Presets            ... |-----------------------------------------------|
-|    | 1 My EQ, by hand       | Filters                          Add  sliders |
+|    | 0 No EQ                | Filters                          Add  sliders |
+|    | 1 My EQ, by hand       |                                               |
 |    | 2 Less 6 kHz cut       |      1        2        3                      |
 |    | New  Import  Blind     | Freq 105 Hz   2.9 kHz  ...                    |
 |    |------------------------| Gain +4.0     -3.1                            |
@@ -148,10 +158,13 @@ The bar along the bottom has the rest.
 |    | Error 2.3 to 0.2 dB    |                                               |
 |    | Which EQ software?     |                                               |
 |    | Preamp -4.0  [Export]  |                                               |
+|    |------------------------|                                               |
+|    | [art] Inner Cell    <> |                                               |
+|    | 1:12 ====o----   [spk] |                                               |
 +----+------------------------+-----------------------------------------------+
 ```
 
-- **Left:** every control. The headphone and what it should sound like, the presets (the "..." holds Rename, Duplicate, Delete and adding the result as a curve), the Auto EQ switch, the EQ software, the preamp and Export.
+- **Left:** every control. The headphone and what it should sound like, the presets with No EQ as row 0 and Level matched under them (the "..." holds Rename, Duplicate, Delete and adding the result as a curve), Auto EQ with its error, Re-solve and Approximate, the EQ software with the preamp and Export under it, and the player dock at the bottom.
 - **Middle:** only the graph, with the filters as handles, and the filter strip right under it. The strip moves up against the graph when the graph can't use the height.
 - **No headphone needed.** With none picked, the graph draws the EQ's own curve and you shape it by hand. Its presets are for any headphone. Auto EQ needs a headphone and a target.
 - **Auto EQ** is off by default. Off, filters move only by hand, and there are no pins. A quick click on a handle opens its panel without moving it, and a drag never opens it. Filters at 0 dB are drawn dim on the graph and in the strip. Reset in the strip's header puts every filter back at 0 dB, with Auto EQ off. On, every filter that isn't pinned is fit to the target. A pinned filter is taste added on purpose, so its curve is added to the target, and the rest refit around it instead of undoing it. Re-solve searches again with a new seed.

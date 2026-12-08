@@ -85,12 +85,6 @@ export class PresetEditor {
 		if (preset) this.select(preset.id);
 	}
 
-	/** Steps through the list, wrapping around. */
-	step(direction: 1 | -1): void {
-		if (this.list.length === 0) return;
-		const at = this.list.findIndex((preset) => preset.id === this.presets.selectedId);
-		this.select(this.list[(at + direction + this.list.length) % this.list.length].id);
-	}
 
 	selectPrevious(): void {
 		if (this.previousId) this.select(this.previousId);
