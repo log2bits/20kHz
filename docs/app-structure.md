@@ -1,0 +1,232 @@
+# App structure and design language
+
+This is the plan for how every 20kHz feature, built or planned, fits into one app. It came out of a long design talk in December 2026. Check new features against it before building them. If a feature doesn't fit, change this doc on purpose first, so the app doesn't drift into a pile of separate tools.
+
+`docs/ui-redesign.md` is the older plan for the current layout. Where they disagree, this one wins.
+
+## The goal
+
+Clean and easy for someone who has never used an EQ, the way Apple makes things. But unlike Apple, nothing is locked away. Every setting the app uses can be seen and changed by someone who wants to. The website and the desktop app share one UI. Features that need the desktop app still show up on the website, with a clear line saying they run in the app.
+
+## Every feature, planned or built
+
+**Built**
+- A measurement database of headphones and in-ears, with search, brands, spreads and sound percentiles.
+- Comparing curves on one graph, with DF compensation, conversion to read like a B&K 5128, smoothing, leveling, target adjustments, expressions and a flat reference.
+- Preference bounds and scores (sound percentile, bass, mids and treble against the bounds middle).
+- Ear-shift smoothing (defined below).
+- Auto EQ: fitting filters to a target within the limits of real EQ software, with device profiles, pinning and re-solving.
+- Preset import and export for Equalizer APO, Peace, Wavelet, AutoEQ, squig.link and others.
+- A node view of the whole project.
+
+**Planned**
+- A player: play built-in tracks or your own files through the EQ in real time, in the browser.
+- Presets as the saved unit of EQ, with many per headphone.
+- Easy A/B between presets, level matched, plus blind compare.
+- A general purpose EQ, where Auto EQ is one button and not the whole screen.
+- A live spectrum (realtime FFT) of what's playing, drawn on the graph, for finding frequencies that cause fatigue.
+- A tone, sweep and noise generator.
+- Speakers: EQ from calibrated mic measurements (REW and similar) toward a room target.
+- The desktop app (Windows and macOS) with the same UI, adding:
+  - As many virtual audio devices as you want, wired however you want.
+  - HRTF spatial audio, so stereo sounds like speakers in front of you.
+  - Mixing, realtime EQ on the system output, and picking output devices.
+  - The setup that must be trivial: a Media virtual device with the speakers HRTF and a Games virtual device without it (games do their own), mixed, then EQ'd, then sent to an output device.
+- Share links, offline use, ABX, the image digitizer and the rest of `APP_SPEC.md`.
+
+## Three ideas
+
+Everything in the app is one of three things.
+
+- **Curves.** Anything shaped like a frequency response: measurements, targets, bounds, a preset's EQ, the live spectrum, a sweep result, a speaker measurement.
+- **Presets.** A saved EQ: its filters, its name, what it's for (a headphone and an EQ software) and, if Auto EQ made it, the recipe that made it.
+- **Nodes.** How curves and presets are wired to sound. The whole project is one node graph.
+
+Library is where you work with curves. EQ is where you work with presets. Nodes is how they're wired.
+
+## The rail
+
+Three workspaces down the left edge.
+
+```
++------+
+| ~    |   the mark
+| Lib  |   Library: find and compare curves
+| EQ   |   EQ: presets, filters, Auto EQ, A/B
+| Node |   Nodes: the whole project, routing included
+|      |
+| sun  |   theme
++------+
+```
+
+There's no separate Routing screen. Routing is Nodes at the top level. The mode tabs (Headphones, In-ear, Raw, and later Speakers) sit at the top of the left column in Library and EQ.
+
+## One node graph, with groups
+
+There is exactly one node graph, on one canvas, with one look and one way to wire nodes. Depth keeps it simple, like node groups in Blender.
+
+- **The top level is the audio path.** Inputs (virtual devices, apps, mics, the player), effects (speakers in front, EQ, gain), mixes and outputs. Someone who only wants routing sees this and nothing else, even with ten virtual devices.
+- **An EQ is a group node.** From the outside it's one node with audio in and audio out, pointing at a preset. Opening it shows the curve work inside, on the same canvas with the same kinds of node: the measurement, DF off, the target, Auto EQ and the filters. A breadcrumb ("Project / HD 600 EQ") goes back up.
+- A hand-made EQ group just holds a Filters node. Auto EQ adds its nodes inside the group.
+- Library's comparison is a group too, whose output is the Library graph. It sits at the top level unwired, since it makes no sound.
+- Built-in effects like "Speakers in front" can be groups, so an advanced user can open the HRTF and change the ears or the speaker angle.
+- Groups are self-contained, so they can be saved, reused and shared like components.
+- The palette leads with what fits where you are (audio nodes at the top level, curve nodes inside an EQ group). Search reaches everything from anywhere.
+
+**The simple screens build and edit nodes.** Picking a headphone and pressing Auto EQ builds an EQ group. Adding curves in Library fills in the comparison group. A first-run template in the desktop app ("Everything through EQ", "Media and games", "Speakers") builds the top level. Most people never open the canvas. Library and EQ each have "Show in Nodes", which opens their own group.
+
+**The one rule:** every simple screen edits real nodes. If a setting exists only in a simple screen and not in the graph, or only in the graph and not where a simple screen would show it, that's a design bug.
+
+```
+Project
++---------+    +------------------+
+| Media   |--->| Speakers in front|--+
+| virtual |    | HRTF             |  |    +--------------+    +-------------+
++---------+    +------------------+  +--->| HD 600 EQ  > |--->| Output      |
++---------+                          |    | group, A     |    | Focusrite   |
+| Games   |--------------------------+    +--------------+    +-------------+
+| virtual |
++---------+
+
+Project / HD 600 EQ
++---------+    +--------+
+| HD 600  |--->| DF off |--+    +---------+    +--------------+
++---------+    +--------+  +--->| Auto EQ |--->| Group output |
++-------------------+      |    +---------+    | filters      |
+| Preference middle |------+                   +--------------+
++-------------------+
+```
+
+## Presets
+
+- A preset is a saved EQ. Presets live in a list like curves do. They can be searched, imported, exported and shared. Importing an APO or AutoEQ file makes a preset.
+- An EQ node points at a preset and plays whatever it says.
+- Edits save straight into the preset, with undo, the way Apple Notes saves. There's no Save button to forget. "Duplicate" makes a variant to compare against.
+- If the same preset feeds two outputs, editing it changes both. To split them, duplicate it.
+- Auto EQ makes a new preset each time, so a hand-tuned preset is never overwritten.
+- A preset made by Auto EQ keeps its recipe: the measurement, target, DF, device limits and solver settings. That's what Re-solve uses, and it's what shows inside the preset's group in Nodes.
+- Presets are listed per headphone. Presets that suit any headphone (a bass boost) go under "Any headphone" at the top of the headphone picker.
+
+## A/B and blind compare
+
+- A/B is choosing between presets, not a separate concept.
+- The EQ screen's preset list is numbered. 1 to 9 play a preset, 0 is the EQ off, Tab jumps back to the last one heard. That's quick A/B between any two of any number.
+- Every switch is level matched (the same loudness math as the Level step) and crossfaded over about 10 ms, so there's no gap and the louder one doesn't win by default.
+- The graph draws the playing preset bold and the others faint, each in its color.
+- **Blind compare** plays two unnamed presets at a time, X and Y, like an eye exam, and you keep the one you like. It sorts as it goes, so five presets take about 7 picks. It ends with a ranking. "Can't tell" counts, since two presets that keep tying probably sound the same to you. ABX comes later in the same place.
+
+## The player bar
+
+A bar along the bottom of Library and EQ.
+
+- **In.** In the browser: built-in tracks and samples, your own files, and a generated tone, sweep or noise. In the desktop app also virtual devices, apps and mics.
+- The playing preset, with arrows to step through, and whether it's level matched.
+- **Live spectrum.** A switch that draws the FFT of what's playing as a line on the graph, on the same axes as the measurement and the EQ.
+- **Out.** Chrome and Edge can pick an output device. Elsewhere it says Default.
+- In the desktop app the player is also an input node, so it can be routed like anything else.
+
+## The EQ screen
+
+```
++----+------------------+-----------------------------------------------------+
+| ~  | Presets for      | Less 6 kHz cut  [Equalizer APO]  Preamp -4.0 dB     |
+|Lib | HD 600       v   |                        [Auto EQ] [Export]  ...      |
+|EQ  |------------------|-----------------------------------------------------|
+|Node| 0 -- Off         |  HD 600                     (i) Ear-shift  [on] ... |
+|    | 1 -- Auto EQ,    |  Less 6 kHz cut                                     |
+|    |      pref middle |         (1)                                         |
+|    | 2 -- Less 6 kHz  |   ~~~~~~~~~~~~~~~~~~~~~~~~~~(2)~~(3)~~~~~~~~~~~~~   |
+|    |      cut  <))    |                                                     |
+|    | 3 -- More bass   |                         Ear-shift smoothing, over-ear|
+|    | 4 -- Oratory1990 |-----------------------------------------------------|
+|    |                  | Filter        Freq      Gain     Q                  |
+|    | + New preset     | 1 Low shelf   105 Hz    +4.0     0.71         pin   |
+|    | Import a preset  | 2 Peak        2.9 kHz   -3.1     2.10         pin   |
+|    | Blind compare    | + Add filter, or double-click the graph             |
+|sun +------------------+-----------------------------------------------------+
+|    | > [Acoustic guitar]  [< 2 Less 6 kHz cut >]  Level matched   Live spectrum [on]  [Out: Default] |
++--------------------------------------------------------------------------------------------------+
+```
+
+- **Left:** the headphone picker and its presets, numbered. New preset, Import a preset and Blind compare at the bottom.
+- **Middle:** the picked preset. Its name (click to rename), its EQ software and preamp, then Auto EQ and Export. The "..." holds Duplicate, Delete and Show in Nodes. The graph has the filters as handles, with the key and note on the plot. A dense filter table sits under it.
+- **Auto EQ** is a floating panel, closed by default. It asks for the measurement, what it should sound like, ear-shift smoothing, how many filters and the fit range. Device limits come from the preset's EQ software. Solve makes a new preset. The fit numbers show in the panel after a solve.
+- Today's "Which headphone?", "What should it sound like?", Approximate and Result all move into the Auto EQ panel or the preset header.
+
+## The Library screen
+
+What's there now: the mode tabs and search on the left, the graph on top, and the curve table under it.
+
+- The curve table has Curve, Percentile, Bass, Mids, Treble and Source. Source is where it's from plus a dimmer "DF name off". Download and remove only show on the row under the pointer.
+- Speakers will be another mode tab, with room targets and dropped-in mic measurements.
+
+## The graph
+
+One graph component draws everything shaped like a frequency response: Library, EQ, the live spectrum, sweeps and speakers.
+
+- It fills its room. The plot runs to the top of the window, with nothing above it.
+- **Key:** drawn on the plot, a swatch and a name per line, no box. It takes the corner with the least under it, like matplotlib's "best". It sits at the left edge in line with the dB numbers, and covers any number under it.
+- **Note:** faint bold text in another corner listing what was done to the curves between their data and the plot, one step a line. "Reads like DF compensated B&K 5128", "1/24 octave smoothing", "Median level set to 0 dB", "Ear-shift smoothing, over-ear", "Drawn against X". Steps only some curves take say "for 2 of 4 curves".
+- **Corner controls:** the top right holds "(i) Ear-shift smoothing [switch]" and the save menu. The key and note go under them. The hover readout drops below them when it would overlap.
+- Saved pictures include the key and note and leave out controls.
+
+## Ear-shift smoothing
+
+The name for what used to be "As most hear it".
+
+**Definition.** Ear-shift smoothing averages a DF compensated response over the frequency shifts that different listeners' ears cause. A feature the rig measures at frequency f lands at f times 2^s for a given listener, where s is a shift in octaves. Across listeners s is close to normal with mean 0 and standard deviation sigma(f). The smoothed response is
+
+    H_smoothed(f) = integral of H(f * 2^s) * N(s; 0, sigma(f)) ds
+
+So it's Gaussian smoothing on a log frequency axis, with a width set by measured listener variation and not by a fixed fraction of an octave.
+
+- **Over-ears:** sigma from an HD 650, HD 580 and HD 800S measured on 648 people, refit up to 10 times. 0 up to 1 kHz, then 0.08 to 0.18 octaves from 2 to 16 kHz.
+- **In-ears:** sigma from the Hearpiece data, one in-ear in 25 people's ears, reinserted up to 5 times. Under 0.08 octaves up to 6 kHz, then 0.12 to 0.19 octaves in the treble.
+- On the 1/48 octave display grid, cut off at 3 sigma. Below half a grid step it does nothing. Past the ends of the grid the curve goes on along its least squares slope over the last octave, so a treble rolloff doesn't flatten.
+- It only runs on compensated curves, so it moves the headphone's own peaks and not the DF's.
+- Fractional octave smoothing blurs everything by the same relative width. Ear-shift smoothing leaves the bass and mids alone and widens features only where ears disagree.
+
+## Design language
+
+These are the rules every screen follows. The code side lives in `web/src/app/theme.css` and `web/src/app/ui/`.
+
+**Feel**
+- An app, not a website. True black OLED dark theme, one blue accent, Geist and Geist Mono.
+- The accent means "the active thing" (a picked tab, the playing preset, what the search shows on the graph). Data colors appear only on curves.
+- Hairlines and spacing instead of boxes. No left accent bars, meaningless dots, nested cards or glow. Dense tables over big cards.
+- Switches for on and off, never checkboxes.
+- Panels share one dark header color with an accent underline, and have no footers.
+
+**Showing and hiding**
+- The main screen shows what a newcomer needs. Details go in (i) popovers. Advanced settings go in floating panels. Everything else is in Nodes.
+- Nothing only exists in one of those places. A floating panel's setting is a node's setting.
+- The graph says what it's doing (the note), so nothing applied to a curve is invisible.
+- Desktop-only features show on the website in place, with a line saying they run in the app. They're never hidden.
+
+**Words**
+- Plain words a newcomer knows. "Sound like", not "target response". Short labels, sentence case, no ending period.
+- Help text says what a thing does and why, in a sentence or two.
+
+**Placing a new feature**
+Every new feature is one of: a workspace, a node, a source or output in the player bar, or a line or control on the graph. If it's none of those, rethink it before building it.
+
+## Build order
+
+1. The shared UI kit and tokens, so new screens are built from the same pieces (see "UI kit" below).
+2. Presets as data, and the EQ screen rebuilt around them, with Auto EQ as a floating panel.
+3. The player bar with Web Audio: tracks, your files, the generator, level matching and crossfading.
+4. A/B with number keys, then blind compare.
+5. Live spectrum on the graph.
+6. Groups in Nodes, then audio nodes and templates.
+7. Speakers mode.
+8. The desktop app.
+
+## UI kit
+
+Apple keeps its apps consistent by building every screen from one shared set of components (UIKit, AppKit and SwiftUI) that already follow the Human Interface Guidelines, with system colors, type sizes and spacing as named values. A designer can't easily make an off-brand button, because the button already looks right.
+
+20kHz works the same way at a smaller size.
+
+- **Tokens** in `theme.css`: surfaces, text colors, the accent, data colors, a type scale, a spacing scale, radii, row height and motion. Components use tokens, never raw pixel sizes or colors.
+- **Components** in `web/src/app/ui/`: Button, Switch, Segmented, Select, NumberInput, Field, Section, Popover, Menu, InfoButton, Dialog, Swatch, Icon and the rest. A screen composes them and adds only layout.
+- **The gallery** at `/gallery.html` (dev only) shows every component in every state, in both themes. Changing a component should be checked there first.
