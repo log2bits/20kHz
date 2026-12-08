@@ -122,6 +122,8 @@ export interface SolveOptions {
 	/** Pinned filters add their curve to the target, so the rest don't undo them. */
 	pins_shape_target?: boolean;
 	seed?: number;
+	/** What the core smooths both curves with before fitting. It smooths by 1 ERB unless told none. */
+	smoothing?: { kind: 'none' };
 	fit_range?: [number, number];
 	volume?: Volume;
 	band_weight?: number;

@@ -189,6 +189,8 @@ So it's Gaussian smoothing on a log frequency axis, with a width set by measured
 - On the 1/48 octave display grid, cut off at 3 sigma. Below half a grid step it does nothing. Past the ends of the grid the curve goes on along its least squares slope over the last octave, so a treble rolloff doesn't flatten.
 - It only runs on compensated curves, so it moves the headphone's own peaks and not the DF's.
 - Fractional octave smoothing blurs everything by the same relative width. Ear-shift smoothing leaves the bass and mids alone and widens features only where ears disagree.
+- **Then 1 ERB.** After the shifts, the curve is smoothed by 1 ERB (Glasberg and Moore), a Gaussian that wide at half height on the ERB-number axis, averaged in power. The shifts cover how ears differ. The ERB covers how finely any ear resolves frequency, about 1/6 octave at 3 kHz and an octave at 30 Hz. The two together are "as heard" (`web/src/lib/asHeard.ts`).
+- **The same in the EQ.** A curve's Approximate switch fits it as heard. Off, it's fit exactly as measured, with no ERB smoothing either, since the core is told to smooth nothing. The EQ graph always draws curves as measured unless ear-shift smoothing is on.
 
 ## Design language
 

@@ -29,8 +29,8 @@
 	<span class="label">{LABEL}</span>
 	<InfoButton title="Approximate or exact">
 		{#if earKind}
-			<p>Approximate fits the curve as most listeners hear it. Before the EQ fits it, {WHAT_IT_DOES[earKind]}. So a sharp treble peak becomes the wider bump most people hear.</p>
-			<p>Exact fits the curve as measured. Use it for a curve measured in your own ears, like with in-ear mics, since your ears are already in it.</p>
+			<p>Approximate fits the curve as most listeners hear it. Before the EQ fits it, {WHAT_IT_DOES[earKind]}. Then it's smoothed by 1 ERB, how finely the ear tells frequencies apart, from about 1/6 octave in the treble to an octave in the deep bass. So a sharp treble peak becomes the wider bump most people hear.</p>
+			<p>Exact fits the curve as measured, every wiggle included. Use it for a curve measured in your own ears, like with in-ear mics, since your ears are already in it, or to match two curves as closely as the filters can.</p>
 		{:else}
 			<p>{NO_EARS_REASON}</p>
 		{/if}

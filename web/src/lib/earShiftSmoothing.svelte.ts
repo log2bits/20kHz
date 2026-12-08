@@ -1,12 +1,12 @@
 // Whether the graphs draw curves with ear-shift smoothing: averaged over how far listeners'
-// ears move a headphone's peaks and dips, so a curve reads like most listeners hear it.
+// ears move a headphone's peaks and dips and smoothed by 1 ERB, so a curve reads like most
+// listeners hear it.
 // It's drawn on every curve, targets and bounds too, in DF compensated space. It's only how
 // lines are drawn. The EQ follows each curve's Approximate switch, and the scores and
 // expressions keep the curves as they are. Raw has no kind of ear, so it always draws curves as
 // measured. The choice is remembered in this browser.
 
-import { averagedOverShifts } from './earShifts';
-import { EAR_SHIFT_SD_STEPS, EDGE_FIT_STEPS } from './earShiftTable';
+import { asHeard } from './asHeard';
 import { fillGaps } from './curveMath';
 import type { DeviceKind } from './types';
 
@@ -44,8 +44,7 @@ const heardCache = new WeakMap<number[], { kind: DeviceKind; heard: number[] }>(
 export function earShiftSmoothed(values: number[], kind: DeviceKind): number[] {
 	const kept = heardCache.get(values);
 	if (kept?.kind === kind) return kept.heard;
-	const averaged = averagedOverShifts(fillGaps(values), EAR_SHIFT_SD_STEPS[kind], EDGE_FIT_STEPS);
-	const heard = averaged.map((value, point) => (Number.isFinite(values[point]) ? value : values[point]));
+	const heard = asHeard(fillGaps(values), kind).map((value, point) => (Number.isFinite(values[point]) ? value : values[point]));
 	heardCache.set(values, { kind, heard });
 	return heard;
 }

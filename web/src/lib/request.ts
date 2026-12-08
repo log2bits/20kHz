@@ -74,8 +74,6 @@ export function buildRequest(inputs: Inputs): { request: SolveRequest } | { miss
 	if (missing.length > 0 || !inputs.measurement || !inputs.profile || !inputs.target) return { missing };
 
 	const measurement = withDomain(inputs.measurement, inputs.measurementDf ? 'raw' : 'compensated');
-	// Match smooths the target like the measurement, so two measured headphones compare fairly.
-	// A target curve is already smooth, so it hardly changes.
 	const goal: Goal = { mode: 'match', target: withDomain(inputs.target, inputs.goalDf ? 'raw' : 'compensated'), tolerance: FIT_TOLERANCE };
 	return {
 		request: {
@@ -86,6 +84,8 @@ export function buildRequest(inputs: Inputs): { request: SolveRequest } | { miss
 			profile: inputs.profile,
 			options: {
 				seed: inputs.seed,
+				// Each curve comes smoothed or not by its own Approximate switch, so the core adds none.
+				smoothing: { kind: 'none' },
 				fit_range: [inputs.fitMinHz, inputs.fitMaxHz],
 				volume: inputs.volume,
 				fit_limits: inputs.fitLimits,

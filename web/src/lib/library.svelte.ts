@@ -6,8 +6,7 @@
 import { isEarId } from './ears';
 import { colorsByStart } from './curveColors';
 import { applySmoothing, blankedOutside, DISPLAY_GRID, fillGaps, levelOf, onDisplayGrid, PSYCHOACOUSTIC, resample, shift, subtract, type Smoothing } from './curveMath';
-import { EAR_SHIFT_SD_STEPS, EDGE_FIT_STEPS } from './earShiftTable';
-import { averagedOverShifts } from './earShifts';
+import { asHeard } from './asHeard';
 import type { CurveAnswers } from './curveAnswers';
 import { evaluate, ExpressionError, parse, references } from './expression';
 import { frozen } from './freeze';
@@ -290,7 +289,7 @@ export class Library {
 	 *  `adjusted`, what the data knows about it. */
 	private compensatedOf(item: LineItem, adjusted: boolean, raw = this.raw): number[] {
 		const earKind = adjusted && this.averagesEars(item) ? this.earKind() : null;
-		const adjust = (values: number[]) => (earKind ? averagedOverShifts(values, EAR_SHIFT_SD_STEPS[earKind], EDGE_FIT_STEPS) : values);
+		const adjust = (values: number[]) => (earKind ? asHeard(values, earKind) : values);
 		if (item.kind !== 'curve') return adjust(fillGaps(this.drawn.get(item.id)?.values ?? NO_VALUES));
 		const df = this.dfOnGrid(item, raw);
 		let values = adjust(df ? subtract(onDisplayGrid(item.source.curve), df) : onDisplayGrid(item.source.curve));
