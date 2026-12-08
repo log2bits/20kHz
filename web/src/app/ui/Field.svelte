@@ -1,12 +1,13 @@
 <script lang="ts">
-	// One setting in a panel or popover: its name on the left and its control on the right.
+	// One setting in a panel or popover: its name on the left and its control on the right. An
+	// (i) after the name can say more about it.
 	import type { Snippet } from 'svelte';
 
-	let { label, title, children }: { label: string; title?: string; children: Snippet } = $props();
+	let { label, title, info, children }: { label: string; title?: string; info?: Snippet; children: Snippet } = $props();
 </script>
 
 <div class="field" {title}>
-	<span class="label">{label}</span>
+	<span class="name"><span class="label">{label}</span>{#if info}{@render info()}{/if}</span>
 	<div class="control">{@render children()}</div>
 </div>
 
@@ -17,6 +18,12 @@
 		align-items: center;
 		column-gap: 10px;
 		min-height: 32px;
+	}
+	.name {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		min-width: 0;
 	}
 	.label {
 		color: var(--text-quiet);

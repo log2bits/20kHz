@@ -4,6 +4,7 @@
 	// span the fit runs over. A software preset fills most of it in.
 	import Select from '../ui/Select.svelte';
 	import Switch from '../ui/Switch.svelte';
+	import InfoButton from '../ui/InfoButton.svelte';
 	import Field from '../ui/Field.svelte';
 	import Icon from '../ui/Icon.svelte';
 	import NumberInput from '../ui/NumberInput.svelte';
@@ -36,11 +37,7 @@
 	const slots = $derived(setup.slots);
 	const allSame = $derived(slots.every((slot) => sameSlot(slot, slots[0])));
 	const fitLimits = $derived(studio.inputs.fitLimits);
-	const volumeHint = $derived.by(() => {
-		if (!profile) return '';
-		if (profile.volume === studio.inputs.volume) return 'The software handles the volume itself.';
-		return VOLUME_HINTS[studio.inputs.volume][profile.preamp ? 'preamp' : 'none'];
-	});
+	const volumeNow = $derived(profile ? VOLUME_HINTS[studio.inputs.volume][profile.preamp ? 'preamp' : 'none'] : '');
 
 	/** The shared range, or the span of them all when the filters differ. */
 	function rangeOf(field: RangeField): ValueRange {
@@ -157,11 +154,27 @@
 			</Field>
 
 			<h4>Volume</h4>
-			<Field label="Volume" title="What the EQ does to overall loudness">
+			<Field label="Volume">
+				{#snippet info()}
+					<InfoButton title="Volume">
+						<p>EQ boosts make some sounds louder, and past 0 dB they clip and distort. This picks how the EQ deals with that.</p>
+						<p><b>Keep the volume the same</b> makes the EQ about as loud overall as without it, so turning it on and off is a fair comparison.</p>
+						<p><b>Avoid clipping</b> turns the whole EQ down until its highest point is at 0 dB, so nothing can clip. It plays a bit quieter.</p>
+						<p><b>Do nothing</b> leaves the level alone, so boosts can clip.</p>
+						<p>Right now: {volumeNow}</p>
+					</InfoButton>
+				{/snippet}
 				<Select ariaLabel="Volume" value={studio.inputs.volume} choices={Object.entries(VOLUME_LABELS).map(([value, label]) => ({ value, label }))} onchange={(volume) => studio.update({ volume: volume as AppVolume })} />
 			</Field>
-			<Field label="Preamp" title="Whether the software has its own gain setting to turn the whole EQ down">
-				<Switch label="The software has a preamp" checked={profile.preamp} onchange={(preamp) => setup.editDevice({ preamp })}>The software has one</Switch>
+			<Field label="Preamp">
+				{#snippet info()}
+					<InfoButton title="Preamp">
+						<p>A preamp is one gain setting in the EQ software that turns the whole EQ up or down. It's how the EQ keeps the volume where the Volume setting says.</p>
+						<p>Turn this on if your software has one. The result then shows what to set it to, and exports include it.</p>
+						<p>Turn it off if it doesn't. The filters alone then have to meet the Volume setting, so they cut more and boost less.</p>
+					</InfoButton>
+				{/snippet}
+				<span class="end"><Switch label="The software has a preamp" checked={profile.preamp} onchange={(preamp) => setup.editDevice({ preamp })} /></span>
 			</Field>
 			<Field label="Most boost" title="The highest the whole EQ may go. Empty is no limit.">
 				<NumberInput label="Most boost" unit="dB" placeholder="any" value={profile.max_boost ?? null} onchange={(text) => setup.editDevice({ max_boost: numberOrNull(text) ?? undefined })} />
@@ -169,7 +182,6 @@
 			<Field label="Sample rate" title="The rate the software runs its filters at, which changes how they behave near 20 kHz">
 				<NumberInput label="Sample rate" unit="Hz" value={profile.sample_rate} onchange={setSampleRate} />
 			</Field>
-			{#if volumeHint}<p class="note">{volumeHint}</p>{/if}
 
 			<h4>Fit</h4>
 			<Field label="Fit from" title="The EQ only tries to match the target between these frequencies">
@@ -200,6 +212,10 @@
 	}
 	h4:first-of-type {
 		margin-top: 0;
+	}
+	.end {
+		display: flex;
+		justify-content: flex-end;
 	}
 	.three {
 		display: grid;
