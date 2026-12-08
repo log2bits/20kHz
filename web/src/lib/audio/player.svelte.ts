@@ -42,6 +42,15 @@ const TONE_LEVEL = 0.25;
 const OFF_KEY = 'off';
 
 const SPECTRUM_STORAGE_KEY = '20khz-spectrum-shown';
+const LOSSLESS_STORAGE_KEY = '20khz-lossless';
+
+function storedLossless(): boolean {
+	try {
+		return localStorage.getItem(LOSSLESS_STORAGE_KEY) === 'true';
+	} catch {
+		return false;
+	}
+}
 
 function storedSpectrumShown(): boolean {
 	try {
@@ -97,12 +106,14 @@ export class Player {
 	private eqKey = OFF_KEY;
 	private sourceNode: AudioScheduledSourceNode | null = null;
 	private samples = new Map<SampleId, AudioBuffer>();
-	/** The playing test track's length in seconds, or 0 before it loads. */
-	trackLength = $state(0);
 	/** Which test tracks are uploaded, by id. */
-	trackFiles = $state<TrackFiles>({});
-	/** The uploaded tracks, in the list's order. */
-	readonly tracks = $derived(TRACKS.filter((track) => this.trackFiles[track.id]));
+	trackFiles = $state<Record<string, TrackFiles>>({});
+	/** The uploaded tracks, in the list's order, with their files. */
+	readonly tracks = $derived(TRACKS.flatMap((track) => (this.trackFiles[track.id] ? [{ ...track, ...this.trackFiles[track.id] }] : [])));
+	/** The test track playing, or null for any other sound. */
+	readonly track = $derived(this.source.kind === 'track' ? (this.tracks.find((track) => this.source.kind === 'track' && track.id === this.source.id) ?? null) : null);
+	/** Tracks stream as FLAC rather than AAC. */
+	lossless = $state(storedLossless());
 	/** Streams test tracks. One for good, since an element can only feed one source node. */
 	private trackAudio: { element: HTMLAudioElement; node: MediaElementAudioSourceNode } | null = null;
 	/** Where in the sound play stopped, so it picks up from there. */
@@ -140,6 +151,23 @@ export class Player {
 		const length = this.bufferLength();
 		const seconds = this.offsetSeconds + this.ready.context.currentTime - this.startedAt;
 		return length ? seconds % length : seconds;
+	}
+
+	/** Switches tracks between FLAC and AAC, carrying on from the same spot. */
+	setLossless(on: boolean): void {
+		this.lossless = on;
+		try {
+			localStorage.setItem(LOSSLESS_STORAGE_KEY, String(on));
+		} catch {
+			// Private windows can refuse storage. The choice just won't stick.
+		}
+		if (this.source.kind !== 'track' || !this.trackAudio) return;
+		this.offsetSeconds = this.trackAudio.element.currentTime;
+		if (this.playing && this.ready) {
+			this.connectSource(this.ready).catch((error: unknown) => {
+				this.error = `Couldn't play: ${error instanceof Error ? error.message : String(error)}`;
+			});
+		}
 	}
 
 	async loadTracks(): Promise<void> {
@@ -376,8 +404,9 @@ export class Player {
 	}
 
 	private async playTrack(engine: Engine, id: string): Promise<void> {
-		const file = this.trackFiles[id];
-		if (!file) throw new Error("that track isn't uploaded");
+		const files = this.trackFiles[id];
+		if (!files) throw new Error("that track isn't uploaded");
+		const file = this.lossless ? files.lossless : files.lossy;
 		this.stopSource();
 		this.trackAudio ??= this.trackAudioFor(engine);
 		const { element } = this.trackAudio;
@@ -393,7 +422,6 @@ export class Player {
 		element.crossOrigin = 'anonymous';
 		element.preload = 'auto';
 		element.addEventListener('ended', () => this.playNextTrack());
-		element.addEventListener('durationchange', () => (this.trackLength = Number.isFinite(element.duration) ? element.duration : 0));
 		const node = engine.context.createMediaElementSource(element);
 		node.connect(engine.input);
 		return { element, node };

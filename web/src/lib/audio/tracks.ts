@@ -1,7 +1,7 @@
-// Full music tracks to test an EQ with. They aren't in the repo. Each is a file named by its id
-// in public/music in dev, or on the music server live, and scripts/index-music.mjs lists which
-// ones are there in tracks.json. Only listed tracks show in the player. They stream rather than
-// load whole, so a long track starts right away.
+// Full music tracks to test an EQ with. They aren't in the repo. tools/music/build.py turns each
+// source file into an AAC file, a lossless FLAC and a cover in public/music, and lists them in
+// tracks.json. The live site streams them from the music server. Only listed tracks show in the
+// player. They stream rather than load whole, so a long track starts right away.
 
 export interface Track {
 	id: string;
@@ -39,14 +39,19 @@ export const TRACKS: Track[] = [
 /** The live site sets VITE_MUSIC_URL to where the tracks are hosted. Dev serves them from public/music. */
 const MUSIC_URL = import.meta.env.VITE_MUSIC_URL || `${import.meta.env.BASE_URL}music/`;
 
-/** Each uploaded track's file, by id. */
-export type TrackFiles = Record<string, string>;
+/** An uploaded track's files, as tools/music/build.py lists them. */
+export interface TrackFiles {
+	seconds: number;
+	lossy: string;
+	lossless: string;
+	cover?: string;
+}
 
 /** Which tracks are uploaded. None when the list can't be fetched. */
-export async function loadTrackFiles(): Promise<TrackFiles> {
+export async function loadTrackFiles(): Promise<Record<string, TrackFiles>> {
 	try {
 		const response = await fetch(`${MUSIC_URL}tracks.json`, { cache: 'no-cache' });
-		return response.ok ? ((await response.json()) as TrackFiles) : {};
+		return response.ok ? ((await response.json()) as Record<string, TrackFiles>) : {};
 	} catch {
 		return {};
 	}

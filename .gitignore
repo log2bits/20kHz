@@ -27,3 +27,7 @@ __pycache__/
 
 # Test tracks for the player, hosted next to the database rather than in the repo
 /web/public/music
+
+# Music tool: the source files and its Python environment
+/tools/music/source
+/tools/music/.venv

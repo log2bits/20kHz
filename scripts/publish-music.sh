@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Uploads the test tracks and their tracks.json to where the live site streams them from. Run
-# scripts/index-music.mjs first. Like the database, it works with any rclone remote.
+# Uploads the test tracks, their covers and tracks.json to where the live site streams them from.
+# Run tools/music/build.py first. Like the database, it works with any rclone remote.
 #
 #   MUSIC_REMOTE=r2:20khz-db/music scripts/publish-music.sh
 #
@@ -19,7 +19,7 @@ if ! command -v rclone > /dev/null; then
   exit 1
 fi
 if [ ! -f "$source_dir/tracks.json" ]; then
-  echo "$source_dir/tracks.json is missing. Run node scripts/index-music.mjs first." >&2
+  echo "$source_dir/tracks.json is missing. Run tools/music/build.py first." >&2
   exit 1
 fi
 

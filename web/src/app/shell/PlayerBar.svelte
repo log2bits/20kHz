@@ -84,7 +84,7 @@
 		{:else if player.source.kind === 'file'}
 			{clock(now)} / {clock(fileLength)}
 		{:else if player.source.kind === 'track'}
-			{clock(now)} / {clock(player.trackLength)}
+			{clock(now)} / {clock(player.track?.seconds ?? 0)}
 		{/if}
 	</span>
 
