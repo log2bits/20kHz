@@ -468,7 +468,7 @@ export class Library {
 			id: `curve-${tag}`,
 			tag,
 		} as LibraryItem;
-		item.answers = fields.answers ?? { accountsForEars: false };
+		item.answers = fields.answers ?? { accountsForEars: true };
 		this.items.push(item);
 		if (this.needsDf(item)) this.settingsRequest = item.id;
 		this.sync();

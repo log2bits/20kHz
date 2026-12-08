@@ -278,7 +278,9 @@ export class Sources {
 			const link = entry.url ? { label: entry.source ?? entry.name, url: entry.url } : null;
 			// Raw draws it with no DF, but the DF stays for the other modes.
 			const df = entry.df ?? NO_COMPENSATION;
-			const fromEntry = { name: entry.name, catalogId: entry.id, df, link };
+			// A target is already what people should hear, so only measurements take the ear average.
+			const answers = { accountsForEars: entry.kind !== 'target' };
+			const fromEntry = { name: entry.name, catalogId: entry.id, df, link, answers };
 			if (entry.databaseTarget !== undefined) {
 				const { curves, df } = this.database.targetCurves(entry.databaseTarget);
 				const loaded = curves.map((curve) => credited({ curve, note: entry.source ?? '', warnings: [] }));
