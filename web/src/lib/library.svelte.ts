@@ -153,7 +153,7 @@ export class Library {
 	items = $state<LibraryItem[]>([]);
 	eq = $state<EqChoice>({ measurementId: null, targetId: null });
 	/** Whether Auto EQ fits the measurement and the target as most listeners hear them. */
-	approximate = $state(false);
+	approximate = $state(true);
 	/** What products measure like and how much one measurement says, per category, on the
 	 *  display grid. */
 	/** The curve drawn as 0 dB, with every other curve shown relative to it. */
