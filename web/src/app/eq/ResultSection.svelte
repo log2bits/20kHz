@@ -4,12 +4,12 @@
 	import Section from '../ui/Section.svelte';
 	import type { Snippet } from 'svelte';
 	import { decibelText } from '../../lib/numberText';
-	import { deviceMode, type DeviceMode } from '../../lib/deviceMode.svelte';
+	import { deviceMode } from '../../lib/deviceMode.svelte';
+	import { MODE_WORDS } from '../library/modeWords';
 	import { STAGE_LABELS, type Studio } from '../../lib/studio.svelte';
 
 	let { studio, actions }: { studio: Studio; actions?: Snippet } = $props();
 
-	const PICK_FIRST: Record<DeviceMode, string> = { headphones: 'Pick a headphone to see the EQ.', iem: 'Pick an in-ear to see the EQ.', raw: 'Pick a curve to see the EQ.' };
 
 	const report = $derived(studio.report);
 	const solving = $derived(studio.status === 'solving' || studio.status === 'dragging');
@@ -38,7 +38,7 @@
 			{/each}
 		</div>
 	{:else}
-		<p class="note">{studio.inputs.measurement ? studio.message : PICK_FIRST[deviceMode.current]}</p>
+		<p class="note">{studio.inputs.measurement ? studio.message : `${MODE_WORDS[deviceMode.current].pick} to see the EQ.`}</p>
 	{/if}
 	{#if actions}<div class="actions">{@render actions()}</div>{/if}
 </Section>

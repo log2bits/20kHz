@@ -3,6 +3,7 @@
 	// mids and treble sit against the preference bounds, and where it's from with the DF that
 	// comes off it. Download and remove show on the row under the pointer. Clicking a name opens
 	// its settings. Another mode's curves stay listed, faded, since they're still in the project.
+	import { deviceMode } from '../../lib/deviceMode.svelte';
 	import { percentileColor } from '../ui/percentileColor';
 	import Icon from '../ui/Icon.svelte';
 	import Swatch from '../ui/Swatch.svelte';
@@ -31,14 +32,17 @@
 
 	let fileInput = $state<HTMLInputElement | null>(null);
 
+	/** Scores rank headphones against what people prefer, which says nothing about speakers in a room. */
+	const scored = $derived(deviceMode.current !== 'speakers');
+
 	function percentileOf(item: LibraryItem): number | null {
-		if (item.kind === 'bounds' || library.needsDf(item)) return null;
+		if (!scored || item.kind === 'bounds' || library.needsDf(item)) return null;
 		const values = library.compensatedValuesOf(item);
 		return values ? sources.scores.ofCurve(values, library.likelyKindOf(item)) : null;
 	}
 
 	function levelsOf(item: LibraryItem): (number | null)[] {
-		const values = item.kind === 'bounds' || library.needsDf(item) ? null : library.compensatedValuesOf(item);
+		const values = !scored || item.kind === 'bounds' || library.needsDf(item) ? null : library.compensatedValuesOf(item);
 		return values ? sources.scores.levelsOf(values, library.likelyKindOf(item), TONE_RANGES.map(({ range }) => range)) : TONE_RANGES.map(() => null);
 	}
 

@@ -35,7 +35,7 @@
 			library,
 			[library.measurement, library.target].filter((item) => item !== undefined),
 			earShiftSmoothing.on && deviceMode.deviceKind ? library.earKind() : null,
-			deviceMode.current === 'raw',
+			deviceMode.drawsRaw,
 		),
 	);
 	/** Held while a handle is dragged, so the scale doesn't move under the pointer. */

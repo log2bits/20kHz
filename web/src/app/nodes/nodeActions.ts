@@ -1,5 +1,5 @@
 // What the palette's nodes do to the library, and taking a step back out. Each one changes the
-// curve the same way its settings in the DB would.
+// curve the same way its settings in the Library would.
 import { tagList } from '../../lib/expression';
 import { DEFAULT_SMOOTHING, NO_COMPENSATION, isLine, type Library, type LibraryItem } from '../../lib/library.svelte';
 import type { Sources } from '../../lib/sources.svelte';
@@ -49,7 +49,7 @@ export function removeStep(library: Library, item: LibraryItem, step: StepKind):
 	}
 }
 
-/** Adds an expression without opening the DB's popover for it, and returns it. */
+/** Adds an expression without opening the library's popover for it, and returns it. */
 function addQuietExpression(library: Library, expression: string, name: string): LibraryItem {
 	const item = library.addExpression(expression, name);
 	library.openId = null;

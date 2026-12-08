@@ -4,7 +4,7 @@
 import { nameMatch, search, WORD_START_MATCH, type CatalogEntry, type EntryKind } from '../../lib/catalog';
 import { BRAND_PERCENTILES } from '../../lib/brandPercentiles';
 import type { MeasurementDb, ProductSummary } from '../../lib/database.svelte';
-import type { DeviceMode } from '../../lib/deviceMode.svelte';
+import { DEVICE_KINDS, type DeviceMode } from '../../lib/deviceMode.svelte';
 import type { DeviceKind } from '../../lib/types';
 
 /** Products found per query. Brands the query names list all their products on top. */
@@ -36,11 +36,15 @@ const ENTRY_SECTIONS: { kind: EntrySection['kind']; label: string }[] = [
 
 /** The search's entries for a kind of headphone, without ear responses, which have no DF. Raw,
  *  with no kind, keeps only the static index's own. */
-export function entriesForKind(entries: CatalogEntry[], kind: DeviceKind | null): CatalogEntry[] {
+/** What a mode's search can find: a kind of headphone's own entries and the ones for any, room
+ *  targets for speakers, and everything else without a kind for raw. */
+export function entriesForKind(entries: CatalogEntry[], mode: DeviceMode): CatalogEntry[] {
+	const kind = DEVICE_KINDS[mode];
+	if (mode === 'speakers') return entries.filter((entry) => entry.roomTarget !== undefined);
 	return entries.filter((entry) =>
 		kind
-			? (entry.deviceKind ?? kind) === kind && entry.kind !== 'ear'
-			: entry.deviceKind === undefined && entry.databaseTarget === undefined && entry.kind !== 'compensation',
+			? (entry.deviceKind ?? kind) === kind && entry.kind !== 'ear' && entry.roomTarget === undefined
+			: entry.deviceKind === undefined && entry.databaseTarget === undefined && entry.kind !== 'compensation' && entry.roomTarget === undefined,
 	);
 }
 

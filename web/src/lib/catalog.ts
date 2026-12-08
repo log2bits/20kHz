@@ -61,6 +61,8 @@ export interface CatalogEntry {
   unknownDf?: boolean;
   /** How far to trust its DF, for a database target. */
   dfStatus?: DfStatus;
+  /** A room target made in the app, by its id in roomTargets. */
+  roomTarget?: string;
   /** Breaks ties in the results, like how many sites publish a target. */
   popularity?: number;
   /** Puts well-known targets first, in a hand-made order, lowest first. */

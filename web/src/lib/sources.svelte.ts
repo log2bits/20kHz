@@ -1,6 +1,7 @@
 // Where curves come from: the search's entries, the measurement database, and files. Each
 // adds to the library with its DF picked and its source credited.
 
+import { roomTargetCurve, roomTargetEntries } from './roomTargets';
 import { Averages } from './averages';
 import { Scores } from './scores.svelte';
 import { compensationEntries, databaseTargetEntries, type CatalogEntry } from './catalog';
@@ -71,6 +72,7 @@ export class Sources {
 	readonly searchEntries = $derived.by(() => [
 		...databaseTargetEntries(this.database.targets, (index) => this.database.dfId(index)),
 		...compensationEntries(this.setup.compensations),
+		...roomTargetEntries(),
 		...this.catalog,
 	]);
 	/** A group's ears, in the catalog's order. */
@@ -291,6 +293,8 @@ export class Sources {
 			} else if (entry.kind === 'bounds') {
 				const [upper, lower] = await Promise.all([fetchCurve([entry.upper!]), fetchCurve([entry.lower!])]);
 				add({ ...fromEntry, kind: 'bounds', upper: credited(upper), lower: credited(lower) });
+			} else if (entry.roomTarget !== undefined) {
+				add({ ...fromEntry, kind: 'curve', source: { ...roomTargetCurve(entry.roomTarget), warnings: [] } });
 			} else if (entry.kind === 'compensation') {
 				const compensation = this.setup.compensations.find((compensation) => compensation.id === entry.compensationId);
 				if (!compensation) throw new Error(`${entry.name} isn't in the DF list`);

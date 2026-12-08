@@ -19,12 +19,6 @@
 	import type { Preview } from './preview.svelte';
 	import type { Workspaces } from '../../lib/workspaces.svelte';
 
-	const PLACEHOLDERS = {
-		headphones: 'Search headphones, brands, targets',
-		iem: 'Search in-ears, brands, targets',
-		raw: 'Search targets, ear responses',
-	};
-	const MODE_NOUNS = { headphones: 'headphones', iem: 'in-ear' };
 
 	let { library, sources, preview, workspaces, query = $bindable('') }: { library: Library; sources: Sources; preview: Preview; workspaces: Workspaces; query?: string } = $props();
 	/** A query whose switch prompt was turned down, so it stays hidden for that query. */
@@ -35,7 +29,8 @@
 	const deviceKind = $derived(deviceMode.deviceKind);
 	const text = $derived(searchText(query).trim());
 	const browsing = $derived(text === '');
-	const entries = $derived(entriesForKind(sources.searchEntries, deviceKind));
+	const speakers = $derived(deviceMode.current === 'speakers');
+	const entries = $derived(entriesForKind(sources.searchEntries, deviceMode.current));
 	const groups = $derived(!ready || !deviceKind ? [] : browsing ? allBrands(database, deviceKind) : productGroups(database, text, deviceKind));
 	const sections = $derived(browsing ? [] : entrySections(entries, text));
 	const others = $derived(ready && !browsing ? otherMatches(database, text, deviceKind) : []);
@@ -57,7 +52,7 @@
 
 <aside class="dock" aria-label="Library">
 	<ModeSwitch onswitch={(mode) => workspaces.switchTo(mode)} />
-	<div class="search"><SearchField bind:query placeholder={PLACEHOLDERS[deviceMode.current]} /></div>
+	<div class="search"><SearchField bind:query placeholder={MODE_WORDS[deviceMode.current].search} /></div>
 	<div class="results" role="list" onpointerleave={() => preview.clear()}>
 		{#if builtGroups.items.length > 0}
 			<div class="columns" aria-hidden="true">
@@ -75,14 +70,20 @@
 			<BrandGroupView {group} {browsing} deviceKind={deviceKind!} {database} {library} {sources} {preview} />
 		{/each}
 		<!-- Under every brand once they're all built, so they don't slide down as brands come in. -->
-		{#if browsing && builtGroups.items.length === groups.length}
+		{#if browsing && speakers}
+			<h3 class="section-title">Room targets</h3>
+			{#each entries as entry (entry.id)}
+				<EntryRow {entry} {library} {sources} />
+			{/each}
+			<p class="note">Speakers draws your mic measurements as they came. Drop one on the graph, from REW or any app that saves frequency and dB, then EQ it toward a room target.</p>
+		{:else if browsing && builtGroups.items.length === groups.length}
 			{#each earGroupsFor(deviceKind) as group (group.id)}
 				<EarGroup {library} {sources} {preview} {group} />
 			{/each}
 		{/if}
-		{#if alsoFound && alsoFound.mode !== 'raw'}
+		{#if alsoFound}
 			<button class="also text-button" onclick={() => workspaces.switchTo(alsoFound.mode)}>
-				Also {alsoFound.count} {MODE_NOUNS[alsoFound.mode]} matches. Switch to {MODE_NOUNS[alsoFound.mode]}
+				Also {alsoFound.count} {MODE_WORDS[alsoFound.mode].noun} matches. Switch to {MODE_WORDS[alsoFound.mode].noun}
 			</button>
 		{/if}
 		{#each sections as section (section.kind)}
@@ -94,7 +95,7 @@
 		{#if nothing}
 			<p class="note">Nothing matches "{query.trim()}".</p>
 		{/if}
-		{#if browsing && !deviceKind}
+		{#if browsing && !deviceKind && !speakers}
 			<p class="note">Raw shows every curve as it came, with no DF taken off. Drop a file on the graph for speakers and the like, or search for a target.</p>
 		{/if}
 	</div>

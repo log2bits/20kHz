@@ -1,5 +1,5 @@
 <script lang="ts">
-	// The DB workspace's graph: every curve on the graph, a search preview over them, and a
+	// The Library workspace's graph: every curve on the graph, a search preview over them, and a
 	// key on the plot whose names open each curve's settings, as the table's names do.
 	import type { Player } from '../../lib/audio/player.svelte';
 	import Graph, { type KeyRow } from './Graph.svelte';
@@ -48,7 +48,7 @@
 			library,
 			library.items.filter((item) => library.shownAs(item) !== 'hidden'),
 			earShiftSmoothing.on ? deviceMode.deviceKind : null,
-			deviceMode.current === 'raw',
+			deviceMode.drawsRaw,
 		),
 	);
 

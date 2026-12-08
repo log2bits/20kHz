@@ -1,4 +1,4 @@
-// What the DB graph draws: every curve on the graph as drawn, against the flat reference
+// What the Library graph draws: every curve on the graph as drawn, against the flat reference
 // if one is picked, with a search preview on top and the rest dimmed or hidden under it.
 
 import type { Band, Series } from './Graph.svelte';

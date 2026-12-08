@@ -1,5 +1,5 @@
 <script lang="ts">
-	// The list of nodes to add, by group, on the left where the DB keeps the library.
+	// The list of nodes to add, by group, on the left where the Library keeps its search.
 	import ModeSwitch from '../library/ModeSwitch.svelte';
 	import { NODE_GROUP_COLORS } from './nodeKinds';
 	import type { PaletteGroup } from './paletteEntries';

@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Shown when a query finds nothing for the current mode but finds products of another kind.
 	import Prompt from '../ui/Prompt.svelte';
-	import { deviceMode, type DeviceMode } from '../../lib/deviceMode.svelte';
+	import { DEVICE_MODE_CHOICES, deviceMode, type DeviceMode } from '../../lib/deviceMode.svelte';
 	import { MODE_WORDS } from './modeWords';
 	import { PRODUCT_LIMIT, type OtherMatch } from './results';
 
@@ -12,7 +12,7 @@
 </script>
 
 <Prompt icon={words.icon} heading="Looking for {words.noun}?">
-	{deviceMode.current === 'raw' ? "Raw doesn't search the database" : `No ${current.noun} match "${query}"`}, but {found}
+	{deviceMode.drawsRaw ? `${DEVICE_MODE_CHOICES.find((choice) => choice.value === deviceMode.current)?.label} doesn't search the database` : `No ${current.noun} match "${query}"`}, but {found}
 	{match.count === 1 ? 'does' : 'do'}. Switching changes the targets, DF curves and preference bounds too.
 	{#snippet actions()}
 		<button class="main-button" onclick={() => onswitch(match.mode)}>Switch to {words.noun}</button>

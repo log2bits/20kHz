@@ -8,7 +8,8 @@
 	import NumberInput from '../ui/NumberInput.svelte';
 	import ApproximateSwitch from './ApproximateSwitch.svelte';
 	import { NOTHING, type GoalChoices } from './goalChoices.svelte';
-	import { deviceMode, type DeviceMode } from '../../lib/deviceMode.svelte';
+	import { deviceMode } from '../../lib/deviceMode.svelte';
+	import { MODE_WORDS } from '../library/modeWords';
 	import type { Library } from '../../lib/library.svelte';
 	import type { PresetEditor } from '../../lib/presetEditor.svelte';
 	import type { Preset } from '../../lib/presets.svelte';
@@ -24,13 +25,11 @@
 		onblind,
 	}: { library: Library; goals: GoalChoices; editor: PresetEditor; workspaces: Workspaces; onopendb: () => void; onimport: (anchor: HTMLElement) => void; onblind: () => void } = $props();
 
-	const QUESTION: Record<DeviceMode, string> = { headphones: 'Which headphone?', iem: 'Which in-ear?', raw: 'Which curve?' };
-	const PICK: Record<DeviceMode, string> = { headphones: 'Pick a headphone', iem: 'Pick an in-ear', raw: 'Pick a curve' };
-	const ADD: Record<DeviceMode, string> = { headphones: 'Add a headphone from the DB', iem: 'Add an in-ear from the DB', raw: 'Add a curve from the DB' };
 	const ORIGIN_WORDS: Record<Preset['origin'], string> = { auto: 'Auto EQ', hand: 'By hand', import: 'Imported' };
 	/** Keys 1 to 9 play the presets, so only that many get numbers. */
 	const NUMBERED = 9;
 
+	const words = $derived(MODE_WORDS[deviceMode.current]);
 	let renamingId = $state<string | null>(null);
 	let importButton = $state<HTMLButtonElement | null>(null);
 
@@ -42,11 +41,11 @@
 
 <aside class="preset-column" aria-label="Presets">
 	<ModeSwitch onswitch={(mode) => workspaces.switchTo(mode)} />
-	<Section title={QUESTION[deviceMode.current]}>
+	<Section title={words.question}>
 		{#if goals.lines.length === 0}
-			<button class="add" onclick={onopendb}><Icon name="plus" size={13} />{ADD[deviceMode.current]}</button>
+			<button class="add" onclick={onopendb}><Icon name="plus" size={13} />{words.add}</button>
 		{:else}
-			<Select ariaLabel="The curve to EQ" value={library.eq.measurementId ?? NOTHING} choices={[{ value: NOTHING, label: PICK[deviceMode.current], disabled: true }, ...goals.measurementChoices]} onchange={(id) => void goals.pickMeasurement(id)} />
+			<Select ariaLabel="The curve to EQ" value={library.eq.measurementId ?? NOTHING} choices={[{ value: NOTHING, label: words.pick, disabled: true }, ...goals.measurementChoices]} onchange={(id) => void goals.pickMeasurement(id)} />
 		{/if}
 		<ApproximateSwitch {library} curve={library.measurement} />
 	</Section>

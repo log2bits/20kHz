@@ -1,4 +1,4 @@
-// The "Add node" list. A step goes on the picked curve's chain. Sources come from the DB's
+// The "Add node" list. A step goes on the picked curve's chain. Sources come from the Library's
 // search or a file, and the math nodes are expressions on the curves.
 import { deviceMode } from '../../lib/deviceMode.svelte';
 import { isLine, type Library, type LibraryItem } from '../../lib/library.svelte';
@@ -39,7 +39,7 @@ const DESKTOP_ONLY = 'Needs the desktop app, which comes later';
 
 export function paletteGroups(context: PaletteContext): PaletteGroup[] {
 	const { library, item } = context;
-	const raw = deviceMode.current === 'raw';
+	const raw = deviceMode.drawsRaw;
 
 	const step = (label: string, kind: StepKind, help: string, allowed = true): PaletteEntry => ({
 		label,
@@ -62,9 +62,9 @@ export function paletteGroups(context: PaletteContext): PaletteGroup[] {
 			group: 'source',
 			label: 'Sources',
 			entries: [
-				{ label: 'Database measurement', title: "Opens the DB's search, where anything you add shows up here too", disabled: false, run: context.openCurves },
+				{ label: 'Database measurement', title: "Opens the library's search, where anything you add shows up here too", disabled: false, run: context.openCurves },
 				{ label: 'File', title: 'A measurement or target from a file', disabled: false, run: context.pickFile },
-				{ label: 'Target', title: "Opens the DB's search, where targets are listed with the rest", disabled: false, run: context.openCurves },
+				{ label: 'Target', title: "Opens the library's search, where targets are listed with the rest", disabled: false, run: context.openCurves },
 			],
 		},
 		{

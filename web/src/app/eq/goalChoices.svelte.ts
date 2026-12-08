@@ -32,7 +32,7 @@ export class GoalChoices {
 	constructor(library: Library, sources: Sources) {
 		this.library = library;
 		this.sources = sources;
-		const modeEntries = $derived(entriesForKind(sources.searchEntries, deviceMode.deviceKind));
+		const modeEntries = $derived(entriesForKind(sources.searchEntries, deviceMode.current));
 		this.targetIds = $derived(new Set(modeEntries.filter((entry) => entry.kind === 'target').map((entry) => entry.id)));
 		this.catalogTargets = $derived(modeEntries.filter((entry) => entry.kind === 'target' && !library.isAdded(entry.id)));
 		this.preferenceMiddle = $derived(modeEntries.find((entry) => entry.boundsMiddle));

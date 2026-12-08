@@ -6,25 +6,22 @@
 import type { ProductCategory } from './database.svelte';
 import type { DeviceKind } from './types';
 
-export type DeviceMode = 'iem' | 'headphones' | 'raw';
+export type DeviceMode = 'iem' | 'headphones' | 'speakers' | 'raw';
 
 export const DEVICE_MODE_CHOICES: { value: DeviceMode; label: string; title: string }[] = [
 	{ value: 'iem', label: 'In-ear', title: 'In-ear monitors (IEMs) and earbuds, with the measurement database' },
 	{ value: 'headphones', label: 'Headphones', title: 'Over-ear and on-ear headphones, with the measurement database' },
-	{ value: 'raw', label: 'Raw', title: 'Every curve, drawn as it came with no DF taken off. Speakers and other files of your own go here too.' },
+	{ value: 'speakers', label: 'Speakers', title: 'Speakers in a room, from your own mic measurements, with room targets' },
+	{ value: 'raw', label: 'Raw', title: 'Every curve, drawn as it came with no DF taken off' },
 ];
 
-const DEVICE_KINDS: Record<DeviceMode, DeviceKind | null> = { iem: 'iem', headphones: 'over_ear', raw: null };
+export const DEVICE_KINDS: Record<DeviceMode, DeviceKind | null> = { iem: 'iem', headphones: 'over_ear', speakers: null, raw: null };
 const STORAGE_KEY = '20khz-device-mode';
 const DEFAULT_MODE: DeviceMode = 'iem';
-
-/** What Raw was called before. */
-const OLD_RAW_NAME = 'speakers';
 
 function stored(): DeviceMode {
 	try {
 		const saved = localStorage.getItem(STORAGE_KEY);
-		if (saved === OLD_RAW_NAME) return 'raw';
 		return DEVICE_MODE_CHOICES.some((choice) => choice.value === saved) ? (saved as DeviceMode) : DEFAULT_MODE;
 	} catch {
 		return DEFAULT_MODE;
@@ -34,13 +31,18 @@ function stored(): DeviceMode {
 class DeviceModeChoice {
 	current = $state<DeviceMode>(stored());
 
-	/** The kind of headphone the database is searched for. Null for raw. */
+	/** The kind of headphone the database is searched for. Null for speakers and raw. */
 	get deviceKind(): DeviceKind | null {
 		return DEVICE_KINDS[this.current];
 	}
 
+	/** Speakers and raw draw every curve as it came, with no DF taken off and no ears. */
+	get drawsRaw(): boolean {
+		return this.deviceKind === null;
+	}
+
 	get category(): ProductCategory | null {
-		return this.current === 'raw' ? null : this.current;
+		return this.current === 'iem' || this.current === 'headphones' ? this.current : null;
 	}
 
 	set(mode: DeviceMode): void {

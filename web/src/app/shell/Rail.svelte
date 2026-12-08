@@ -10,7 +10,7 @@
 	import type { IconName } from '../ui/icons';
 
 	const WORKSPACES: { value: Workspace; label: string; icon: IconName }[] = [
-		{ value: 'curves', label: 'DB', icon: 'compare' },
+		{ value: 'curves', label: 'Library', icon: 'compare' },
 		{ value: 'eq', label: 'EQ', icon: 'sliders' },
 		{ value: 'nodes', label: 'Nodes', icon: 'nodes' },
 	];

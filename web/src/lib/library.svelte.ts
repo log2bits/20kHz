@@ -347,7 +347,7 @@ export class Library {
 
 	/** Raw draws every curve as it came, with no DF taken off. */
 	private get raw(): boolean {
-		return deviceMode.current === 'raw';
+		return deviceMode.drawsRaw;
 	}
 
 	/** Whether the mode shown takes this item. Raw takes everything, and an expression mixes

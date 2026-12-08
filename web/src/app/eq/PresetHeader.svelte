@@ -24,8 +24,8 @@
 	const menuItems = $derived<MenuItem[]>([
 		{ label: 'Duplicate', title: 'A copy to change without losing this one', disabled: !preset, run: () => preset && editor.duplicate(preset.id) },
 		{ label: 'Delete', title: 'Remove this preset from this browser', disabled: !preset, run: () => preset && editor.remove(preset.id) },
-		{ label: 'Add result as a curve', title: 'Add the curve with this EQ on to the DB', disabled: !canAddCurve, run: () => library.addFromEq('after') },
-		{ label: 'Add EQ curve', title: "Add the EQ's own curve to the DB", disabled: !canAddCurve, run: () => library.addFromEq('eq') },
+		{ label: 'Add result as a curve', title: 'Add the curve with this EQ on to the library', disabled: !canAddCurve, run: () => library.addFromEq('after') },
+		{ label: 'Add EQ curve', title: "Add the EQ's own curve to the library", disabled: !canAddCurve, run: () => library.addFromEq('eq') },
 	]);
 	const recipe = $derived(preset?.recipe?.target ? `Fit to ${preset.recipe.target}` : null);
 </script>

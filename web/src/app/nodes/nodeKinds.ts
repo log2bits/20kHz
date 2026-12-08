@@ -20,7 +20,7 @@ export const NODE_KINDS: Record<NodeKind, { label: string; group: NodeGroup; hel
 	adjust: { label: 'Adjust', group: 'shape', help: "Bass, tilt, treble and ear gain on top, the same filters as squig.link's target adjustments." },
 	smooth: { label: 'Smooth', group: 'shape', help: 'Smooths the curve over a fraction of an octave, so narrow peaks from the rig matter less.' },
 	level: { label: 'Level', group: 'shape', help: 'Shifts the curve so pink noise through it sounds as loud as through the others.' },
-	graph: { label: 'Graph', group: 'out', help: "Every curve's chain ends here, on the graph in the DB." },
+	graph: { label: 'Graph', group: 'out', help: "Every curve's chain ends here, on the graph in the Library." },
 	autoEq: { label: 'Auto EQ', group: 'out', help: 'Fits filters so one curve lands on another, within what the EQ software allows.' },
 	export: { label: 'Export', group: 'out', help: 'The EQ as a preset for the software it was made for.' },
 	systemOutput: { label: 'System output', group: 'out', help: 'Plays everything on this computer with the EQ on. That needs the desktop app, which comes later.' },

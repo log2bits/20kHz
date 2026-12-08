@@ -111,7 +111,7 @@
 	<Switch label="Others relative to this" checked={library.flatId === item.id} onchange={() => library.toggleFlat(item.id)}>Others relative to this</Switch>
 </div>
 
-{#if item.kind === 'curve' && deviceMode.current !== 'raw'}
+{#if item.kind === 'curve' && !deviceMode.drawsRaw}
 	<div class="advanced">
 		<div class="field with-info">
 			<span class="label">DF</span>

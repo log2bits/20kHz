@@ -1,5 +1,5 @@
 <script lang="ts">
-	// A small copy of the DB's graph in the canvas corner, so a change to a node shows up
+	// A small copy of the Library's graph in the canvas corner, so a change to a node shows up
 	// without leaving Nodes.
 	import { DISPLAY_GRID } from '../../lib/curveMath';
 	import { FREQUENCY_RANGE } from '../../lib/plot';

@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Turns ear-shift smoothing on and off for every graph, the DB and EQ ones alike. Raw has no
+	// Turns ear-shift smoothing on and off for every graph, the Library and EQ ones alike. Raw has no
 	// kind of ear, so it isn't offered there.
 	import Switch from '../ui/Switch.svelte';
 	import InfoButton from '../ui/InfoButton.svelte';

@@ -65,7 +65,7 @@
 <aside class="inspector" aria-label="Inspector">
 	{#if !node || !kind}
 		<Section title="Inspector">
-			<p class="note">Pick a node to see its settings. Everything here is the same project as the DB and EQ, drawn as a graph.</p>
+			<p class="note">Pick a node to see its settings. Everything here is the same project as the Library and EQ, drawn as a graph.</p>
 			<p class="note">{nodeCount} {nodeCount === 1 ? 'node' : 'nodes'}, {shownCount} {shownCount === 1 ? 'curve' : 'curves'} on the graph</p>
 		</Section>
 	{:else}
