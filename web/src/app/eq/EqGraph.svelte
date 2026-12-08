@@ -14,19 +14,22 @@
 	import type { Library } from '../../lib/library.svelte';
 	import type { Studio } from '../../lib/studio.svelte';
 	import type { Player } from '../../lib/audio/player.svelte';
+	import type { PresetEditor } from '../../lib/presetEditor.svelte';
 	import { Tween } from 'svelte/motion';
 	import { cubicOut } from 'svelte/easing';
 
 	const RANGE_EASE_MS = 300;
 
-	let { library, studio, player, shown = $bindable() }: { library: Library; studio: Studio; player: Player; shown: ShownLines } = $props();
+	let { library, studio, player, editor, shown = $bindable() }: { library: Library; studio: Studio; player: Player; editor: PresetEditor; shown: ShownLines } = $props();
 
 	/** The ears are the EQ'd headphone's, as for what the EQ fits. */
 	const hear = $derived.by((): Hearing => {
 		const kind = library.earKind();
 		return earShiftSmoothing.on && deviceMode.deviceKind && kind ? (values) => earShiftSmoothed(values, kind) : (values) => values;
 	});
-	const lines = $derived(eqLines(library, studio, shown, hear));
+	/** The headphone's other presets, drawn faintly behind the one picked. */
+	const others = $derived(editor.list.filter((preset) => preset.id !== editor.presets.selectedId && preset.device !== null));
+	const lines = $derived(eqLines(library, studio, shown, hear, others));
 	const notes = $derived(
 		drawingNotes(
 			library,
@@ -92,7 +95,7 @@
 		bind:plotElement={plot}
 	/>
 	{#if !library.measurement}
-		<p class="empty">Pick what to make sound like what on the left.</p>
+		<p class="empty">Pick a headphone on the left.</p>
 	{/if}
 </div>
 

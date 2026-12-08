@@ -4,6 +4,7 @@
 	import GraphPreview from './GraphPreview.svelte';
 	import NodeCanvas from './NodeCanvas.svelte';
 	import NodeInspector from './NodeInspector.svelte';
+	import type { GoalChoices } from '../eq/goalChoices.svelte';
 	import NodePalette from './NodePalette.svelte';
 	import { removeStep } from './nodeActions';
 	import { paletteGroups } from './paletteEntries';
@@ -22,10 +23,11 @@
 		sources,
 		studio,
 		setup,
+		goals,
 		view,
 		onworkspace,
 		workspaces,
-	}: { library: Library; sources: Sources; studio: Studio; setup: Setup; workspaces: Workspaces; view: NodeView; onworkspace: (workspace: 'curves' | 'eq') => void } = $props();
+	}: { library: Library; sources: Sources; studio: Studio; setup: Setup; goals: GoalChoices; workspaces: Workspaces; view: NodeView; onworkspace: (workspace: 'curves' | 'eq') => void } = $props();
 
 	let fileInput = $state<HTMLInputElement | null>(null);
 
@@ -99,7 +101,7 @@
 		{/if}
 	</div>
 </main>
-<NodeInspector node={picked} {library} {sources} {studio} {setup} compensations={setup.compensations} nodeCount={graph.nodes.length} onstepremoved={stepRemoved} onopeneq={() => onworkspace('eq')} onopendb={() => onworkspace('curves')} />
+<NodeInspector node={picked} {library} {sources} {studio} {setup} {goals} compensations={setup.compensations} nodeCount={graph.nodes.length} onstepremoved={stepRemoved} onopeneq={() => onworkspace('eq')} onopendb={() => onworkspace('curves')} />
 <input bind:this={fileInput} type="file" multiple hidden onchange={(event) => sources.addFiles(event.currentTarget.files ?? [])} />
 
 <style>

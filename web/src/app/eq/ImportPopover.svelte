@@ -1,10 +1,10 @@
 <script lang="ts">
-	// Loads a preset someone already has as the EQ, every filter pinned where the preset has it.
+	// Makes a new preset from one someone already has, every filter pinned where it's set.
 	import Icon from '../ui/Icon.svelte';
 	import Popover from '../ui/Popover.svelte';
-	import type { Studio } from '../../lib/studio.svelte';
+	import type { PresetEditor } from '../../lib/presetEditor.svelte';
 
-	let { studio, anchor, open = $bindable(false) }: { studio: Studio; anchor: HTMLElement | null; open?: boolean } = $props();
+	let { editor, anchor, open = $bindable(false) }: { editor: PresetEditor; anchor: HTMLElement | null; open?: boolean } = $props();
 
 	const PLACEHOLDER = 'Preamp: -6.2 dB\nFilter 1: ON PK Fc 105 Hz Gain -3.1 dB Q 0.70';
 	const PASTED_NAME = 'the pasted preset';
@@ -17,7 +17,7 @@
 
 	function load(name: string, presetText: string) {
 		try {
-			warnings = studio.importPreset(presetText);
+			warnings = editor.importText(presetText, name === PASTED_NAME ? undefined : name.replace(/\.[^.]+$/, ''));
 			error = '';
 			loadedName = name;
 			text = '';

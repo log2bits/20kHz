@@ -1,7 +1,7 @@
 <script lang="ts">
-	// The filters in use, one compact row each, in the EQ panel under the result. Numbers are
-	// typed in place, and clicking a row picks its handle on the graph. Every filter, with its
-	// type, knockout and its own limits, is in the details popup.
+	// The filters in use as a strip under the graph, one column each, the way a hardware EQ
+	// lays out its bands. Numbers are typed in place, and clicking a column picks its handle on
+	// the graph. Every filter, with its type, knockout and its own limits, is in the details popup.
 	import Section from '../ui/Section.svelte';
 	import FilterTypeIcon from '../ui/FilterTypeIcon.svelte';
 	import Icon from '../ui/Icon.svelte';
@@ -11,6 +11,7 @@
 	import type { Setup } from '../../lib/setup.svelte';
 	import { isIdle, type Studio } from '../../lib/studio.svelte';
 	import { PIN_TITLES } from './pinTitles';
+	import type { Filter } from '../../lib/types';
 
 	let { studio, setup }: { studio: Studio; setup: Setup } = $props();
 
@@ -19,6 +20,12 @@
 	const rows = $derived(slots.map((_, slot) => slot).filter((slot) => filters[slot] && !studio.isSpare(slot, filters[slot])));
 	const inUse = $derived(filters.filter((filter) => !isIdle(filter)).length);
 	const cutsOnlyNote = $derived(studio.cutsOnly ? 'No preamp, and the volume avoids clipping, so gains stay at 0 dB or below.' : undefined);
+
+	const KNOBS = [
+		{ key: 'frequency', label: 'Freq', unit: 'Hz', text: (filter: Filter) => frequencyText(filter.frequency) },
+		{ key: 'gain', label: 'Gain', unit: 'dB', text: (filter: Filter) => gainText(filter.gain) },
+		{ key: 'q', label: 'Q', unit: '', text: (filter: Filter) => qText(filter.q) },
+	] as const;
 
 	let detailsButton = $state<HTMLButtonElement | null>(null);
 	let showDetails = $state(false);
@@ -37,28 +44,26 @@
 	{:else if rows.length === 0}
 		<p class="note">{slots.length === 0 ? 'No filters yet. Add one, or set how many the software has.' : 'No filters in use yet.'}</p>
 	{:else}
-		<div class="table" role="table" aria-label="Filters">
-			<div class="row heading" role="row">
-				<span role="columnheader">#</span>
-				<span role="columnheader"><span class="hidden">Type</span></span>
-				<span role="columnheader" class="end">Freq</span>
-				<span role="columnheader" class="end" title={cutsOnlyNote}>Gain</span>
-				<span role="columnheader" class="end">Q</span>
-				<span></span>
-			</div>
+		<div class="strip" role="table" aria-label="Filters" style:--filters={rows.length}>
+			<span class="label" role="rowheader"></span>
 			{#each rows as slot (slot)}
-				{@const filter = filters[slot]}
 				{@const pinned = studio.isLocked(slot)}
-				<div class="row" class:picked={studio.selectedSlot === slot} role="row" tabindex="-1" onpointerdown={() => (studio.selectedSlot = slot)}>
-					<span class="number numbers" class:pinned>{slot + 1}</span>
-					<span class="type" title={TYPE_LABELS[filter.type]}><FilterTypeIcon type={filter.type} /></span>
-					<NumberInput label="Filter {slot + 1} frequency" unit="Hz" value={frequencyText(filter.frequency)} onchange={(text) => editFilter(studio, slot, 'frequency', text)} />
-					<NumberInput label="Filter {slot + 1} gain" unit="dB" value={gainText(filter.gain)} onchange={(text) => editFilter(studio, slot, 'gain', text)} />
-					<NumberInput label="Filter {slot + 1} Q" value={qText(filter.q)} onchange={(text) => editFilter(studio, slot, 'q', text)} />
+				<div class="cell head" class:picked={studio.selectedSlot === slot} role="columnheader">
 					<button class="bare-icon pin" class:pinned aria-pressed={pinned} aria-label="{pinned ? 'Unpin' : 'Pin'} filter {slot + 1}" title={pinned ? PIN_TITLES.pinned : PIN_TITLES.loose} onclick={() => studio.togglePin(slot)}>
-						<Icon name="pin" size={13} />
+						<Icon name="pin" size={12} />
 					</button>
+					<span class="type" title={TYPE_LABELS[filters[slot].type]}><FilterTypeIcon type={filters[slot].type} /></span>
+					<span class="number numbers" class:pinned>{slot + 1}</span>
 				</div>
+			{/each}
+			{#each KNOBS as knob (knob.key)}
+				<span class="label" role="rowheader" title={knob.key === 'gain' ? cutsOnlyNote : undefined}>{knob.label}</span>
+				{#each rows as slot (slot)}
+					{@const filter = filters[slot]}
+					<div class="cell" class:picked={studio.selectedSlot === slot} role="cell" tabindex="-1" onpointerdown={() => (studio.selectedSlot = slot)}>
+						<NumberInput label="Filter {slot + 1} {knob.label}" unit={knob.unit} value={knob.text(filter)} onchange={(text) => editFilter(studio, slot, knob.key, text)} />
+					</div>
+				{/each}
 			{/each}
 		</div>
 	{/if}
@@ -77,39 +82,33 @@
 	.note {
 		margin: 0;
 	}
-	.table {
-		margin: 0 -8px;
-	}
-	.row {
+	.strip {
 		display: grid;
-		grid-template-columns: 18px 18px minmax(0, 1fr) 72px 54px 20px;
-		align-items: center;
-		column-gap: 6px;
-		height: 30px;
-		padding: 0 8px;
-		border-radius: var(--radius-control);
+		grid-template-columns: 40px repeat(var(--filters), minmax(76px, 104px));
+		grid-auto-rows: 26px;
+		overflow-x: auto;
+		margin: 0 calc(-1 * var(--space-4));
 	}
-	.row:not(.heading):hover {
-		background: var(--surface-hover);
-	}
-	.picked,
-	.picked:not(.heading):hover {
-		background: var(--accent-soft);
-	}
-	.heading {
-		height: 22px;
+	.label {
+		align-self: center;
+		padding-left: var(--space-4);
 		color: var(--text-quiet);
 		font-size: var(--size-small);
 	}
-	.end {
-		text-align: right;
+	.cell {
+		display: flex;
+		align-items: center;
+		padding: 0 var(--space-1);
 	}
-	.hidden {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		overflow: hidden;
-		clip-path: inset(50%);
+	.picked {
+		background: var(--accent-soft);
+	}
+	/* Lined up on the right, with the numbers under it. */
+	.head {
+		justify-content: flex-end;
+		gap: var(--space-3);
+		padding: 0 var(--space-4) 0 var(--space-2);
+		border-radius: var(--radius-control) var(--radius-control) 0 0;
 	}
 	.number {
 		color: var(--text-quiet);
@@ -118,11 +117,12 @@
 		display: flex;
 		color: var(--text-quiet);
 	}
-	/* The pin shows on the row under the pointer, and always once it's pinned. */
+	/* The pin shows on the column under the pointer, and always once it's pinned. */
 	.pin {
+		margin-right: auto;
 		opacity: 0;
 	}
-	.row:hover .pin,
+	.head:hover .pin,
 	.pin:focus-visible,
 	.pin.pinned {
 		opacity: 1;
@@ -131,19 +131,20 @@
 	.pinned:hover {
 		color: var(--locked);
 	}
-	/* Fields only show their box under the pointer or while typing, so the rows read as a
+	/* Fields only show their box under the pointer or while typing, so the strip reads as a
 	   table rather than a form. */
-	.row :global(.number-input) {
+	.cell :global(.number-input) {
+		width: 100%;
 		padding: 0 4px;
 		background: none;
 		border-color: transparent;
 	}
-	.row:hover :global(.number-input),
-	.row :global(.number-input:focus-within) {
+	.cell:hover :global(.number-input),
+	.cell :global(.number-input:focus-within) {
 		border-color: var(--line-strong);
 		background: var(--field);
 	}
-	.row :global(.number-input:focus-within) {
+	.cell :global(.number-input:focus-within) {
 		border-color: var(--accent);
 	}
 </style>

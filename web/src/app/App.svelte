@@ -19,6 +19,9 @@
 	import { Player } from '../lib/audio/player.svelte';
 	import { Presets } from '../lib/presets.svelte';
 	import PlayerBar, { type PlayingPreset } from './shell/PlayerBar.svelte';
+	import PresetKeys from './shell/PresetKeys.svelte';
+	import { PresetEditor } from '../lib/presetEditor.svelte';
+	import { GoalChoices } from './eq/goalChoices.svelte';
 	import { untrack } from 'svelte';
 	import { fly } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
@@ -37,6 +40,9 @@
 	const nodeView = new NodeView();
 	const player = new Player();
 	const presets = new Presets();
+	const editor = new PresetEditor(presets, studio, setup, library);
+	const goals = new GoalChoices(library, sources);
+	let blindComparing = $state(false);
 
 	let workspace = $state<Workspace>('curves');
 	/** The EQ graph's extra lines, kept while switching workspaces. */
@@ -70,7 +76,13 @@
 		const heard = studio.heard;
 		player.setEq(player.eqOn && heard ? { key: presets.selectedId ?? 'studio', filters: $state.snapshot(heard.filters), preamp: heard.preamp } : null);
 	});
-	const playingPreset = $derived<PlayingPreset | null>(studio.heard && { name: presets.selected?.name ?? 'This EQ', number: null, previous: null, next: null });
+	const playingPreset = $derived.by((): PlayingPreset | null => {
+		const selected = presets.selected;
+		if (!selected || !studio.heard) return null;
+		const at = editor.list.findIndex((preset) => preset.id === selected.id);
+		const canStep = editor.list.length > 1;
+		return { name: selected.name, number: at >= 0 && at < 9 ? at + 1 : null, previous: canStep ? () => editor.step(-1) : null, next: canStep ? () => editor.step(1) : null };
+	});
 
 	const isSound = (file: File) => file.type.startsWith('audio/');
 
@@ -109,14 +121,15 @@
 					<LibraryDock {library} {sources} {preview} {workspaces} bind:query />
 					<CurvesView {library} {sources} {preview} {player} compensations={setup.compensations} />
 				{:else if workspace === 'eq'}
-					<EqWorkspace {studio} {setup} {library} {sources} {workspaces} {player} bind:shown={eqShown} onopendb={() => (workspace = 'curves')} />
+					<EqWorkspace {studio} {setup} {library} {sources} {workspaces} {player} {editor} {goals} bind:shown={eqShown} onopendb={() => (workspace = 'curves')} onblind={() => (blindComparing = true)} />
 				{:else}
-					<NodesWorkspace {library} {sources} {studio} {setup} {workspaces} view={nodeView} onworkspace={(next) => (workspace = next)} />
+					<NodesWorkspace {library} {sources} {studio} {setup} {goals} {workspaces} view={nodeView} onworkspace={(next) => (workspace = next)} />
 				{/if}
 			</div>
 		{/key}
 		{#if workspace !== 'nodes'}
 			<PlayerBar {player} preset={playingPreset} />
+			<PresetKeys {editor} {player} />
 		{/if}
 		{#if status || draggingFile}
 			<footer class:error={status !== ''}>

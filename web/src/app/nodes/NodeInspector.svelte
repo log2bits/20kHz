@@ -4,6 +4,7 @@
 	import CurvePopover from '../graph/CurvePopover.svelte';
 	import ExportPopover from '../eq/ExportPopover.svelte';
 	import GoalSection from '../eq/GoalSection.svelte';
+	import type { GoalChoices } from '../eq/goalChoices.svelte';
 	import ResultSection from '../eq/ResultSection.svelte';
 	import SoftwareSection from '../eq/SoftwareSection.svelte';
 	import Segmented from '../ui/Segmented.svelte';
@@ -24,6 +25,7 @@
 		sources,
 		studio,
 		setup,
+		goals,
 		compensations,
 		nodeCount,
 		onstepremoved,
@@ -35,6 +37,7 @@
 		sources: Sources;
 		studio: Studio;
 		setup: Setup;
+		goals: GoalChoices;
 		compensations: NamedCurve[];
 		nodeCount: number;
 		onstepremoved: (itemId: string, step: StepKind) => void;
@@ -94,7 +97,7 @@
 			</Section>
 		{:else if node.kind === 'autoEq'}
 			<div class="eq">
-				<GoalSection {library} {sources} {onopendb} />
+				<GoalSection {library} {goals} />
 				<SoftwareSection {studio} {setup} />
 				<ResultSection {studio} />
 				<Section><div class="actions"><button class="text-button" onclick={onopeneq}>Open in EQ</button></div></Section>
