@@ -4,7 +4,8 @@
 - <id>.flac, lossless. A file at 48 kHz or under is copied as it is, minus its cover. A
   high-res one is resampled to 48 kHz, keeping its bit depth, since the browser plays
   everything at the sound card's rate anyway, usually 48 kHz.
-- <id>.jpg, the embedded cover, at most 600 pixels square.
+- <id>.jpg, the embedded cover, at most 600 pixels square, and <id>.thumb.jpg at 128, which
+  is what lists and the player dock draw, at twice their size for sharp screens.
 - tracks.json, which tracks there are, with their files and lengths.
 
 Each source file is named by its track's id in web/src/lib/audio/tracks.ts, like september.flac.
@@ -29,6 +30,7 @@ FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
 LOSSY_BITRATE = "256k"
 MOST_LOSSLESS_RATE = 48000
 COVER_PIXELS = 600
+THUMB_PIXELS = 128
 COVER_QUALITY = "3"
 STREAMINFO = 0
 
@@ -67,8 +69,8 @@ def build_lossless(source: Path, target: Path, rate: int, bits: int) -> None:
     ffmpeg("-i", str(source), "-map", "0:a", "-af", f"aresample={MOST_LOSSLESS_RATE}:resampler=soxr:precision=28", *depth, "-c:a", "flac", "-compression_level", "8", str(target))
 
 
-def build_cover(source: Path, target: Path) -> bool:
-    fit = f"scale='min({COVER_PIXELS},iw)':'min({COVER_PIXELS},ih)':force_original_aspect_ratio=decrease"
+def build_cover(source: Path, target: Path, pixels: int) -> bool:
+    fit = f"scale='min({pixels},iw)':'min({pixels},ih)':force_original_aspect_ratio=decrease"
     try:
         ffmpeg("-i", str(source), "-map", "0:v:0", "-vf", fit, "-frames:v", "1", "-q:v", COVER_QUALITY, str(target))
     except subprocess.CalledProcessError:
@@ -82,17 +84,20 @@ def main() -> None:
     for source in sorted(SOURCE.glob("*.flac")):
         track_id = source.stem
         rate, bits, seconds = stream_info(source)
-        files = {"lossy": OUT / f"{track_id}.m4a", "lossless": OUT / f"{track_id}.flac", "cover": OUT / f"{track_id}.jpg"}
+        files = {"lossy": OUT / f"{track_id}.m4a", "lossless": OUT / f"{track_id}.flac", "cover": OUT / f"{track_id}.jpg", "thumb": OUT / f"{track_id}.thumb.jpg"}
         if not files["lossy"].exists():
             build_lossy(source, files["lossy"], rate)
         if not files["lossless"].exists():
             build_lossless(source, files["lossless"], rate, bits)
-        has_cover = files["cover"].exists() or build_cover(source, files["cover"])
+        has_cover = files["cover"].exists() or build_cover(source, files["cover"], COVER_PIXELS)
+        has_thumb = files["thumb"].exists() or build_cover(source, files["thumb"], THUMB_PIXELS)
         entry = {"seconds": round(seconds, 2), "lossy": files["lossy"].name, "lossless": files["lossless"].name}
         if has_cover:
             entry["cover"] = files["cover"].name
+        if has_thumb:
+            entry["thumb"] = files["thumb"].name
         tracks[track_id] = entry
-        sizes = ", ".join(f"{path.suffix[1:]} {path.stat().st_size / 1e6:.1f} MB" for path in files.values() if path.exists())
+        sizes = ", ".join(f"{kind} {path.stat().st_size / 1e6:.1f} MB" for kind, path in files.items() if path.exists())
         print(f"{track_id}: {rate} Hz {bits} bit, {int(seconds // 60)}:{int(seconds % 60):02d}, {sizes}")
     (OUT / "tracks.json").write_text(json.dumps(tracks, indent="\t", ensure_ascii=False) + "\n")
     print(f"listed {len(tracks)} tracks in {OUT / 'tracks.json'}", file=sys.stderr)

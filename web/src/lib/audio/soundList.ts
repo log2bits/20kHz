@@ -16,7 +16,7 @@ export interface Sound {
 	source: Source | null;
 	title: string;
 	subtitle: string;
-	/** The cover's address, for a track. */
+	/** The cover's small version's address, for a track. */
 	cover: string | null;
 	icon: 'monitor' | 'microphone' | 'music' | 'wave' | 'file';
 	seconds: number | null;
@@ -42,7 +42,7 @@ export function soundsOf(player: Player): Sound[] {
 		source: { kind: 'track', id: track.id },
 		title: track.title,
 		subtitle: track.artist,
-		cover: track.cover ? trackUrl(track.cover) : null,
+		cover: track.thumb ? trackUrl(track.thumb) : track.cover ? trackUrl(track.cover) : null,
 		icon: 'music',
 		seconds: track.seconds,
 		unavailable: null,

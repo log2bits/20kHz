@@ -45,6 +45,8 @@ export interface TrackFiles {
 	lossy: string;
 	lossless: string;
 	cover?: string;
+	/** The cover at 128 pixels, for lists and the player dock. */
+	thumb?: string;
 }
 
 /** Which tracks are uploaded. None when the list can't be fetched. */

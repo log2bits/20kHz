@@ -191,6 +191,8 @@ export class Player {
 
 	async loadTracks(): Promise<void> {
 		this.trackFiles = await loadTrackFiles();
+		// The covers are a few KB each, so they're fetched now and the list opens with them drawn.
+		for (const files of Object.values(this.trackFiles)) if (files.thumb) new Image().src = trackUrl(files.thumb);
 	}
 
 	choose(source: Source): void {
