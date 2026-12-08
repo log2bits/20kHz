@@ -1,9 +1,9 @@
 // Whether the graphs draw curves with ear-shift smoothing: averaged over how far listeners'
 // ears move a headphone's peaks and dips, so a curve reads like most listeners hear it.
-// It's only how lines are drawn. The EQ, the scores and expressions keep the curves as they
-// are, and bounds stay as they are, since the scores judge heard curves against them. Raw has
-// no kind of ear, so it always draws curves as measured. The choice is remembered in this
-// browser.
+// It's drawn on every curve, targets and bounds too, in DF compensated space. It's only how
+// lines are drawn. The EQ follows each curve's Approximate switch, and the scores and
+// expressions keep the curves as they are. Raw has no kind of ear, so it always draws curves as
+// measured. The choice is remembered in this browser.
 
 import { averagedOverShifts } from './earShifts';
 import { EAR_SHIFT_SD_STEPS, EDGE_FIT_STEPS } from './earShiftTable';
