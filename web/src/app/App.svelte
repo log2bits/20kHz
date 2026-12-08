@@ -26,6 +26,7 @@
 	import { untrack } from 'svelte';
 	import { fly } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
+	import CursorTooltip from './ui/CursorTooltip.svelte';
 
 	/** A workspace fades in, rising this far, as it's switched to. */
 	const WORKSPACE_RISE_PX = 6;
@@ -153,6 +154,8 @@
 		{/if}
 	</div>
 </div>
+
+<CursorTooltip />
 
 {#if blindComparing}
 	<BlindCompare

@@ -97,6 +97,7 @@
 			role="button"
 			tabindex="0"
 			aria-label={row.title ?? row.name}
+			data-tooltip={row.title}
 			onclick={(event) => activate(event, row)}
 			onkeydown={(event) => key(event, row)}
 			onpointerdown={(event) => event.stopPropagation()}
@@ -107,7 +108,6 @@
 			onpointerenter={() => onHover?.(row.id)}
 			onpointerleave={() => onHover?.(null)}
 		>
-			{#if row.title}<title data-leave-out>{row.title}</title>{/if}
 			<rect class="shade" data-leave-out x={-HOVER_PAD_X} width={width + 2 * HOVER_PAD_X} height={KEY_ROW_HEIGHT} rx="4" fill-opacity="0" />
 			<g data-part="swatch" transform="translate(0,{(KEY_ROW_HEIGHT - SWATCH_HEIGHT) / 2})">
 				<Swatch color={colorOf(row.color)} dashed={row.dashed} thick={row.thick} band={row.band} opacity={row.swatchOpacity ?? 1} />
@@ -127,8 +127,7 @@
 				{row.name}{#if row.note}<tspan dx={NOTE_GAP} style:fill="var(--text-quiet)">{row.note}</tspan>{/if}
 			</text>
 			{#if onRemove && !row.passing}
-				<g class="remove" data-part="remove" data-leave-out transform="translate({textWidth + REMOVE_SPACE / 2},{KEY_ROW_HEIGHT / 2})">
-					<title>Remove {row.name}</title>
+				<g class="remove" data-part="remove" data-leave-out data-tooltip="Remove {row.name}" transform="translate({textWidth + REMOVE_SPACE / 2},{KEY_ROW_HEIGHT / 2})">
 					<rect x={-REMOVE_SPACE / 2} y={-KEY_ROW_HEIGHT / 2} width={REMOVE_SPACE} height={KEY_ROW_HEIGHT} fill="transparent" stroke="none" />
 					<path d="M{-REMOVE_SIZE / 2},{-REMOVE_SIZE / 2}L{REMOVE_SIZE / 2},{REMOVE_SIZE / 2}M{REMOVE_SIZE / 2},{-REMOVE_SIZE / 2}L{-REMOVE_SIZE / 2},{REMOVE_SIZE / 2}" stroke-width="1.5" stroke-linecap="round" />
 				</g>
