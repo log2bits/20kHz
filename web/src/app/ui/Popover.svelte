@@ -79,7 +79,10 @@
 	}
 
 	function startDrag(event: PointerEvent) {
-		if (event.button !== 0 || (event.target as Element).closest(CONTROLS)) return;
+		// A dropdown's list is drawn on top but sits inside this popover on the page, so its
+		// clicks pass through here too, and taking the pointer would steal them.
+		const target = event.target as Element;
+		if (event.button !== 0 || target.closest(CONTROLS) || target.closest(`[${SELECT_LIST_ATTRIBUTE}]`)) return;
 		drag = { pointerX: event.clientX, pointerY: event.clientY, ...position };
 		(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
 	}
