@@ -76,8 +76,11 @@
 	import { theme } from '../../lib/theme.svelte';
 	import { FREQUENCY_GRID, FREQUENCY_RANGE, FREQUENCY_REGIONS, FREQUENCY_TICKS, COLORS, formatFrequency, frequencyScale, levelScale, nearestIndex } from '../../lib/plot';
 	import { frequencyText } from '../../lib/numberText';
+	import LiveSpectrum from './LiveSpectrum.svelte';
 
 	interface Props {
+		/** What's playing, read each frame, or null when there's nothing to draw. */
+		liveSpectrum?: ((frequencies: number[]) => (number | null)[] | null) | null;
 		/** Read out by screen readers. The card around the graph shows the visible title. */
 		title: string;
 		frequencies: number[];
@@ -142,6 +145,7 @@
 		onKeyName,
 		notes = [],
 		corner,
+		liveSpectrum = null,
 	}: Props = $props();
 
 	const uid = $props.id();
@@ -702,6 +706,7 @@
 		</g>
 	</svg>
 	<div class="canvases" style:left="0" style:top="{plotTop}px" style:width="{plotWidth}px" style:height="{plotHeight}px">
+		{#if liveSpectrum}<LiveSpectrum read={liveSpectrum} {x} {y} width={plotWidth} height={plotHeight} />{/if}
 		<canvas bind:this={plotCanvas} width={Math.round(plotWidth * pixelRatio)} height={Math.round(plotHeight * pixelRatio)}></canvas>
 		{#if plotCanvas && !renderer}
 			<p class="no-gpu">This graph needs WebGL 2, which this browser has turned off.</p>

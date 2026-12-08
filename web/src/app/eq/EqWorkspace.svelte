@@ -10,14 +10,15 @@
 	import type { Setup } from '../../lib/setup.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
 	import type { Studio } from '../../lib/studio.svelte';
+	import type { Player } from '../../lib/audio/player.svelte';
 
-	let { studio, setup, library, sources, workspaces, shown = $bindable(), onopendb }: { studio: Studio; setup: Setup; library: Library; sources: Sources; workspaces: Workspaces; shown: ShownLines; onopendb: () => void } = $props();
+	let { studio, setup, library, sources, workspaces, player, shown = $bindable(), onopendb }: { studio: Studio; setup: Setup; library: Library; sources: Sources; workspaces: Workspaces; player: Player; shown: ShownLines; onopendb: () => void } = $props();
 </script>
 
 <div class="eq-workspace">
 	<EqPanel {studio} {setup} {library} {sources} {workspaces} {onopendb} />
 	<main class="center">
-		<EqGraph {library} {studio} bind:shown />
+		<EqGraph {library} {studio} {player} bind:shown />
 	</main>
 </div>
 

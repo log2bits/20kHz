@@ -1,6 +1,7 @@
 <script lang="ts">
 	// The DB workspace's graph: every curve on the graph, a search preview over them, and a
 	// key on the plot whose names open each curve's settings, as the table's names do.
+	import type { Player } from '../../lib/audio/player.svelte';
 	import Graph, { type KeyRow } from './Graph.svelte';
 	import GraphCorner from './GraphCorner.svelte';
 	import CurveTable from './CurveTable.svelte';
@@ -34,7 +35,7 @@
 	const DIMMED_PREVIEW_OPACITY = 0.35;
 	const SETTINGS_WIDTH = 320;
 
-	let { library, sources, preview, compensations }: { library: Library; sources: Sources; preview: Preview; compensations: NamedCurve[] } = $props();
+	let { library, sources, preview, compensations, player }: { library: Library; sources: Sources; preview: Preview; compensations: NamedCurve[]; player: Player } = $props();
 
 	/** Lines as most listeners hear them when that's on. Raw has no ears to hear them with. */
 	const hear = $derived.by((): Hearing => {
@@ -206,6 +207,7 @@
 		onKeyName={toggleSettings}
 		{notes}
 		{corner}
+		liveSpectrum={player.liveSpectrum}
 		bind:plotElement={plot}
 	/>
 	<CurveTable {library} {sources} openId={settingsOpen ? settingsId : null} onOpenSettings={toggleSettings} />

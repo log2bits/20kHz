@@ -13,12 +13,13 @@
 	import { DISPLAY_GRID } from '../../lib/curveMath';
 	import type { Library } from '../../lib/library.svelte';
 	import type { Studio } from '../../lib/studio.svelte';
+	import type { Player } from '../../lib/audio/player.svelte';
 	import { Tween } from 'svelte/motion';
 	import { cubicOut } from 'svelte/easing';
 
 	const RANGE_EASE_MS = 300;
 
-	let { library, studio, shown = $bindable() }: { library: Library; studio: Studio; shown: ShownLines } = $props();
+	let { library, studio, player, shown = $bindable() }: { library: Library; studio: Studio; player: Player; shown: ShownLines } = $props();
 
 	/** The ears are the EQ'd headphone's, as for what the EQ fits. */
 	const hear = $derived.by((): Hearing => {
@@ -87,6 +88,7 @@
 		onKeyName={toggleLine}
 		{notes}
 		{corner}
+		liveSpectrum={player.liveSpectrum}
 		bind:plotElement={plot}
 	/>
 	{#if !library.measurement}

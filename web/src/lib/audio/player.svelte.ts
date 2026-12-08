@@ -29,7 +29,7 @@ const CROSSFADE_SECONDS = 0.01;
 /** Gain changes ramp over this, so a volume drag doesn't zipper. */
 const SMOOTHING_SECONDS = 0.02;
 const FFT_SIZE = 8192;
-const ANALYSER_SMOOTHING = 0.8;
+const ANALYSER_SMOOTHING = 0.88;
 const DEFAULT_VOLUME_DB = -12;
 const DEFAULT_TONE_HZ = 1000;
 const TONE_LEVEL = 0.25;
@@ -76,6 +76,8 @@ export class Player {
 	outputs = $state<Output[]>([]);
 	/** Empty for the system's default output. */
 	outputId = $state('');
+	/** Reads the spectrum for a graph each frame, or null when there's nothing to draw. */
+	readonly liveSpectrum = $derived(this.spectrumShown && this.playing ? (frequencies: number[]) => this.spectrum(frequencies) : null);
 	readonly canPickOutput = typeof AudioContext !== 'undefined' && 'setSinkId' in AudioContext.prototype;
 	error = $state('');
 

@@ -107,9 +107,9 @@
 			<div class="body" in:fly={{ y: WORKSPACE_RISE_PX, duration: reducedMotion ? 0 : WORKSPACE_IN_MS, easing: cubicOut }}>
 				{#if workspace === 'curves'}
 					<LibraryDock {library} {sources} {preview} {workspaces} bind:query />
-					<CurvesView {library} {sources} {preview} compensations={setup.compensations} />
+					<CurvesView {library} {sources} {preview} {player} compensations={setup.compensations} />
 				{:else if workspace === 'eq'}
-					<EqWorkspace {studio} {setup} {library} {sources} {workspaces} bind:shown={eqShown} onopendb={() => (workspace = 'curves')} />
+					<EqWorkspace {studio} {setup} {library} {sources} {workspaces} {player} bind:shown={eqShown} onopendb={() => (workspace = 'curves')} />
 				{:else}
 					<NodesWorkspace {library} {sources} {studio} {setup} {workspaces} view={nodeView} onworkspace={(next) => (workspace = next)} />
 				{/if}
