@@ -47,10 +47,12 @@
 			<span class="label" role="rowheader"></span>
 			{#each rows as slot (slot)}
 				{@const pinned = studio.isLocked(slot)}
-				<div class="cell head" class:picked={studio.selectedSlot === slot} role="columnheader">
-					<button class="bare-icon pin" class:pinned aria-pressed={pinned} aria-label="{pinned ? 'Unpin' : 'Pin'} filter {slot + 1}" title={pinned ? PIN_TITLES.pinned : PIN_TITLES.loose} onclick={() => studio.togglePin(slot)}>
-						<Icon name="pin" size={12} />
-					</button>
+				<div class="cell head" class:picked={studio.selectedSlot === slot} class:idle={isIdle(filters[slot])} role="columnheader">
+					{#if studio.autoEq}
+						<button class="bare-icon pin" class:pinned aria-pressed={pinned} aria-label="{pinned ? 'Unpin' : 'Pin'} filter {slot + 1}" title={pinned ? PIN_TITLES.pinned : PIN_TITLES.loose} onclick={() => studio.togglePin(slot)}>
+							<Icon name="pin" size={12} />
+						</button>
+					{/if}
 					<span class="type" title={TYPE_LABELS[filters[slot].type]}><FilterTypeIcon type={filters[slot].type} /></span>
 					<span class="number numbers" class:pinned>{slot + 1}</span>
 				</div>
@@ -59,7 +61,7 @@
 				<span class="label" role="rowheader" title={knob.key === 'gain' ? cutsOnlyNote : undefined}>{knob.label}</span>
 				{#each rows as slot (slot)}
 					{@const filter = filters[slot]}
-					<div class="cell" class:picked={studio.selectedSlot === slot} role="cell" tabindex="-1" onpointerdown={() => (studio.selectedSlot = slot)}>
+					<div class="cell" class:picked={studio.selectedSlot === slot} class:idle={isIdle(filter)} role="cell" tabindex="-1" onpointerdown={() => (studio.selectedSlot = slot)}>
 						<NumberInput label="Filter {slot + 1} {knob.label}" unit={knob.unit} value={knob.text(filter)} onchange={(text) => editFilter(studio, slot, knob.key, text)} />
 					</div>
 				{/each}
@@ -101,6 +103,10 @@
 	}
 	.picked {
 		background: var(--accent-soft);
+	}
+	/* A filter at 0 dB does nothing, so it sits back until it's picked or hovered. */
+	.idle:not(.picked):not(:hover):not(:focus-within) {
+		opacity: var(--idle-opacity);
 	}
 	/* Lined up on the right, with the numbers under it. */
 	.head {

@@ -152,7 +152,8 @@ export class Studio {
 			this.locks = [];
 			this.solved = false;
 		}
-		// Otherwise pins set by hand before there was a goal carry into the first solve.
+		// Pins only tell Auto EQ what to keep, so with it off there are none.
+		if (!inputs.autoEq) this.locks = [];
 		if ('missing' in built) {
 			this.request = null;
 			this.clearResults();
@@ -252,7 +253,7 @@ export class Studio {
 		}
 	}
 
-	/** Moves a filter by hand and pins it, so Auto EQ keeps it when it's turned on. */
+	/** Moves a filter by hand. With Auto EQ on it's pinned too, so the fit keeps it. */
 	private moveByHand(slot: number, values: Partial<Pick<Filter, 'frequency' | 'gain' | 'q'>>): void {
 		this.setByHand(slot, values);
 		const filter = this.shown?.filters[slot];
@@ -368,8 +369,10 @@ export class Studio {
 		this.message = error instanceof Error ? error.message : String(error);
 	}
 
-	/** Locks also hold the filter's type, which matters when the solver picks types. */
+	/** Locks also hold the filter's type, which matters when the solver picks types. With Auto
+	 *  EQ off nothing is pinned. */
 	private upsertLock(values: Omit<Lock, 'type'> & { type?: Filter['type'] }): void {
+		if (!this.inputs.autoEq) return;
 		const filter = this.shown?.filters[values.slot];
 		const lock = lockFor(values.slot, { ...values, type: values.type ?? filter?.type ?? 'peak' });
 		const index = this.locks.findIndex((existing) => existing.slot === lock.slot);
@@ -477,8 +480,9 @@ export class Studio {
 		this.setFilter(slot, this.shown.filters[slot]);
 	}
 
-	/** Pins a filter where it is, or lets the solver move it again. */
+	/** Pins a filter where it is, or lets the solver move it again. Only with Auto EQ on. */
 	togglePin(slot: number): void {
+		if (!this.inputs.autoEq) return;
 		if (this.isLocked(slot)) this.unlock(slot);
 		else this.pin(slot);
 	}

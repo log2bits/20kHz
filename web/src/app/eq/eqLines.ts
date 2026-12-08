@@ -112,7 +112,7 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines, hea
 	// after the measurement goes too. Set by hand, every filter is the user's, so all of them show.
 	const byHand = !studio.autoEq || !studio.solved;
 	const handles = filters
-		.map((filter, slot): Handle => ({ slot, label: String(slot + 1), frequency: filter.frequency, gain: filter.gain, locked: studio.isLocked(slot) }))
+		.map((filter, slot): Handle => ({ slot, label: String(slot + 1), frequency: filter.frequency, gain: filter.gain, locked: studio.isLocked(slot), idle: isIdle(filter) }))
 		.filter((handle) => byHand || !isIdle(filters[handle.slot]) || handle.slot === studio.selectedSlot);
 
 	// Dashed targets go over the solid lines, so a close fit doesn't hide them.

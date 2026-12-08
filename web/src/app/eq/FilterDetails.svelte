@@ -74,7 +74,11 @@
 					<NumberInput label="Filter {slot + 1} Q" value={qText(filter.q)} onchange={(text) => editFilter(studio, slot, 'q', text)} />
 					<span class="knock numbers">{spare ? 'unused' : knockoutText(studio, filter)}</span>
 				{/if}
-				<button class="bare-icon" class:pinned aria-pressed={pinned} aria-label="{pinned ? 'Unpin' : 'Pin'} filter {slot + 1}" title={pinned ? PIN_TITLES.pinned : PIN_TITLES.loose} onclick={() => studio.togglePin(slot)}><Icon name="pin" size={14} /></button>
+				{#if studio.autoEq}
+					<button class="bare-icon" class:pinned aria-pressed={pinned} aria-label="{pinned ? 'Unpin' : 'Pin'} filter {slot + 1}" title={pinned ? PIN_TITLES.pinned : PIN_TITLES.loose} onclick={() => studio.togglePin(slot)}><Icon name="pin" size={14} /></button>
+				{:else}
+					<span></span>
+				{/if}
 				<button class="bare-icon" aria-label="Remove filter {slot + 1}" title="Remove this filter" onclick={() => setup.removeFilter(slot)}><Icon name="close" size={13} /></button>
 			{/each}
 		</div>

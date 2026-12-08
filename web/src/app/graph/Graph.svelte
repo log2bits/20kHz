@@ -42,6 +42,8 @@
 		frequency: number;
 		gain: number;
 		locked: boolean;
+		/** At 0 dB, so it does nothing. Drawn dim. */
+		idle: boolean;
 	}
 
 	export type DragPhase = 'start' | 'move' | 'end';
@@ -220,7 +222,7 @@
 	const HOVER_BOX_PADDING = 8;
 	const WHEEL_Q_STEP = 1.08;
 	/** A handle has to move this far, in pixels, before a press counts as a drag. */
-	const DRAG_THRESHOLD_PX = 3;
+	const DRAG_THRESHOLD_PX = 5;
 	/** A line this close to the pointer, in pixels, is the one under it. */
 	const PICK_DISTANCE_PX = 8;
 	/** How much wider a line under the pointer or picked is drawn. */
@@ -238,6 +240,8 @@
 	let dragging = $state<number | null>(null);
 	/** Whether the held handle has moved yet. Until it does, it's a click, which only selects. */
 	let dragMoved = $state(false);
+	/** The handle whose panel is open. Only a click opens it, never a drag. */
+	let popoverSlot = $state<number | null>(null);
 	let grabStart: { clientX: number; clientY: number; frequency: number; gain: number } = { clientX: 0, clientY: 0, frequency: 0, gain: 0 };
 	let hoverText = $state<SVGGElement | null>(null);
 	/** The hover box fits its longest line, measured once it's drawn. */
@@ -603,6 +607,7 @@
 	}
 
 	function pointerDown() {
+		popoverSlot = null;
 		onSelect?.(null);
 		onPick?.(nearId);
 	}
@@ -624,6 +629,7 @@
 		if (!dragMoved) {
 			if (Math.hypot(event.clientX - grabStart.clientX, event.clientY - grabStart.clientY) < DRAG_THRESHOLD_PX) return;
 			dragMoved = true;
+			popoverSlot = null;
 			onHandleDrag?.(dragging, 'start', grabStart.frequency, grabStart.gain);
 		}
 		const [frequency, gain] = draggedTo(event);
@@ -641,7 +647,10 @@
 		if (dragging === null) return;
 		const slot = dragging;
 		dragging = null;
-		if (!dragMoved) return;
+		if (!dragMoved) {
+			popoverSlot = slot;
+			return;
+		}
 		dragMoved = false;
 		const [frequency, gain] = draggedTo(event);
 		onHandleDrag?.(slot, 'end', frequency, gain);
@@ -792,6 +801,7 @@
 				<g
 					class="handle"
 					class:selected={selectedSlot === handle.slot}
+					class:idle={handle.idle && selectedSlot !== handle.slot}
 					transform="translate({hx},{hy})"
 					role="slider"
 					tabindex="-1"
@@ -844,7 +854,7 @@
 			{/if}
 		</g>
 	</svg>
-	{#if handlePopover && selectedHandle && popoverPosition && !dragMoved}
+	{#if handlePopover && selectedHandle && popoverPosition && popoverSlot === selectedHandle.slot}
 		<div
 			class="handle-popover"
 			style:left="{popoverPosition.left}px"
@@ -922,6 +932,12 @@
 	}
 	.handle:active {
 		cursor: grabbing;
+	}
+	.handle.idle {
+		opacity: var(--idle-opacity);
+	}
+	.handle.idle:hover {
+		opacity: 1;
 	}
 	/* Drawn like a floating panel, placed by the graph beside the picked handle. */
 	/* As wide as its content needs, so nothing in it is ever cut off. Clip rather than hidden,

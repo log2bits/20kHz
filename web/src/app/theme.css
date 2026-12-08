@@ -13,6 +13,8 @@
 	--text-main: #ededee;
 	--text-quiet: #8b8b92;
 	--text-off: #4a4a51;
+	/* A filter at 0 dB, which does nothing, drawn this much fainter. */
+	--idle-opacity: 0.4;
 	--accent: #4f8cff;
 	--on-accent: #000000;
 	/* The inside of a box to type or pick in. */

@@ -23,9 +23,11 @@
 	<div class="filter-popover">
 		<div class="head">
 			<span class="title">Filter {slot + 1}</span>
-			<button class="bare-icon pin" class:pinned aria-pressed={pinned} aria-label="{pinned ? 'Unpin' : 'Pin'} filter {slot + 1}" title={pinned ? PIN_TITLES.pinned : PIN_TITLES.loose} onclick={() => studio.togglePin(slot)}>
-				<Icon name="pin" size={14} />
-			</button>
+			{#if studio.autoEq}
+				<button class="bare-icon pin" class:pinned aria-pressed={pinned} aria-label="{pinned ? 'Unpin' : 'Pin'} filter {slot + 1}" title={pinned ? PIN_TITLES.pinned : PIN_TITLES.loose} onclick={() => studio.togglePin(slot)}>
+					<Icon name="pin" size={14} />
+				</button>
+			{/if}
 			<button class="bare-icon" aria-label="Close" title="Close" onclick={() => (studio.selectedSlot = null)}><Icon name="close" size={13} /></button>
 		</div>
 		{#if typeChoices.length > 1}
