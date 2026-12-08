@@ -1,27 +1,18 @@
 <script lang="ts">
 	// What the EQ graph draws, floating over its corner. Clicking a line's row turns it on or off.
-	// When the EQ fits adjusted curves, a switch picks them or the curves as measured.
-	import Segmented from '../ui/Segmented.svelte';
+	// The switch on top draws the curves as measured or as most hear them, as on every graph.
+	import HeardViewSwitch from '../graph/HeardViewSwitch.svelte';
 	import Swatch from '../ui/Swatch.svelte';
-	import type { EqView, LegendRow, ShownLines } from './eqLines';
+	import type { LegendRow, ShownLines } from './eqLines';
 
 	/** An off line's swatch stays, faint enough to read as off, so it can be clicked back on. */
 	const OFF_SWATCH_OPACITY = 0.18;
-	const VIEW_CHOICES: { value: EqView; label: string }[] = [
-		{ value: 'fitted', label: 'As most hear it' },
-		{ value: 'measured', label: 'As measured' },
-	];
-
-	let { rows, hasFittedView, shown = $bindable() }: { rows: LegendRow[]; hasFittedView: boolean; shown: ShownLines } = $props();
+	let { rows, shown = $bindable() }: { rows: LegendRow[]; shown: ShownLines } = $props();
 </script>
 
 {#if rows.length > 0}
 	<div class="legend">
-		{#if hasFittedView}
-			<div class="view">
-				<Segmented label="Curves" value={shown.view} choices={VIEW_CHOICES} onchange={(view: EqView) => (shown = { ...shown, view })} />
-			</div>
-		{/if}
+		<HeardViewSwitch />
 		{#each rows as row (row.key)}
 			{@const on = shown.lines[row.key]}
 			{@const hint = `${row.title}. ${on ? 'Shown, click to hide' : 'Hidden, click to show'}`}
@@ -48,9 +39,6 @@
 		border: 1px solid var(--line-soft);
 		border-radius: var(--radius-floating);
 		font-size: 13.5px;
-	}
-	.view {
-		padding: 3px 3px 6px;
 	}
 	.item {
 		display: flex;

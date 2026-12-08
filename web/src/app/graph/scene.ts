@@ -84,10 +84,13 @@ export function curveLooks(library: Library, backdrop: PreviewBackdrop | null): 
 	return new Map(library.items.map((item) => [item.id, lookOf(item, library, backdrop)]));
 }
 
+/** How a curve's line is drawn from its values: as they are, or as most listeners hear them. */
+export type Hearing = (values: number[]) => number[];
+
 /** What every curve is drawn against: the flat curve, or zeros when there isn't one. */
-export function flatReference(library: Library): number[] {
+export function flatReference(library: Library, hear: Hearing): number[] {
 	const flat = library.items.find((item) => item.id === library.flatId);
-	return flat ? fillGaps(library.drawn.get(flat.id)?.values ?? NOTHING) : ZEROS;
+	return flat ? fillGaps(hear(library.drawn.get(flat.id)?.values ?? NOTHING)) : ZEROS;
 }
 
 /** A new curve fades in from nothing. */
@@ -97,8 +100,9 @@ export function lookFadingIn(target: number[]): number[] {
 }
 
 /** The scene with its eased inputs: the flat reference and each curve's look, which may be
- *  partway from one setting to the next. */
-export function compareScene(library: Library, preview: ShownPreview | null, reference: number[], looks: ReadonlyMap<string, number[]>): Scene {
+ *  partway from one setting to the next. Lines go through `hear`, and bounds don't. A preview's
+ *  solid line comes in already heard. */
+export function compareScene(library: Library, preview: ShownPreview | null, reference: number[], looks: ReadonlyMap<string, number[]>, hear: Hearing): Scene {
 	const relative = (values: number[]) => keptFor(againstReference, values, reference, () => subtract(values, reference));
 	const series: SceneSeries[] = [];
 	const bands: Band[] = [];
@@ -112,16 +116,16 @@ export function compareScene(library: Library, preview: ShownPreview | null, ref
 			continue;
 		}
 		const isTarget = item.id === library.eq.targetId;
-		series.push({ id: item.id, label: item.name, color, values: relative(drawn.values), dash, width: isTarget ? TARGET_WIDTH : LINE_WIDTH, hidden, opacity });
+		series.push({ id: item.id, label: item.name, color, values: relative(hear(drawn.values)), dash, width: isTarget ? TARGET_WIDTH : LINE_WIDTH, hidden, opacity });
 	}
-	if (preview) series.push(...previewSeries(preview, relative));
+	if (preview) series.push(...previewSeries(preview, (values) => relative(hear(values)), relative));
 	return { series, bands };
 }
 
 /** A preview as each of its curves, dimmed, with their average over them. The measurement
  *  picked out takes the average's place. One curve on its own is drawn as a line, since adding
  *  it puts just that on the graph. */
-function previewSeries({ name, curves, solid, appear, highlighted }: ShownPreview, relative: (values: number[]) => number[]): SceneSeries[] {
+function previewSeries({ name, curves, solid, appear, highlighted }: ShownPreview, drawnOf: Hearing, relative: (values: number[]) => number[]): SceneSeries[] {
 	const solidStyle = { ...PREVIEW_AVERAGE, opacity: appear };
 	const labelOf = (curve: PreviewCurve) => (curve.measurement === null ? curve.label : `${name}, ${curve.label}`);
 	if (curves.curves.length === 1) {
@@ -132,7 +136,7 @@ function previewSeries({ name, curves, solid, appear, highlighted }: ShownPrevie
 	const each: SceneSeries[] = curves.curves.map((curve, index) => ({
 		id: `${PREVIEW_CURVE_ID}${index}`,
 		label: labelOf(curve),
-		values: relative(curve.values),
+		values: drawnOf(curve.values),
 		opacity: keptFor(opacityNearAverage, curve.values, curves.average, () => opacityByDistance(curve.values, curves.average)) * appear,
 		...PREVIEW_CURVE,
 		fitsRange: false,

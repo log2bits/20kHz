@@ -4,7 +4,8 @@
 	import Graph from '../../components/Graph.svelte';
 	import Legend from './Legend.svelte';
 	import CurveTable from './CurveTable.svelte';
-	import { BASE_DOMAIN_DB, compareScene, curveLooks, fittedDomain, flatReference, lookFadingIn, previewCurveIndex, type ShownPreview } from './scene';
+	import { BASE_DOMAIN_DB, compareScene, curveLooks, fittedDomain, flatReference, lookFadingIn, previewCurveIndex, type Hearing, type ShownPreview } from './scene';
+	import { asHeard, heardView } from '../../lib/heardView.svelte';
 	import { EasedNumbers } from '../../lib/eased.svelte';
 	import { DISPLAY_GRID } from '../../lib/curveMath';
 	import type { Library } from '../../lib/library.svelte';
@@ -29,6 +30,12 @@
 
 	let { library, sources, preview, compensations }: { library: Library; sources: Sources; preview: Preview; compensations: NamedCurve[] } = $props();
 
+	/** Lines as most listeners hear them when that's on. Raw has no ears to hear them with. */
+	const hear = $derived.by((): Hearing => {
+		const kind = deviceMode.deviceKind;
+		return heardView.on && kind ? (values) => asHeard(values, kind) : (values) => values;
+	});
+
 	const appear = new Tween(0, { duration: reducedMotion ? 0 : FADE_IN_MS, easing: cubicOut });
 	const solid = new Tween<number[]>([], { duration: reducedMotion ? 0 : SOLID_EASE_MS, easing: cubicOut });
 	let lastKey: string | null = null;
@@ -42,7 +49,7 @@
 		lastKey = key;
 		if (!current) return;
 		const picked = current.curves.curves.find(({ measurement }) => measurement !== null && measurement === preview.highlighted);
-		const target = picked?.values ?? current.curves.average;
+		const target = hear(picked?.values ?? current.curves.average);
 		untrack(() => {
 			if (newPreview) {
 				void appear.set(0, { duration: 0 });
@@ -70,7 +77,7 @@
 	const eased = new EasedNumbers();
 	const looks = new EasedNumbers();
 	$effect(() => {
-		const reference = new Map([[REFERENCE, flatReference(library)]]);
+		const reference = new Map([[REFERENCE, flatReference(library, hear)]]);
 		untrack(() => eased.aim(reference));
 	});
 	const backdrop = $derived(preview.shown ? preview.backdrop : null);
@@ -78,7 +85,7 @@
 		const targets = curveLooks(library, backdrop);
 		untrack(() => looks.aim(targets, (_, target) => lookFadingIn(target)));
 	});
-	const scene = $derived(compareScene(library, shown, eased.current.get(REFERENCE) ?? flatReference(library), looks.current));
+	const scene = $derived(compareScene(library, shown, eased.current.get(REFERENCE) ?? flatReference(library, hear), looks.current, hear));
 
 	/** A click on a preview's line opens that product, or picks out that measurement. Anything
 	 *  else lets a picked measurement go and picks a curve on the graph, or nothing. */

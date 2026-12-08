@@ -5,6 +5,9 @@
 	import EqLegend from './EqLegend.svelte';
 	import FilterPopover from './FilterPopover.svelte';
 	import { BASE_DOMAIN_DB, eqLines, fittedDomain, type ShownLines } from './eqLines';
+	import { asHeard, heardView } from '../../lib/heardView.svelte';
+	import { deviceMode } from '../../lib/deviceMode.svelte';
+	import type { Hearing } from '../graph/scene';
 	import { DISPLAY_GRID } from '../../lib/curveMath';
 	import type { Library } from '../../lib/library.svelte';
 	import type { Studio } from '../../lib/studio.svelte';
@@ -17,7 +20,12 @@
 
 	let { library, studio, shown = $bindable() }: { library: Library; studio: Studio; shown: ShownLines } = $props();
 
-	const lines = $derived(eqLines(library, studio, shown));
+	/** The ears are the EQ'd headphone's, as for what the EQ fits. */
+	const hear = $derived.by((): Hearing => {
+		const kind = library.earKind();
+		return heardView.on && deviceMode.deviceKind && kind ? (values) => asHeard(values, kind) : (values) => values;
+	});
+	const lines = $derived(eqLines(library, studio, shown, hear));
 	/** Held while a handle is dragged, so the scale doesn't move under the pointer. */
 	let heldDomain = $state<[number, number] | null>(null);
 	const domain = new Tween<[number, number]>(BASE_DOMAIN_DB, { duration: RANGE_EASE_MS, easing: cubicOut });
@@ -55,7 +63,7 @@
 		onSelect={(slot) => (studio.selectedSlot = slot)}
 		onHandleDoubleClick={(slot) => studio.togglePin(slot)}
 	/>
-	<EqLegend rows={lines.rows} hasFittedView={lines.hasFittedView} bind:shown />
+	<EqLegend rows={lines.rows} bind:shown />
 	{#if !library.measurement}
 		<p class="empty">Pick what to make sound like what on the left.</p>
 	{/if}

@@ -3,6 +3,7 @@
 	// settings. During
 	// a search preview it fades back and names the preview's lines instead.
 	import CurvePopover from './CurvePopover.svelte';
+	import HeardViewSwitch from './HeardViewSwitch.svelte';
 	import Popover from '../ui/Popover.svelte';
 	import Swatch from '../ui/Swatch.svelte';
 	import Icon from '../ui/Icon.svelte';
@@ -75,6 +76,7 @@
 </script>
 
 <div bind:this={rowsElement} class="legend" class:dimmed={preview !== null}>
+	<HeardViewSwitch />
 	{#each library.items as item (item.id)}
 		{@const inMode = library.inMode(item)}
 		<div data-item={item.id} class="curve" class:open={item.id === openId} class:out-of-mode={!inMode} title={inMode ? undefined : `Hidden here. It's ${KIND_NOUNS[library.kindOf(item)!]}, so it shows in ${KIND_MODES[library.kindOf(item)!]} and Raw.`}>
