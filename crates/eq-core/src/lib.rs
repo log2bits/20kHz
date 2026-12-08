@@ -1,4 +1,4 @@
-//! EQ Studio core: curves, parsers, smoothing, curve math, RBJ filters, device profiles and
+//! 20kHz core: curves, parsers, smoothing, curve math, RBJ filters, device profiles and
 //! the PEQ solver. Pure Rust with no platform dependencies, so the same code runs natively
 //! (CLI, tests) and in the browser through eq-wasm.
 

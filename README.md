@@ -1,4 +1,4 @@
-# EQ Studio
+# 20kHz
 
 A browser app for headphone EQ work: fitting to a target or to another headphone, under the limits of a real EQ app. `APP_SPEC.md` has the full plan. Milestones 1 and 2 are done: the Rust core, a native CLI, the wasm bindings and a first web app.
 

@@ -1,6 +1,6 @@
 [package]
 name = "eq-core"
-description = "Curves, parsers, smoothing, filters, device profiles and the PEQ solver for EQ Studio"
+description = "Curves, parsers, smoothing, filters, device profiles and the PEQ solver for 20kHz"
 edition.workspace = true
 version.workspace = true
 license.workspace = true

@@ -1,7 +1,7 @@
 // Polite HTTP with a per-host minimum gap between requests and retries.
 // No dependencies: Node's built-in fetch and timers.
 
-const USER_AGENT = "eq-studio-data-collector/1.0 (headphone FR database; contact via github)";
+const USER_AGENT = "20khz-data-collector/1.0 (headphone FR database; contact via github)";
 
 const lastRequestAt = new Map();
 const hostQueue = new Map();

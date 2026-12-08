@@ -15,7 +15,7 @@ export const DEVICE_MODE_CHOICES: { value: DeviceMode; label: string; title: str
 ];
 
 const DEVICE_KINDS: Record<DeviceMode, DeviceKind | null> = { iem: 'iem', headphones: 'over_ear', raw: null };
-const STORAGE_KEY = 'eq-studio-device-mode';
+const STORAGE_KEY = '20khz-device-mode';
 const DEFAULT_MODE: DeviceMode = 'iem';
 
 /** What Raw was called before. */

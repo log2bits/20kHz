@@ -122,7 +122,7 @@
 		onPick={pick}
 		bind:plotElement={plot}
 	/>
-	<ImageMenu {plot} filename={library.items.length === 1 ? library.items[0].name : 'EQ Studio graph'} />
+	<ImageMenu {plot} filename={library.items.length === 1 ? library.items[0].name : '20kHz graph'} />
 	<Legend {library} {sources} {compensations} preview={shown} />
 	<CurveTable {library} {sources} />
 	{#if library.items.length === 0 && !shown}

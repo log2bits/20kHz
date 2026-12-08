@@ -3,7 +3,7 @@
 
 export type Theme = 'dark' | 'light';
 
-const STORAGE_KEY = 'eq-studio-theme';
+const STORAGE_KEY = '20khz-theme';
 
 function stored(): Theme {
 	try {

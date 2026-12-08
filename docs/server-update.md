@@ -21,28 +21,28 @@ It needs Node 20 or newer, git, flock and a Rust toolchain. The first run builds
 
 ## Daily with systemd
 
-`/etc/systemd/system/eq-studio-update.service`:
+`/etc/systemd/system/20khz-update.service`:
 
 ```ini
 [Unit]
-Description=Update the EQ Studio measurement database
+Description=Update the 20kHz measurement database
 Wants=network-online.target
 After=network-online.target
 
 [Service]
 Type=oneshot
-User=eqstudio
-WorkingDirectory=/srv/eq-studio
-Environment=SCRAPER_OUT=/srv/eq-studio-data/scrape
-Environment=DB_DEST=/srv/eq-studio-site/db
-ExecStart=/srv/eq-studio/scripts/update-database.sh
+User=twentykhz
+WorkingDirectory=/srv/20khz
+Environment=SCRAPER_OUT=/srv/20khz-data/scrape
+Environment=DB_DEST=/srv/20khz-site/db
+ExecStart=/srv/20khz/scripts/update-database.sh
 ```
 
-`/etc/systemd/system/eq-studio-update.timer`:
+`/etc/systemd/system/20khz-update.timer`:
 
 ```ini
 [Unit]
-Description=Update the EQ Studio measurement database daily
+Description=Update the 20kHz measurement database daily
 
 [Timer]
 OnCalendar=daily
@@ -56,15 +56,15 @@ WantedBy=timers.target
 Then:
 
 ```bash
-sudo systemctl enable --now eq-studio-update.timer
+sudo systemctl enable --now 20khz-update.timer
 ```
 
-The log is in `journalctl -u eq-studio-update`.
+The log is in `journalctl -u 20khz-update`.
 
 ## Daily with cron
 
 ```cron
-17 4 * * * cd /srv/eq-studio && SCRAPER_OUT=/srv/eq-studio-data/scrape DB_DEST=/srv/eq-studio-site/db scripts/update-database.sh >> /var/log/eq-studio-update.log 2>&1
+17 4 * * * cd /srv/20khz && SCRAPER_OUT=/srv/20khz-data/scrape DB_DEST=/srv/20khz-site/db scripts/update-database.sh >> /var/log/20khz-update.log 2>&1
 ```
 
 ## What an update doesn't catch yet

@@ -1,4 +1,4 @@
-// A curve as drawn, as a plain frequency and dB table that EQ Studio, squig.link and most
+// A curve as drawn, as a plain frequency and dB table that 20kHz, squig.link and most
 // other tools can read back.
 
 import { DISPLAY_GRID } from './curveMath';
@@ -15,5 +15,5 @@ export function curveText(name: string, drawn: DrawnItem): string {
 		if (!columns.every(Number.isFinite)) return null;
 		return [frequency.toFixed(FREQUENCY_DECIMALS), ...columns.map((value) => value.toFixed(LEVEL_DECIMALS))].join('\t');
 	});
-	return [`* ${name}, exported from EQ Studio`, header, ...rows.filter((row) => row !== null)].join('\n') + '\n';
+	return [`* ${name}, exported from 20kHz`, header, ...rows.filter((row) => row !== null)].join('\n') + '\n';
 }

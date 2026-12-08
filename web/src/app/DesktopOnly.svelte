@@ -3,8 +3,8 @@
 </script>
 
 <div class="desktop-only">
-	<h1>EQ Studio</h1>
-	<p>EQ Studio is made for a computer, with a mouse and a big screen. Open this page in a desktop browser to use it.</p>
+	<h1>20kHz</h1>
+	<p>20kHz is made for a computer, with a mouse and a big screen. Open this page in a desktop browser to use it.</p>
 </div>
 
 <style>

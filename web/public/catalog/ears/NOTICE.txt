@@ -1,5 +1,5 @@
 Ear responses in this folder are diffuse-field responses worked out from these HRTF databases,
-by tools/hrtf-spread in the EQ Studio repo. Each was power-averaged over directions from -30 to 80
+by tools/hrtf-spread in the 20kHz repo. Each was power-averaged over directions from -30 to 80
 degrees elevation, smoothed to 1/6 octave and leveled to its 500 Hz to 1 kHz mean. Every ear is
 in all.json, with an id that starts with its database's name below.
 

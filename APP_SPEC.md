@@ -1,6 +1,6 @@
-# EQ Studio spec and handoff
+# 20kHz spec and handoff
 
-EQ Studio is a working name. I want one website that does all the headphone EQ work I've been doing by hand. That means fitting to a target, fitting to preference bounds, matching one headphone to another, DF compensation, curve math, device-specific PEQ limits and listening tests. It should be fast and run entirely in the browser.
+I want one website that does all the headphone EQ work I've been doing by hand. That means fitting to a target, fitting to preference bounds, matching one headphone to another, DF compensation, curve math, device-specific PEQ limits and listening tests. It should be fast and run entirely in the browser.
 
 I wrote this so a fresh agent can start cold. The prototype it grew out of is in `~/dev/bounded_autoeq` (see "Files to carry over from the prototype").
 
@@ -22,7 +22,7 @@ I wrote this so a fresh agent can start cold. The prototype it grew out of is in
 ## Repo layout
 
 ```
-eq-studio/
+20kHz/
 	Cargo.toml              # workspace
 	crates/
 		eq-core/            # pure Rust, no wasm deps: curves, parse, smooth, filters, solver, profiles, scoring

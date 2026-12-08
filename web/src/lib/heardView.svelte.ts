@@ -9,7 +9,7 @@ import { EAR_SHIFT_SD_STEPS, EDGE_FIT_STEPS } from './earShiftTable';
 import { fillGaps } from './curveMath';
 import type { DeviceKind } from './types';
 
-const STORAGE_KEY = 'eq-studio-heard-view';
+const STORAGE_KEY = '20khz-heard-view';
 
 function stored(): boolean {
 	try {

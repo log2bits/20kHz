@@ -1,4 +1,4 @@
-# EQ Studio data scraper
+# 20kHz data scraper
 
 Collects headphone frequency-response measurements into `scraper/out/`, kept
 apart from `web/` and the Rust crates so this and the app rarely touch the same

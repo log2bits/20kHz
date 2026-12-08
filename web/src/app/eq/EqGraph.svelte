@@ -66,7 +66,7 @@
 		onHandleDoubleClick={(slot) => studio.togglePin(slot)}
 		bind:plotElement={plot}
 	/>
-	<ImageMenu {plot} filename={library.measurement ? `${library.measurement.name} EQ` : 'EQ Studio EQ'} />
+	<ImageMenu {plot} filename={library.measurement ? `${library.measurement.name} EQ` : '20kHz EQ'} />
 	<EqLegend rows={lines.rows} bind:shown />
 	{#if !library.measurement}
 		<p class="empty">Pick what to make sound like what on the left.</p>

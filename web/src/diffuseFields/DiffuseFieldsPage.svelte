@@ -19,9 +19,9 @@
 </script>
 
 <main>
-	<p class="back"><a href="./">Back to EQ Studio</a></p>
+	<p class="back"><a href="./">Back to 20kHz</a></p>
 	<h1>Diffuse fields</h1>
-	<p class="lede">How EQ Studio decides which DF to take off each of the 40,000 or so curves in its database, what I checked, and what's still open.</p>
+	<p class="lede">How 20kHz decides which DF to take off each of the 40,000 or so curves in its database, what I checked, and what's still open.</p>
 
 	<h2>Why a curve needs one</h2>
 	<p>
