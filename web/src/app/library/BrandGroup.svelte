@@ -49,6 +49,12 @@
 	);
 </script>
 
+{#snippet spreadCell()}
+	<span class="spread" title={spread ? 'How all its products spread over sound percentiles, worst at the left' : undefined}>
+		{#if spread}<BrandSpread {spread} />{/if}
+	</span>
+{/snippet}
+
 {#snippet addBrand()}
 	{#if added}
 		<span class="add-space"></span>
@@ -63,9 +69,7 @@
 			<span class="chevron"><Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} /></span>
 			<span class="brand" class:open>{group.brand}</span>
 		</button>
-		<span class="spread" title={spread ? `How its products spread over sound percentiles, worst at the left` : undefined}>
-			{#if spread}<BrandSpread {spread} />{/if}
-		</span>
+		{@render spreadCell()}
 		<span class="numbers percentile" style:color={percentile === undefined ? undefined : percentileColor(percentile)} title={percentileTitle}>{percentile ?? '-'}</span>
 		<span class="numbers count" title={plural(group.total, 'product')}>{group.total}</span>
 		{@render addBrand()}
@@ -73,7 +77,8 @@
 {:else}
 	<div class="heading" class:previewing role="listitem" onpointerenter={() => preview.hoverBrand(group.brand, deviceKind)}>
 		<h3>{group.brand}</h3>
-		{@render addBrand()}
+		{@render spreadCell()}
+		<span class="add-column">{@render addBrand()}</span>
 	</div>
 {/if}
 {#if !products}
@@ -87,15 +92,20 @@
 {/if}
 
 <style>
+	/* Its columns match .brand-row's, so the spread lines up with the ones above and below. */
 	.heading {
-		display: flex;
-		align-items: flex-end;
-		gap: 8px;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto var(--number-column) var(--number-column) 16px;
+		align-items: end;
+		column-gap: 8px;
 		margin: 0 6px;
 		padding: 18px 16px 6px 10px;
 	}
+	.add-column {
+		grid-column: 5;
+		display: flex;
+	}
 	h3 {
-		flex: 1;
 		margin: 0;
 		font-size: var(--size-heading);
 		font-weight: 600;
