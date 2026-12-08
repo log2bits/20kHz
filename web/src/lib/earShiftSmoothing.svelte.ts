@@ -1,4 +1,5 @@
-// Whether the graphs draw every curve as most listeners hear it, or as the rig measured it.
+// Whether the graphs draw curves with ear-shift smoothing: averaged over how far listeners'
+// ears move a headphone's peaks and dips, so a curve reads like most listeners hear it.
 // It's only how lines are drawn. The EQ, the scores and expressions keep the curves as they
 // are, and bounds stay as they are, since the scores judge heard curves against them. Raw has
 // no kind of ear, so it always draws curves as measured. The choice is remembered in this
@@ -9,6 +10,7 @@ import { EAR_SHIFT_SD_STEPS, EDGE_FIT_STEPS } from './earShiftTable';
 import { fillGaps } from './curveMath';
 import type { DeviceKind } from './types';
 
+/** Kept from when it was called the heard view, so the choice people made sticks. */
 const STORAGE_KEY = '20khz-heard-view';
 
 function stored(): boolean {
@@ -19,7 +21,7 @@ function stored(): boolean {
 	}
 }
 
-class HeardView {
+class EarShiftSmoothing {
 	on = $state(stored());
 
 	set(on: boolean): void {
@@ -32,14 +34,14 @@ class HeardView {
 	}
 }
 
-export const heardView = new HeardView();
+export const earShiftSmoothing = new EarShiftSmoothing();
 
-/** A curve's heard version, kept per curve and kind, since the graphs ask again every frame. */
+/** A curve with ear-shift smoothing, kept per curve and kind, since the graphs ask again every frame. */
 const heardCache = new WeakMap<number[], { kind: DeviceKind; heard: number[] }>();
 
 /** `values`, a compensated curve on the display grid, as most `kind` listeners hear it. Points
  *  with no value stay empty. */
-export function asHeard(values: number[], kind: DeviceKind): number[] {
+export function earShiftSmoothed(values: number[], kind: DeviceKind): number[] {
 	const kept = heardCache.get(values);
 	if (kept?.kind === kind) return kept.heard;
 	const averaged = averagedOverShifts(fillGaps(values), EAR_SHIFT_SD_STEPS[kind], EDGE_FIT_STEPS);

@@ -3,11 +3,11 @@
 	// filter to drag. Clicking a handle opens its settings beside it, and clicking a row of the
 	// key turns its line on or off.
 	import Graph, { type DragPhase, type KeyRow } from '../graph/Graph.svelte';
-	import GraphBar from '../graph/GraphBar.svelte';
+	import GraphCorner from '../graph/GraphCorner.svelte';
 	import FilterPopover from './FilterPopover.svelte';
 	import { drawingNotes } from '../graph/drawingNotes';
 	import { BASE_DOMAIN_DB, eqLines, eqSeriesId, fittedDomain, type ShownLines } from './eqLines';
-	import { asHeard, heardView } from '../../lib/heardView.svelte';
+	import { earShiftSmoothed, earShiftSmoothing } from '../../lib/earShiftSmoothing.svelte';
 	import { deviceMode } from '../../lib/deviceMode.svelte';
 	import type { Hearing } from '../graph/scene';
 	import { DISPLAY_GRID } from '../../lib/curveMath';
@@ -23,14 +23,14 @@
 	/** The ears are the EQ'd headphone's, as for what the EQ fits. */
 	const hear = $derived.by((): Hearing => {
 		const kind = library.earKind();
-		return heardView.on && deviceMode.deviceKind && kind ? (values) => asHeard(values, kind) : (values) => values;
+		return earShiftSmoothing.on && deviceMode.deviceKind && kind ? (values) => earShiftSmoothed(values, kind) : (values) => values;
 	});
 	const lines = $derived(eqLines(library, studio, shown, hear));
 	const notes = $derived(
 		drawingNotes(
 			library,
 			[library.measurement, library.target].filter((item) => item !== undefined),
-			heardView.on && deviceMode.deviceKind ? library.earKind() : null,
+			earShiftSmoothing.on && deviceMode.deviceKind ? library.earKind() : null,
 			deviceMode.current === 'raw',
 		),
 	);
@@ -68,7 +68,7 @@
 {/snippet}
 
 <div class="eq-graph">
-	<GraphBar {plot} filename={library.measurement ? `${library.measurement.name} EQ` : '20kHz EQ'} />
+	{#snippet corner()}<GraphCorner {plot} filename={library.measurement ? `${library.measurement.name} EQ` : '20kHz EQ'} />{/snippet}
 	<Graph
 		{title}
 		frequencies={DISPLAY_GRID}
@@ -86,6 +86,7 @@
 		{keyRows}
 		onKeyName={toggleLine}
 		{notes}
+		{corner}
 		bind:plotElement={plot}
 	/>
 	{#if !library.measurement}

@@ -112,6 +112,9 @@
 		/** What was done to the curves between their data and the plot, one step a line, drawn
 		 *  faintly behind them in a corner the key doesn't take. */
 		notes?: string[];
+		/** Controls on the plot's top right corner. The key and note stay below them, and a saved
+		 *  picture leaves them out. */
+		corner?: Snippet;
 	}
 
 	let {
@@ -137,6 +140,7 @@
 		onKeySwatch,
 		onKeyName,
 		notes = [],
+		corner,
 	}: Props = $props();
 
 	const uid = $props.id();
@@ -468,8 +472,13 @@
 	let noteCorner = $state<Corner>('bottom-left');
 	const noteBoxes = $derived(cornerBoxes({ width: noteWidth, height: notes.length * NOTE_LINE_HEIGHT }));
 
+	/** How tall the controls on the top right corner are, which that corner's key or note goes under. */
+	let controlsHeight = $state(0);
+
 	function cornerBoxes(size: { width: number; height: number }): Record<Corner, Box> {
-		return Object.fromEntries(CORNERS.map((corner) => [corner, cornerBox(corner, size, { width: plotWidth, height: plotHeight }, KEY_INSETS)])) as Record<Corner, Box>;
+		const plot = { width: plotWidth, height: plotHeight };
+		const belowControls = { ...KEY_INSETS, top: KEY_INSETS.top + controlsHeight };
+		return Object.fromEntries(CORNERS.map((each) => [each, cornerBox(each, size, plot, each === 'top-right' ? belowControls : KEY_INSETS)])) as Record<Corner, Box>;
 	}
 	/** Changes when the key's rows change, or what's under it moves enough to matter. */
 	const keySignature = $derived.by(() => {
@@ -478,6 +487,7 @@
 			keyWidth,
 			noteWidth,
 			notes.length,
+			controlsHeight,
 			plotWidth,
 			plotHeight,
 			yDomain.map(Math.round),
@@ -811,6 +821,9 @@
 			{@render handlePopover(selectedHandle.slot)}
 		</div>
 	{/if}
+	{#if corner}
+		<div class="controls" style:top="{plotTop}px" bind:offsetHeight={controlsHeight}>{@render corner()}</div>
+	{/if}
 	</div>
 	</div>
 </figure>
@@ -835,6 +848,10 @@
 	}
 	.plot {
 		position: relative;
+	}
+	.controls {
+		position: absolute;
+		right: 0;
 	}
 	svg.front {
 		position: absolute;

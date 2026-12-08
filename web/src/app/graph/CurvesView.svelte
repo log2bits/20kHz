@@ -2,13 +2,13 @@
 	// The DB workspace's graph: every curve on the graph, a search preview over them, and a
 	// key on the plot whose names open each curve's settings, as the table's names do.
 	import Graph, { type KeyRow } from './Graph.svelte';
-	import GraphBar from './GraphBar.svelte';
+	import GraphCorner from './GraphCorner.svelte';
 	import CurveTable from './CurveTable.svelte';
 	import CurvePopover from './CurvePopover.svelte';
 	import { drawingNotes } from './drawingNotes';
 	import Popover from '../ui/Popover.svelte';
 	import { BASE_DOMAIN_DB, compareScene, curveLooks, FAINT_OPACITY, fittedDomain, flatReference, lookFadingIn, previewCurveIndex, type Hearing, type ShownPreview } from './scene';
-	import { asHeard, heardView } from '../../lib/heardView.svelte';
+	import { earShiftSmoothed, earShiftSmoothing } from '../../lib/earShiftSmoothing.svelte';
 	import { EasedNumbers } from '../../lib/eased.svelte';
 	import { DISPLAY_GRID } from '../../lib/curveMath';
 	import { DISPLAY_LABELS, nextDisplay, type Display, type Library } from '../../lib/library.svelte';
@@ -39,14 +39,14 @@
 	/** Lines as most listeners hear them when that's on. Raw has no ears to hear them with. */
 	const hear = $derived.by((): Hearing => {
 		const kind = deviceMode.deviceKind;
-		return heardView.on && kind ? (values) => asHeard(values, kind) : (values) => values;
+		return earShiftSmoothing.on && kind ? (values) => earShiftSmoothed(values, kind) : (values) => values;
 	});
 
 	const notes = $derived(
 		drawingNotes(
 			library,
 			library.items.filter((item) => library.shownAs(item) !== 'hidden'),
-			heardView.on ? deviceMode.deviceKind : null,
+			earShiftSmoothing.on ? deviceMode.deviceKind : null,
 			deviceMode.current === 'raw',
 		),
 	);
@@ -190,7 +190,7 @@
 </script>
 
 <main class="compare" bind:this={compareElement}>
-	<GraphBar {plot} filename={library.items.length === 1 ? library.items[0].name : '20kHz graph'} />
+	{#snippet corner()}<GraphCorner {plot} filename={library.items.length === 1 ? library.items[0].name : '20kHz graph'} />{/snippet}
 	<Graph
 		{title}
 		frequencies={DISPLAY_GRID}
@@ -205,6 +205,7 @@
 		onKeySwatch={(id) => library.cycleDisplay(id)}
 		onKeyName={toggleSettings}
 		{notes}
+		{corner}
 		bind:plotElement={plot}
 	/>
 	<CurveTable {library} {sources} openId={settingsOpen ? settingsId : null} onOpenSettings={toggleSettings} />
