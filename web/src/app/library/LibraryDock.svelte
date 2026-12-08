@@ -61,7 +61,7 @@
 		{#if builtGroups.items.length > 0}
 			<div class="columns" aria-hidden="true">
 				<span class="percentile" title={percentileTitle}>Sound percentile</span>
-				<span title="How many measurements each has">Meas.</span>
+				<span title="How many measurements a product has, or products a brand has">Count</span>
 			</div>
 		{/if}
 		{#if prompt}
