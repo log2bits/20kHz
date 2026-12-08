@@ -1,6 +1,6 @@
 <script lang="ts">
-	// A number to type. The change goes out on Enter or when the box loses focus, and Escape
-	// puts back what it had.
+	// A number to type, or a list of them, or with `kind` text a name. The change goes out on
+	// Enter or when the box loses focus, and Escape puts back what it had.
 	let {
 		value,
 		label,
@@ -8,8 +8,9 @@
 		placeholder = '',
 		disabled = false,
 		title,
+		kind = 'number',
 		onchange,
-	}: { value: string | number | null; label: string; unit?: string; placeholder?: string; disabled?: boolean; title?: string; onchange: (text: string) => void } = $props();
+	}: { value: string | number | null; label: string; unit?: string; placeholder?: string; disabled?: boolean; title?: string; kind?: 'number' | 'list' | 'text'; onchange: (text: string) => void } = $props();
 
 	/** What's typed, until it's sent or dropped. */
 	let typed = $state<string | null>(null);
@@ -31,8 +32,9 @@
 
 <label class="number-input" class:disabled {title}>
 	<input
-		class="numbers"
-		inputmode="decimal"
+		class:numbers={kind !== 'text'}
+		class:left={kind !== 'number'}
+		inputmode={kind === 'number' ? 'decimal' : 'text'}
 		autocomplete="off"
 		spellcheck="false"
 		aria-label={label}
@@ -74,6 +76,9 @@
 		outline: 0;
 		background: none;
 		text-align: right;
+	}
+	input.left {
+		text-align: left;
 	}
 	.unit {
 		margin-left: 4px;

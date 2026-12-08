@@ -99,6 +99,23 @@ export class Setup {
 		this.edit(withSlots(this.profile, [...kept, ...added]), sources);
 	}
 
+	/** One frequency range per filter, like the bands Nothing X gives each one. The count
+	 *  follows the bands, and each filter keeps its gain and Q limits. */
+	setBands(bands: ValueRange[]): void {
+		const slots = this.slots;
+		if (!this.profile || bands.length === 0) return;
+		const next = bands.map((fc, index) => ({ ...slotLike(slots[Math.min(index, slots.length - 1)]), fc: structuredClone(fc) }));
+		const sources = bands.map((_, index) => (index < slots.length ? index : null));
+		this.edit(withSlots(this.profile, next), sources);
+	}
+
+	/** A name typed by hand is kept as is, without the edited mark. */
+	rename(name: string): void {
+		if (!this.profile || name === '' || name === this.profile.name) return;
+		this.profileName = CUSTOM_PROFILE;
+		this.studio.editProfile({ ...withSlots(this.profile, this.slots), name }, this.unchangedSlots(), 'full');
+	}
+
 	/** Adds a peak by hand, pinned in the widest gap between the filters in use. It takes an
 	 *  unused slot when the solver left one, so the most filters only grows when it has to. */
 	addFilter(): void {

@@ -9,8 +9,7 @@
 	import Popover from '../ui/Popover.svelte';
 	import Segmented from '../ui/Segmented.svelte';
 	import { editFilter, frequencyText, gainText, qText, TYPE_LABELS } from '../../lib/filterKnobs';
-	import { numberOrNull } from '../../lib/numberText';
-	import { rangeMax, rangeMin } from '../../lib/profileEdit';
+	import { parseRange, rangeText } from '../../lib/rangeText';
 	import type { Setup } from '../../lib/setup.svelte';
 	import type { Studio } from '../../lib/studio.svelte';
 	import type { SlotType } from '../../lib/types';
@@ -39,15 +38,9 @@
 	const typeChoices = $derived(studio.inputs.profile?.type_choices ?? []);
 	const typeOptions = $derived(typeChoices.map((type) => ({ value: type, label: TYPE_LABELS[type] })));
 
-	/** One end of a filter's own range typed in. The step, if the software has one, stays. */
-	function setLimit(slot: number, field: LimitField, end: 0 | 1, text: string) {
-		const range = slots[slot][field];
-		const value = numberOrNull(text);
-		if (!Array.isArray(range) || value === null) return;
-		const next = [...range];
-		next[end] = value;
-		if (next[0] > next[1]) return;
-		setup.editSlot(slot, { ...slots[slot], [field]: next });
+	function setLimit(slot: number, field: LimitField, text: string) {
+		const range = parseRange(text);
+		if (range) setup.editSlot(slot, { ...slots[slot], [field]: range });
 	}
 </script>
 
@@ -86,20 +79,14 @@
 			{/each}
 		</div>
 	{:else}
-		<p class="note">The range the software lets each filter take. Most software gives every filter the same range. Some, like Nothing X, give each one its own band.</p>
+		<p class="note">The range the software lets each filter take. Type <b>20 to 100</b> for any value between, <b>-6 to 6 by 0.5</b> for steps, or <b>31, 62, 125</b> for set values only.</p>
 		<div class="table limits">
 			<span class="heading">#</span>
-			{#each LIMITS as { label } (label)}<span class="heading span-two">{label}, lowest to highest</span>{/each}
+			{#each LIMITS as { label, unit } (label)}<span class="heading">{unit ? `${label}, ${unit}` : label}</span>{/each}
 			{#each slots as slot, index (index)}
 				<span class="number numbers">{index + 1}</span>
-				{#each LIMITS as { field, label, unit } (field)}
-					{@const range = slot[field]}
-					{#if Array.isArray(range)}
-						<NumberInput label="Filter {index + 1} lowest {label}" {unit} value={range[0]} onchange={(text) => setLimit(index, field, 0, text)} />
-						<NumberInput label="Filter {index + 1} highest {label}" {unit} value={range[1]} onchange={(text) => setLimit(index, field, 1, text)} />
-					{:else}
-						<span class="fixed span-two" title="The software only offers these values">{range.values.length} set values, {rangeMin(range)} to {rangeMax(range)}</span>
-					{/if}
+				{#each LIMITS as { field, label } (field)}
+					<NumberInput label="Filter {index + 1} {label} range" kind="list" value={rangeText(slot[field])} onchange={(text) => setLimit(index, field, text)} />
 				{/each}
 			{/each}
 		</div>
@@ -116,6 +103,10 @@
 		color: var(--text-quiet);
 		line-height: 1.4;
 	}
+	.note b {
+		color: var(--text-main);
+		font-weight: 500;
+	}
 	.table {
 		display: grid;
 		align-items: center;
@@ -127,14 +118,11 @@
 		grid-template-columns: 22px 130px minmax(0, 1fr) 84px 64px 56px 20px 20px;
 	}
 	.limits {
-		grid-template-columns: 22px repeat(6, minmax(0, 1fr));
+		grid-template-columns: 22px repeat(3, minmax(0, 1fr));
 	}
 	.heading {
 		color: var(--text-quiet);
 		font-size: var(--size-small);
-	}
-	.span-two {
-		grid-column: span 2;
 	}
 	.end {
 		text-align: right;
@@ -149,8 +137,7 @@
 		color: var(--text-quiet);
 	}
 	.knock,
-	.unused,
-	.fixed {
+	.unused {
 		color: var(--text-quiet);
 		font-size: var(--size-small);
 	}
