@@ -69,10 +69,12 @@ type Look = [opacity: number, dash: number, hatch: number];
 /** `backdrop` is what a search preview does to the curves under it, if one is showing. */
 function lookOf(item: LibraryItem, library: Library, backdrop: PreviewBackdrop | null): Look {
 	const display = library.shownAs(item);
-	const hidden = display === 'hidden' || backdrop === 'hide';
-	// A preview dims the rest down to faint, and a faint one already is.
-	const opacity = hidden ? 0 : Math.min(opacityOf(display), backdrop ? DIMMED_OPACITY : 1);
 	const isBounds = item.kind === 'bounds';
+	// Bounds are what a preview is judged against, so they stay as they are under it.
+	const previewBackdrop = isBounds ? null : backdrop;
+	const hidden = display === 'hidden' || previewBackdrop === 'hide';
+	// A preview dims the rest down to faint, and a faint one already is.
+	const opacity = hidden ? 0 : Math.min(opacityOf(display), previewBackdrop ? DIMMED_OPACITY : 1);
 	const dashed = item.dashed || item.id === library.eq.targetId;
 	return [opacity, dashed && !isBounds ? 1 : 0, dashed && isBounds ? 1 : 0];
 }
