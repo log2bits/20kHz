@@ -1,11 +1,11 @@
 <script lang="ts">
 	// The EQ workspace's graph: the target, the measurement with the EQ on, and a handle per
-	// filter to drag. Clicking a handle opens its settings beside it.
-	import Graph, { type DragPhase } from '../graph/Graph.svelte';
-	import EqLegend from './EqLegend.svelte';
-	import ImageMenu from '../graph/ImageMenu.svelte';
+	// filter to drag. Clicking a handle opens its settings beside it, and clicking a row of the
+	// key turns its line on or off.
+	import Graph, { type DragPhase, type KeyRow } from '../graph/Graph.svelte';
+	import GraphBar from '../graph/GraphBar.svelte';
 	import FilterPopover from './FilterPopover.svelte';
-	import { BASE_DOMAIN_DB, eqLines, fittedDomain, type ShownLines } from './eqLines';
+	import { BASE_DOMAIN_DB, eqLines, eqSeriesId, fittedDomain, type ShownLines } from './eqLines';
 	import { asHeard, heardView } from '../../lib/heardView.svelte';
 	import { deviceMode } from '../../lib/deviceMode.svelte';
 	import type { Hearing } from '../graph/scene';
@@ -34,6 +34,18 @@
 		domain.target = heldDomain ?? fittedDomain(lines);
 	});
 
+	const keyRows = $derived(
+		lines.rows.map((row): KeyRow => {
+			const on = shown.lines[row.key];
+			return { id: eqSeriesId(row.key), name: row.name, note: row.note, color: row.color, dashed: row.dashed, thick: row.thick, off: !on, title: `${row.title}. ${on ? 'Shown, click to hide' : 'Hidden, click to show'}` };
+		}),
+	);
+
+	function toggleLine(id: string) {
+		const row = lines.rows.find((each) => eqSeriesId(each.key) === id);
+		if (row) shown = { ...shown, lines: { ...shown.lines, [row.key]: !shown.lines[row.key] } };
+	}
+
 	let plot = $state<HTMLDivElement | null>(null);
 	const title = $derived(library.measurement ? `${library.measurement.name} to ${library.target?.name ?? 'no target yet'}` : 'Nothing to EQ yet');
 
@@ -49,6 +61,7 @@
 {/snippet}
 
 <div class="eq-graph">
+	<GraphBar {plot} filename={library.measurement ? `${library.measurement.name} EQ` : '20kHz EQ'} />
 	<Graph
 		{title}
 		frequencies={DISPLAY_GRID}
@@ -64,10 +77,10 @@
 		onHandleWheel={(slot, factor) => studio.wheelQ(slot, factor)}
 		onSelect={(slot) => (studio.selectedSlot = slot)}
 		onHandleDoubleClick={(slot) => studio.togglePin(slot)}
+		{keyRows}
+		onKeyName={toggleLine}
 		bind:plotElement={plot}
 	/>
-	<ImageMenu {plot} filename={library.measurement ? `${library.measurement.name} EQ` : '20kHz EQ'} />
-	<EqLegend rows={lines.rows} bind:shown />
 	{#if !library.measurement}
 		<p class="empty">Pick what to make sound like what on the left.</p>
 	{/if}

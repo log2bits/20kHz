@@ -27,7 +27,7 @@
 		label,
 		actions,
 		children,
-	}: { open?: boolean; anchor: HTMLElement | null; side?: Side; width?: number; label: string; actions?: Snippet; children: Snippet } = $props();
+	}: { open?: boolean; anchor: Element | null; side?: Side; width?: number; label: string; actions?: Snippet; children: Snippet } = $props();
 
 	let element = $state<HTMLDivElement | null>(null);
 	let position = $state({ left: 0, top: 0 });

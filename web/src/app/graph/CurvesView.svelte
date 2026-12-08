@@ -1,15 +1,16 @@
 <script lang="ts">
-	// The DB workspace's graph: every curve on the graph, a search preview over them, and
-	// the legend that opens each curve's settings.
-	import Graph from './Graph.svelte';
-	import Legend from './Legend.svelte';
-	import ImageMenu from './ImageMenu.svelte';
+	// The DB workspace's graph: every curve on the graph, a search preview over them, and a
+	// key on the plot whose names open each curve's settings, as the table's names do.
+	import Graph, { type KeyRow } from './Graph.svelte';
+	import GraphBar from './GraphBar.svelte';
 	import CurveTable from './CurveTable.svelte';
-	import { BASE_DOMAIN_DB, compareScene, curveLooks, fittedDomain, flatReference, lookFadingIn, previewCurveIndex, type Hearing, type ShownPreview } from './scene';
+	import CurvePopover from './CurvePopover.svelte';
+	import Popover from '../ui/Popover.svelte';
+	import { BASE_DOMAIN_DB, compareScene, curveLooks, FAINT_OPACITY, fittedDomain, flatReference, lookFadingIn, previewCurveIndex, type Hearing, type ShownPreview } from './scene';
 	import { asHeard, heardView } from '../../lib/heardView.svelte';
 	import { EasedNumbers } from '../../lib/eased.svelte';
 	import { DISPLAY_GRID } from '../../lib/curveMath';
-	import type { Library } from '../../lib/library.svelte';
+	import { DISPLAY_LABELS, nextDisplay, type Display, type Library } from '../../lib/library.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
 	import type { DeviceKind, NamedCurve } from '../../lib/types';
 	import type { Preview } from '../library/preview.svelte';
@@ -28,6 +29,12 @@
 	const SOLID_EASE_MS = 180;
 	const reducedMotion = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 	const EMPTY_NOUNS: Record<DeviceKind, string> = { over_ear: 'a headphone', iem: 'an in-ear' };
+	/** A hidden curve's swatch stays, faint enough to read as off, so it can be clicked back on. */
+	const HIDDEN_SWATCH_OPACITY = 0.18;
+	const SWATCH_OPACITY: Record<Display, number> = { solid: 1, faint: FAINT_OPACITY, hidden: HIDDEN_SWATCH_OPACITY };
+	/** The preview's curves sit back behind their average, so their swatch does too. */
+	const DIMMED_PREVIEW_OPACITY = 0.35;
+	const SETTINGS_WIDTH = 320;
 
 	let { library, sources, preview, compensations }: { library: Library; sources: Sources; preview: Preview; compensations: NamedCurve[] } = $props();
 
@@ -105,11 +112,78 @@
 	$effect(() => {
 		domain.target = fittedDomain(scene);
 	});
+	/** The curves this mode draws, then the search preview's lines, which come and go. */
+	const keyRows = $derived.by((): KeyRow[] => {
+		const curves = library.items.filter((item) => library.inMode(item)).map((item): KeyRow => {
+			const next = DISPLAY_LABELS[nextDisplay(item.display)].toLowerCase();
+			return {
+				id: item.id,
+				name: item.name,
+				color: library.colorOf(item),
+				dashed: item.dashed || item.id === library.eq.targetId,
+				band: item.kind === 'bounds',
+				swatchOpacity: SWATCH_OPACITY[item.display],
+				off: item.display === 'hidden',
+				title: `${item.name}. Click the line for ${next}, or the name for its settings.`,
+			};
+		});
+		return [...curves, ...previewKeyRows(shown)];
+	});
+
+	function previewKeyRows(previewing: ShownPreview | null): KeyRow[] {
+		if (!previewing) return [];
+		const solid = { color: 'var(--preview)', thick: true, passing: true };
+		const { curves } = previewing;
+		if (curves.curves.length === 1) {
+			const [curve] = curves.curves;
+			return [{ id: 'key-preview', name: previewing.name, note: curve.measurement === null ? '' : curve.label, ...solid }];
+		}
+		const highlighted = previewing.highlighted === null ? undefined : curves.curves.find(({ measurement }) => measurement === previewing.highlighted);
+		const middle = highlighted ? { name: highlighted.label, note: 'measurement' } : { name: previewing.name, note: 'average' };
+		return [
+			{ id: 'key-preview', ...middle, ...solid },
+			{ id: 'key-preview-each', name: curves.of, color: 'var(--preview)', swatchOpacity: DIMMED_PREVIEW_OPACITY, passing: true },
+		];
+	}
+
+	let settingsId = $state<string | null>(null);
+	let settingsAnchor = $state<Element | null>(null);
+	let settingsOpen = $state(false);
+	const settingsItem = $derived(library.items.find((item) => item.id === settingsId));
+	$effect(() => {
+		if (!settingsOpen) settingsId = null;
+	});
+
+	/** Opens a curve's settings beside its row, or closes them if they're already open there. */
+	function toggleSettings(id: string, row: Element) {
+		if (settingsOpen && settingsId === id && settingsAnchor === row) {
+			settingsOpen = false;
+			return;
+		}
+		settingsId = id;
+		settingsAnchor = row;
+		settingsOpen = true;
+	}
+
+	let compareElement = $state<HTMLElement | null>(null);
+	// A curve added with no DF opens its settings, where the DF is picked, beside its key row.
+	$effect(() => {
+		const id = library.settingsRequest;
+		if (!id || !compareElement) return;
+		const row = compareElement.querySelector(`[data-key-row="${id}"]`) ?? compareElement.querySelector(`[data-item="${id}"]`);
+		if (!row) return;
+		library.settingsRequest = null;
+		settingsId = id;
+		settingsAnchor = row;
+		settingsOpen = true;
+	});
+
 	let plot = $state<HTMLDivElement | null>(null);
 	const title = $derived(library.items.length === 0 ? 'Nothing on the graph yet' : library.items.length === 1 ? `Showing ${library.items[0].name}` : `Comparing ${library.items.length} curves`);
 </script>
 
-<main class="compare">
+<main class="compare" bind:this={compareElement}>
+	<GraphBar {plot} filename={library.items.length === 1 ? library.items[0].name : '20kHz graph'} />
 	<Graph
 		{title}
 		frequencies={DISPLAY_GRID}
@@ -120,11 +194,16 @@
 		regionNames="below"
 		pickedId={library.selectedId}
 		onPick={pick}
+		{keyRows}
+		openKeyId={settingsOpen ? settingsId : null}
+		onKeySwatch={(id) => library.cycleDisplay(id)}
+		onKeyName={toggleSettings}
 		bind:plotElement={plot}
 	/>
-	<ImageMenu {plot} filename={library.items.length === 1 ? library.items[0].name : '20kHz graph'} />
-	<Legend {library} {sources} {compensations} preview={shown} />
-	<CurveTable {library} {sources} />
+	<CurveTable {library} {sources} openId={settingsOpen ? settingsId : null} onOpenSettings={toggleSettings} />
+	<Popover bind:open={settingsOpen} anchor={settingsAnchor} label="Curve settings" width={SETTINGS_WIDTH}>
+		{#if settingsItem}<CurvePopover item={settingsItem} {library} {sources} {compensations} />{/if}
+	</Popover>
 	{#if library.items.length === 0 && !shown}
 		<p class="empty">{deviceMode.deviceKind ? `Search on the left and hover ${EMPTY_NOUNS[deviceMode.deviceKind]} to see it here. The + adds it.` : 'Drop a file here, or search for a target.'}</p>
 	{/if}

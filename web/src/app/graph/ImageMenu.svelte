@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Saves a graph as a picture, from a "..." in its top right corner.
+	// Saves a graph as a picture, from a "..." above its top right corner.
 	import Menu from '../ui/Menu.svelte';
 	import { savePng, saveSvg } from '../../lib/imageExport';
 
@@ -11,13 +11,4 @@
 	]);
 </script>
 
-<div class="image-menu"><Menu label="Save the graph" {items} /></div>
-
-<style>
-	.image-menu {
-		position: absolute;
-		top: 16px;
-		right: 16px;
-		z-index: 2;
-	}
-</style>
+<Menu label="Save the graph" {items} />

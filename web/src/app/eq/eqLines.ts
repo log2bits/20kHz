@@ -1,7 +1,7 @@
 // What the EQ graph draws, all lined up so the target sits where it's drawn in the DB. Targets
 // are dashed and measurements solid. The curves are drawn as measured, or as most people hear
 // them when the graphs' switch says so, like every other graph. Each line turns on and off
-// from the legend.
+// from the graph's key.
 
 import type { Handle, Series, ThinLine } from '../graph/Graph.svelte';
 import { DISPLAY_GRID, fillGaps, levelOf, resample, shift } from '../../lib/curveMath';
@@ -15,12 +15,17 @@ export interface ShownLines {
 	lines: Record<EqLineKey, boolean>;
 }
 
+/** A line's series id on the graph, which its key row shares so the key stays off it. */
+export function eqSeriesId(key: EqLineKey): string {
+	return `eq-${key}`;
+}
+
 export const DEFAULT_SHOWN: ShownLines = {
 	lines: { target: true, after: true, before: false, eqCurve: false, filters: true },
 };
 
-/** A line's row in the legend. */
-export interface LegendRow {
+/** A line's row in the graph's key. */
+export interface EqKeyRow {
 	key: EqLineKey;
 	name: string;
 	/** What the line is, after its name. */
@@ -47,7 +52,7 @@ export interface EqLines {
 	series: Series[];
 	thinLines: ThinLine[];
 	handles: Handle[];
-	rows: LegendRow[];
+	rows: EqKeyRow[];
 }
 
 /** The EQ's own curve and each filter are electrical, so ears don't move them and `hear` leaves
@@ -75,12 +80,12 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines, hea
 	const fromSolver = (values: number[]) => shift(onDisplayGrid(values), solverShift);
 
 	const series: Series[] = [];
-	const rows: LegendRow[] = [];
-	/** Adds a line and its legend row, drawn when its row is on. */
-	const line = (row: LegendRow, values: number[] | null, width: number) => {
+	const rows: EqKeyRow[] = [];
+	/** Adds a line and its key row, drawn when its row is on. */
+	const line = (row: EqKeyRow, values: number[] | null, width: number) => {
 		rows.push(row);
 		if (!values || !shown.lines[row.key]) return;
-		series.push({ id: `eq-${row.key}`, label: `${row.name}, ${row.note}`, color: row.color, values, width, dash: row.dashed ? 1 : 0 });
+		series.push({ id: eqSeriesId(row.key), label: `${row.name}, ${row.note}`, color: row.color, values, width, dash: row.dashed ? 1 : 0 });
 	};
 
 	if (target && drawnTarget) {

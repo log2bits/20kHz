@@ -45,10 +45,31 @@
 	}
 
 	export type DragPhase = 'start' | 'move' | 'end';
+
+	/** One line in the graph's key. Its id is its series' or band's, so the key can stay off it. */
+	export interface KeyRow {
+		id: string;
+		name: string;
+		note?: string;
+		color: string;
+		dashed?: boolean;
+		thick?: boolean;
+		band?: boolean;
+		/** Under 1 for a line that sits back, like a faint one. */
+		swatchOpacity?: number;
+		/** Turned off. It stays listed, faded, so it can be turned back on, but a saved picture
+		 *  leaves it out. */
+		off?: boolean;
+		title?: string;
+		/** Comes and goes with a search preview, so the key doesn't move for it. */
+		passing?: boolean;
+	}
 </script>
 
 <script lang="ts">
 	import { untrack, type Snippet } from 'svelte';
+	import GraphKey, { KEY_ROW_HEIGHT } from './GraphKey.svelte';
+	import { bestCorner, cornerBox, CORNERS, type Box, type Corner, type Point, type Span } from '../../lib/keyPlacement';
 	import { glColor, resolvedColor } from '../../lib/canvasColor';
 	import { PlotRenderer, type PlotLine, type PlotScene, type Rgb } from '../../lib/gl/plotRenderer';
 	import { theme } from '../../lib/theme.svelte';
@@ -83,6 +104,13 @@
 		/** Makes lines pickable: the one under the pointer stands out, and a click hands over
 		 *  its id, or null for a click off every line. */
 		onPick?: (id: string | null) => void;
+		/** The key, drawn in whichever corner of the plot has the least under it. */
+		keyRows?: KeyRow[];
+		/** The row whose settings are open, shaded like it's under the pointer. */
+		openKeyId?: string | null;
+		/** A click on a row's swatch. Without this, it counts as a click on its name. */
+		onKeySwatch?: (id: string) => void;
+		onKeyName?: (id: string, row: Element) => void;
 	}
 
 	let {
@@ -104,6 +132,10 @@
 		plotElement = $bindable(null),
 		pickedId = null,
 		onPick,
+		keyRows = [],
+		openKeyId = null,
+		onKeySwatch,
+		onKeyName,
 	}: Props = $props();
 
 	const uid = $props.id();
@@ -413,6 +445,83 @@
 		}),
 	);
 
+	/** Clear of the level numbers on the left and the frequency numbers along the bottom. */
+	const KEY_INSETS = { left: 56, right: 14, top: 12, bottom: 26 };
+	/** A handle under the key is hard to grab, so the key stays well clear of them. */
+	const KEY_HANDLE_WEIGHT = 40;
+	const KEY_FILTER_PEAK_WEIGHT = 5;
+	/** A band under the key hides less than a line, since it's see-through. */
+	const KEY_BAND_WEIGHT = 0.5;
+	/** Every this many points along a line counts, which is plenty to judge a corner by. */
+	const KEY_SAMPLE_STEP = 2;
+	/** The key moves when what's under it changes by about this many dB, not on every nudge. */
+	const KEY_SIGNATURE_DB = 2;
+	const KEY_SIGNATURE_STEP = 24;
+
+	let keyWidth = $state(0);
+	let keyCorner = $state<Corner>('top-left');
+	const settledKeyRows = $derived(keyRows.filter((row) => !row.passing));
+	const passingKeyRows = $derived(keyRows.filter((row) => row.passing));
+	/** The key stays off the lines it names, and off the filters, but not off a passing preview. */
+	const keyAvoids = $derived(new Set(settledKeyRows.map((row) => row.id)));
+	const avoidedSeries = $derived(visibleSeries.filter((s) => keyAvoids.has(s.id) && !s.stacked && s.values.length === frequencies.length));
+	const avoidedBands = $derived(visibleBands.filter((band) => keyAvoids.has(band.id)));
+	const keySize = $derived({ width: keyWidth, height: settledKeyRows.length * KEY_ROW_HEIGHT });
+	const keyBoxes = $derived(Object.fromEntries(CORNERS.map((corner) => [corner, cornerBox(corner, keySize, { width: plotWidth, height: plotHeight }, KEY_INSETS)])) as Record<Corner, Box>);
+	/** Changes when the key's rows change, or what's under it moves enough to matter. */
+	const keySignature = $derived.by(() => {
+		const coarse = (values: number[]) => values.filter((_, index) => index % KEY_SIGNATURE_STEP === 0).map((value) => Math.round(value / KEY_SIGNATURE_DB));
+		return JSON.stringify([
+			keyWidth,
+			plotWidth,
+			plotHeight,
+			yDomain.map(Math.round),
+			avoidedSeries.map((s) => coarse(s.values)),
+			avoidedBands.map((band) => coarse(band.upper)),
+			handles.map((handle) => [Math.round(Math.log2(handle.frequency) * 4), Math.round(handle.gain / KEY_SIGNATURE_DB)]),
+		]);
+	});
+	let placedRowIds = '';
+	$effect(() => {
+		void keySignature;
+		const rowIds = settledKeyRows.map((row) => row.id).join('\n');
+		if (keyWidth === 0 || dragging !== null) return;
+		// New or removed curves pick the best corner afresh. Otherwise it only moves for a clearly better one.
+		const fresh = rowIds !== placedRowIds;
+		placedRowIds = rowIds;
+		keyCorner = untrack(() => bestCorner(keyBoxes, keyObstacles(), keySpans(), fresh ? null : keyCorner));
+	});
+
+	function keyObstacles(): Point[] {
+		const points: Point[] = [];
+		for (const s of avoidedSeries) {
+			for (let index = 0; index < xs.length; index += KEY_SAMPLE_STEP) {
+				const value = s.values[index];
+				if (Number.isFinite(value)) points.push({ x: xs[index], y: onPlot(value), weight: s.opacity ?? 1 });
+			}
+		}
+		for (const handle of handles) points.push({ x: x(handle.frequency), y: y(handle.gain), weight: KEY_HANDLE_WEIGHT });
+		for (const peak of peakLabels) points.push({ x: peak.x, y: peak.y, weight: KEY_FILTER_PEAK_WEIGHT });
+		return points;
+	}
+
+	function keySpans(): Span[] {
+		const spans: Span[] = [];
+		for (const band of avoidedBands) {
+			for (let index = 0; index < xs.length; index += KEY_SAMPLE_STEP) {
+				const [upper, lower] = [onPlot(band.upper[index]), onPlot(band.lower[index])];
+				if (Number.isFinite(upper) && Number.isFinite(lower)) spans.push({ x: xs[index], top: Math.min(upper, lower), bottom: Math.max(upper, lower), weight: KEY_BAND_WEIGHT * (band.opacity ?? 1) });
+			}
+		}
+		return spans;
+	}
+
+	/** In a bottom corner, rows that come and go sit on top, so the rest stay put. */
+	const keyFromBottom = $derived(keyCorner.startsWith('bottom'));
+	const keyShownRows = $derived(keyFromBottom ? [...passingKeyRows, ...settledKeyRows] : [...settledKeyRows, ...passingKeyRows]);
+	const keyLeft = $derived(keyBoxes[keyCorner].left);
+	const keyTop = $derived(keyBoxes[keyCorner].top - (keyFromBottom ? passingKeyRows.length * KEY_ROW_HEIGHT : 0));
+
 	function pointerPosition(event: PointerEvent | WheelEvent, element: Element): [number, number] {
 		const box = element.getBoundingClientRect();
 		return [event.clientX - box.left, event.clientY - box.top - plotTop];
@@ -600,6 +709,22 @@
 				{/if}
 			{/each}
 			</g>
+			{#if keyRows.length > 0}
+				<g transform="translate({keyLeft},{keyTop})">
+					<GraphKey
+						rows={keyShownRows}
+						openId={openKeyId}
+						fromBottom={keyFromBottom}
+						bind:width={keyWidth}
+						onSwatch={onKeySwatch}
+						onName={onKeyName}
+						onPointerOver={() => {
+							hoverIndex = null;
+							nearId = null;
+						}}
+					/>
+				</g>
+			{/if}
 			{#each handles as handle (handle.slot)}
 				{@const hx = x(handle.frequency)}
 				{@const hy = y(Math.max(yDomain[0], Math.min(yDomain[1], handle.gain)))}

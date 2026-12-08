@@ -30,6 +30,5 @@
 		display: flex;
 		align-items: center;
 		gap: 6px;
-		padding: 3px 3px 6px;
 	}
 </style>

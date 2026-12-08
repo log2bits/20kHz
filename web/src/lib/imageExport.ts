@@ -35,6 +35,21 @@ const THEME_VARIABLES = [
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 
+/** Takes out what's only there on screen, like a key's hover shade and its turned off rows,
+ *  then closes the gaps those rows leave. A stack's rows sit `data-stack` pixels apart, and a
+ *  stack held from the bottom keeps its last row where it was. */
+function tidyForSaving(layer: Element): void {
+	for (const stack of layer.querySelectorAll('[data-stack]')) {
+		const step = Number(stack.getAttribute('data-stack'));
+		const rowCount = stack.querySelectorAll(':scope > [data-stack-row]').length;
+		stack.querySelectorAll(':scope > [data-leave-out]').forEach((row) => row.remove());
+		const rows = [...stack.querySelectorAll(':scope > [data-stack-row]')];
+		const offset = stack.getAttribute('data-stack-from') === 'bottom' ? (rowCount - rows.length) * step : 0;
+		rows.forEach((row, index) => row.setAttribute('transform', `translate(0,${offset + index * step})`));
+	}
+	layer.querySelectorAll('[data-leave-out]').forEach((element) => element.remove());
+}
+
 /** A graph's layers as one SVG, bottom first. Its SVG layers go in as they are, and each canvas
  *  goes in as a picture of what it shows, where it sits. A saved file can't look up the theme's
  *  CSS variables, so their values are copied onto its root. */
@@ -60,6 +75,7 @@ function flattened(plot: HTMLElement): { text: string; width: number; height: nu
 			const group = document.createElementNS(SVG_NAMESPACE, 'g');
 			group.setAttribute('style', layer.getAttribute('style') ?? '');
 			group.append(...[...layer.childNodes].map((node) => node.cloneNode(true)));
+			tidyForSaving(group);
 			flat.append(group);
 		}
 	}
