@@ -279,11 +279,11 @@ export class Library {
 		return this.compensatedOf(item, true);
 	}
 
-	/** How far the item as drawn sits above what the EQ fits for it, on the display grid, so a
-	 *  result fit to that can be drawn on the item. Null when they're the same. */
-	solverGapOf(item: LineItem): number[] | null {
-		const adjusted = this.averagesEars(item);
-		return adjusted ? subtract(this.compensatedOf(item, false), this.compensatedOf(item, true)) : null;
+	/** The measurement with an EQ on, both on the display grid. It starts from the measurement
+	 *  in full detail with its DF off, not the solver's copy, which is smoothed for fitting and
+	 *  can be averaged over ears. */
+	withEq(measurement: LineItem, eq: number[]): number[] {
+		return this.compensatedOf(measurement, false).map((value, point) => value + eq[point]);
 	}
 
 	/** The item on the display grid with its DF off, its adjustments and smoothing on, and when
@@ -500,22 +500,13 @@ export class Library {
 		const name = which === 'after' ? `${measurement.name} with EQ` : `EQ for ${measurement.name}`;
 		const curve: Curve = {
 			...(which === 'after'
-				? { frequencies: [...DISPLAY_GRID], values: this.measuredAfter(measurement, frequencies, curves.after) }
+				? { frequencies: [...DISPLAY_GRID], values: this.withEq(measurement, resample(frequencies, curves.eq)) }
 				: { frequencies: [...frequencies], values: [...curves.eq] }),
 			meta: { ...$state.snapshot(this.curveOf(measurement).meta), name, domain: 'compensated' },
 			history: [],
 		};
 		// The EQ is a change in level, so it stays around 0 dB where it was made.
 		this.add({ kind: 'curve', name, source: { curve, note: MADE_BY_EQ, warnings: [] }, leveled: which !== 'eq' });
-	}
-
-	/** The measurement with the EQ on, on the display grid, from the solver's `after` on
-	 *  `frequencies`. When the solver fit an adjusted curve, the measurement's own gap from it
-	 *  goes back on, so it shows what the EQ left alone. */
-	measuredAfter(measurement: LineItem, frequencies: number[], after: number[]): number[] {
-		const onGrid = resample(frequencies, after);
-		const gap = this.solverGapOf(measurement);
-		return gap ? onGrid.map((value, point) => value + gap[point]) : onGrid;
 	}
 
 	/** Removes an item. Expressions that use it are set in stone first, so they keep their curve. */

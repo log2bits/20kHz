@@ -46,7 +46,6 @@ const DOMAIN_STEP_DB = 5;
 /** A treble rolloff past 16 kHz can fall 40 dB. The scale stops this far under its top rather than squash the rest. */
 const MOST_DOMAIN_SPAN_DB = 40;
 const NOTHING = DISPLAY_GRID.map(() => NaN);
-const NO_GAP = DISPLAY_GRID.map(() => 0);
 
 export interface EqLines {
 	series: Series[];
@@ -66,18 +65,14 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines, hea
 	const measurement = library.measurement;
 	const target = library.target;
 
-	// Each curve's gap from what the EQ fits, zero when the EQ fits the curve as it is. Adding it
-	// back draws the curve as measured.
-	const measurementGap = (measurement && library.solverGapOf(measurement)) ?? NO_GAP;
-	const targetGap = (target && library.solverGapOf(target)) ?? NO_GAP;
-	const withGap = (fitted: number[], gap: number[]) => fitted.map((value, point) => value + gap[point]);
+	// The solver fits copies of the curves that are smoothed and can be averaged over ears. From
+	// those it only takes the EQ and the levels. The lines are the curves in full detail.
+	const eq = curves ? onDisplayGrid(curves.eq) : null;
 	const drawnTarget = target ? fillGaps(library.drawn.get(target.id)?.values ?? NOTHING) : null;
-
-	// The solver's curves all share one level. Moving them together by the one amount that puts
-	// the measured target where the Library draws it keeps every line lined up with every other.
-	const center = report ? onDisplayGrid(report.center) : null;
-	const solverShift = center ? (drawnTarget ? levelOf(drawnTarget) - levelOf(withGap(center, targetGap)) : -levelOf(center)) : 0;
-	const fromSolver = (values: number[]) => shift(onDisplayGrid(values), solverShift);
+	const fullTarget = target ? (library.compensatedValuesOf(target) ?? drawnTarget) : null;
+	// The solver's levels all share one frame. Moving every line by the one amount that puts the
+	// target where the Library draws it keeps each lined up with the others.
+	const levelShift = report && drawnTarget && fullTarget ? levelOf(drawnTarget) - levelOf(fullTarget) : 0;
 
 	const series: Series[] = [];
 	const rows: EqKeyRow[] = [];
@@ -89,20 +84,24 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines, hea
 	};
 
 	if (target && drawnTarget) {
-		const values = report ? withGap(fromSolver(report.center), targetGap) : drawnTarget;
+		const values = report && fullTarget ? shift(fullTarget, levelShift) : drawnTarget;
 		line({ key: 'target', name: target.name, note: 'target', title: 'The target', color: library.colorOf(target), dashed: true, thick: false }, hear(values), TARGET_WIDTH);
 	}
 	if (measurement) {
-		const after = curves ? (report ? fromSolver(curves.after) : onDisplayGrid(curves.after)) : null;
-		line({ key: 'after', name: measurement.name, note: 'with EQ', title: 'The measurement with the EQ on', color: COLORS.after, dashed: false, thick: true }, after && hear(withGap(after, measurementGap)), AFTER_WIDTH);
 		const drawnMeasurement = fillGaps(library.drawn.get(measurement.id)?.values ?? NOTHING);
-		const before = report ? withGap(fromSolver(report.before), measurementGap) : drawnMeasurement;
+		const fullMeasurement = library.compensatedValuesOf(measurement) ?? drawnMeasurement;
+		// With a goal, each line sits at the level the solver lined it up with the target at.
+		const placed = (values: number[], offset: number) => (report ? shift(values, offset + levelShift) : values);
+		const measured = report ? fullMeasurement : drawnMeasurement;
+		const after = eq && placed(measured.map((value, point) => value + eq[point]), studio.shown?.offset_db ?? 0);
+		line({ key: 'after', name: measurement.name, note: 'with EQ', title: 'The measurement with the EQ on', color: COLORS.after, dashed: false, thick: true }, after && hear(after), AFTER_WIDTH);
+		const before = placed(measured, report?.offset_before_db ?? 0);
 		line({ key: 'before', name: 'Before EQ', note: '', title: 'The measurement as it was, before the EQ', color: library.colorOf(measurement), dashed: false, thick: false }, hear(before), LINE_WIDTH);
-		line({ key: 'eqCurve', name: 'EQ curve', note: '', title: "The EQ's own curve, every filter added up", color: COLORS.eq, dashed: false, thick: false }, curves && onDisplayGrid(curves.eq), EQ_CURVE_WIDTH);
+		line({ key: 'eqCurve', name: 'EQ curve', note: '', title: "The EQ's own curve, every filter added up", color: COLORS.eq, dashed: false, thick: false }, eq, EQ_CURVE_WIDTH);
 		rows.push({ key: 'filters', name: 'Each filter', note: '', title: "Each filter's own curve", color: 'var(--text-quiet)', dashed: false, thick: false });
 	} else {
 		// With no headphone, the EQ itself is the thing being shaped, so its curve is the main line.
-		line({ key: 'after', name: 'EQ curve', note: '', title: "The EQ's own curve, every filter added up", color: COLORS.after, dashed: false, thick: true }, curves && onDisplayGrid(curves.eq), AFTER_WIDTH);
+		line({ key: 'after', name: 'EQ curve', note: '', title: "The EQ's own curve, every filter added up", color: COLORS.after, dashed: false, thick: true }, eq, AFTER_WIDTH);
 		rows.push({ key: 'filters', name: 'Each filter', note: '', title: "Each filter's own curve", color: 'var(--text-quiet)', dashed: false, thick: false });
 	}
 
