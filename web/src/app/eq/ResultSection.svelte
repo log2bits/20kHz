@@ -1,22 +1,21 @@
 <script lang="ts">
-	// How well the EQ fits, before and after, and the numbers to set it up with.
+	// How well the EQ fits, before and after, and the numbers to set it up with. The panel puts
+	// its export and import under them.
+	import type { Snippet } from 'svelte';
 	import { decibelText } from '../../lib/numberText';
+	import { deviceMode, type DeviceMode } from '../../lib/deviceMode.svelte';
 	import { STAGE_LABELS, type Studio } from '../../lib/studio.svelte';
 
-	let { studio }: { studio: Studio } = $props();
+	let { studio, actions }: { studio: Studio; actions?: Snippet } = $props();
+
+	const PICK_FIRST: Record<DeviceMode, string> = { headphones: 'Pick a headphone to see the EQ.', iem: 'Pick an in-ear to see the EQ.', raw: 'Pick a curve to see the EQ.' };
 
 	const report = $derived(studio.report);
 	const solving = $derived(studio.status === 'solving' || studio.status === 'dragging');
 	const stage = $derived(studio.shown && solving ? STAGE_LABELS[studio.shown.stage] : null);
-	const compared = $derived.by(() => {
+	const rows = $derived.by(() => {
 		if (!report) return [];
-		return [
-			{ label: 'Error SD', title: 'How far the curve the EQ fits sits from the target, as a standard deviation', before: `${report.before_stats.error_sd_db.toFixed(2)}`, after: `${report.after_stats.error_sd_db.toFixed(2)} dB` },
-		];
-	});
-	const single = $derived.by(() => {
-		if (!report) return [];
-		const list = [];
+		const list = [{ label: 'Error SD', title: 'How far the curve the EQ fits sits from the target, before the EQ and after, as a standard deviation', value: `${report.before_stats.error_sd_db.toFixed(2)} to ${report.after_stats.error_sd_db.toFixed(2)} dB` }];
 		if (studio.inputs.profile?.preamp) list.push({ label: 'Preamp', title: "What to set the software's preamp to", value: decibelText(report.preamp) });
 		list.push(
 			{ label: 'Biggest boost', title: 'The highest point of the EQ, before the preamp', value: decibelText(report.max_eq_db) },
@@ -33,20 +32,15 @@
 		<p class="error">{studio.message}</p>
 	{:else if report}
 		<div class="numbers-table">
-			<span></span><span class="heading">Before</span><span class="heading">After</span>
-			{#each compared as row (row.label)}
+			{#each rows as row (row.label)}
 				<span class="label" title={row.title}>{row.label}</span>
-				<span class="value numbers quiet">{row.before}</span>
-				<span class="value numbers">{row.after}</span>
-			{/each}
-			{#each single as row (row.label)}
-				<span class="label" title={row.title}>{row.label}</span>
-				<span class="value numbers wide">{row.value}</span>
+				<span class="value numbers">{row.value}</span>
 			{/each}
 		</div>
 	{:else}
-		<p class="note">{studio.message || 'Pick a curve and a target to see how well the EQ fits.'}</p>
+		<p class="note">{studio.inputs.measurement ? studio.message : PICK_FIRST[deviceMode.current]}</p>
 	{/if}
+	{#if actions}<div class="actions">{@render actions()}</div>{/if}
 </section>
 
 <style>
@@ -58,14 +52,9 @@
 	}
 	.numbers-table {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto auto;
+		grid-template-columns: minmax(0, 1fr) auto;
 		align-items: baseline;
 		gap: 6px 16px;
-	}
-	.heading {
-		color: var(--text-quiet);
-		font-size: var(--size-small);
-		text-align: right;
 	}
 	.label {
 		color: var(--text-quiet);
@@ -74,11 +63,11 @@
 		text-align: right;
 		white-space: nowrap;
 	}
-	.wide {
-		grid-column: span 2;
-	}
-	.quiet {
-		color: var(--text-quiet);
+	.actions {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		margin-top: 12px;
 	}
 	.note,
 	.error {

@@ -3,7 +3,6 @@
 	// their limits, and the sliders open every setting to change by hand.
 	import Select, { type Choice, type ChoiceGroup } from '../ui/Select.svelte';
 	import DevicePopover from './DevicePopover.svelte';
-	import Field from '../ui/Field.svelte';
 	import Icon from '../ui/Icon.svelte';
 	import { slotsOf } from '../../lib/profileEdit';
 	import { CUSTOM_PROFILE, type Setup } from '../../lib/setup.svelte';
@@ -32,13 +31,13 @@
 </script>
 
 <section>
-	<h3>Software</h3>
-	<Field label="For">
+	<h3>Which EQ software?</h3>
+	<div class="pick">
 		<Select ariaLabel="EQ software" value={choosing ? NO_SOFTWARE : setup.profileName} choices={softwareChoices} onchange={(name) => setup.chooseProfile(name)} />
 		<button bind:this={settingsButton} class="bare-icon" class:open={showSettings} aria-label="Software settings" title="Every setting: filters, their limits, volume and the fit" disabled={!setup.profile} onclick={() => (showSettings = !showSettings)}>
 			<Icon name="sliders" size={15} />
 		</button>
-	</Field>
+	</div>
 	{#if setup.profile?.notes}<p class="note">{setup.profile.notes}</p>{/if}
 	{#if setup.loadError}<p class="error">{setup.loadError}</p>{/if}
 </section>
@@ -46,6 +45,14 @@
 <DevicePopover {studio} {setup} anchor={settingsButton} bind:open={showSettings} />
 
 <style>
+	.pick {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+	}
+	.pick > :global(.select) {
+		flex: 1;
+	}
 	.open {
 		color: var(--text-main);
 	}

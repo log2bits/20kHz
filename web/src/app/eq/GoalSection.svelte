@@ -1,5 +1,5 @@
 <script lang="ts">
-	// What the EQ makes sound like what. The curve comes from the ones on the graph. The target
+	// Which curve to EQ and what it should sound like, asked as two questions. The curve comes from the ones on the graph. The target
 	// can be one of those or any target in the catalog, which goes on the graph when picked.
 	// Until one is picked it shows a target on the graph, or else the middle of the
 	// preference bounds, and that's what picking a curve aims the EQ at.
@@ -14,8 +14,9 @@
 
 	let { library, sources, onopendb }: { library: Library; sources: Sources; onopendb: () => void } = $props();
 
-	/** The curve menu's placeholder, and the button that takes its place when the graph is empty,
-	 *  in the words of the mode the graph is drawn for. */
+	/** The first question, the curve menu's placeholder, and the button that takes its place
+	 *  when the graph is empty, in the words of the mode the graph is drawn for. */
+	const QUESTION: Record<DeviceMode, string> = { headphones: 'Which headphone?', iem: 'Which in-ear?', raw: 'Which curve?' };
 	const PICK: Record<DeviceMode, string> = { headphones: 'Pick a headphone', iem: 'Pick an in-ear', raw: 'Pick a curve' };
 	const ADD: Record<DeviceMode, string> = { headphones: 'Add a headphone from the DB', iem: 'Add an in-ear from the DB', raw: 'Add a curve from the DB' };
 	const NOTHING = '';
@@ -71,18 +72,18 @@
 </script>
 
 <section>
-	<h3>Make</h3>
+	<h3>{QUESTION[deviceMode.current]}</h3>
 	{#if lines.length === 0}
 		<button class="add" onclick={onopendb}><Icon name="plus" size={13} />{ADD[deviceMode.current]}</button>
 	{:else}
 		<Select ariaLabel="The curve to EQ" value={library.eq.measurementId ?? NOTHING} choices={[{ value: NOTHING, label: PICK[deviceMode.current], disabled: true }, ...lineChoices]} onchange={pickMeasurement} />
-		{#if measurement}<ApproximateSwitch {library} curve={measurement} />{/if}
 	{/if}
+	<ApproximateSwitch {library} curve={measurement} />
 </section>
 <section>
-	<h3>Sound like</h3>
+	<h3>What should it sound like?</h3>
 	<Select ariaLabel="The target" value={library.eq.targetId ?? defaultTargetValue} choices={targetChoices} onchange={pickTarget} />
-	{#if target}<ApproximateSwitch {library} curve={target} />{/if}
+	<ApproximateSwitch {library} curve={target} defaultOn={false} />
 </section>
 
 <style>

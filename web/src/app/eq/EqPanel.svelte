@@ -1,7 +1,8 @@
 <script lang="ts">
 	// The EQ workspace's left side, top to bottom in the order you'd set an EQ up: what to EQ
-	// toward what, the software it's for, how well it fits, and taking it home.
+	// toward what, the software it's for, and how well it fits with the ways to take it home.
 	import ModeSwitch from '../library/ModeSwitch.svelte';
+	import Menu, { type MenuItem } from '../ui/Menu.svelte';
 	import ExportPopover from './ExportPopover.svelte';
 	import GoalSection from './GoalSection.svelte';
 	import ImportPopover from './ImportPopover.svelte';
@@ -20,24 +21,24 @@
 	let exportButton = $state<HTMLButtonElement | null>(null);
 	let importButton = $state<HTMLButtonElement | null>(null);
 	const canAdd = $derived(studio.curves !== null && library.measurement !== undefined && library.target !== undefined);
+	const moreActions = $derived<MenuItem[]>([
+		{ label: 'Add result as a curve', title: 'Add the curve with this EQ on to the DB', disabled: !canAdd, run: () => library.addFromEq('after') },
+		{ label: 'Add EQ curve', title: "Add the EQ's own curve to the DB", disabled: !canAdd, run: () => library.addFromEq('eq') },
+	]);
 </script>
 
 <aside class="eq-panel" aria-label="EQ">
 	<ModeSwitch onswitch={(mode) => workspaces.switchTo(mode)} />
 	<GoalSection {library} {sources} {onopendb} />
 	<SoftwareSection {studio} {setup} />
-	<ResultSection {studio} />
-	<section class="use">
-		<h3>Use it</h3>
-		<div class="buttons">
+	<ResultSection {studio}>
+		{#snippet actions()}
 			<button bind:this={exportButton} class="main-button" disabled={!studio.solution} onclick={() => (showExport = !showExport)}>Export</button>
 			<button bind:this={importButton} class="text-button" disabled={!setup.profile} title="Load a preset you already have, with every filter pinned" onclick={() => (showImport = !showImport)}>Import</button>
-		</div>
-		<div class="buttons">
-			<button class="text-button" disabled={!canAdd} title="Add the curve with this EQ on to the DB" onclick={() => library.addFromEq('after')}>Add result as a curve</button>
-			<button class="text-button" disabled={!canAdd} title="Add the EQ's own curve to the DB" onclick={() => library.addFromEq('eq')}>Add EQ curve</button>
-		</div>
-	</section>
+			<span class="spacer"></span>
+			<Menu label="More ways to use the EQ" items={moreActions} />
+		{/snippet}
+	</ResultSection>
 </aside>
 
 <ExportPopover {studio} anchor={exportButton} bind:open={showExport} />
@@ -51,7 +52,6 @@
 		flex-direction: column;
 		overflow-y: auto;
 		background: var(--surface-1);
-		--field-label-width: 52px;
 	}
 	.eq-panel :global(section) {
 		display: flex;
@@ -64,19 +64,7 @@
 		font-size: var(--size-heading);
 		font-weight: 600;
 	}
-	.use {
-		border-bottom: 0;
-	}
-	.buttons {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px;
-		margin-left: -8px;
-	}
-	.buttons + .buttons {
-		margin-top: 4px;
-	}
-	.main-button {
-		margin-left: 8px;
+	.spacer {
+		flex: 1;
 	}
 </style>

@@ -2,7 +2,8 @@
 	// Whether the EQ fits a curve as most listeners hear it or exactly as measured, set for the
 	// curve being EQ'd and the target on their own. A target measured in your own ears can be
 	// EQ'd toward from a rig measurement. Raw has no kind of headphone to know whose ears to
-	// use, so the switch is grayed out there and its hover says why.
+	// use, so the switch is grayed out there and its hover says why. Before a curve is picked
+	// it stays in its place, grayed out at the setting a new curve gets.
 	import Icon from '../ui/Icon.svelte';
 	import Popover from '../ui/Popover.svelte';
 	import Switch from '../ui/Switch.svelte';
@@ -17,19 +18,22 @@
 		iem: "it's averaged over how ear canals and insertion depth move its peaks and dips, mostly in the treble, from one in-ear measured at 25 people's eardrums, reinserted 5 times each (the Hearpiece database by Denk and Kollmeier)",
 	};
 
-	let { library, curve }: { library: Library; curve: LineItem } = $props();
+	let { library, curve, defaultOn = true }: { library: Library; curve: LineItem | undefined; defaultOn?: boolean } = $props();
 
+	const NOTHING_PICKED = 'Pick a curve first.';
 	const earKind = $derived(library.earKind());
+	const usable = $derived(earKind !== null && curve !== undefined);
+	const hover = $derived(!earKind ? NO_EARS_REASON : curve ? HELP : NOTHING_PICKED);
 
 	let detailsButton = $state<HTMLButtonElement | null>(null);
 	let showDetails = $state(false);
 </script>
 
-<div class="approximate" class:off={!earKind} title={earKind ? HELP : NO_EARS_REASON}>
+<div class="approximate" class:off={!usable} title={hover}>
 	<span class="label">{LABEL}</span>
 	<button bind:this={detailsButton} class="bare-icon" aria-label="What approximate does" title="What approximate does" onclick={() => (showDetails = !showDetails)}><Icon name="info" size={14} /></button>
 	<span class="spacer"></span>
-	<Switch label={LABEL} checked={curve.answers.accountsForEars} disabled={!earKind} onchange={(accountsForEars) => library.change(curve.id, { answers: { accountsForEars } })} />
+	<Switch label={LABEL} checked={curve?.answers.accountsForEars ?? defaultOn} disabled={!usable} onchange={(accountsForEars) => curve && library.change(curve.id, { answers: { accountsForEars } })} />
 </div>
 
 <Popover bind:open={showDetails} anchor={detailsButton} label="What approximate does" width={340}>
