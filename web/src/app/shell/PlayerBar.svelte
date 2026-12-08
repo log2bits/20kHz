@@ -1,14 +1,12 @@
 <script lang="ts">
-	// The bar along the bottom for hearing the EQ: what plays into it, which preset is on, and
-	// where the sound goes. Library and EQ both have it, and it keeps playing between them.
+	// The bar along the bottom for hearing the EQ: which preset is on, level matching, the
+	// spectrum, the volume and where the sound goes. What plays is in the player dock in the left
+	// panel. Library and EQ both have it, and it keeps playing between them.
 	import Icon from '../ui/Icon.svelte';
-	import NumberInput from '../ui/NumberInput.svelte';
-	import Select, { type ChoiceGroup } from '../ui/Select.svelte';
+	import Select from '../ui/Select.svelte';
 	import Slider from '../ui/Slider.svelte';
 	import Switch from '../ui/Switch.svelte';
-	import { SAMPLES, sweepFrequencyAt } from '../../lib/audio/samples';
-	import { frequencyText } from '../../lib/numberText';
-	import { VOLUME_MAX_DB, VOLUME_MIN_DB, type Player, type Source } from '../../lib/audio/player.svelte';
+	import { VOLUME_MAX_DB, VOLUME_MIN_DB, type Player } from '../../lib/audio/player.svelte';
 
 	/** The preset on now, with ways to step through the list. Null when there's no EQ to play. */
 	export interface PlayingPreset {
@@ -21,73 +19,15 @@
 
 	let { player, preset }: { player: Player; preset: PlayingPreset | null } = $props();
 
-	const ADD_FILE = 'add-file';
-	const TONE_MIN_HZ = 20;
-	const TONE_MAX_HZ = 20000;
 	const DEFAULT_OUTPUT = '';
-
-	let fileInput = $state<HTMLInputElement | null>(null);
-	/** Redrawn every frame while playing, for the sweep's frequency and a file's time. */
-	let now = $state(0);
-
-	const sourceValue = $derived(player.source.kind === 'file' ? `file:${player.source.name}` : `${player.source.kind}:${player.source.id}`);
-	const sourceChoices = $derived<ChoiceGroup[]>([
-		{ group: 'Built in', choices: SAMPLES.map((sample) => ({ value: `sample:${sample.id}`, label: sample.name })) },
-		...(player.tracks.length > 0 ? [{ group: 'Music', choices: player.tracks.map((track) => ({ value: `track:${track.id}`, label: `${track.title}, ${track.artist}` })) }] : []),
-		{ group: 'Your sounds', choices: [...player.files.map((file) => ({ value: `file:${file.name}`, label: file.name })), { value: ADD_FILE, label: 'Add a sound file...' }] },
-	]);
 	const outputChoices = $derived([{ value: DEFAULT_OUTPUT, label: 'Default output' }, ...player.outputs.map((output) => ({ value: output.id, label: output.label }))]);
 
 	$effect(() => {
 		void player.loadTracks();
 	});
-
-	$effect(() => {
-		if (!player.playing) return;
-		let frame = requestAnimationFrame(function tick() {
-			now = player.elapsed();
-			frame = requestAnimationFrame(tick);
-		});
-		return () => cancelAnimationFrame(frame);
-	});
-
-	function chooseSource(value: string) {
-		if (value === ADD_FILE) {
-			fileInput?.click();
-			return;
-		}
-		const [kind, ...rest] = value.split(':');
-		const name = rest.join(':');
-		player.choose(kind === 'file' ? { kind: 'file', name } : kind === 'track' ? { kind: 'track', id: name } : ({ kind: 'sample', id: name } as Source));
-	}
-
-	function clock(seconds: number): string {
-		const whole = Math.floor(seconds);
-		return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
-	}
-
-	const fileLength = $derived(player.source.kind === 'file' ? (player.files.find((file) => player.source.kind === 'file' && file.name === player.source.name)?.buffer.duration ?? 0) : 0);
 </script>
 
-<div class="player-bar" role="region" aria-label="Player">
-	<button class="play" aria-label={player.playing ? 'Pause' : 'Play'} title={player.playing ? 'Pause (Space)' : 'Play (Space)'} onclick={() => player.toggle()}>
-		<Icon name={player.playing ? 'pause' : 'play'} size={14} />
-	</button>
-	<div class="source">
-		<Select value={sourceValue} choices={sourceChoices} ariaLabel="What plays" onchange={chooseSource} />
-	</div>
-	<span class="source-detail numbers">
-		{#if player.source.kind === 'sample' && player.source.id === 'tone'}
-			<NumberInput value={player.toneHz} label="Tone frequency" unit="Hz" onchange={(text) => player.setTone(Math.min(TONE_MAX_HZ, Math.max(TONE_MIN_HZ, Number(text) || player.toneHz)))} />
-		{:else if player.source.kind === 'sample' && player.source.id === 'sweep'}
-			{player.playing ? frequencyText(sweepFrequencyAt(now)) : ''}
-		{:else if player.source.kind === 'file'}
-			{clock(now)} / {clock(fileLength)}
-		{:else if player.source.kind === 'track'}
-			{clock(now)} / {clock(player.track?.seconds ?? 0)}
-		{/if}
-	</span>
-
+<div class="player-bar" role="region" aria-label="Sound settings">
 	<div class="preset">
 		{#if preset}
 			<button class="bare-icon" aria-label="Previous preset" title="Previous preset" disabled={!preset.previous} onclick={() => preset.previous?.()}><Icon name="previous" size={13} /></button>
@@ -128,17 +68,6 @@
 	</div>
 	{#if player.error}<span class="note problem error">{player.error}</span>{/if}
 
-	<input
-		bind:this={fileInput}
-		type="file"
-		accept="audio/*"
-		multiple
-		hidden
-		onchange={(event) => {
-			void player.addFiles([...(event.currentTarget.files ?? [])]);
-			event.currentTarget.value = '';
-		}}
-	/>
 </div>
 
 <svelte:window
@@ -163,32 +92,6 @@
 		border-top: 1px solid var(--line-soft);
 		background: var(--surface-1);
 		font-size: var(--size-small);
-	}
-	.play {
-		width: 30px;
-		height: 30px;
-		flex: none;
-		display: grid;
-		place-items: center;
-		margin-right: calc(var(--space-4) - var(--space-6));
-		border: 0;
-		border-radius: 50%;
-		background: var(--text-main);
-		color: var(--surface-0);
-	}
-	.play:hover {
-		background: var(--accent);
-		color: var(--on-accent);
-	}
-	.source {
-		width: 190px;
-		flex: none;
-	}
-	.source-detail {
-		width: 84px;
-		flex: none;
-		margin-left: calc(var(--space-3) - var(--space-6));
-		color: var(--text-quiet);
 	}
 	.preset {
 		flex: 1;

@@ -12,7 +12,8 @@
 	import Icon from './Icon.svelte';
 	import { SELECT_LIST_ATTRIBUTE } from './Select.svelte';
 
-	type Side = 'right' | 'below';
+	/** Right lines its top up with the anchor's, and right-up its bottom, for an anchor low down. */
+	type Side = 'right' | 'right-up' | 'below';
 	const GAP_PX = 6;
 	/** How close a popover may come to the window's edge. */
 	const EDGE_PX = 8;
@@ -44,13 +45,18 @@
 	function place() {
 		if (!anchor || !element || dragged) return;
 		const box = anchor.getBoundingClientRect();
-		const left = side === 'right' ? box.right + GAP_PX : box.left;
-		const top = side === 'right' ? box.top : box.bottom + GAP_PX;
+		const left = side === 'below' ? box.left : box.right + GAP_PX;
+		const top = side === 'right' ? box.top : side === 'right-up' ? box.bottom - element.offsetHeight : box.bottom + GAP_PX;
 		position = clamped(left, top);
 	}
 
 	$effect(() => {
-		if (open && element) place();
+		if (!open || !element) return;
+		place();
+		// A panel whose content changes size, like a filtered list, stays lined up with its anchor.
+		const observer = new ResizeObserver(place);
+		observer.observe(element);
+		return () => observer.disconnect();
 	});
 
 	function portal(node: HTMLElement) {

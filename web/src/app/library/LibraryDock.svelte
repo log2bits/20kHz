@@ -18,9 +18,11 @@
 	import type { Sources } from '../../lib/sources.svelte';
 	import type { Preview } from './preview.svelte';
 	import type { Workspaces } from '../../lib/workspaces.svelte';
+	import type { Player } from '../../lib/audio/player.svelte';
+	import PlayerDock from '../shell/PlayerDock.svelte';
 
 
-	let { library, sources, preview, workspaces, query = $bindable('') }: { library: Library; sources: Sources; preview: Preview; workspaces: Workspaces; query?: string } = $props();
+	let { library, sources, preview, workspaces, player, query = $bindable('') }: { library: Library; sources: Sources; preview: Preview; workspaces: Workspaces; player: Player; query?: string } = $props();
 	/** A query whose switch prompt was turned down, so it stays hidden for that query. */
 	let stayedFor = $state<string | null>(null);
 
@@ -99,6 +101,7 @@
 			<p class="note">Raw shows every curve as it came, with no DF taken off. Drop a file on the graph for speakers and the like, or search for a target.</p>
 		{/if}
 	</div>
+	<PlayerDock {player} />
 </aside>
 
 <style>

@@ -44,7 +44,7 @@
 </script>
 
 <div class="eq-workspace">
-	<PresetColumn {library} {goals} {editor} {studio} {setup} {workspaces} {onopendb} onimport={(anchor) => toggle('import', anchor)} onexport={(anchor) => toggle('export', anchor)} {onblind} />
+	<PresetColumn {library} {goals} {editor} {studio} {setup} {workspaces} {player} {onopendb} onimport={(anchor) => toggle('import', anchor)} onexport={(anchor) => toggle('export', anchor)} {onblind} />
 	<main class="center">
 		<EqGraph {library} {studio} {player} {editor} bind:shown />
 		{#if editor.device}

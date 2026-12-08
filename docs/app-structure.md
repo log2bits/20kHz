@@ -117,11 +117,14 @@ Project / HD 600 EQ
 - The graph draws the playing preset bold and the others faint, each in its color.
 - **Blind compare** plays two unnamed presets at a time, X and Y, like an eye exam, and you keep the one you like. It sorts as it goes, so five presets take about 7 picks. It ends with a ranking. "Can't tell" counts, since two presets that keep tying probably sound the same to you. ABX comes later in the same place.
 
-## The player bar
+## The player
 
-A bar along the bottom of Library and EQ.
+What plays is in a dock at the bottom of the left panel in Library and EQ. It shows the cover, name, a scrubber, the time, and previous, play and next. Previous and next stay in the playing sound's group, so tracks step through tracks.
 
-- **In.** In the browser: built-in tracks and samples, your own files, and a generated tone, sweep or noise. In the desktop app also virtual devices, apps and mics.
+- **In.** The dock's name opens a floating list of everything that can play, with search and a filter for each group. Inputs come first: system sound and the mic, which need the desktop app and say so in the browser. Then music, test sounds (the demo loop, pink noise, a sweep and a tone) and your own files. The music group has the Lossless switch.
+
+The bar along the bottom has the rest.
+
 - The playing preset, with arrows to step through, and whether it's level matched.
 - **Live spectrum.** A switch that draws the FFT of what's playing on the graph, with a point for every pixel from a 16384 sample FFT. Each point averages at least a 24th of an octave and reads as the power in a sixth of an octave, so pink noise draws flat. It shares the graph's frequencies but has its own level scale, 0 to -100 dBFS, since music swings far wider than a headphone's curve. Silence sits on the bottom edge. The bins behind each pixel are worked out once per graph width, so a frame costs about 0.1 ms.
 - **Out.** Chrome and Edge can pick an output device. Elsewhere it says Default.
@@ -208,7 +211,7 @@ These are the rules every screen follows. The code side lives in `web/src/app/th
 - Help text says what a thing does and why, in a sentence or two.
 
 **Placing a new feature**
-Every new feature is one of: a workspace, a node, a source or output in the player bar, or a line or control on the graph. If it's none of those, rethink it before building it.
+Every new feature is one of: a workspace, a node, a source or output in the player, or a line or control on the graph. If it's none of those, rethink it before building it.
 
 ## Build order
 
@@ -230,7 +233,7 @@ Steps 1 to 7 are built, as of December 2026.
 - `web/src/lib/blindRanking.ts`: the pairwise ranking behind blind compare.
 - `web/src/lib/audioRouting.ts` and `audioGraph.svelte.ts`: the audio graph as data, its templates and the path the player takes through it.
 - `web/src/lib/roomTargets.ts`: the Speakers room targets.
-- `web/src/app/eq/`: the EQ screen. `web/src/app/shell/PlayerBar.svelte`: the player bar. `web/src/app/nodes/`: Nodes, with `audioLevel.ts` for the top level.
+- `web/src/app/eq/`: the EQ screen. `web/src/app/shell/PlayerDock.svelte` and `SoundPicker.svelte`: what plays. `PlayerBar.svelte`: the bar along the bottom. `web/src/app/nodes/`: Nodes, with `audioLevel.ts` for the top level.
 
 ## UI kit
 

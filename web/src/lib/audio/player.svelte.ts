@@ -153,6 +153,25 @@ export class Player {
 		return length ? seconds % length : seconds;
 	}
 
+	/** How long the sound playing is in seconds, or null for one with no end, like the tone. */
+	length(): number | null {
+		const source = this.source;
+		if (source.kind === 'track') return this.track?.seconds ?? null;
+		if (source.kind === 'file') return this.files.find((file) => file.name === source.name)?.buffer.duration ?? null;
+		if (source.id === 'tone') return null;
+		return this.samples.get(source.id)?.duration ?? null;
+	}
+
+	/** Jumps to `seconds` into the sound. */
+	seek(seconds: number): void {
+		if (this.source.kind === 'track' && this.trackAudio) {
+			this.trackAudio.element.currentTime = seconds;
+			return;
+		}
+		this.offsetSeconds = seconds;
+		if (this.playing && this.ready) void this.connectSource(this.ready);
+	}
+
 	/** Switches tracks between FLAC and AAC, carrying on from the same spot. */
 	setLossless(on: boolean): void {
 		this.lossless = on;

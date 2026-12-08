@@ -21,6 +21,8 @@
 	import type { PresetEditor } from '../../lib/presetEditor.svelte';
 	import type { Preset } from '../../lib/presets.svelte';
 	import type { Workspaces } from '../../lib/workspaces.svelte';
+	import type { Player } from '../../lib/audio/player.svelte';
+	import PlayerDock from '../shell/PlayerDock.svelte';
 
 	let {
 		library,
@@ -29,6 +31,7 @@
 		studio,
 		setup,
 		workspaces,
+		player,
 		onopendb,
 		onimport,
 		onexport,
@@ -38,6 +41,7 @@
 		goals: GoalChoices;
 		editor: PresetEditor;
 		studio: Studio;
+		player: Player;
 		setup: Setup;
 		workspaces: Workspaces;
 		onopendb: () => void;
@@ -73,82 +77,85 @@
 </script>
 
 <aside class="preset-column" aria-label="Presets">
-	<ModeSwitch onswitch={(mode) => workspaces.switchTo(mode)} />
-	<Section title={words.question}>
-		{#if goals.lines.length === 0}
-			<button class="add" onclick={onopendb}><Icon name="plus" size={13} />{words.add}</button>
-		{:else}
-			<Select ariaLabel="The curve to EQ" value={library.eq.measurementId ?? NOTHING} choices={[{ value: NOTHING, label: words.pick, disabled: true }, ...goals.measurementChoices]} onchange={(id) => void goals.pickMeasurement(id)} />
-		{/if}
-		<ApproximateSwitch {library} curve={library.measurement} />
-	</Section>
-	<Section title="What should it sound like?">
-		<Select ariaLabel="The target" value={goals.targetValue} choices={goals.targetChoices} onchange={(value) => void goals.pickTarget(value)} />
-		<ApproximateSwitch {library} curve={library.target} defaultOn={false} />
-	</Section>
-	<Section title="Presets" aside={editor.list.length > 0 ? String(editor.list.length) : undefined}>
-		{#snippet actions()}<Menu label="More for this preset" items={menuItems} />{/snippet}
-		{#if editor.list.length === 0}
-			<p class="note">{editor.device ? 'Its first preset shows up here.' : 'Pick a headphone, and its presets show up here.'}</p>
-		{:else}
-			<ol class="presets">
-				{#each editor.list as preset, index (preset.id)}
-					{@const picked = preset.id === editor.presets.selectedId}
-					<li>
-						{#if renamingId === preset.id}
-							<div class="preset picked" {@attach (box) => box.querySelector('input')?.select()}>
-								<span class="number numbers">{index < NUMBERED ? index + 1 : ''}</span>
-								<NumberInput
-									kind="text"
-									label="Preset name"
-									value={preset.name}
-									onchange={(name) => {
-										editor.rename(preset.id, name);
-										renamingId = null;
-									}}
-								/>
-							</div>
-						{:else}
-							<button
-								class="preset"
-								class:picked
-								aria-current={picked ? 'true' : undefined}
-								title={index < NUMBERED ? `Play ${preset.name} (${index + 1}). Double-click to rename.` : `Play ${preset.name}. Double-click to rename.`}
-								onclick={() => editor.select(preset.id)}
-								ondblclick={() => (renamingId = preset.id)}
-							>
-								<span class="number numbers">{index < NUMBERED ? index + 1 : ''}</span>
-								<span class="text">
-									<span class="name">{preset.name}</span>
-									<span class="subtitle">{subtitle(preset)}</span>
-								</span>
-								{#if preset.software}<span class="software" title="Made for {preset.software}">{preset.software}</span>{/if}
-							</button>
-						{/if}
-					</li>
-				{/each}
-			</ol>
-		{/if}
-		<div class="actions">
-			<button class="text-button" disabled={!editor.device} title="A flat preset to EQ by hand, or with Auto EQ" onclick={() => editor.create()}>New</button>
-			<button bind:this={importButton} class="text-button" disabled={!editor.device} title="Make a preset from one you already have, every filter pinned where it's set" onclick={() => importButton && onimport(importButton)}>Import</button>
-			<button class="text-button" disabled={editor.list.length < 2} title="Hear presets without knowing which is which, and rank them" onclick={onblind}>Blind compare</button>
-		</div>
-	</Section>
-	{#if editor.device}
-		<AutoEqSection {studio} hasTarget={library.target !== undefined} />
-		<SoftwareSection {studio} {setup} />
-		<Section label="Export">
-			<div class="export">
-				{#if studio.inputs.profile?.preamp && studio.heard}
-					<span class="label" title="What to set the software's preamp to">Preamp</span>
-					<span class="numbers">{decibelText(studio.heard.preamp)}</span>
-				{/if}
-				<button bind:this={exportButton} class="main-button" disabled={!studio.heard} title="Copy or download it for your EQ software" onclick={() => exportButton && onexport(exportButton)}>Export</button>
+	<div class="scroll">
+		<ModeSwitch onswitch={(mode) => workspaces.switchTo(mode)} />
+		<Section title={words.question}>
+			{#if goals.lines.length === 0}
+				<button class="add" onclick={onopendb}><Icon name="plus" size={13} />{words.add}</button>
+			{:else}
+				<Select ariaLabel="The curve to EQ" value={library.eq.measurementId ?? NOTHING} choices={[{ value: NOTHING, label: words.pick, disabled: true }, ...goals.measurementChoices]} onchange={(id) => void goals.pickMeasurement(id)} />
+			{/if}
+			<ApproximateSwitch {library} curve={library.measurement} />
+		</Section>
+		<Section title="What should it sound like?">
+			<Select ariaLabel="The target" value={goals.targetValue} choices={goals.targetChoices} onchange={(value) => void goals.pickTarget(value)} />
+			<ApproximateSwitch {library} curve={library.target} defaultOn={false} />
+		</Section>
+		<Section title="Presets" aside={editor.list.length > 0 ? String(editor.list.length) : undefined}>
+			{#snippet actions()}<Menu label="More for this preset" items={menuItems} />{/snippet}
+			{#if editor.list.length === 0}
+				<p class="note">{editor.device ? 'Its first preset shows up here.' : 'Pick a headphone, and its presets show up here.'}</p>
+			{:else}
+				<ol class="presets">
+					{#each editor.list as preset, index (preset.id)}
+						{@const picked = preset.id === editor.presets.selectedId}
+						<li>
+							{#if renamingId === preset.id}
+								<div class="preset picked" {@attach (box) => box.querySelector('input')?.select()}>
+									<span class="number numbers">{index < NUMBERED ? index + 1 : ''}</span>
+									<NumberInput
+										kind="text"
+										label="Preset name"
+										value={preset.name}
+										onchange={(name) => {
+											editor.rename(preset.id, name);
+											renamingId = null;
+										}}
+									/>
+								</div>
+							{:else}
+								<button
+									class="preset"
+									class:picked
+									aria-current={picked ? 'true' : undefined}
+									title={index < NUMBERED ? `Play ${preset.name} (${index + 1}). Double-click to rename.` : `Play ${preset.name}. Double-click to rename.`}
+									onclick={() => editor.select(preset.id)}
+									ondblclick={() => (renamingId = preset.id)}
+								>
+									<span class="number numbers">{index < NUMBERED ? index + 1 : ''}</span>
+									<span class="text">
+										<span class="name">{preset.name}</span>
+										<span class="subtitle">{subtitle(preset)}</span>
+									</span>
+									{#if preset.software}<span class="software" title="Made for {preset.software}">{preset.software}</span>{/if}
+								</button>
+							{/if}
+						</li>
+					{/each}
+				</ol>
+			{/if}
+			<div class="actions">
+				<button class="text-button" disabled={!editor.device} title="A flat preset to EQ by hand, or with Auto EQ" onclick={() => editor.create()}>New</button>
+				<button bind:this={importButton} class="text-button" disabled={!editor.device} title="Make a preset from one you already have, every filter pinned where it's set" onclick={() => importButton && onimport(importButton)}>Import</button>
+				<button class="text-button" disabled={editor.list.length < 2} title="Hear presets without knowing which is which, and rank them" onclick={onblind}>Blind compare</button>
 			</div>
 		</Section>
-	{/if}
-	<p class="keys note">Keys <kbd>1</kbd> to <kbd>9</kbd> play a preset, <kbd>0</kbd> turns the EQ off and <kbd>Tab</kbd> goes back to the last one.</p>
+		{#if editor.device}
+			<AutoEqSection {studio} hasTarget={library.target !== undefined} />
+			<SoftwareSection {studio} {setup} />
+			<Section label="Export">
+				<div class="export">
+					{#if studio.inputs.profile?.preamp && studio.heard}
+						<span class="label" title="What to set the software's preamp to">Preamp</span>
+						<span class="numbers">{decibelText(studio.heard.preamp)}</span>
+					{/if}
+					<button bind:this={exportButton} class="main-button" disabled={!studio.heard} title="Copy or download it for your EQ software" onclick={() => exportButton && onexport(exportButton)}>Export</button>
+				</div>
+			</Section>
+		{/if}
+		<p class="keys note">Keys <kbd>1</kbd> to <kbd>9</kbd> play a preset, <kbd>0</kbd> turns the EQ off and <kbd>Tab</kbd> goes back to the last one.</p>
+	</div>
+	<PlayerDock {player} />
 </aside>
 
 <style>
@@ -157,8 +164,14 @@
 		flex: none;
 		display: flex;
 		flex-direction: column;
-		overflow-y: auto;
 		background: var(--surface-1);
+	}
+	.scroll {
+		flex: 1;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+		overflow-y: auto;
 	}
 	.add {
 		display: flex;
