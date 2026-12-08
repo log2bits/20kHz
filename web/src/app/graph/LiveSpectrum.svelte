@@ -23,8 +23,8 @@
 	const POINTS_PER_OCTAVE = 12;
 	const FROM_HZ = 20;
 	const TO_HZ = 20000;
-	const LINE_OPACITY = 0.45;
-	const FILL_OPACITY = 0.05;
+	const LINE_OPACITY = 0.22;
+	const FILL_OPACITY = 0.04;
 	const FREQUENCIES = Array.from({ length: Math.round(Math.log2(TO_HZ / FROM_HZ) * POINTS_PER_OCTAVE) + 1 }, (_, index) => FROM_HZ * 2 ** (index / POINTS_PER_OCTAVE));
 
 	let canvas = $state<HTMLCanvasElement | null>(null);

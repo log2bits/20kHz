@@ -51,9 +51,11 @@
 	<main class="center">
 		<PresetHeader {library} {studio} {editor} onautoeq={(anchor) => toggle('autoEq', anchor)} onexport={(anchor) => toggle('export', anchor)} />
 		<EqGraph {library} {studio} {player} {editor} bind:shown />
-		<div class="filters">
-			<FilterList {studio} {setup} />
-		</div>
+		{#if editor.device}
+			<div class="filters">
+				<FilterList {studio} {setup} />
+			</div>
+		{/if}
 	</main>
 </div>
 

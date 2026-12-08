@@ -17,16 +17,18 @@ Clean and easy for someone who has never used an EQ, the way Apple makes things.
 - Ear-shift smoothing (defined below).
 - Auto EQ: fitting filters to a target within the limits of real EQ software, with device profiles, pinning and re-solving.
 - Preset import and export for Equalizer APO, Peace, Wavelet, AutoEQ, squig.link and others.
-- A node view of the whole project.
+- A node view of the whole project. Its top level is the audio path, with EQ and Library as groups that open.
+- A player in the browser: a demo loop, pink noise, a sine sweep, a tone and your own files, through the EQ in real time. Level matching, a volume slider and output picking where the browser allows it.
+- Presets as the saved unit of EQ, with many per headphone. Keys 1 to 9 play one, 0 turns the EQ off and Tab goes back.
+- Blind compare: presets play as X and Y, level matched, and pairwise picks rank them.
+- The EQ screen built around presets, with Auto EQ as one button that opens a floating panel.
+- A live spectrum (realtime FFT) of what's playing, drawn under the graph's lines.
+- Speakers mode with room targets (flat, tilted and warm).
+- Audio templates in Nodes, including the Media and Games setup. In the browser only the player's path makes sound.
 
 **Planned**
-- A player: play built-in tracks or your own files through the EQ in real time, in the browser.
-- Presets as the saved unit of EQ, with many per headphone.
-- Easy A/B between presets, level matched, plus blind compare.
-- A general purpose EQ, where Auto EQ is one button and not the whole screen.
-- A live spectrum (realtime FFT) of what's playing, drawn on the graph, for finding frequencies that cause fatigue.
-- A tone, sweep and noise generator.
-- Speakers: EQ from calibrated mic measurements (REW and similar) toward a room target.
+- Speakers: importing calibrated mic measurements (REW and similar). Speakers mode today lists every curve, like Raw.
+- A mix node that really mixes. In the browser it passes sound through.
 - The desktop app (Windows and macOS) with the same UI, adding:
   - As many virtual audio devices as you want, wired however you want.
   - HRTF spatial audio, so stereo sounds like speakers in front of you.
@@ -212,6 +214,8 @@ Every new feature is one of: a workspace, a node, a source or output in the play
 
 ## Build order
 
+Steps 1 to 7 are built, as of December 2026.
+
 1. The shared UI kit and tokens, so new screens are built from the same pieces (see "UI kit" below).
 2. Presets as data, and the EQ screen rebuilt around them, with Auto EQ as a floating panel.
 3. The player bar with Web Audio: tracks, your files, the generator, level matching and crossfading.
@@ -220,6 +224,15 @@ Every new feature is one of: a workspace, a node, a source or output in the play
 6. Groups in Nodes, then audio nodes and templates.
 7. Speakers mode.
 8. The desktop app.
+
+## Where the code lives
+
+- `web/src/lib/audio/`: the player, built-in sounds, the spectrum math and the loudness used for level matching. The EQ runs in an AudioWorklet in `web/src/workers/eqProcessor.ts`, with two chains that crossfade over 10 ms when the preset changes.
+- `web/src/lib/presets.svelte.ts` and `presetEditor.svelte.ts`: presets in local storage, and keeping the picked one in sync with the Auto EQ studio.
+- `web/src/lib/blindRanking.ts`: the pairwise ranking behind blind compare.
+- `web/src/lib/audioRouting.ts` and `audioGraph.svelte.ts`: the audio graph as data, its templates and the path the player takes through it.
+- `web/src/lib/roomTargets.ts`: the Speakers room targets.
+- `web/src/app/eq/`: the EQ screen. `web/src/app/shell/PlayerBar.svelte`: the player bar. `web/src/app/nodes/`: Nodes, with `audioLevel.ts` for the top level.
 
 ## UI kit
 

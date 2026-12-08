@@ -77,8 +77,8 @@
 		{title}
 		frequencies={DISPLAY_GRID}
 		series={lines.series}
-		thinLines={lines.thinLines}
-		handles={lines.handles}
+		thinLines={library.measurement ? lines.thinLines : []}
+		handles={library.measurement ? lines.handles : []}
 		selectedSlot={studio.selectedSlot}
 		yDomain={domain.current}
 		regionNames="below"
