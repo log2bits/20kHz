@@ -2,7 +2,7 @@
 	"name": "Spotify",
 	"sample_rate": 48000,
 	"preamp": false,
-	"volume": "unchanged",
+	"volume": "keep_volume",
 	"notes": "The 6 bands are confirmed. The Q of 1 is AutoEQ's guess, and Spotify doesn't document the gain range, so +-12 dB is an assumption.",
 	"slots": [
 		{"type": "peak", "fc": {"values": [60]}, "gain": [-12, 12], "q": {"values": [1.0]}},
