@@ -1,7 +1,7 @@
 // Scores every product in the database against its kind's preference bounds, the way the app
 // does. Writes the distance at each percentile to src/lib/scoreCutoffs.ts, and each brand's
-// median product percentile, the middle half of its products and their spread to
-// src/lib/brandPercentiles.ts. Run
+// percentile, from the average of its products' curves, with its median product, the middle
+// half of its products and their spread, to src/lib/brandPercentiles.ts. Run
 // it with the
 // dev server up whenever the database changes:
 //   node scripts/score-cutoffs.mjs [http://127.0.0.1:5173]
@@ -40,6 +40,7 @@ const scored = await page.evaluate(async () => {
 	const { Library } = await import('/src/lib/library.svelte.ts');
 	const { Sources } = await import('/src/lib/sources.svelte.ts');
 	const { productName } = await import('/src/lib/database.svelte.ts');
+	const { averageOf } = await import('/src/lib/curveMath.ts');
 	await loadCore();
 	const studio = new Studio();
 	const setup = new Setup(studio);
@@ -51,15 +52,23 @@ const scored = await page.evaluate(async () => {
 	const database = sources.database;
 	const byKind = {};
 	for (const kind of ['over_ear', 'iem']) {
-		byKind[kind] = [];
+		const products = [];
+		const brands = {};
 		for (const { brand } of database.brands(kind)) {
+			const averages = [];
 			for (const summary of database.brandProducts(brand, kind)) {
 				const product = database.product(summary.product);
 				const average = product && (await sources.averages.compensatedAverage(product.measurement_list, productName(product)).catch(() => null));
 				const distance = average ? sources.scores.distanceOf(average, kind) : null;
-				if (distance !== null) byKind[kind].push({ brand, distance });
+				if (distance === null) continue;
+				products.push({ brand, distance });
+				averages.push(average);
 			}
+			// The brand's curve is its products' average, as adding the brand draws it.
+			const distance = averages.length > 0 ? sources.scores.distanceOf(averageOf(averages), kind) : null;
+			if (distance !== null) brands[brand] = distance;
 		}
+		byKind[kind] = { products, brands };
 	}
 	return byKind;
 });
@@ -109,8 +118,8 @@ function spread(values) {
 	return densities.map((density) => Math.round((density / most) * SPREAD_TOP_LEVEL).toString(SPREAD_BASE)).join('');
 }
 
-const cutoffsByKind = Object.fromEntries(Object.entries(scored).map(([kind, products]) => [kind, cutoffs(products.map(({ distance }) => distance))]));
-const lines = Object.entries(scored).map(([kind, products]) => `\t// ${products.length} products\n\t${kind}: [${cutoffsByKind[kind].join(', ')}],`);
+const cutoffsByKind = Object.fromEntries(Object.entries(scored).map(([kind, { products }]) => [kind, cutoffs(products.map(({ distance }) => distance))]));
+const lines = Object.entries(scored).map(([kind, { products }]) => `\t// ${products.length} products\n\t${kind}: [${cutoffsByKind[kind].join(', ')}],`);
 writeFileSync(
 	CUTOFFS_OUTPUT,
 	`// Made by scripts/score-cutoffs.mjs from the measurement database. Each kind's products'
@@ -124,8 +133,10 @@ ${lines.join('\n')}
 };
 `,
 );
-const byBrand = Object.fromEntries(Object.entries(scored).map(([kind, products]) => [kind, brandPercentiles(products, cutoffsByKind[kind])]));
-const brandLines = Object.entries(byBrand).map(([kind, brands]) => `\t${kind}: ${JSON.stringify(Object.fromEntries([...brands].map(([brand, values]) => [brand, median(values)])))},`);
+const byBrand = Object.fromEntries(Object.entries(scored).map(([kind, { products }]) => [kind, brandPercentiles(products, cutoffsByKind[kind])]));
+const brandLines = Object.entries(scored).map(
+	([kind, { brands }]) => `\t${kind}: ${JSON.stringify(Object.fromEntries(Object.entries(brands).map(([brand, distance]) => [brand, percentileAmong(distance, cutoffsByKind[kind])])))},`,
+);
 /** Each kind's line of a per brand table, for brands with enough products to spread. */
 function spreadTable(describe) {
 	return Object.entries(byBrand).map(
@@ -133,17 +144,24 @@ function spreadTable(describe) {
 	);
 }
 const spreadLines = spreadTable(spread);
+const medianLines = spreadTable(median);
 const middleLines = spreadTable(middleHalf);
 writeFileSync(
 	BRANDS_OUTPUT,
-	`// Made by scripts/score-cutoffs.mjs from the measurement database. Each brand's median sound
-// percentile over its products, and how its products spread, by kind and brand name. Rebuild it
-// whenever the database changes.
+	`// Made by scripts/score-cutoffs.mjs from the measurement database. Each brand's sound
+// percentile and how its products spread, by kind and brand name. Rebuild it whenever the
+// database changes.
 
 import type { DeviceKind } from './types';
 
+/** The sound percentile of the average of each brand's products' curves, among all products. */
 export const BRAND_PERCENTILES: Record<DeviceKind, Readonly<Record<string, number>>> = {
 ${brandLines.join('\n')}
+};
+
+/** Each brand's median product's sound percentile. Brands with fewer than ${MIN_SPREAD_PRODUCTS} products have none. */
+export const BRAND_MEDIANS: Record<DeviceKind, Readonly<Record<string, number>>> = {
+${medianLines.join('\n')}
 };
 
 /** How many products sit near each of ${SPREAD_POINTS} evenly spaced percentiles from 0 to 99, as one
@@ -159,4 +177,4 @@ ${middleLines.join('\n')}
 };
 `,
 );
-for (const [kind, products] of Object.entries(scored)) console.log(kind, products.length, 'products');
+for (const [kind, { products, brands }] of Object.entries(scored)) console.log(kind, products.length, 'products', Object.keys(brands).length, 'brands');

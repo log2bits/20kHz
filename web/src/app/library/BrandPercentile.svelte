@@ -1,12 +1,12 @@
 <script lang="ts">
-	// A brand's sound percentile, the median of its products'. Hovering or focusing it shows how
-	// all its products spread.
+	// A brand's sound percentile, from the average of its products' curves. Hovering or focusing it
+	// shows how all its products spread, with the median one marked.
 	import BrandSpread from './BrandSpread.svelte';
 	import HoverCard from '../ui/HoverCard.svelte';
 	import { MODE_WORDS } from './modeWords';
 	import { MODE_OF_KIND } from './results';
 	import { percentileColor } from '../ui/percentileColor';
-	import { BRAND_MIDDLE_HALVES, BRAND_PERCENTILES, BRAND_SPREADS } from '../../lib/brandPercentiles';
+	import { BRAND_MEDIANS, BRAND_MIDDLE_HALVES, BRAND_PERCENTILES, BRAND_SPREADS } from '../../lib/brandPercentiles';
 	import type { DeviceKind } from '../../lib/types';
 
 	let { brand, kind }: { brand: string; kind: DeviceKind } = $props();
@@ -20,6 +20,7 @@
 
 	const percentile = $derived(BRAND_PERCENTILES[kind][brand]);
 	const spread = $derived(BRAND_SPREADS[kind][brand]);
+	const median = $derived(BRAND_MEDIANS[kind][brand]);
 	const middleHalf = $derived(BRAND_MIDDLE_HALVES[kind][brand]);
 	const products = $derived(MODE_WORDS[MODE_OF_KIND[kind]].products);
 
@@ -57,21 +58,25 @@
 	</span>
 	<HoverCard {anchor} {open} width={CARD_WIDTH} label="{brand}'s sound percentiles">
 		<div class="title">{brand}</div>
-		{#if spread}
+		{#if spread && median !== undefined}
 			<div class="graph">
-				<BrandSpread {spread} median={percentile} width={CARD_WIDTH - 2 * CARD_PADDING_PX} height={SPREAD_HEIGHT} />
+				<BrandSpread {spread} {median} width={CARD_WIDTH - 2 * CARD_PADDING_PX} height={SPREAD_HEIGHT} />
 				<div class="axis"><span>0</span><span>50</span><span>99</span></div>
 			</div>
 		{/if}
 		<dl>
-			<dt>Median</dt>
+			<dt>Average</dt>
 			<dd class="numbers" style:color={percentileColor(percentile)}>{percentile}</dd>
+			{#if median !== undefined}
+				<dt>Median</dt>
+				<dd class="numbers" style:color={percentileColor(median)}>{median}</dd>
+			{/if}
 			{#if middleHalf}
 				<dt>Middle half</dt>
 				<dd class="numbers">{middleHalf[0]} to {middleHalf[1]}</dd>
 			{/if}
 		</dl>
-		<p>Its median product sounds better than {percentile}% of {products}. Each is ranked by how close it sits to the middle of the preference bounds, as most people hear it.</p>
+		<p>The average of its products' curves sounds better than {percentile}% of {products}. Each is ranked by how close it sits to the middle of the preference bounds, as most people hear it.</p>
 	</HoverCard>
 {/if}
 
