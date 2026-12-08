@@ -278,9 +278,10 @@ impl Refitter {
 		let params = params_of(&problem, current);
 		let eq = problem.eq_curve(&params);
 		let (mut weighted_miss, mut total_weight) = (0.0, 0.0);
-		for index in 0..problem.frequencies.len() {
-			let weight = (problem.point_weights[index] / problem.half_width[index]).powi(2);
-			weighted_miss += weight * (problem.center[index] - problem.response[index] - eq[index]);
+		let points = problem.point_weights.iter().zip(&problem.half_width).zip(&problem.center).zip(&problem.response).zip(&eq);
+		for ((((point_weight, half_width), center), response), eq_db) in points {
+			let weight = (point_weight / half_width).powi(2);
+			weighted_miss += weight * (center - response - eq_db);
 			total_weight += weight;
 		}
 		let offset_db = if total_weight > 0.0 { weighted_miss / total_weight } else { current.offset_db };
