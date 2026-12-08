@@ -4,7 +4,7 @@
 import { parse, references } from '../../lib/expression';
 import { NO_COMPENSATION, type Library, type LibraryItem } from '../../lib/library.svelte';
 import { hasAdjustments } from '../../lib/targetAdjust';
-import { smoothingLabel } from '../smoothingLabel';
+import { smoothingLabel } from '../curveChoices';
 
 export type StepKind = 'df' | 'adjust' | 'smooth' | 'level';
 export type NodeKind = 'measurement' | 'target' | 'bounds' | 'expression' | StepKind | 'graph' | 'autoEq' | 'export' | 'systemOutput';
@@ -59,10 +59,10 @@ export interface GraphContext {
 }
 
 export const STEP_ORDER: StepKind[] = ['df', 'adjust', 'smooth', 'level'];
-export const GRAPH_NODE_ID = 'graph';
+const GRAPH_NODE_ID = 'graph';
 export const AUTO_EQ_NODE_ID = 'auto-eq';
 export const EXPORT_NODE_ID = 'export';
-export const SYSTEM_OUTPUT_NODE_ID = 'system-output';
+const SYSTEM_OUTPUT_NODE_ID = 'system-output';
 const LEVEL_METHOD = 'median level';
 
 export function nodeId(itemId: string, kind: NodeKind): string {

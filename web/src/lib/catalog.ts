@@ -8,7 +8,7 @@ import type { DeviceKind, NamedCurve, Rig } from "./types";
 /** An ear is one person's ear response, listed in the workspace for its kind of headphone. */
 export type EntryKind = "measurement" | "target" | "bounds" | "compensation" | "ear";
 
-export const KIND_LABELS: Record<EntryKind, string> = {
+const KIND_LABELS: Record<EntryKind, string> = {
   measurement: "Measurement",
   target: "Target",
   bounds: "Bounds",
@@ -23,7 +23,7 @@ const UNRANKED = Number.MAX_SAFE_INTEGER;
 /** Sorts before every ranked target, since the ranks start at 0. */
 const BEFORE_RANKED = -1;
 
-export const RIG_NAMES: Record<Rig, string> = {
+const RIG_NAMES: Record<Rig, string> = {
   bk5128: "B&K 5128",
   iec711: "IEC 711",
   gras43ag: "GRAS 43AG",
@@ -185,7 +185,7 @@ export function nameMatch(name: string, query: string): number {
 
 /** How well `entry` matches `query`, or 0 when some word of the query isn't in it. Words
  *  that start a word in the entry count most. "ear3" finds "Ear (3)" through the run-together text. */
-export function matchScore(entry: CatalogEntry, query: string): number {
+function matchScore(entry: CatalogEntry, query: string): number {
   const tokens = words(query);
   if (tokens.length === 0) return 1;
   const text = [

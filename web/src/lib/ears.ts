@@ -30,7 +30,7 @@ export interface EarGroup {
 	about: string;
 }
 
-export const EAR_GROUPS: readonly EarGroup[] = [
+const EAR_GROUPS: readonly EarGroup[] = [
 	{
 		id: 'diffuse-fields',
 		name: 'Human Diffuse Fields',

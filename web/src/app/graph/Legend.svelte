@@ -9,7 +9,7 @@
 	import { CURVE_FILE_TYPES } from '../../lib/loading';
 	import { curveText } from '../../lib/curveExport';
 	import { saveText } from '../../lib/imageExport';
-	import { DISPLAY_CYCLE, DISPLAY_LABELS, type Display, type Library, type LibraryItem } from '../../lib/library.svelte';
+	import { DISPLAY_LABELS, nextDisplay, type Display, type Library, type LibraryItem } from '../../lib/library.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
 	import type { DeviceKind, NamedCurve } from '../../lib/types';
 	import { FAINT_OPACITY, type ShownPreview } from './scene';
@@ -21,10 +21,6 @@
 	/** A hidden curve's swatch stays, faint enough to read as off, so it can be clicked back on. */
 	const HIDDEN_SWATCH_OPACITY = 0.18;
 	const SWATCH_OPACITY: Record<Display, number> = { solid: 1, faint: FAINT_OPACITY, hidden: HIDDEN_SWATCH_OPACITY };
-
-	function nextDisplay(display: Display): Display {
-		return DISPLAY_CYCLE[(DISPLAY_CYCLE.indexOf(display) + 1) % DISPLAY_CYCLE.length];
-	}
 
 	function download(item: LibraryItem) {
 		const drawn = library.drawn.get(item.id);

@@ -99,9 +99,9 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines, hea
 
 	const filters = studio.shown?.filters ?? [];
 	const thinLines = shown.lines.filters ? (curves?.filters ?? []).map((values, slot): ThinLine => ({ label: String(slot + 1), values: onDisplayGrid(values), highlighted: studio.selectedSlot === slot })) : [];
-	// After a solve, unused filters would pile up at 0 dB, so they stay in the table. Set by
-	// hand, every filter is the user's, so all of them show.
-	const byHand = studio.request === null;
+	// After a solve, unused filters would pile up at 0 dB, so they stay in the table. That holds
+	// after the measurement goes too. Set by hand, every filter is the user's, so all of them show.
+	const byHand = !studio.solved;
 	const handles = filters
 		.map((filter, slot): Handle => ({ slot, label: String(slot + 1), frequency: filter.frequency, gain: filter.gain, locked: studio.isLocked(slot) }))
 		.filter((handle) => byHand || !isIdle(filters[handle.slot]) || handle.slot === studio.selectedSlot);

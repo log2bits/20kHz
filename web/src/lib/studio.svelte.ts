@@ -57,7 +57,7 @@ export const STAGE_LABELS: Record<Stage, string> = {
 	done: 'Snapped to the software',
 };
 
-export function initialInputs(): Inputs {
+function initialInputs(): Inputs {
 	return {
 		measurement: null,
 		measurementDf: null,
@@ -99,6 +99,9 @@ export class Studio {
 	/** The measurement and filters drawn while there's no goal, so nothing to solve. */
 	preview = $state.raw<Preview | null>(null);
 
+	/** True once the solver has placed the filters on screen. Until then every filter is the
+	 *  user's to place by hand, idle or not. */
+	solved = $state(false);
 	/** Null until the inputs are complete. Without one, filters are only moved by hand. */
 	request = $state.raw<SolveRequest | null>(null);
 	private requestKey = '';
@@ -113,12 +116,11 @@ export class Studio {
 	private wheelTimer: ReturnType<typeof setTimeout> | undefined;
 	private reportCount = 0;
 
-	/** Applies a change to the inputs, then rebuilds the problem and solves if it's complete.
-	 *  Without a goal it only redraws, and the filters stay where they are. */
-	/** Applies a change to the inputs and solves again if the request changed. An EQ already
-	 *  solved for the same device carries over with its pins, and the new solve starts from it
-	 *  and only swaps in its answer at the end, so a setting change doesn't rebuild the EQ on
-	 *  screen from nothing. `carry` is that EQ when the caller remapped it to a new device. */
+	/** Applies a change to the inputs and solves again if the request changed. Without a goal it
+	 *  only redraws, and the filters stay where they are. An EQ already solved for the same
+	 *  device carries over with its pins, and the new solve starts from it and only swaps in its
+	 *  answer at the end, so a setting change doesn't rebuild the EQ on screen from nothing.
+	 *  `carry` is that EQ when the caller remapped it to a new device. */
 	update(change: Partial<Inputs>, carry?: Carry): void {
 		const profileBefore = JSON.stringify(this.inputs.profile);
 		Object.assign(this.inputs, change);
@@ -144,6 +146,7 @@ export class Studio {
 		} else if (profileChanged) {
 			this.shown = inputs.profile ? { stage: 'done', cost: 0, filters: defaultFilters(slotsOf(inputs.profile)), offset_db: 0 } : null;
 			this.locks = [];
+			this.solved = false;
 		}
 		// Otherwise pins set by hand before there was a goal carry into the first solve.
 		if ('missing' in built) {
@@ -212,6 +215,7 @@ export class Studio {
 				this.solution = solution;
 				this.report = solution.report;
 				this.status = 'solved';
+				this.solved = true;
 				this.timing = {
 					totalMs: performance.now() - this.solveStartedAt,
 					firstReportMs: this.firstReportMs,

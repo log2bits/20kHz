@@ -1,6 +1,5 @@
 <script lang="ts">
-	// The app in its new layout. The engine underneath is shared with the old one until this
-	// one does everything it did.
+	// The app: the rail of workspaces, the one picked, and the status line under it.
 	import Rail, { type Workspace } from './shell/Rail.svelte';
 	import LibraryDock from './library/LibraryDock.svelte';
 	import CurvesView from './graph/CurvesView.svelte';
@@ -16,6 +15,8 @@
 	import { DEFAULT_PROFILE, Setup } from '../lib/setup.svelte';
 	import { Studio } from '../lib/studio.svelte';
 	import { deviceMode } from '../lib/deviceMode.svelte';
+	import { Workspaces } from '../lib/workspaces.svelte';
+	import { untrack } from 'svelte';
 	import { fly } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
 
@@ -23,8 +24,6 @@
 	const WORKSPACE_RISE_PX = 6;
 	const WORKSPACE_IN_MS = 180;
 	const reducedMotion = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-	import { Workspaces } from '../lib/workspaces.svelte';
-	import { untrack } from 'svelte';
 
 	const studio = new Studio();
 	const setup = new Setup(studio);

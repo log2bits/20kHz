@@ -7,9 +7,8 @@
 	import DfMark from '../ui/DfMark.svelte';
 	import Field from '../ui/Field.svelte';
 	import NumberInput from '../ui/NumberInput.svelte';
-	import { smoothingLabel } from '../smoothingLabel';
-	import { PSYCHOACOUSTIC } from '../../lib/curveMath';
-	import { NO_COMPENSATION, SMOOTHING_CHOICES, type Library, type LibraryItem } from '../../lib/library.svelte';
+	import { dfMenu, SMOOTHING_MENU, smoothingOf } from '../curveChoices';
+	import { type Library, type LibraryItem } from '../../lib/library.svelte';
 	import { numberOrNull } from '../../lib/numberText';
 	import { adjustmentsFromLink, type Adjustments } from '../../lib/targetAdjust';
 	import type { NamedCurve } from '../../lib/types';
@@ -48,7 +47,7 @@
 
 {#if step === 'df'}
 	<Field label="DF">
-		<Select ariaLabel="DF" value={item.df} choices={[{ value: NO_COMPENSATION, label: 'None' }, ...compensations.map((compensation) => ({ value: compensation.id, label: compensation.name }))]} onchange={(df) => library.chooseDf(item.id, df)} />
+		<Select ariaLabel="DF" value={item.df} choices={dfMenu(compensations)} onchange={(df) => library.chooseDf(item.id, df)} />
 	</Field>
 	<div class="check" title={conversion ? 'Reads the curve as a B&K 5128 would' : "This DF has no conversion to the 5128"}>
 		<Switch label="Then read as 5128" checked={item.convert && conversion !== null} disabled={!conversion} onchange={(convert) => library.change(item.id, { convert })}>Then read as 5128</Switch>
@@ -61,8 +60,8 @@
 		<Select
 			ariaLabel="Smoothing"
 			value={String(item.smoothing)}
-			choices={SMOOTHING_CHOICES.map((smoothing) => ({ value: String(smoothing), label: smoothingLabel(smoothing) }))}
-			onchange={(smoothing) => library.change(item.id, { smoothing: smoothing === PSYCHOACOUSTIC ? PSYCHOACOUSTIC : Number(smoothing) })}
+			choices={SMOOTHING_MENU}
+			onchange={(value) => library.change(item.id, { smoothing: smoothingOf(value) })}
 		/>
 	</Field>
 {:else if step === 'adjust'}

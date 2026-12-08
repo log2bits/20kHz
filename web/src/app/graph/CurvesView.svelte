@@ -106,7 +106,7 @@
 		domain.target = fittedDomain(scene);
 	});
 	let plot = $state<HTMLDivElement | null>(null);
-	const title = $derived(library.items.length === 0 ? 'Nothing on the graph yet' : `Comparing ${library.items.length} curves`);
+	const title = $derived(library.items.length === 0 ? 'Nothing on the graph yet' : library.items.length === 1 ? `Showing ${library.items[0].name}` : `Comparing ${library.items.length} curves`);
 </script>
 
 <main class="compare">

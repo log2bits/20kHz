@@ -21,7 +21,7 @@ import { deviceMode } from './deviceMode.svelte';
 import type { Curve, CurveMeta, DeviceKind, RigConversion } from './types';
 
 export const NO_COMPENSATION = 'none';
-export const CUSTOM_COMPENSATION = 'custom';
+const CUSTOM_COMPENSATION = 'custom';
 /** 1/N octave, 0 for none, or psychoacoustic like REW's. */
 export const SMOOTHING_CHOICES: Smoothing[] = [0, 3, 6, 12, 24, 48, PSYCHOACOUSTIC];
 /** Light enough to keep every real feature, enough to take the measurement noise off. */
@@ -30,7 +30,12 @@ export const DEFAULT_SMOOTHING = 24;
 /** Bounds pull the EQ toward their middle. */
 export type Display = 'solid' | 'faint' | 'hidden';
 /** Clicking a curve's swatch steps through these. */
-export const DISPLAY_CYCLE: Display[] = ['solid', 'faint', 'hidden'];
+const DISPLAY_CYCLE: Display[] = ['solid', 'faint', 'hidden'];
+
+/** The display a click on a curve's swatch moves to. */
+export function nextDisplay(display: Display): Display {
+	return DISPLAY_CYCLE[(DISPLAY_CYCLE.indexOf(display) + 1) % DISPLAY_CYCLE.length];
+}
 export const DISPLAY_LABELS: Record<Display, string> = { solid: 'Solid', faint: 'Faint', hidden: 'Hidden' };
 
 interface ItemCommon {
@@ -572,7 +577,7 @@ export class Library {
 	cycleDisplay(id: string): void {
 		const item = this.find(id);
 		if (!item) return;
-		this.change(id, { display: DISPLAY_CYCLE[(DISPLAY_CYCLE.indexOf(item.display) + 1) % DISPLAY_CYCLE.length] });
+		this.change(id, { display: nextDisplay(item.display) });
 	}
 
 	chooseDf(id: string, df: string): void {

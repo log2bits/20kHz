@@ -11,9 +11,8 @@
 	import Icon from '../ui/Icon.svelte';
 	import Popover from '../ui/Popover.svelte';
 	import SimilarPopover from './SimilarPopover.svelte';
-	import { PSYCHOACOUSTIC } from '../../lib/curveMath';
-	import { smoothingLabel } from '../smoothingLabel';
-	import { NO_COMPENSATION, SMOOTHING_CHOICES, type CurveItem, type Display, type Library, type LibraryItem } from '../../lib/library.svelte';
+	import { dfMenu, SMOOTHING_MENU, smoothingOf } from '../curveChoices';
+	import { NO_COMPENSATION, type CurveItem, type Display, type Library, type LibraryItem } from '../../lib/library.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
 	import type { NamedCurve } from '../../lib/types';
 	import { deviceMode } from '../../lib/deviceMode.svelte';
@@ -36,10 +35,6 @@
 		{ value: 'solid', label: isBounds ? 'Shaded' : 'Solid' },
 		{ value: 'dashed', label: isBounds ? 'Hatched' : 'Dashed' },
 	]);
-
-	function setSmoothing(text: string) {
-		library.change(item.id, { smoothing: text === PSYCHOACOUSTIC ? PSYCHOACOUSTIC : Number(text) });
-	}
 
 	/** What the guesser makes of a curve with no DF: its top verdict, and the DF it likes best
 	 *  even when that isn't its top verdict, so there's always one to try. */
@@ -109,7 +104,7 @@
 </div>
 <div class="field">
 	<span class="label">Smoothing</span>
-	<Select ariaLabel="Smoothing" value={String(item.smoothing)} choices={SMOOTHING_CHOICES.map((smoothing) => ({ value: String(smoothing), label: smoothingLabel(smoothing) }))} onchange={setSmoothing} />
+	<Select ariaLabel="Smoothing" value={String(item.smoothing)} choices={SMOOTHING_MENU} onchange={(value) => library.change(item.id, { smoothing: smoothingOf(value) })} />
 </div>
 <div class="field" title="Draws every other curve relative to this one, so this one lies flat at 0 dB">
 	<span class="label">Flat</span>
@@ -120,7 +115,7 @@
 	<div class="advanced">
 		<div class="field with-info">
 			<span class="label">DF</span>
-			<Select ariaLabel="DF" value={item.df} choices={[{ value: NO_COMPENSATION, label: 'None' }, ...compensations.map((compensation) => ({ value: compensation.id, label: compensation.name }))]} onchange={(df) => library.chooseDf(item.id, df)} />
+			<Select ariaLabel="DF" value={item.df} choices={dfMenu(compensations)} onchange={(df) => library.chooseDf(item.id, df)} />
 			<button bind:this={guideButton} class="bare-icon" class:open={showGuide} aria-label="Which DF to use" title="Which DF to use" onclick={() => (showGuide = !showGuide)}><Icon name="info" size={15} /></button>
 		</div>
 		<Popover bind:open={showGuide} anchor={guideButton} label="Which DF to use" width={380}>

@@ -3,13 +3,13 @@
 import type { ProjectGraph, ProjectNode } from './projectGraph';
 
 export const NODE_WIDTH = 168;
-export const NODE_HEIGHT = 62;
+const NODE_HEIGHT = 62;
 const COLUMN_GAP = 44;
 const ROW_GAP = 26;
 const CANVAS_PADDING = 36;
 /** Room for the kind and name at the top of a node with named ports. */
 const PORTS_TOP = 48;
-export const PORT_PITCH = 24;
+const PORT_PITCH = 24;
 const PORTS_BOTTOM = 8;
 /** A short wire still bows out this far, so it leaves and enters its ports sideways. */
 const MIN_BOW = 40;
@@ -26,7 +26,7 @@ export interface Placed {
 	height: number;
 }
 
-export function nodeHeight(node: ProjectNode): number {
+function nodeHeight(node: ProjectNode): number {
 	if (node.inputs.length <= 1) return NODE_HEIGHT;
 	return PORTS_TOP + node.inputs.length * PORT_PITCH + PORTS_BOTTOM;
 }

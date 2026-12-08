@@ -39,7 +39,7 @@ export const DEFAULT_FIT_LIMITS: FitLimits = { peak_q_min: 0.2, peak_q_max: 6, s
  *  frequency. What's known about measurements and ears is already in the curves it fits, so
  *  no frequency gets a looser fit. It's the prototype's band in the mids. */
 const FIT_WIDTH_DB = 1.5;
-export const FIT_TOLERANCE: Tolerance = { base_db: FIT_WIDTH_DB, wide_db: FIT_WIDTH_DB, widen_from_hz: 6000, widen_to_hz: 16000 };
+const FIT_TOLERANCE: Tolerance = { base_db: FIT_WIDTH_DB, wide_db: FIT_WIDTH_DB, widen_from_hz: 6000, widen_to_hz: 16000 };
 
 export interface Inputs {
 	measurement: Curve | null;

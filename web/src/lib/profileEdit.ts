@@ -3,8 +3,7 @@
 
 import type { DeviceProfile, Filter, Slot, SlotType, TypeLimits, ValueRange } from './types';
 
-export const SLOT_TYPE_LABELS: Record<SlotType, string> = { peak: 'Peak', low_shelf: 'Low shelf', high_shelf: 'High shelf' };
-export const SLOT_TYPES = Object.keys(SLOT_TYPE_LABELS) as SlotType[];
+const SLOT_TYPES: SlotType[] = ['peak', 'low_shelf', 'high_shelf'];
 
 /** What a filter added by hand can do when there's no other filter to copy. */
 const DEFAULT_SLOT: Slot = { type: 'peak', fc: [20, 20000], gain: [-12, 12], q: [0.2, 6] };
