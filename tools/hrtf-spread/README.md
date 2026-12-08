@@ -1,7 +1,7 @@
 # HRTF spread
 
-How much real ears differ, from 1042 ears in 8 public HRTF databases. The `sd` column is the
-listener SD for over-ear EQ tolerance, and the Headphones workspace lists the ears.
+How much real ears differ, from 1042 ears in 8 public HRTF databases. The Headphones and Raw
+modes list the ears as Human Diffuse Fields.
 
 ```bash
 cd tools/hrtf-spread && python -m venv .venv && .venv/bin/pip install -r requirements.txt
@@ -15,9 +15,7 @@ cd tools/hrtf-spread && python -m venv .venv && .venv/bin/pip install -r require
 - `spread.py` turns each ear into a diffuse-field response. It power-averages every direction
   from -30 to 80 degrees elevation, the band all 8 databases cover, in equal-area bins so uneven
   grids still count like a sphere. Then it smooths to 1/6 octave and levels each curve to its
-  500 Hz to 1 kHz mean. It writes the 5th to 95th percentiles and the listener SD to
-  `crates/eq-core/assets/tolerance/hrtf_spread.csv` and every ear to `data/curves.csv`. It takes
-  about 40 seconds.
+  500 Hz to 1 kHz mean. It writes every ear to `data/curves.csv`. It takes about 40 seconds.
 - `catalog.py` writes the ears from the six databases whose licenses allow it into
   `web/public/catalog/`. The app draws each against the median ear and works out the 10th to
   90th band itself. Aachen is CC BY-NC-SA and RIEC is for non-profit academic use only, so they

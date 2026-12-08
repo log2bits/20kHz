@@ -1,8 +1,7 @@
 """How much diffuse-field ear responses differ between people.
 
 Reads every SOFA file under data/, turns each ear into a diffuse-field response, normalizes it
-around 1 kHz, and writes the per-frequency spread across all ears, with a listener SD, to
-crates/eq-core/assets/tolerance/hrtf_spread.csv. Also writes every ear's curve to data/curves.csv and a plot.
+around 1 kHz, and writes every ear's curve to data/curves.csv for catalog.py, and a plot if asked.
 """
 
 import argparse
@@ -14,7 +13,7 @@ import numpy as np
 
 HERE = Path(__file__).parent
 DATA = HERE / "data"
-ASSET = HERE.parents[1] / "crates/eq-core/assets/tolerance/hrtf_spread.csv"
+CURVES = DATA / "curves.csv"
 
 # Every database covers this band. Below -30 most have nothing, and averaging the same band
 # everywhere keeps one database's floor or ceiling from looking like a different ear.
@@ -29,9 +28,6 @@ OUTPUT_POINTS = 256
 SMOOTHING_OCTAVES = 1 / 6
 NORMALIZE_RANGE_HZ = (500.0, 1000.0)
 PERCENTILES = (5, 10, 25, 50, 75, 90, 95)
-# A normal distribution's 10th to 90th percentiles sit this many SDs apart. The SD comes from
-# them rather than the variance, so a few odd ears don't widen it.
-SDS_IN_10_TO_90 = 2.563
 
 
 def spherical_positions(file: h5py.File) -> np.ndarray:
@@ -117,33 +113,6 @@ def ear_curves() -> tuple[np.ndarray, list[str], np.ndarray]:
 	return grid, labels, np.array(curves)
 
 
-def within_database_sd(curves: np.ndarray, databases: np.ndarray) -> np.ndarray:
-	"""The SD across ears once each database's own median is taken off. The databases' medians
-	differ by up to 4 dB at the 4 to 5 kHz peak, mostly from how each lab measured, which
-	isn't how people differ."""
-	centered = curves.copy()
-	for database in np.unique(databases):
-		mine = databases == database
-		centered[mine] -= np.median(curves[mine], axis=0)
-	low, high = np.percentile(centered, [10, 90], axis=0)
-	return (high - low) / SDS_IN_10_TO_90
-
-
-def write_spread(grid: np.ndarray, curves: np.ndarray, labels: list[str]) -> None:
-	database_of_ear = np.array([label.split("/")[0] for label in labels])
-	databases = sorted(set(database_of_ear))
-	stats = np.vstack([np.percentile(curves, PERCENTILES, axis=0), within_database_sd(curves, database_of_ear)])
-	ASSET.parent.mkdir(parents=True, exist_ok=True)
-	with open(ASSET, "w") as out:
-		out.write(f"# Diffuse-field ear response spread across {len(curves)} ears from {', '.join(databases)}.\n")
-		out.write("# Blocked-canal HRTFs, elevations -30 to 80, 1/6 octave, normalized to the 500 Hz to 1 kHz mean.\n")
-		out.write("# sd is the SD across ears with each database's median taken off, from its 10th to 90th percentiles.\n")
-		out.write("# Made by tools/hrtf-spread/spread.py.\n")
-		out.write("frequency," + ",".join(f"p{p}" for p in PERCENTILES) + ",sd\n")
-		for i, frequency in enumerate(grid):
-			out.write(f"{frequency:.2f}," + ",".join(f"{value:.3f}" for value in stats[:, i]) + "\n")
-
-
 def plot(grid: np.ndarray, labels: list[str], curves: np.ndarray, out: Path) -> None:
 	import matplotlib
 
@@ -184,9 +153,8 @@ def main() -> None:
 
 	grid, labels, curves = ear_curves()
 	databases = sorted({label.split("/")[0] for label in labels})
-	np.savetxt(DATA / "curves.csv", np.column_stack([grid, curves.T]), delimiter=",", header="frequency," + ",".join(labels), fmt="%.3f")
-	write_spread(grid, curves, labels)
-	print(f"{len(curves)} ears from {len(databases)} databases, written to {ASSET}")
+	np.savetxt(CURVES, np.column_stack([grid, curves.T]), delimiter=",", header="frequency," + ",".join(labels), fmt="%.3f")
+	print(f"{len(curves)} ears from {len(databases)} databases, written to {CURVES}")
 	if arguments.plot:
 		plot(grid, labels, curves, arguments.plot)
 

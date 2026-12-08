@@ -23,3 +23,4 @@
 # IEM spread script: downloaded Hearpiece driver responses (about 69 MB)
 /tools/iem-spread/data
 /tools/hptf-spread/data
+__pycache__/
