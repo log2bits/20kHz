@@ -1,42 +1,39 @@
 <script lang="ts">
-	// Whether the EQ fits a curve as most listeners hear it or exactly as measured, set for the
-	// curve being EQ'd and the target on their own. A target measured in your own ears can be
-	// EQ'd toward from a rig measurement. Raw has no kind of headphone to know whose ears to
-	// use, so the switch is grayed out there and its hover says why. Before a curve is picked
-	// it stays in its place, grayed out at the setting a new curve gets.
+	// Whether Auto EQ fits the measurement and the target as most listeners hear them or exactly
+	// as measured. It's one switch for both, since both reach the same listener's ears. Turning it
+	// on or off turns the graphs' ear-shift smoothing with it, so the lines show what's fit. Raw
+	// has no kind of headphone to know whose ears to use, so the switch is grayed out there.
 	import InfoButton from '../ui/InfoButton.svelte';
 	import Switch from '../ui/Switch.svelte';
-	import type { Library, LineItem } from '../../lib/library.svelte';
+	import type { Library } from '../../lib/library.svelte';
 	import type { DeviceKind } from '../../lib/types';
 
 	const LABEL = 'Approximate';
-	const HELP = 'Fits the curve as most listeners hear it. Turn it off for a curve measured in your own ears.';
+	const HELP = 'Fits both curves as most listeners hear them. Off, they are fit exactly as measured.';
 	const NO_EARS_REASON = 'Raw draws curves as measured, with no kind of headphone to know whose ears to use. This changes nothing here.';
 	const WHAT_IT_DOES: Record<DeviceKind, string> = {
-		over_ear: "it's averaged over how listeners' ears move its peaks and dips, from three open-back headphones measured on 648 people, taken off and put back on between fits",
-		iem: "it's averaged over how ear canals and insertion depth move its peaks and dips, mostly in the treble, from one in-ear measured at 25 people's eardrums, reinserted 5 times each (the Hearpiece database by Denk and Kollmeier)",
+		over_ear: "averaged over how listeners' ears move their peaks and dips, from three open-back headphones measured on 648 people, taken off and put back on between fits",
+		iem: 'averaged over how ear canals and insertion depth move their peaks and dips, mostly in the treble, from one in-ear measured at 25 people\'s eardrums, reinserted 5 times each (the Hearpiece database by Denk and Kollmeier)',
 	};
 
-	let { library, curve, defaultOn = true }: { library: Library; curve: LineItem | undefined; defaultOn?: boolean } = $props();
+	let { library }: { library: Library } = $props();
 
-	const NOTHING_PICKED = 'Pick a curve first.';
 	const earKind = $derived(library.earKind());
-	const usable = $derived(earKind !== null && curve !== undefined);
-	const hover = $derived(!earKind ? NO_EARS_REASON : curve ? HELP : NOTHING_PICKED);
 </script>
 
-<div class="approximate" class:off={!usable} title={hover}>
+<div class="approximate" class:off={!earKind} title={earKind ? HELP : NO_EARS_REASON}>
 	<span class="label">{LABEL}</span>
 	<InfoButton title="Approximate or exact">
 		{#if earKind}
-			<p>Approximate fits the curve as most listeners hear it. Before the EQ fits it, {WHAT_IT_DOES[earKind]}. Then it's smoothed by 1 ERB, how finely the ear tells frequencies apart, from about 1/6 octave in the treble to an octave in the deep bass. So a sharp treble peak becomes the wider bump most people hear.</p>
-			<p>Exact fits the curve as measured, every wiggle included. Use it for a curve measured in your own ears, like with in-ear mics, since your ears are already in it, or to match two curves as closely as the filters can.</p>
+			<p>Approximate fits the headphone and the target as most listeners hear them. Before the EQ fits them, both are {WHAT_IT_DOES[earKind]}. Then they're smoothed by 1 ERB, how finely the ear tells frequencies apart, from about 1/6 octave in the treble to an octave in the deep bass. So a sharp treble peak becomes the wider bump most people hear, and the EQ doesn't chase it.</p>
+			<p>Off, both are fit exactly as measured, every wiggle included. Use that for curves measured in your own ears, or to match two curves as closely as the filters can.</p>
+			<p>It turns ear-shift smoothing on the graph on and off with it, so the lines show what the EQ fits.</p>
 		{:else}
 			<p>{NO_EARS_REASON}</p>
 		{/if}
 	</InfoButton>
 	<span class="spacer"></span>
-	<Switch label={LABEL} checked={curve?.answers.accountsForEars ?? defaultOn} disabled={!usable} onchange={(accountsForEars) => curve && library.change(curve.id, { answers: { accountsForEars } })} />
+	<Switch label={LABEL} checked={library.approximate} disabled={!earKind} onchange={(on) => library.setApproximate(on)} />
 </div>
 
 <style>

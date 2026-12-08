@@ -65,8 +65,9 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines, hea
 	const measurement = library.measurement;
 	const target = library.target;
 
-	// The solver fits copies of the curves that are smoothed and can be averaged over ears. From
-	// those it only takes the EQ and the levels. The lines are the curves in full detail.
+	// The solver fits copies of the curves that can be averaged over ears and smoothed. From
+	// those only the EQ is drawn. The lines are the curves in full detail, so Approximate
+	// doesn't change them.
 	const eq = curves ? onDisplayGrid(curves.eq) : null;
 	const drawnTarget = target ? fillGaps(library.drawn.get(target.id)?.values ?? NOTHING) : null;
 	const fullTarget = target ? (library.compensatedValuesOf(target) ?? drawnTarget) : null;
@@ -90,12 +91,14 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines, hea
 	if (measurement) {
 		const drawnMeasurement = fillGaps(library.drawn.get(measurement.id)?.values ?? NOTHING);
 		const fullMeasurement = library.compensatedValuesOf(measurement) ?? drawnMeasurement;
-		// With a goal, each line sits at the level the solver lined it up with the target at.
-		const placed = (values: number[], offset: number) => (report ? shift(values, offset + levelShift) : values);
+		// With a goal, each line sits at the level that lines it up best with the target as drawn,
+		// not the solver's level, which comes from its smoothed copies.
+		const fitRange = [studio.inputs.fitMinHz, studio.inputs.fitMaxHz] as const;
+		const placed = (values: number[]) => (report && fullTarget ? shift(values, meanGap(fullTarget, values, fitRange) + levelShift) : values);
 		const measured = report ? fullMeasurement : drawnMeasurement;
-		const after = eq && placed(measured.map((value, point) => value + eq[point]), studio.shown?.offset_db ?? 0);
+		const after = eq && placed(measured.map((value, point) => value + eq[point]));
 		line({ key: 'after', name: measurement.name, note: 'with EQ', title: 'The measurement with the EQ on', color: COLORS.after, dashed: false, thick: true }, after && hear(after), AFTER_WIDTH);
-		const before = placed(measured, report?.offset_before_db ?? 0);
+		const before = placed(measured);
 		line({ key: 'before', name: 'Before EQ', note: '', title: 'The measurement as it was, before the EQ', color: library.colorOf(measurement), dashed: false, thick: false }, hear(before), LINE_WIDTH);
 		line({ key: 'eqCurve', name: 'EQ curve', note: '', title: "The EQ's own curve, every filter added up", color: COLORS.eq, dashed: false, thick: false }, eq, EQ_CURVE_WIDTH);
 		rows.push({ key: 'filters', name: 'Each filter', note: '', title: "Each filter's own curve", color: 'var(--text-quiet)', dashed: false, thick: false });
@@ -117,6 +120,19 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines, hea
 	// Dashed targets go over the solid lines, so a close fit doesn't hide them.
 	series.sort((a, b) => (a.dash ?? 0) - (b.dash ?? 0));
 	return { series, thinLines, handles, rows };
+}
+
+/** How far `target` sits above `curve` on average, over the display grid points inside `range`. */
+function meanGap(target: number[], curve: number[], range: readonly [number, number]): number {
+	let total = 0;
+	let count = 0;
+	DISPLAY_GRID.forEach((frequency, point) => {
+		const gap = target[point] - curve[point];
+		if (frequency < range[0] || frequency > range[1] || !Number.isFinite(gap)) return;
+		total += gap;
+		count += 1;
+	});
+	return count > 0 ? total / count : 0;
 }
 
 /** The base range, grown in whole steps to fit every line, band and handle drawn. */

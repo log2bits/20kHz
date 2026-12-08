@@ -4,9 +4,11 @@
 	// the rest refit around the change instead of undoing it.
 	import Section from '../ui/Section.svelte';
 	import Switch from '../ui/Switch.svelte';
+	import ApproximateSwitch from './ApproximateSwitch.svelte';
 	import { STAGE_LABELS, type Studio } from '../../lib/studio.svelte';
+	import type { Library } from '../../lib/library.svelte';
 
-	let { studio, hasMeasurement, hasTarget }: { studio: Studio; hasMeasurement: boolean; hasTarget: boolean } = $props();
+	let { studio, library, hasMeasurement, hasTarget }: { studio: Studio; library: Library; hasMeasurement: boolean; hasTarget: boolean } = $props();
 
 	const solving = $derived(studio.status === 'solving');
 	const stage = $derived(solving && studio.shown ? STAGE_LABELS[studio.shown.stage] : null);
@@ -35,6 +37,9 @@
 			<button class="text-button" disabled={!studio.request || solving} title="Search again from scratch with a new seed, with pins held. Each press can give a different EQ." onclick={() => studio.solveFromScratch()}>Re-solve</button>
 			<button class="text-button" disabled={pins === 0} title="Let Auto EQ move every filter again" onclick={() => studio.unlockAll()}>Unpin {pins === 0 ? 'all' : pins}</button>
 		</div>
+	{/if}
+	{#if studio.autoEq}
+		<ApproximateSwitch {library} />
 	{/if}
 </Section>
 

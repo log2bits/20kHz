@@ -1,10 +1,8 @@
 // Saved EQs. A preset is filters and a preamp, a name, the headphone and EQ software it's for,
-// and, when Auto EQ made it, what it was fit from. Presets are kept in this browser. The EQ
+// and, when Auto EQ made it, what it was fit from. Presets last until the page reloads. The EQ
 // screen edits the picked one, and edits save into it as they happen.
 
 import type { Filter } from './types';
-
-const STORAGE_KEY = '20khz-presets';
 
 export type PresetOrigin = 'auto' | 'hand' | 'import';
 
@@ -29,15 +27,6 @@ export interface Preset {
 
 export type NewPreset = Pick<Preset, 'name' | 'device'> & Partial<Omit<Preset, 'id' | 'createdAt'>>;
 
-function stored(): Preset[] {
-	try {
-		const text = localStorage.getItem(STORAGE_KEY);
-		const parsed: unknown = text ? JSON.parse(text) : [];
-		return Array.isArray(parsed) ? (parsed as Preset[]) : [];
-	} catch {
-		return [];
-	}
-}
 
 /** A name not already taken among `taken`, by adding a number after it. */
 export function freeName(name: string, taken: string[]): string {
@@ -49,7 +38,7 @@ export function freeName(name: string, taken: string[]): string {
 }
 
 export class Presets {
-	all = $state<Preset[]>(stored());
+	all = $state<Preset[]>([]);
 	/** The preset being edited, which is also what plays. */
 	selectedId = $state<string | null>(null);
 
@@ -78,7 +67,6 @@ export class Presets {
 			createdAt: Date.now(),
 		};
 		this.all.push(preset);
-		this.save();
 		return this.find(preset.id)!;
 	}
 
@@ -86,7 +74,6 @@ export class Presets {
 		const preset = this.find(id);
 		if (!preset) return;
 		Object.assign(preset, change);
-		this.save();
 	}
 
 	duplicate(id: string): Preset | null {
@@ -99,14 +86,6 @@ export class Presets {
 	remove(id: string): void {
 		this.all = this.all.filter((preset) => preset.id !== id);
 		if (this.selectedId === id) this.selectedId = null;
-		this.save();
 	}
 
-	private save(): void {
-		try {
-			localStorage.setItem(STORAGE_KEY, JSON.stringify($state.snapshot(this.all)));
-		} catch {
-			// Private windows can refuse storage. Presets then last until the tab closes.
-		}
-	}
 }

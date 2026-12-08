@@ -3,11 +3,11 @@
 
 export type Theme = 'dark' | 'light';
 
-const STORAGE_KEY = '20khz-theme';
+export const THEME_STORAGE_KEY = '20khz-theme';
 
 function stored(): Theme {
 	try {
-		return localStorage.getItem(STORAGE_KEY) === 'light' ? 'light' : 'dark';
+		return localStorage.getItem(THEME_STORAGE_KEY) === 'light' ? 'light' : 'dark';
 	} catch {
 		return 'dark';
 	}
@@ -20,7 +20,7 @@ class ThemeChoice {
 		this.current = this.current === 'dark' ? 'light' : 'dark';
 		document.documentElement.dataset.theme = this.current;
 		try {
-			localStorage.setItem(STORAGE_KEY, this.current);
+			localStorage.setItem(THEME_STORAGE_KEY, this.current);
 		} catch {
 			// Private windows can refuse storage. The choice just won't stick.
 		}

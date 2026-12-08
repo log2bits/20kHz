@@ -16,20 +16,10 @@ export const DEVICE_MODE_CHOICES: { value: DeviceMode; label: string; title: str
 ];
 
 export const DEVICE_KINDS: Record<DeviceMode, DeviceKind | null> = { iem: 'iem', headphones: 'over_ear', speakers: null, raw: null };
-const STORAGE_KEY = '20khz-device-mode';
 const DEFAULT_MODE: DeviceMode = 'iem';
 
-function stored(): DeviceMode {
-	try {
-		const saved = localStorage.getItem(STORAGE_KEY);
-		return DEVICE_MODE_CHOICES.some((choice) => choice.value === saved) ? (saved as DeviceMode) : DEFAULT_MODE;
-	} catch {
-		return DEFAULT_MODE;
-	}
-}
-
 class DeviceModeChoice {
-	current = $state<DeviceMode>(stored());
+	current = $state<DeviceMode>(DEFAULT_MODE);
 
 	/** The kind of headphone the database is searched for. Null for speakers and raw. */
 	get deviceKind(): DeviceKind | null {
@@ -47,11 +37,6 @@ class DeviceModeChoice {
 
 	set(mode: DeviceMode): void {
 		this.current = mode;
-		try {
-			localStorage.setItem(STORAGE_KEY, mode);
-		} catch {
-			// Private windows can refuse storage. The choice just won't stick.
-		}
 	}
 }
 

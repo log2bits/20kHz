@@ -8,7 +8,6 @@
 	import Icon from '../ui/Icon.svelte';
 	import Menu, { type MenuItem } from '../ui/Menu.svelte';
 	import NumberInput from '../ui/NumberInput.svelte';
-	import ApproximateSwitch from './ApproximateSwitch.svelte';
 	import AutoEqSection from './AutoEqSection.svelte';
 	import SoftwareSection from './SoftwareSection.svelte';
 	import { NOTHING, type GoalChoices } from './goalChoices.svelte';
@@ -85,11 +84,9 @@
 			{:else}
 				<Select ariaLabel="The curve to EQ" value={library.eq.measurementId ?? NOTHING} choices={[{ value: NOTHING, label: words.pick, disabled: true }, ...goals.measurementChoices]} onchange={(id) => void goals.pickMeasurement(id)} />
 			{/if}
-			<ApproximateSwitch {library} curve={library.measurement} />
 		</Section>
 		<Section title="What should it sound like?">
 			<Select ariaLabel="The target" value={goals.targetValue} choices={goals.targetChoices} onchange={(value) => void goals.pickTarget(value)} />
-			<ApproximateSwitch {library} curve={library.target} defaultOn={false} />
 		</Section>
 		<Section title="Presets" aside={editor.list.length > 0 ? String(editor.list.length) : undefined}>
 			{#snippet actions()}<Menu label="More for this preset" items={menuItems} />{/snippet}
@@ -140,7 +137,7 @@
 				<button class="text-button" disabled={editor.list.length < 2} title="Hear presets without knowing which is which, and rank them" onclick={onblind}>Blind compare</button>
 			</div>
 		</Section>
-		<AutoEqSection {studio} hasMeasurement={library.measurement !== undefined} hasTarget={library.target !== undefined} />
+		<AutoEqSection {studio} {library} hasMeasurement={library.measurement !== undefined} hasTarget={library.target !== undefined} />
 			<SoftwareSection {studio} {setup} />
 			<Section label="Export">
 				<div class="export">

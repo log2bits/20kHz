@@ -156,6 +156,7 @@ The bar along the bottom has the rest.
 - **No headphone needed.** With none picked, the graph draws the EQ's own curve and you shape it by hand. Its presets are for any headphone. Auto EQ needs a headphone and a target.
 - **Auto EQ** is off by default. Off, filters move only by hand, and there are no pins. A quick click on a handle opens its panel without moving it, and a drag never opens it. Filters at 0 dB are drawn dim on the graph and in the strip. Reset in the strip's header puts every filter back at 0 dB, with Auto EQ off. On, every filter that isn't pinned is fit to the target. A pinned filter is taste added on purpose, so its curve is added to the target, and the rest refit around it instead of undoing it. Re-solve searches again with a new seed.
 - A preset keeps its filters, its pins and whether Auto EQ is on. Loading one never solves, so it plays as saved.
+- **Nothing is saved between visits but the theme.** Presets, the mode, the Nodes graph and every switch start fresh on each load, and old saves are cleared.
 
 ## The Library screen
 
@@ -190,7 +191,7 @@ So it's Gaussian smoothing on a log frequency axis, with a width set by measured
 - It only runs on compensated curves, so it moves the headphone's own peaks and not the DF's.
 - Fractional octave smoothing blurs everything by the same relative width. Ear-shift smoothing leaves the bass and mids alone and widens features only where ears disagree.
 - **Then 1 ERB.** After the shifts, the curve is smoothed by 1 ERB (Glasberg and Moore), a Gaussian that wide at half height on the ERB-number axis, averaged in power. The shifts cover how ears differ. The ERB covers how finely any ear resolves frequency, about 1/6 octave at 3 kHz and an octave at 30 Hz. The two together are "as heard" (`web/src/lib/asHeard.ts`).
-- **The same in the EQ.** A curve's Approximate switch fits it as heard. Off, it's fit exactly as measured, with no ERB smoothing either, since the core is told to smooth nothing. The EQ graph always draws curves as measured unless ear-shift smoothing is on.
+- **The same in the EQ.** One Approximate switch, in the Auto EQ section, fits the headphone and the target as heard. Both get the same treatment, since both reach the same listener. That's the same as smoothing the gap between them once, not twice. Off, both are fit exactly as measured, with no ERB smoothing either, since the core is told to smooth nothing. Turning Approximate on or off turns ear-shift smoothing with it. The EQ graph draws curves in full detail, leveled against the target by their own mean gap over the fit range, so Approximate never moves them.
 
 ## Design language
 

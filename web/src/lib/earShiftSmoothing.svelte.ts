@@ -4,33 +4,18 @@
 // It's drawn on every curve, targets and bounds too, in DF compensated space. It's only how
 // lines are drawn. The EQ follows each curve's Approximate switch, and the scores and
 // expressions keep the curves as they are. Raw has no kind of ear, so it always draws curves as
-// measured. The choice is remembered in this browser.
+// measured.
 
 import { asHeard } from './asHeard';
 import { fillGaps } from './curveMath';
 import type { DeviceKind } from './types';
 
-/** Kept from when it was called the heard view, so the choice people made sticks. */
-const STORAGE_KEY = '20khz-heard-view';
-
-function stored(): boolean {
-	try {
-		return localStorage.getItem(STORAGE_KEY) === 'on';
-	} catch {
-		return false;
-	}
-}
 
 class EarShiftSmoothing {
-	on = $state(stored());
+	on = $state(false);
 
 	set(on: boolean): void {
 		this.on = on;
-		try {
-			localStorage.setItem(STORAGE_KEY, on ? 'on' : 'off');
-		} catch {
-			// Private windows can refuse storage. The choice just won't stick.
-		}
 	}
 }
 

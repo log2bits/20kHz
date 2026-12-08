@@ -42,24 +42,6 @@ const DEFAULT_TONE_HZ = 1000;
 const TONE_LEVEL = 0.25;
 const OFF_KEY = 'off';
 
-const SPECTRUM_STORAGE_KEY = '20khz-spectrum-shown';
-const LOSSLESS_STORAGE_KEY = '20khz-lossless';
-
-function storedLossless(): boolean {
-	try {
-		return localStorage.getItem(LOSSLESS_STORAGE_KEY) === 'true';
-	} catch {
-		return false;
-	}
-}
-
-function storedSpectrumShown(): boolean {
-	try {
-		return localStorage.getItem(SPECTRUM_STORAGE_KEY) !== 'false';
-	} catch {
-		return true;
-	}
-}
 
 const decibelsToGain = (decibels: number) => 10 ** (decibels / 20);
 
@@ -88,7 +70,7 @@ export class Player {
 	/** Off plays the sound untouched, to hear what the EQ changes. */
 	eqOn = $state(true);
 	/** Draws what's playing on the graphs, after the EQ. */
-	spectrumShown = $state(storedSpectrumShown());
+	spectrumShown = $state(true);
 	outputs = $state<Output[]>([]);
 	/** Empty for the system's default output. */
 	outputId = $state('');
@@ -114,7 +96,7 @@ export class Player {
 	/** The test track playing, or null for any other sound. */
 	readonly track = $derived(this.source.kind === 'track' ? (this.tracks.find((track) => this.source.kind === 'track' && track.id === this.source.id) ?? null) : null);
 	/** Tracks stream as FLAC rather than AAC. */
-	lossless = $state(storedLossless());
+	lossless = $state(false);
 	/** Streams test tracks. One for good, since an element can only feed one source node. */
 	private trackAudio: { element: HTMLAudioElement; node: MediaElementAudioSourceNode } | null = null;
 	/** Where in the sound play stopped, so it picks up from there. */
@@ -176,11 +158,6 @@ export class Player {
 	/** Switches tracks between FLAC and AAC, carrying on from the same spot. */
 	setLossless(on: boolean): void {
 		this.lossless = on;
-		try {
-			localStorage.setItem(LOSSLESS_STORAGE_KEY, String(on));
-		} catch {
-			// Private windows can refuse storage. The choice just won't stick.
-		}
 		if (this.source.kind !== 'track' || !this.trackAudio) return;
 		this.offsetSeconds = this.trackAudio.element.currentTime;
 		if (this.playing && this.ready) {
@@ -261,11 +238,6 @@ export class Player {
 
 	showSpectrum(on: boolean): void {
 		this.spectrumShown = on;
-		try {
-			localStorage.setItem(SPECTRUM_STORAGE_KEY, String(on));
-		} catch {
-			// Without storage the choice lasts until the tab closes.
-		}
 	}
 
 	/** Changes what the EQ does. A new preset crossfades in, and the same one updates in place. */

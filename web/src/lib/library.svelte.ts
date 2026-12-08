@@ -7,7 +7,7 @@ import { isEarId } from './ears';
 import { colorsByStart } from './curveColors';
 import { applySmoothing, blankedOutside, DISPLAY_GRID, fillGaps, levelOf, onDisplayGrid, PSYCHOACOUSTIC, resample, shift, subtract, type Smoothing } from './curveMath';
 import { asHeard } from './asHeard';
-import type { CurveAnswers } from './curveAnswers';
+import { earShiftSmoothing } from './earShiftSmoothing.svelte';
 import { evaluate, ExpressionError, parse, references } from './expression';
 import { frozen } from './freeze';
 import type { LoadedCurve } from './loading';
@@ -66,8 +66,6 @@ interface ItemCommon {
 	dfStatus: (DfStatus & { df: string }) | null;
 	/** Where it was published, for a curve from the database. */
 	link: SourceLink | null;
-	/** What only the user knows about it, which picks the errors the EQ allows for. */
-	answers: CurveAnswers;
 }
 /** What a product's or brand's average was made from. */
 export interface AverageOf {
@@ -101,7 +99,7 @@ export interface ExpressionItem extends ItemCommon {
 export type LibraryItem = CurveItem | BoundsItem | ExpressionItem;
 /** Anything that can be a measurement or a target curve. */
 export type LineItem = CurveItem | ExpressionItem;
-export type ItemSettings = Partial<Pick<ItemCommon, 'name' | 'display' | 'dashed' | 'convert' | 'smoothing' | 'leveled' | 'adjust' | 'answers'>> & { expression?: string };
+export type ItemSettings = Partial<Pick<ItemCommon, 'name' | 'display' | 'dashed' | 'convert' | 'smoothing' | 'leveled' | 'adjust'>> & { expression?: string };
 
 type KindFields = Omit<CurveItem, keyof ItemCommon> | Omit<BoundsItem, keyof ItemCommon> | Omit<ExpressionItem, keyof ItemCommon>;
 /** What a new item needs. The rest gets defaults. */
@@ -154,6 +152,8 @@ function withAdjustments(curve: Curve, adjust: Adjustments): Curve {
 export class Library {
 	items = $state<LibraryItem[]>([]);
 	eq = $state<EqChoice>({ measurementId: null, targetId: null });
+	/** Whether Auto EQ fits the measurement and the target as most listeners hear them. */
+	approximate = $state(false);
 	/** What products measure like and how much one measurement says, per category, on the
 	 *  display grid. */
 	/** The curve drawn as 0 dB, with every other curve shown relative to it. */
@@ -314,13 +314,11 @@ export class Library {
 		return this.setup.compensations.find((compensation) => compensation.id === item.df)?.name ?? item.df;
 	}
 
-	/** Whether the EQ fits the item as listeners' ears hear it rather than the rig's, averaged
-	 *  over how ears move its peaks and dips. That's both the measurement and the goal, since a
-	 *  target is what a well liked headphone measures on the rig, and its peaks move with each
-	 *  ear like any headphone's. Not for a curve measured in the listener's own ears, which
-	 *  already has their ears in it. */
+	/** Whether the EQ fits the item as listeners hear it rather than as the rig measured it.
+	 *  Approximate does that for the measurement and the target together, since both reach the
+	 *  same listener's ears. */
 	averagesEars(item: LineItem): boolean {
-		if (!item.answers.accountsForEars || this.earKind() === null) return false;
+		if (!this.approximate || this.earKind() === null) return false;
 		return item.id === this.eq.measurementId || item.id === this.eq.targetId;
 	}
 
@@ -472,7 +470,6 @@ export class Library {
 			id: `curve-${tag}`,
 			tag,
 		} as LibraryItem;
-		item.answers = fields.answers ?? { accountsForEars: true };
 		this.items.push(item);
 		if (this.needsDf(item)) this.settingsRequest = item.id;
 		this.sync();
@@ -583,6 +580,14 @@ export class Library {
 		if (!item) return;
 		item.df = CUSTOM_COMPENSATION;
 		item.customDf = customDf;
+		this.sync();
+	}
+
+	/** Turns Approximate on or off. The graphs follow it with ear-shift smoothing, so the lines
+	 *  show what the EQ fits. */
+	setApproximate(on: boolean): void {
+		this.approximate = on;
+		earShiftSmoothing.set(on);
 		this.sync();
 	}
 
