@@ -73,29 +73,29 @@
 	.pinned:hover {
 		color: var(--locked);
 	}
+	/* Drawn like the app's other switches, as in Segmented. */
 	.types {
 		display: flex;
 		height: 26px;
+		gap: 2px;
+		padding: 2px;
 		margin-bottom: 4px;
-		border: 1px solid var(--line-strong);
+		background: var(--field);
 		border-radius: var(--radius-control);
-		overflow: hidden;
-		--highlight-radius: 0;
 	}
 	.types button {
 		flex: 1;
 		display: grid;
 		place-items: center;
 		border: 0;
-		border-right: 1px solid var(--line-strong);
 		background: none;
 		color: var(--text-quiet);
 	}
-	.types button:last-child {
-		border-right: 0;
+	.types button:hover {
+		color: var(--text-main);
 	}
 	.types .on {
-		color: var(--accent);
+		color: var(--text-main);
 	}
 	.hint {
 		margin: 8px 0 0;

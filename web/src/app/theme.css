@@ -178,9 +178,32 @@ a {
 
 /* A button that can't be used yet fades back, and its title says why. */
 .text-button:disabled,
-.main-button:disabled {
+.main-button:disabled,
+.bare-icon:disabled {
 	cursor: default;
 	opacity: 0.45;
+}
+
+/* A box to type in. It looks like the dropdowns: a line only on hover, and the accent while
+   typing. NumberInput and Select draw the same box themselves. */
+.field-box {
+	padding: 4px 8px;
+	background: var(--field);
+	border: 1px solid transparent;
+	border-radius: var(--radius-control);
+	color: var(--text-main);
+	outline: none;
+}
+.field-box:hover {
+	border-color: var(--line-strong);
+}
+/* The browser's own clear button doesn't match, and Escape clears the box anyway. */
+.field-box::-webkit-search-cancel-button {
+	appearance: none;
+}
+.field-box:focus,
+.field-box:focus-visible {
+	border-color: var(--accent);
 }
 
 /* An icon with no box around it, in any state. */

@@ -64,7 +64,7 @@
 			onpointercancel={() => (drag = null)}
 			onkeydown={keyResize}
 		></div>
-		<div class="table-room" style:height="{tableHeight}px">
+		<div class="table-room" style:min-height="{tableHeight}px">
 			<FilterTable {studio} {setup} />
 		</div>
 	</main>
@@ -85,8 +85,9 @@
 		padding: 0 12px 0 0;
 		overflow: hidden;
 	}
+	/* At least its dragged height, and any room the graph's shape leaves. */
 	.table-room {
-		flex: none;
+		flex: 1 0 0;
 		display: flex;
 		flex-direction: column;
 		min-height: 0;

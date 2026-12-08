@@ -3,6 +3,7 @@
 	// every filter can take, how they're shaped, what the software does with volume, and the
 	// span the fit runs over. A software preset fills most of it in.
 	import Select from '../ui/Select.svelte';
+	import Checkbox from '../ui/Checkbox.svelte';
 	import Field from '../ui/Field.svelte';
 	import Icon from '../ui/Icon.svelte';
 	import NumberInput from '../ui/NumberInput.svelte';
@@ -97,7 +98,12 @@
 	let fileInput = $state<HTMLInputElement | null>(null);
 </script>
 
-<Popover bind:open {anchor} label="Software settings" width={WIDTH}>
+{#snippet actions()}
+	<button class="bare-icon" aria-label="Load JSON" title="Load a software preset from a JSON file" onclick={() => fileInput?.click()}><Icon name="upload" size={14} /></button>
+	<button class="bare-icon" aria-label="Save JSON" title="Save these settings as a JSON file" disabled={!profile} onclick={download}><Icon name="download" size={14} /></button>
+{/snippet}
+
+<Popover bind:open {anchor} label="Software settings" width={WIDTH} {actions}>
 	<div class="settings">
 		<div class="title">Software settings</div>
 		{#if profile}
@@ -155,7 +161,7 @@
 				<Select ariaLabel="Volume" value={studio.inputs.volume} choices={Object.entries(VOLUME_LABELS).map(([value, label]) => ({ value, label }))} onchange={(volume) => studio.update({ volume: volume as AppVolume })} />
 			</Field>
 			<Field label="Preamp">
-				<label class="check"><input type="checkbox" checked={profile.preamp} onchange={(event) => setup.editDevice({ preamp: event.currentTarget.checked })} />The software has one</label>
+				<Checkbox checked={profile.preamp} onchange={(preamp) => setup.editDevice({ preamp })}>The software has one</Checkbox>
 			</Field>
 			<Field label="Most boost" title="The highest the whole EQ may go. Empty is no limit.">
 				<NumberInput label="Most boost" unit="dB" placeholder="any" value={profile.max_boost ?? null} onchange={(text) => setup.editDevice({ max_boost: numberOrNull(text) ?? undefined })} />
@@ -177,10 +183,6 @@
 		{:else}
 			<p class="note">Pick EQ software first.</p>
 		{/if}
-		<div class="actions">
-			<button class="text-button" onclick={() => fileInput?.click()}><Icon name="upload" size={14} />Load JSON</button>
-			<button class="text-button" disabled={!profile} onclick={download}><Icon name="download" size={14} />Save JSON</button>
-		</div>
 		<input bind:this={fileInput} type="file" accept=".json,application/json" hidden onchange={(event) => [...(event.currentTarget.files ?? [])].forEach((file) => setup.uploadProfile(file))} />
 	</div>
 </Popover>
@@ -194,9 +196,7 @@
 		margin-bottom: 2px;
 	}
 	h4 {
-		margin: 12px 0 4px;
-		padding-top: 8px;
-		border-top: 1px solid var(--line-strong);
+		margin: 16px 0 4px;
 		color: var(--text-quiet);
 		font-size: var(--size-small);
 		font-weight: 600;
@@ -237,31 +237,10 @@
 		flex: none;
 		color: var(--text-quiet);
 	}
-	.check {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		white-space: nowrap;
-	}
-	.check input {
-		flex: none;
-	}
 	.note {
 		margin: 4px 0 0;
 		color: var(--text-quiet);
 		font-size: var(--size-small);
 		line-height: 1.4;
-	}
-	.actions {
-		display: flex;
-		gap: 4px;
-		margin: 12px -8px 0;
-		padding-top: 8px;
-		border-top: 1px solid var(--line-strong);
-	}
-	.actions .text-button {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
 	}
 </style>

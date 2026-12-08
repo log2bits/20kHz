@@ -57,7 +57,7 @@
 		height: 34px;
 		margin: 0 6px;
 		padding: 0 16px 0 10px;
-		border-radius: 4px;
+		border-radius: var(--radius-control);
 		font-size: 14.5px;
 	}
 	.group-row:hover {

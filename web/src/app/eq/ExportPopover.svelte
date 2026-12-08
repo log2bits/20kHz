@@ -50,7 +50,7 @@
 		<Select ariaLabel="Format" value={format} choices={FORMATS} onchange={(value) => (format = value as ExportFormat)} />
 	</Field>
 	{#if text}
-		<textarea class="numbers" readonly rows="9" value={text} aria-label="The EQ as text"></textarea>
+		<textarea class="numbers field-box" readonly rows="9" value={text} aria-label="The EQ as text"></textarea>
 		<div class="actions">
 			<button class="text-button" onclick={copy}><Icon name={copied ? 'check' : 'copy'} size={14} />{copied ? 'Copied' : 'Copy'}</button>
 			<button class="text-button" onclick={download}><Icon name="download" size={14} />Download</button>
@@ -68,11 +68,6 @@
 	textarea {
 		width: 100%;
 		margin-top: 6px;
-		padding: 6px 8px;
-		background: var(--field);
-		border: 1px solid var(--line-strong);
-		border-radius: var(--radius-control);
-		color: var(--text-main);
 		white-space: pre;
 		resize: vertical;
 	}

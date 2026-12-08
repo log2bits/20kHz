@@ -87,7 +87,7 @@
 		height: 32px;
 		margin: 0 6px;
 		padding-right: 16px;
-		border-radius: 4px;
+		border-radius: var(--radius-control);
 	}
 	.product:hover {
 		background: var(--surface-picked);

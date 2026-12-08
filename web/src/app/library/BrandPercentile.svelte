@@ -83,7 +83,7 @@
 <style>
 	.percentile {
 		text-align: right;
-		border-radius: 3px;
+		border-radius: var(--radius-control);
 		cursor: default;
 	}
 	.title {

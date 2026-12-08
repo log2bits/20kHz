@@ -48,7 +48,7 @@
 		padding: 0 8px;
 		height: 28px;
 		border: 0;
-		border-radius: 4px;
+		border-radius: var(--radius-control);
 		background: none;
 		text-align: left;
 	}

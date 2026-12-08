@@ -23,8 +23,7 @@
 		gap: 2px;
 		padding: 2px;
 		background: var(--field);
-		border-radius: var(--radius-floating);
-		--highlight-radius: var(--radius-control);
+		border-radius: var(--radius-control);
 	}
 	button {
 		flex: 1;

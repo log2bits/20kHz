@@ -6,7 +6,8 @@
 <script lang="ts">
 	// A floating panel beside the thing that opened it. The x, a click outside it or Escape
 	// closes it, and it can be dragged by any spot that isn't a control. It lives at the end of
-	// the page, so no panel's overflow clips it.
+	// the page, so no panel's overflow clips it. Its actions are bare icons beside the x, as
+	// panels have no footers.
 	import type { Snippet } from 'svelte';
 	import Icon from './Icon.svelte';
 	import { SELECT_LIST_ATTRIBUTE } from './Select.svelte';
@@ -24,8 +25,9 @@
 		side = 'right',
 		width = 280,
 		label,
+		actions,
 		children,
-	}: { open?: boolean; anchor: HTMLElement | null; side?: Side; width?: number; label: string; children: Snippet } = $props();
+	}: { open?: boolean; anchor: HTMLElement | null; side?: Side; width?: number; label: string; actions?: Snippet; children: Snippet } = $props();
 
 	let element = $state<HTMLDivElement | null>(null);
 	let position = $state({ left: 0, top: 0 });
@@ -117,7 +119,10 @@
 		onpointerup={endDrag}
 		onpointercancel={endDrag}
 	>
-		<button class="bare-icon close" aria-label="Close" title="Close" onclick={() => (open = false)}><Icon name="close" size={13} /></button>
+		<div class="corner">
+			{#if actions}{@render actions()}<span class="divider"></span>{/if}
+			<button class="bare-icon" aria-label="Close" title="Close" onclick={() => (open = false)}><Icon name="close" size={13} /></button>
+		</div>
 		{@render children()}
 	</div>
 {/if}
@@ -142,10 +147,21 @@
 		user-select: none;
 	}
 	/* Floats into the corner, so the title's line wraps around it rather than under it. */
-	.close {
+	.corner {
 		float: right;
+		display: flex;
+		align-items: center;
+		gap: 2px;
+		margin: -6px -8px 0 8px;
+	}
+	.corner :global(.bare-icon) {
 		width: 22px;
 		height: 22px;
-		margin: -6px -8px 0 8px;
+	}
+	.divider {
+		width: 1px;
+		height: 14px;
+		margin: 0 4px;
+		background: var(--line-strong);
 	}
 </style>

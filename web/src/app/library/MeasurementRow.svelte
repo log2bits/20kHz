@@ -84,7 +84,7 @@
 		height: var(--row-height);
 		margin: 0 6px;
 		padding: 0 16px 0 30px;
-		border-radius: 4px;
+		border-radius: var(--radius-control);
 		font-size: 13.5px;
 	}
 	.row:hover {

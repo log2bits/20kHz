@@ -39,7 +39,7 @@
 		height: var(--row-height);
 		margin: 0 6px;
 		padding: 0 16px 0 10px;
-		border-radius: 4px;
+		border-radius: var(--radius-control);
 	}
 	.row:hover {
 		background: var(--surface-hover);

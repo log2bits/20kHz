@@ -40,7 +40,7 @@
 		padding: 0 14px 0 8px;
 		background: var(--field);
 		border: 1px solid transparent;
-		border-radius: 5px;
+		border-radius: var(--radius-control);
 		color: var(--text-quiet);
 	}
 	.search:focus-within {

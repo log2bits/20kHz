@@ -54,9 +54,13 @@
 		min-width: 0;
 		padding: 0 7px;
 		background: var(--field);
-		border: 1px solid var(--line-strong);
+		border: 1px solid transparent;
 		border-radius: var(--radius-control);
 		cursor: text;
+	}
+	/* Like the dropdowns: a line only on hover, and the accent while typing. */
+	.number-input:hover {
+		border-color: var(--line-strong);
 	}
 	.number-input:focus-within {
 		border-color: var(--accent);

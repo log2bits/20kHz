@@ -3,6 +3,7 @@
 	// since only people who know what a DF is will want to change it. Which curve the EQ fits and
 	// aims for is picked on the EQ page.
 	import Select from '../ui/Select.svelte';
+	import Checkbox from '../ui/Checkbox.svelte';
 	import Segmented from '../ui/Segmented.svelte';
 	import Swatch from '../ui/Swatch.svelte';
 	import DfMark from '../ui/DfMark.svelte';
@@ -84,7 +85,7 @@
 	{@const expression = item}
 	<label class="field">
 		<span class="label">Expression</span>
-		<input class="numbers expression" value={expression.expression} spellcheck="false" onchange={(event) => library.change(expression.id, { expression: event.currentTarget.value })} />
+		<input class="numbers field-box expression" value={expression.expression} spellcheck="false" onchange={(event) => library.change(expression.id, { expression: event.currentTarget.value })} />
 	</label>
 	{#if drawn?.error}<p class="note problem">{drawn.error}</p>{/if}
 	<div class="stone">
@@ -107,10 +108,10 @@
 	<span class="label">Smoothing</span>
 	<Select ariaLabel="Smoothing" value={String(item.smoothing)} choices={SMOOTHING_CHOICES.map((smoothing) => ({ value: String(smoothing), label: smoothingLabel(smoothing) }))} onchange={setSmoothing} />
 </div>
-<label class="field" title="Draws every other curve relative to this one, so this one lies flat at 0 dB">
+<div class="field" title="Draws every other curve relative to this one, so this one lies flat at 0 dB">
 	<span class="label">Flat</span>
-	<span class="check"><input type="checkbox" checked={library.flatId === item.id} onchange={() => library.toggleFlat(item.id)} />Others relative to this</span>
-</label>
+	<Checkbox checked={library.flatId === item.id} onchange={() => library.toggleFlat(item.id)}>Others relative to this</Checkbox>
+</div>
 
 {#if item.kind === 'curve' && deviceMode.current !== 'raw'}
 	<div class="advanced">
@@ -177,12 +178,6 @@
 	.label {
 		color: var(--text-quiet);
 	}
-	.check {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		white-space: nowrap;
-	}
 	.advanced {
 		margin-top: 8px;
 		padding-top: 6px;
@@ -209,20 +204,18 @@
 	.actions {
 		display: flex;
 		align-items: center;
-		margin-top: 10px;
-		padding-top: 8px;
-		border-top: 1px solid var(--line-strong);
+		margin-top: 12px;
+	}
+	.actions .text-button {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
 	}
 	.spacer {
 		flex: 1;
 	}
 	.expression {
-		height: 30px;
-		padding: 0 8px;
-		background: var(--field);
-		border: 1px solid var(--line-strong);
-		border-radius: var(--radius-control);
-		color: var(--text-main);
+		height: 26px;
 	}
 	.problem {
 		color: var(--warning-text);

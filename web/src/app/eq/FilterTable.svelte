@@ -127,7 +127,7 @@
 		column-gap: 10px;
 		height: 32px;
 		padding: 0 10px;
-		border-radius: 4px;
+		border-radius: var(--radius-control);
 	}
 	.row:not(.heading):hover {
 		background: var(--surface-hover);

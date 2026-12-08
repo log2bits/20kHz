@@ -62,9 +62,10 @@
 </div>
 
 <style>
+	/* Only as tall as the plot's shape asks, so the table takes any room left under it. */
 	.eq-graph {
 		position: relative;
-		flex: 1 1 0;
+		flex: 0 1 auto;
 		min-height: 0;
 		display: flex;
 		flex-direction: column;

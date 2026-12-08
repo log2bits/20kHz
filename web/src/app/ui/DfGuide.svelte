@@ -40,7 +40,7 @@
 		Every measurement rig has an ear and head that shape the sound before its microphone hears it. A DF is that shaping on its own. Taking off the rig's DF leaves the headphone. Pick
 		the one for the rig the curve was measured on.
 	</p>
-	<input class="find" type="search" placeholder="Find your rig, like 711 or 5128" bind:value={query} aria-label="Find a rig" />
+	<input class="find field-box" type="search" placeholder="Find your rig, like 711 or 5128" bind:value={query} aria-label="Find a rig" />
 	{#each shown as { field, groups } (field.id)}
 		<section class:current={field.id === current}>
 			<div class="name">{field.name}</div>
@@ -77,11 +77,6 @@
 		width: 100%;
 		box-sizing: border-box;
 		margin-bottom: 10px;
-		padding: 4px 8px;
-		background: var(--surface-1);
-		color: var(--text-main);
-		border: 1px solid var(--line-strong);
-		border-radius: var(--radius-control);
 		font: inherit;
 	}
 	section {

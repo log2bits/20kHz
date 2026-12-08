@@ -125,7 +125,7 @@
 		max-width: 340px;
 		padding: 5px;
 		background: var(--surface-1);
-		border-radius: 5px;
+		border-radius: var(--radius-floating);
 		font-size: 13.5px;
 		transition: opacity 120ms ease;
 	}
@@ -143,7 +143,7 @@
 		height: 28px;
 		padding: 0 8px;
 		border: 0;
-		border-radius: 4px;
+		border-radius: var(--radius-control);
 		background: none;
 		text-align: left;
 	}
@@ -152,7 +152,7 @@
 		align-items: center;
 		gap: 8px;
 		padding-right: 8px;
-		border-radius: 4px;
+		border-radius: var(--radius-control);
 	}
 	.curve .item {
 		flex: 1;
@@ -166,7 +166,7 @@
 		align-self: stretch;
 		padding: 0 4px 0 8px;
 		border: 0;
-		border-radius: 4px 0 0 4px;
+		border-radius: var(--radius-control) 0 0 var(--radius-control);
 		background: none;
 	}
 	.off {

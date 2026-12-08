@@ -36,7 +36,7 @@
 
 <Popover bind:open {anchor} label="Import a preset" width={360}>
 	<div class="title">Import a preset</div>
-	<textarea class="numbers" rows="5" placeholder={PLACEHOLDER} bind:value={text} aria-label="Preset text"></textarea>
+	<textarea class="numbers field-box" rows="5" placeholder={PLACEHOLDER} bind:value={text} aria-label="Preset text"></textarea>
 	{#if error}<p class="error">{error}</p>{/if}
 	{#if loadedName}<p class="note">Loaded {loadedName}.</p>{/if}
 	{#each warnings as warning, index (index)}<p class="error">{warning}. Pinned at the nearest value it allows.</p>{/each}
@@ -54,11 +54,6 @@
 	}
 	textarea {
 		width: 100%;
-		padding: 6px 8px;
-		background: var(--field);
-		border: 1px solid var(--line-strong);
-		border-radius: var(--radius-control);
-		color: var(--text-main);
 		white-space: pre;
 		resize: vertical;
 	}

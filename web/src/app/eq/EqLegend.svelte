@@ -46,7 +46,7 @@
 		padding: 5px;
 		background: var(--surface-1);
 		border: 1px solid var(--line-soft);
-		border-radius: 5px;
+		border-radius: var(--radius-floating);
 		font-size: 13.5px;
 	}
 	.view {
@@ -59,7 +59,7 @@
 		height: 28px;
 		padding: 0 8px;
 		border: 0;
-		border-radius: 4px;
+		border-radius: var(--radius-control);
 		background: none;
 		text-align: left;
 	}
