@@ -78,11 +78,11 @@
 	import { theme } from '../../lib/theme.svelte';
 	import { FREQUENCY_GRID, FREQUENCY_RANGE, FREQUENCY_REGIONS, FREQUENCY_TICKS, COLORS, formatFrequency, frequencyScale, levelScale, nearestIndex } from '../../lib/plot';
 	import { frequencyText } from '../../lib/numberText';
-	import LiveSpectrum from './LiveSpectrum.svelte';
+	import SpectrumLane from './SpectrumLane.svelte';
 
 	interface Props {
 		/** What's playing, read each frame, or null when there's nothing to draw. */
-		liveSpectrum?: ((frequencies: Float64Array, levels: Float32Array) => boolean) | null;
+		liveSpectrum?: ((frequencies: Float64Array, heard: Float32Array, recorded: Float32Array) => boolean) | null;
 		/** Read out by screen readers. The card around the graph shows the visible title. */
 		title: string;
 		frequencies: number[];
@@ -180,6 +180,9 @@
 	const AXIS_LABEL_GAP_PX = 6;
 	const REGION_ROW = 20;
 	const REGION_GAP = 4;
+	/** The spectrum's lane under the plot. */
+	const LANE_HEIGHT = 72;
+	const LANE_GAP = 6;
 	/** Every other region is shaded lighter, so neighbors read apart. */
 	const REGION_FILLS = [0.45, 0.8];
 	const HOVERED_REGION_FILL = 'color-mix(in srgb, var(--text-main) 15%, transparent)';
@@ -257,7 +260,8 @@
 	/** Room the region strip takes above or below the plot. */
 	const regionSpace = REGION_ROW + REGION_GAP;
 	const plotTop = $derived(regionNames === 'above' ? regionSpace : 0);
-	const bottomSpace = $derived(regionNames === 'below' ? regionSpace : 0);
+	const laneSpace = $derived(liveSpectrum ? LANE_HEIGHT + LANE_GAP : 0);
+	const bottomSpace = $derived(laneSpace + (regionNames === 'below' ? regionSpace : 0));
 	const plotWidth = $derived(Math.max(MIN_PLOT_WIDTH, Math.floor(availableWidth)));
 	const plotHeight = $derived(Math.round(Math.max(MIN_PLOT_HEIGHT, Math.min(availableHeight - plotTop - bottomSpace, plotWidth / MIN_WIDTH_PER_HEIGHT))));
 	const width = $derived(plotWidth);
@@ -405,7 +409,7 @@
 			return { name, left, width: right - left, center: (left + right) / 2, hovered };
 		}),
 	);
-	const regionTop = $derived(regionNames === 'above' ? 0 : plotTop + plotHeight + REGION_GAP);
+	const regionTop = $derived(regionNames === 'above' ? 0 : plotTop + plotHeight + laneSpace + REGION_GAP);
 	const visibleSeries = $derived(series.filter((s) => !s.hidden));
 	/** Stacked lines can number in the hundreds, so the hover box names only the one nearest. */
 	const hoverRows = $derived(visibleSeries.filter((s) => !s.stacked || s.id === nearId));
@@ -730,7 +734,6 @@
 		</g>
 	</svg>
 	<div class="canvases" style:left="0" style:top="{plotTop}px" style:width="{plotWidth}px" style:height="{plotHeight}px">
-		{#if liveSpectrum}<LiveSpectrum read={liveSpectrum} {x} width={plotWidth} height={plotHeight} />{/if}
 		<canvas bind:this={plotCanvas} width={Math.round(plotWidth * pixelRatio)} height={Math.round(plotHeight * pixelRatio)}></canvas>
 		{#if plotCanvas && !renderer}
 			<p class="no-gpu">This graph needs WebGL 2, which this browser has turned off.</p>
@@ -866,6 +869,11 @@
 			{@render handlePopover(selectedHandle.slot)}
 		</div>
 	{/if}
+	{#if liveSpectrum}
+		<div class="lane" style:top="{plotTop + plotHeight + LANE_GAP}px" style:width="{plotWidth}px">
+			<SpectrumLane read={liveSpectrum} {x} width={plotWidth} height={LANE_HEIGHT} />
+		</div>
+	{/if}
 	{#if corner}
 		<div class="controls" style:top="{plotTop}px" bind:offsetHeight={controlsHeight} bind:offsetWidth={controlsWidth}>{@render corner()}</div>
 	{/if}
@@ -907,6 +915,10 @@
 		overflow: visible;
 		touch-action: pan-y;
 		user-select: none;
+	}
+	.lane {
+		position: absolute;
+		left: 0;
 	}
 	.canvases {
 		position: absolute;
