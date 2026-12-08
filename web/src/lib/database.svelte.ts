@@ -216,11 +216,6 @@ export interface Totals {
 	measurers: number;
 }
 
-export const CATEGORY_LABELS: Record<ProductCategory, string> = {
-	iem: 'IEM',
-	headphones: 'Headphones',
-};
-
 export function productName(product: ProductSummary): string {
 	const name = `${product.brand} ${product.model}`;
 	return product.variant ? `${name} (${product.variant})` : name;

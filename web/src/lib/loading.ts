@@ -44,25 +44,6 @@ export async function curveFromFiles(files: FileList | File[]): Promise<LoadedCu
 	return curveFromTexts(texts);
 }
 
-export interface Example {
-	label: string;
-	measurement: string[];
-	compensation: string | null;
-	target: string;
-	profile: string;
-}
-
-// The fixtures' data, served by the dev server only.
-export const EXAMPLES: Example[] = [
-	{
-		label: 'Logitech matched to the FT1',
-		measurement: ['Logitech.txt'],
-		compensation: '5128',
-		target: 'FT1.txt',
-		profile: 'Logitech G Hub',
-	},
-];
-
 /** Fetches one or more curve files and reads them like uploads. Two get averaged. */
 export async function fetchCurve(urls: string[]): Promise<LoadedCurve> {
 	const texts = await Promise.all(
@@ -74,10 +55,4 @@ export async function fetchCurve(urls: string[]): Promise<LoadedCurve> {
 		}),
 	);
 	return curveFromTexts(texts);
-}
-
-export const DEV_FIXTURES_URL = '/dev-fixtures/';
-
-export function fetchExampleCurve(files: string[]): Promise<LoadedCurve> {
-	return fetchCurve(files.map((name) => DEV_FIXTURES_URL + encodeURIComponent(name)));
 }

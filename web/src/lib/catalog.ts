@@ -152,17 +152,6 @@ export async function loadCatalog(): Promise<CatalogEntry[]> {
   return fetchIndex();
 }
 
-/** One line under the name: the rig, raw or compensated, and the source. The device mode
- *  already says whether it's for IEMs or headphones. */
-export function entryDetail(entry: CatalogEntry): string {
-  const parts = [entry.rig ? RIG_NAMES[entry.rig] : ""];
-  if (entry.kind === "measurement" || entry.kind === "target")
-    parts.push(entry.df || entry.unknownDf ? "raw" : "compensated");
-  if (entry.measurer) parts.push(`by ${entry.measurer}`);
-  if (entry.source) parts.push(entry.source);
-  return parts.filter(Boolean).join(", ");
-}
-
 function words(text: string): string[] {
   return text
     .toLowerCase()

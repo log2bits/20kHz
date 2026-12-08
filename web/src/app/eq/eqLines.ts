@@ -3,7 +3,7 @@
 // them when the graphs' switch says so, like every other graph. Each line turns on and off
 // from the legend.
 
-import type { Handle, Series, ThinLine } from '../../components/Graph.svelte';
+import type { Handle, Series, ThinLine } from '../graph/Graph.svelte';
 import { DISPLAY_GRID, fillGaps, levelOf, resample, shift } from '../../lib/curveMath';
 import type { Library, LineItem } from '../../lib/library.svelte';
 import type { Hearing } from '../graph/scene';

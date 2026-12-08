@@ -6,5 +6,9 @@ import '@fontsource/geist-mono/500.css';
 import './theme.css';
 import { mount } from 'svelte';
 import App from './App.svelte';
+import DesktopOnly from './DesktopOnly.svelte';
 
-mount(App, { target: document.getElementById('app')! });
+/** Phones and tablets, which have only touch. */
+const TOUCH_ONLY = '(pointer: coarse) and (hover: none)';
+
+mount(window.matchMedia(TOUCH_ONLY).matches ? DesktopOnly : App, { target: document.getElementById('app')! });

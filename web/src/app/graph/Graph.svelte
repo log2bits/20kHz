@@ -49,10 +49,10 @@
 
 <script lang="ts">
 	import { untrack, type Snippet } from 'svelte';
-	import { glColor, resolvedColor } from '../lib/canvasColor';
-	import { PlotRenderer, type PlotLine, type PlotScene, type Rgb } from '../lib/gl/plotRenderer';
-	import { theme } from '../lib/theme.svelte';
-	import { FREQUENCY_GRID, FREQUENCY_RANGE, FREQUENCY_REGIONS, FREQUENCY_TICKS, COLORS, formatFrequency, frequencyScale, levelScale, nearestIndex } from '../lib/plot';
+	import { glColor, resolvedColor } from '../../lib/canvasColor';
+	import { PlotRenderer, type PlotLine, type PlotScene, type Rgb } from '../../lib/gl/plotRenderer';
+	import { theme } from '../../lib/theme.svelte';
+	import { FREQUENCY_GRID, FREQUENCY_RANGE, FREQUENCY_REGIONS, FREQUENCY_TICKS, COLORS, formatFrequency, frequencyScale, levelScale, nearestIndex } from '../../lib/plot';
 
 	interface Props {
 		/** Read out by screen readers. The card around the graph shows the visible title. */

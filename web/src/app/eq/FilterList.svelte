@@ -2,7 +2,7 @@
 	// The filters in use, one compact row each, in the EQ panel under the result. Numbers are
 	// typed in place, and clicking a row picks its handle on the graph. Every filter, with its
 	// type, knockout and its own limits, is in the details popup.
-	import FilterTypeIcon from '../../components/FilterTypeIcon.svelte';
+	import FilterTypeIcon from '../ui/FilterTypeIcon.svelte';
 	import Icon from '../ui/Icon.svelte';
 	import NumberInput from '../ui/NumberInput.svelte';
 	import FilterDetails from './FilterDetails.svelte';

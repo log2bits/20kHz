@@ -475,18 +475,6 @@ export class Library {
 		return this.items[this.items.length - 1];
 	}
 
-	/** Replaces every item, for loading an example. */
-	replaceAll(items: NewItem[], eq: Partial<EqChoice>): LibraryItem[] {
-		this.items = [];
-		this.openId = null;
-		this.flatId = null;
-		this.selectedId = null;
-		const added = items.map((fields) => this.add(fields));
-		this.eq = { measurementId: null, targetId: null, ...eq };
-		this.sync();
-		return added;
-	}
-
 	isAdded(catalogId: string): boolean {
 		return this.items.some((item) => item.catalogId === catalogId);
 	}

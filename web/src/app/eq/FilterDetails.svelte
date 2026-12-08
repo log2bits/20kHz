@@ -3,7 +3,7 @@
 	// set to, with its type, knockout, pin and remove. Limits shows the range the software lets
 	// each one take, which software like Nothing X sets band by band.
 	import Select from '../ui/Select.svelte';
-	import FilterTypeIcon from '../../components/FilterTypeIcon.svelte';
+	import FilterTypeIcon from '../ui/FilterTypeIcon.svelte';
 	import Icon from '../ui/Icon.svelte';
 	import NumberInput from '../ui/NumberInput.svelte';
 	import Popover from '../ui/Popover.svelte';

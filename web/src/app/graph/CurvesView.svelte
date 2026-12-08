@@ -1,8 +1,9 @@
 <script lang="ts">
 	// The DB workspace's graph: every curve on the graph, a search preview over them, and
 	// the legend that opens each curve's settings.
-	import Graph from '../../components/Graph.svelte';
+	import Graph from './Graph.svelte';
 	import Legend from './Legend.svelte';
+	import ImageMenu from './ImageMenu.svelte';
 	import CurveTable from './CurveTable.svelte';
 	import { BASE_DOMAIN_DB, compareScene, curveLooks, fittedDomain, flatReference, lookFadingIn, previewCurveIndex, type Hearing, type ShownPreview } from './scene';
 	import { asHeard, heardView } from '../../lib/heardView.svelte';
@@ -104,6 +105,7 @@
 	$effect(() => {
 		domain.target = fittedDomain(scene);
 	});
+	let plot = $state<HTMLDivElement | null>(null);
 	const title = $derived(library.items.length === 0 ? 'Nothing on the graph yet' : `Comparing ${library.items.length} curves`);
 </script>
 
@@ -118,7 +120,9 @@
 		regionNames="below"
 		pickedId={library.selectedId}
 		onPick={pick}
+		bind:plotElement={plot}
 	/>
+	<ImageMenu {plot} filename={library.items.length === 1 ? library.items[0].name : 'EQ Studio graph'} />
 	<Legend {library} {sources} {compensations} preview={shown} />
 	<CurveTable {library} {sources} />
 	{#if library.items.length === 0 && !shown}

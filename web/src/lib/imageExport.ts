@@ -16,34 +16,21 @@ export function saveText(text: string, filename: string): void {
 	URL.revokeObjectURL(url);
 }
 
-/** The CSS variables graphs draw with. */
+/** The CSS variables graphs draw with, which a saved file can't look up. */
 const THEME_VARIABLES = [
 	'--background',
+	'--background-b',
 	'--panel',
 	'--card',
 	'--text',
 	'--text-secondary',
 	'--muted',
-	'--faint',
 	'--grid',
+	'--grid-major',
 	'--border',
-	'--before',
-	'--after',
-	'--center',
-	'--locked',
-	'--series-1',
-	'--series-2',
-	'--series-3',
-	'--series-4',
-	'--curve-1',
-	'--curve-2',
-	'--curve-3',
-	'--curve-4',
-	'--curve-5',
-	'--curve-6',
-	'--curve-7',
-	'--curve-8',
+	'--line',
 	'--font-sans',
+	'--font-mono',
 ];
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';

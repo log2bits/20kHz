@@ -1,8 +1,9 @@
 <script lang="ts">
 	// The EQ workspace's graph: the target, the measurement with the EQ on, and a handle per
 	// filter to drag. Clicking a handle opens its settings beside it.
-	import Graph, { type DragPhase } from '../../components/Graph.svelte';
+	import Graph, { type DragPhase } from '../graph/Graph.svelte';
 	import EqLegend from './EqLegend.svelte';
+	import ImageMenu from '../graph/ImageMenu.svelte';
 	import FilterPopover from './FilterPopover.svelte';
 	import { BASE_DOMAIN_DB, eqLines, fittedDomain, type ShownLines } from './eqLines';
 	import { asHeard, heardView } from '../../lib/heardView.svelte';
@@ -33,6 +34,7 @@
 		domain.target = heldDomain ?? fittedDomain(lines);
 	});
 
+	let plot = $state<HTMLDivElement | null>(null);
 	const title = $derived(library.measurement ? `${library.measurement.name} to ${library.target?.name ?? 'no target yet'}` : 'Nothing to EQ yet');
 
 	function dragHandle(slot: number, phase: DragPhase, frequency: number, gain: number) {
@@ -62,7 +64,9 @@
 		onHandleWheel={(slot, factor) => studio.wheelQ(slot, factor)}
 		onSelect={(slot) => (studio.selectedSlot = slot)}
 		onHandleDoubleClick={(slot) => studio.togglePin(slot)}
+		bind:plotElement={plot}
 	/>
+	<ImageMenu {plot} filename={library.measurement ? `${library.measurement.name} EQ` : 'EQ Studio EQ'} />
 	<EqLegend rows={lines.rows} bind:shown />
 	{#if !library.measurement}
 		<p class="empty">Pick what to make sound like what on the left.</p>

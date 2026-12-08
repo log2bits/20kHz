@@ -1,11 +1,14 @@
 <script lang="ts">
-	import DfChart from './components/DfChart.svelte';
-	import { builtinDiffuseFields, loadCore, rigNames, type BuiltinDiffuseField } from './lib/core';
+	import DfChart from './DfChart.svelte';
+	import { builtinDiffuseFields, loadCore, rigNames, type BuiltinDiffuseField } from '../lib/core';
+	import { sweepColor } from '../lib/curveColors';
 
 	/** The writeup on how the app picks a DF for every curve. The chart and the list come from the app's own DF list. */
 	let fields = $state<BuiltinDiffuseField[]>([]);
 	let error = $state('');
 	let rigs = $state(new Map<string, string>());
+	/** The app's own curve colors, spread across the DFs. */
+	const colors = $derived(fields.map((_, index) => sweepColor(fields.length > 1 ? index / (fields.length - 1) : 0)));
 
 	loadCore()
 		.then(() => {
@@ -41,11 +44,11 @@
 	{#if error}
 		<p class="error">The DF list didn't load. {error}</p>
 	{:else if fields.length}
-		<DfChart {fields} />
+		<DfChart {fields} {colors} />
 		<ol class="fields">
 			{#each fields as field, index (field.id)}
 				<li>
-					<h3><span class="swatch" style="background: var(--curve-{index + 1})"></span>{field.name} <span class="muted">({field.based_on})</span></h3>
+					<h3><span class="swatch" style:background={colors[index]}></span>{field.name} <span class="muted">({field.based_on})</span></h3>
 					{#each [{ label: 'IEMs and earbuds on', rigs: field.iem_rigs }, { label: 'Headphones on', rigs: field.headphone_rigs }, { label: 'Stands in for headphones on', rigs: field.headphone_stand_ins.map((stand_in) => stand_in.rig) }] as use (use.label)}
 						{#if use.rigs.length}
 							<p class="rigs">
@@ -246,6 +249,6 @@
 		color: var(--text-secondary);
 	}
 	.error {
-		color: var(--danger);
+		color: var(--warning-text);
 	}
 </style>

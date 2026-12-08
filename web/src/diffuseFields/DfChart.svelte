@@ -4,7 +4,7 @@
 	import type { NamedCurve } from '../lib/types';
 
 	/** Every DF the app ships, leveled together, with a readout of each at the hovered frequency. */
-	let { fields }: { fields: NamedCurve[] } = $props();
+	let { fields, colors }: { fields: NamedCurve[]; colors: string[] } = $props();
 
 	const HEIGHT = 340;
 	const MARGIN = { top: 12, right: 12, bottom: 28, left: 40 };
@@ -63,7 +63,7 @@
 						<text class="tick" x={-8} y={yScale(tick) + 4} text-anchor="end">{tick}</text>
 					{/each}
 					{#each leveled as field, index (field.name)}
-						<path d={path(field.frequencies, field.values)} style="stroke: var(--curve-{index + 1})" />
+						<path d={path(field.frequencies, field.values)} style:stroke={colors[index]} />
 					{/each}
 					{#if hoverHz !== null}
 						<line class="cursor" x1={xScale(hoverHz)} x2={xScale(hoverHz)} y2={plotHeight} />
@@ -76,7 +76,7 @@
 		<span class="readout-hz mono">{hoverHz === null ? 'dB, hover for values' : `${formatFrequency(hoverHz)} Hz`}</span>
 		{#each leveled as field, index (field.name)}
 			<span class="key">
-				<span class="swatch" style="background: var(--curve-{index + 1})"></span>
+				<span class="swatch" style:background={colors[index]}></span>
 				{field.name}
 				{#if hoverHz !== null}<span class="mono">{valueAt(field, hoverHz).toFixed(1)}</span>{/if}
 			</span>
@@ -111,13 +111,13 @@
 	}
 	.tick {
 		fill: var(--muted);
-		font-size: var(--text-small);
+		font-size: var(--size-small);
 	}
 	figcaption {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 6px 16px;
-		font-size: var(--text-body);
+		font-size: var(--size-body);
 		color: var(--text-secondary);
 	}
 	.readout-hz {

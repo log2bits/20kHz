@@ -1,7 +1,7 @@
 // What the DB graph draws: every curve on the graph as drawn, against the flat reference
 // if one is picked, with a search preview on top and the rest dimmed or hidden under it.
 
-import type { Band, Series } from '../../components/Graph.svelte';
+import type { Band, Series } from './Graph.svelte';
 import { DISPLAY_GRID, fillGaps, subtract } from '../../lib/curveMath';
 import type { Display, Library, LibraryItem } from '../../lib/library.svelte';
 import type { AveragePreview, PreviewCurve } from '../../lib/averages';

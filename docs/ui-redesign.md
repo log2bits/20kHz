@@ -2,7 +2,7 @@
 
 The current UI grew one feature at a time, and it shows. Settings hide three popups deep (Filters, then Advanced, then Parameters). The device picker and Export sit in the top bar but only matter to the EQ. A curve's popup mixes what the curve is, how it's drawn and what it's for. There are two ways to add a curve, the search box and the Curves panel's + popup, and they don't offer the same things. The whole layout changes shape when the EQ turns on.
 
-This plan starts from what people do with the app, puts every current and planned feature somewhere on purpose, and builds it all from a few shared pieces. The look comes from the UI example on `gallery.html`.
+This plan starts from what people do with the app, puts every current and planned feature somewhere on purpose, and builds it all from a few shared pieces. The look came from a UI example page that has since been removed.
 
 ## What people come to do
 

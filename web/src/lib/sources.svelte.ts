@@ -5,8 +5,7 @@ import { Averages } from './averages';
 import { Scores } from './scores.svelte';
 import { compensationEntries, databaseTargetEntries, type CatalogEntry } from './catalog';
 import { deviceMode } from './deviceMode.svelte';
-import { averageCurves } from './core';
-import { applySmoothing, averageOf, DISPLAY_GRID, levelOf, resample, shift, subtract } from './curveMath';
+import { resample } from './curveMath';
 import {
 	dfStatus,
 	withDf,
@@ -20,12 +19,11 @@ import {
 	type ProductDetail,
 	type ProductSummary,
 } from './database.svelte';
-import { plural } from './numberText';
-import { DEFAULT_SMOOTHING, NO_COMPENSATION, type Library, type LibraryItem, type NewItem } from './library.svelte';
+import { NO_COMPENSATION, type Library, type LibraryItem, type NewItem } from './library.svelte';
 import { earCurve, earSpread, type EarGroup } from './ears';
-import { curveFromFiles, fetchCurve, fetchExampleCurve, type Example, type LoadedCurve } from './loading';
+import { curveFromFiles, fetchCurve, type LoadedCurve } from './loading';
 import type { Setup } from './setup.svelte';
-import type { Curve, CurveMeta, DeviceKind, NamedCurve, RigConversion } from './types';
+import type { Curve, DeviceKind, NamedCurve, RigConversion } from './types';
 
 const PERCENT = 100;
 /** An upload whose kind of headphone is at least this likely to be another than the open
@@ -347,21 +345,6 @@ export class Sources {
 		const usable = withDf(detail.measurement_list);
 		if (usable.length === 1) await this.addMeasurement(detail, usable[0]);
 		else if (usable.length > 1) await this.addAverage(detail, usable);
-	}
-
-	async loadExample(example: Example): Promise<void> {
-		this.library.error = '';
-		try {
-			const measurement = await fetchExampleCurve(example.measurement);
-			const df = example.compensation ?? NO_COMPENSATION;
-			const target = await fetchExampleCurve([example.target]);
-			const goal: NewItem = { kind: 'curve', name: target.curve.meta.name, df, source: target };
-			this.setup.chooseProfile(example.profile);
-			const [measurementItem, goalItem] = this.library.replaceAll([{ kind: 'curve', name: measurement.curve.meta.name, df, source: measurement }, goal], {});
-			this.library.setEq({ measurementId: measurementItem.id, targetId: goalItem.id });
-		} catch (error) {
-			this.library.error = errorText(error);
-		}
 	}
 }
 

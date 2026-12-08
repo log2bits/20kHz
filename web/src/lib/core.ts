@@ -14,7 +14,6 @@ import type {
 	Progress,
 	Report,
 	SolveRequest,
-	SlotType,
 	Placement,
 } from './types';
 
@@ -64,12 +63,6 @@ export function parseCurve(text: string, name: string): Parsed {
 
 export function averageCurves(curves: Curve[]): Curve {
 	return JSON.parse(wasm.average_curves(JSON.stringify(curves)));
-}
-
-export type ParsedPreset = { parametric: Preset } | { graphic: Curve };
-
-export function parsePreset(text: string): ParsedPreset {
-	return JSON.parse(wasm.parse_preset(text));
 }
 
 

@@ -1,8 +1,8 @@
 <script lang="ts">
 	// A filter's response drawn small: a bell or a step on a faint 0 dB line, so it reads as a
 	// filter rather than a squiggle. Passes have no flat line to sit on.
-	import { TYPE_ICONS } from '../lib/filterKnobs';
-	import type { Filter } from '../lib/types';
+	import { TYPE_ICONS } from '../../lib/filterKnobs';
+	import type { Filter } from '../../lib/types';
 
 	let { type }: { type: Filter['type'] } = $props();
 

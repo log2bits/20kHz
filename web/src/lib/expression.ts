@@ -255,4 +255,3 @@ export function tagList(tags: number[]): string {
 	return parts.join(', ');
 }
 
-export const FUNCTION_NAMES = FUNCTIONS;

@@ -1,7 +1,7 @@
 <script lang="ts">
 	// The picked filter's settings, floating beside its handle on the graph: its type, where it
 	// sits, and a pin to hold it there while the others fit around it.
-	import FilterTypeIcon from '../../components/FilterTypeIcon.svelte';
+	import FilterTypeIcon from '../ui/FilterTypeIcon.svelte';
 	import Field from '../ui/Field.svelte';
 	import Icon from '../ui/Icon.svelte';
 	import NumberInput from '../ui/NumberInput.svelte';

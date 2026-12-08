@@ -10,6 +10,7 @@
 	import DfGuide from '../ui/DfGuide.svelte';
 	import Icon from '../ui/Icon.svelte';
 	import Popover from '../ui/Popover.svelte';
+	import SimilarPopover from './SimilarPopover.svelte';
 	import { PSYCHOACOUSTIC } from '../../lib/curveMath';
 	import { smoothingLabel } from '../smoothingLabel';
 	import { NO_COMPENSATION, SMOOTHING_CHOICES, type CurveItem, type Display, type Library, type LibraryItem } from '../../lib/library.svelte';
@@ -56,6 +57,8 @@
 		})[0];
 		return { looks: top.looks, hasDf: 'id' in top, sureness: percent(top.probability), bestDf };
 	}
+	let similarButton = $state<HTMLButtonElement | null>(null);
+	let showSimilar = $state(false);
 	let guideButton = $state<HTMLButtonElement | null>(null);
 	let showGuide = $state(false);
 	const guess = $derived(item.kind === 'curve' ? guessOf(item) : null);
@@ -148,9 +151,12 @@
 <div class="actions">
 	{#if item.link}<a href={item.link.url} target="_blank" rel="noreferrer">Open on {item.link.label}</a>{/if}
 	<span class="spacer"></span>
+	<button bind:this={similarButton} class="text-button" disabled={!drawn || !!drawn.error || item.kind === 'bounds'} title="Products in the database that sound closest to this" onclick={() => (showSimilar = !showSimilar)}>Similar</button>
 	<button class="text-button" disabled={!drawn || !!drawn.error} title="Save the curve as drawn, as a text file" onclick={download}><Icon name="download" size={14} />Download .txt</button>
 	<button class="text-button" onclick={() => library.remove(item.id)}>Remove</button>
 </div>
+
+<SimilarPopover {library} {sources} {item} anchor={similarButton} bind:open={showSimilar} />
 
 <style>
 	.title {
