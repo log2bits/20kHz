@@ -127,7 +127,7 @@
 		min-height: 0;
 		display: flex;
 		flex-direction: column;
-		padding: 8px 12px 0 0;
+		padding: 0 12px 0 0;
 		overflow: hidden;
 	}
 	.empty {

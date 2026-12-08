@@ -109,9 +109,7 @@
 	const uid = $props.id();
 	const clipId = `plot-${uid}`;
 	const edgeFadeId = `edge-fade-${uid}`;
-	/** Room for a handle at the plot's edge. The axis numbers sit inside the plot. */
-	/** The plot runs to the graph's left and right edges. Handles at the edges hang over them. */
-	const MARGIN = { top: 8, right: 0, bottom: 0, left: 0 };
+	/** The plot runs to the graph's edges on every side. Handles at the edges hang over them. */
 	/** How far the axis numbers sit in from the plot's edges. */
 	const AXIS_INSET = 8;
 	/** Level lines fade out over this many pixels at each side, so they don't run into the card's border. */
@@ -199,19 +197,19 @@
 
 	/** Room the region strip takes above or below the plot. */
 	const regionSpace = REGION_ROW + REGION_GAP;
-	const plotTop = $derived(MARGIN.top + (regionNames === 'above' ? regionSpace : 0));
-	const bottomSpace = $derived(MARGIN.bottom + (regionNames === 'below' ? regionSpace : 0));
+	const plotTop = $derived(regionNames === 'above' ? regionSpace : 0);
+	const bottomSpace = $derived(regionNames === 'below' ? regionSpace : 0);
 	const plotWidth = $derived.by(() => {
-		const byWidth = availableWidth - MARGIN.left - MARGIN.right;
+		const byWidth = availableWidth;
 		const byHeight = (availableHeight - plotTop - bottomSpace) * aspectRatio;
 		return Math.max(MIN_PLOT_WIDTH, Math.floor(Math.min(byWidth, byHeight)));
 	});
 	const plotHeight = $derived(Math.round(plotWidth / aspectRatio));
-	const width = $derived(plotWidth + MARGIN.left + MARGIN.right);
+	const width = $derived(plotWidth);
 	const svgHeight = $derived(plotTop + plotHeight + bottomSpace);
 	/** The height the plot's shape asks for at the graph's full width, in CSS so it needs no measuring. */
 	const roomHeight = $derived(
-		`calc((100cqw - ${MARGIN.left + MARGIN.right}px) / ${aspectRatio} + ${plotTop + bottomSpace + ROUNDING_SLACK_PX}px)`,
+		`calc(100cqw / ${aspectRatio} + ${plotTop + bottomSpace + ROUNDING_SLACK_PX}px)`,
 	);
 	const edgeFadeShare = $derived(Math.min(0.5, EDGE_FADE_PX / plotWidth));
 	const x = $derived(frequencyScale(plotWidth));
@@ -352,7 +350,7 @@
 			return { name, left, width: right - left, center: (left + right) / 2, hovered };
 		}),
 	);
-	const regionTop = $derived(regionNames === 'above' ? MARGIN.top : plotTop + plotHeight + REGION_GAP);
+	const regionTop = $derived(regionNames === 'above' ? 0 : plotTop + plotHeight + REGION_GAP);
 	const visibleSeries = $derived(series.filter((s) => !s.hidden));
 	/** Stacked lines can number in the hundreds, so the hover box names only the one nearest. */
 	const hoverRows = $derived(visibleSeries.filter((s) => !s.stacked || s.id === nearId));
@@ -374,10 +372,10 @@
 	});
 	function placePopover(): { left: number; top: number } | null {
 		if (!selectedHandle) return null;
-		const hx = MARGIN.left + x(selectedHandle.frequency);
+		const hx = x(selectedHandle.frequency);
 		const hy = plotTop + y(Math.max(yDomain[0], Math.min(yDomain[1], selectedHandle.gain)));
-		const fitsRight = hx + POPOVER_GAP + popoverWidth <= width - MARGIN.right;
-		const left = fitsRight ? hx + POPOVER_GAP : Math.max(MARGIN.left, hx - POPOVER_GAP - popoverWidth);
+		const fitsRight = hx + POPOVER_GAP + popoverWidth <= width;
+		const left = fitsRight ? hx + POPOVER_GAP : Math.max(0, hx - POPOVER_GAP - popoverWidth);
 		const top = Math.max(plotTop, Math.min(plotTop + plotHeight - popoverHeight, hy - popoverHeight / 2));
 		return { left, top };
 	}
@@ -417,7 +415,7 @@
 
 	function pointerPosition(event: PointerEvent | WheelEvent, element: Element): [number, number] {
 		const box = element.getBoundingClientRect();
-		return [event.clientX - box.left - MARGIN.left, event.clientY - box.top - plotTop];
+		return [event.clientX - box.left, event.clientY - box.top - plotTop];
 	}
 
 	function hover(event: PointerEvent) {
@@ -514,7 +512,7 @@
 			</linearGradient>
 		</defs>
 		{#if regionNames}
-			<g class="regions" transform="translate({MARGIN.left},{regionTop})" pointer-events="none">
+			<g class="regions" transform="translate(0,{regionTop})" pointer-events="none">
 				{#each regions as region, index (region.left)}
 					<rect
 						x={region.left}
@@ -538,7 +536,7 @@
 				{/each}
 			</g>
 		{/if}
-		<g transform="translate({MARGIN.left},{plotTop})">
+		<g transform="translate(0,{plotTop})">
 			{#each yTicks as tick (tick)}
 				<line x1="0" x2={plotWidth} y1={y(tick)} y2={y(tick)} stroke="url(#{edgeFadeId})" />
 			{/each}
@@ -556,7 +554,7 @@
 			</g>
 		</g>
 	</svg>
-	<div class="canvases" style:left="{MARGIN.left}px" style:top="{plotTop}px" style:width="{plotWidth}px" style:height="{plotHeight}px">
+	<div class="canvases" style:left="0" style:top="{plotTop}px" style:width="{plotWidth}px" style:height="{plotHeight}px">
 		<canvas bind:this={plotCanvas} width={Math.round(plotWidth * pixelRatio)} height={Math.round(plotHeight * pixelRatio)}></canvas>
 		{#if plotCanvas && !renderer}
 			<p class="no-gpu">This graph needs WebGL 2, which this browser has turned off.</p>
@@ -580,7 +578,7 @@
 		<defs>
 			<clipPath id={clipId}><rect x="0" y="0" width={plotWidth} height={plotHeight} /></clipPath>
 		</defs>
-		<g transform="translate({MARGIN.left},{plotTop})">
+		<g transform="translate(0,{plotTop})">
 			<g clip-path="url(#{clipId})">
 			{#each filterShapes as shape (shape.id)}
 				<linearGradient id={shape.id} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={shape.peakY} y2={shape.zero}>
