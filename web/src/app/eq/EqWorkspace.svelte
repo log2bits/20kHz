@@ -47,7 +47,8 @@
 	<PresetColumn {library} {goals} {editor} {studio} {setup} {workspaces} {player} {onopendb} onimport={(anchor) => toggle('import', anchor)} onexport={(anchor) => toggle('export', anchor)} {onblind} />
 	<main class="center">
 		<EqGraph {library} {studio} {player} {editor} bind:shown />
-		<div class="filters">
+		<!-- With No EQ playing, the filters are faded. Touching one plays the preset again. -->
+		<div class="filters" class:bypassed={!player.eqOn} onpointerdowncapture={() => (player.eqOn = true)} onfocusin={() => (player.eqOn = true)}>
 			<FilterList {studio} {setup} />
 		</div>
 	</main>
@@ -78,6 +79,9 @@
 		overflow-y: auto;
 		margin-left: var(--space-5);
 		border-top: 1px solid var(--line-soft);
+	}
+	.bypassed {
+		opacity: var(--idle-opacity);
 	}
 	/* The strip sits flush under the graph, so its section keeps only the space inside it. */
 	.filters :global(section) {

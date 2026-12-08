@@ -56,8 +56,9 @@ export interface EqLines {
 
 /** `hear` is the graphs' ear-shift smoothing, drawn on every response, the target too. The
  *  EQ's own curve and each filter are electrical, so ears don't move them and it leaves them
- *  alone. It only changes the drawing, never what the EQ fits. */
-export function eqLines(library: Library, studio: Studio, shown: ShownLines, hear: Hearing): EqLines {
+ *  alone. It only changes the drawing, never what the EQ fits. With `bypassed`, No EQ is
+ *  playing, so the EQ draws flat with no handles or filter lines. */
+export function eqLines(library: Library, studio: Studio, shown: ShownLines, hear: Hearing, bypassed: boolean): EqLines {
 	const report = studio.report;
 	const curves = studio.curves;
 	const solverFrequencies = report?.frequencies ?? studio.preview?.frequencies ?? [];
@@ -68,7 +69,8 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines, hea
 	// The solver fits copies of the curves that can be averaged over ears and smoothed. From
 	// those only the EQ is drawn. The lines are the curves in full detail, so Approximate
 	// doesn't change them.
-	const eq = curves ? onDisplayGrid(curves.eq) : null;
+	const playingEq = curves ? onDisplayGrid(curves.eq) : null;
+	const eq = playingEq && bypassed ? playingEq.map(() => 0) : playingEq;
 	const drawnTarget = target ? fillGaps(library.drawn.get(target.id)?.values ?? NOTHING) : null;
 	const fullTarget = target ? (library.compensatedValuesOf(target) ?? drawnTarget) : null;
 	// The solver's levels all share one frame. Moving every line by the one amount that puts the
@@ -97,7 +99,7 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines, hea
 		const placed = (values: number[]) => (report && fullTarget ? shift(values, meanGap(fullTarget, values, fitRange) + levelShift) : values);
 		const measured = report ? fullMeasurement : drawnMeasurement;
 		const after = eq && placed(measured.map((value, point) => value + eq[point]));
-		line({ key: 'after', name: measurement.name, note: 'with EQ', title: 'The measurement with the EQ on', color: COLORS.after, dashed: false, thick: true }, after && hear(after), AFTER_WIDTH);
+		line({ key: 'after', name: measurement.name, note: bypassed ? 'no EQ' : 'with EQ', title: 'The measurement with the EQ on', color: COLORS.after, dashed: false, thick: true }, after && hear(after), AFTER_WIDTH);
 		const before = placed(measured);
 		line({ key: 'before', name: 'Before EQ', note: '', title: 'The measurement as it was, before the EQ', color: library.colorOf(measurement), dashed: false, thick: false }, hear(before), LINE_WIDTH);
 		line({ key: 'eqCurve', name: 'EQ curve', note: '', title: "The EQ's own curve, every filter added up", color: COLORS.eq, dashed: false, thick: false }, eq, EQ_CURVE_WIDTH);
@@ -108,8 +110,8 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines, hea
 		rows.push({ key: 'filters', name: 'Each filter', note: '', title: "Each filter's own curve", color: 'var(--text-quiet)', dashed: false, thick: false });
 	}
 
-	const filters = studio.shown?.filters ?? [];
-	const thinLines = shown.lines.filters ? (curves?.filters ?? []).map((values, slot): ThinLine => ({ label: String(slot + 1), values: onDisplayGrid(values), highlighted: studio.selectedSlot === slot })) : [];
+	const filters = bypassed ? [] : (studio.shown?.filters ?? []);
+	const thinLines = shown.lines.filters && !bypassed ? (curves?.filters ?? []).map((values, slot): ThinLine => ({ label: String(slot + 1), values: onDisplayGrid(values), highlighted: studio.selectedSlot === slot })) : [];
 	// After a solve, unused filters would pile up at 0 dB, so they stay in the table. That holds
 	// after the measurement goes too. Set by hand, every filter is the user's, so all of them show.
 	const byHand = !studio.autoEq || !studio.solved;

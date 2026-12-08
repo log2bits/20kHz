@@ -27,7 +27,7 @@
 		const kind = library.earKind();
 		return earShiftSmoothing.on && deviceMode.deviceKind && kind ? (values) => earShiftSmoothed(values, kind) : (values) => values;
 	});
-	const lines = $derived(eqLines(library, studio, shown, hear));
+	const lines = $derived(eqLines(library, studio, shown, hear, !player.eqOn));
 	const notes = $derived(
 		drawingNotes(
 			library,
