@@ -43,6 +43,14 @@ export class PresetEditor {
 			const device = this.device;
 			untrack(() => this.openDevice(device));
 		});
+		// The picked preset keeps the target picked for it.
+		$effect(() => {
+			const targetId = this.library.eq.targetId;
+			untrack(() => {
+				const selected = this.presets.selectedId;
+				if (selected !== null && selected === this.loadedId && this.presets.find(selected)?.targetId !== targetId) this.presets.change(selected, { targetId });
+			});
+		});
 		$effect(() => {
 			const heard = this.studio.heard;
 			const status = this.studio.status;
@@ -59,11 +67,16 @@ export class PresetEditor {
 		this.switchTo(preset);
 	}
 
-	/** Picks another preset of this headphone's. Each picks its own target, so the last one's
-	 *  doesn't carry over, and Auto EQ starts off. */
+	/** Picks another preset of this headphone's, with the target it was aimed at, or none for
+	 *  one that wasn't, so the last one's doesn't carry over. Auto EQ starts off. */
 	private switchTo(preset: Preset): void {
-		this.library.setEq({ targetId: null });
+		this.library.setEq({ targetId: this.targetOf(preset) });
 		this.load(preset);
+	}
+
+	/** The preset's target, while it's still in the Library. */
+	private targetOf(preset: Preset): string | null {
+		return preset.targetId && this.library.find(preset.targetId) ? preset.targetId : null;
 	}
 
 	/** Picks the list's preset at `number`, counting from 1. */
@@ -133,7 +146,11 @@ export class PresetEditor {
 		const newest = own.reduce<Preset | null>((latest, preset) => (latest && latest.createdAt > preset.createdAt ? latest : preset), null);
 		this.previousId = null;
 		this.makeFirstPreset = device !== null && newest === null;
-		if (newest) this.load(newest);
+		if (newest) {
+			const target = this.targetOf(newest);
+			if (target) this.library.setEq({ targetId: target });
+			this.load(newest);
+		}
 		else {
 			this.presets.selectedId = null;
 			this.loadedId = null;
@@ -166,7 +183,7 @@ export class PresetEditor {
 		if (selected === null) {
 			if (!this.makeFirstPreset || !this.device) return;
 			this.makeFirstPreset = false;
-			const preset = this.presets.create({ name: NEW_NAME, device: this.device, software: this.softwareName() });
+			const preset = this.presets.create({ name: NEW_NAME, device: this.device, software: this.softwareName(), targetId: this.library.eq.targetId });
 			this.presets.selectedId = preset.id;
 			this.loadedId = preset.id;
 		} else if (selected !== this.loadedId) return;

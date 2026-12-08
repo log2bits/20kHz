@@ -5,7 +5,7 @@
 import { untrack } from 'svelte';
 import type { Choice, ChoiceGroup } from '../ui/Select.svelte';
 import { entriesForKind } from '../library/results';
-import { deviceMode } from '../../lib/deviceMode.svelte';
+import { DEVICE_KINDS, deviceMode } from '../../lib/deviceMode.svelte';
 import { isLine, type Library, type LibraryItem, type LineItem } from '../../lib/library.svelte';
 import type { Sources } from '../../lib/sources.svelte';
 import type { CatalogEntry } from '../../lib/catalog';
@@ -13,6 +13,16 @@ import type { CatalogEntry } from '../../lib/catalog';
 export const NOTHING = '';
 /** Catalog entries in the target menu carry this before their id. */
 const CATALOG = 'catalog:';
+
+/** A target to offer: one made for this mode's kind of device and, for headphones, one whose DF
+ *  is known, since the EQ can't take an unknown DF off it. Speakers offer the room targets, and
+ *  Raw, which draws curves as measured, offers everything. */
+function suitsTheMode(entry: CatalogEntry): boolean {
+	if (deviceMode.current === 'raw') return true;
+	const kind = DEVICE_KINDS[deviceMode.current];
+	if (!kind) return entry.roomTarget !== undefined;
+	return entry.deviceKind === kind && entry.dfStatus !== undefined && entry.dfStatus.kind !== 'unknown';
+}
 
 export class GoalChoices {
 	private library: Library;
@@ -34,12 +44,12 @@ export class GoalChoices {
 		this.sources = sources;
 		const modeEntries = $derived(entriesForKind(sources.searchEntries, deviceMode.current));
 		this.targetIds = $derived(new Set(modeEntries.filter((entry) => entry.kind === 'target').map((entry) => entry.id)));
-		this.catalogTargets = $derived(modeEntries.filter((entry) => entry.kind === 'target' && !library.isAdded(entry.id)));
+		this.catalogTargets = $derived(modeEntries.filter((entry) => entry.kind === 'target' && !library.isAdded(entry.id) && suitsTheMode(entry)));
 		this.preferenceMiddle = $derived(modeEntries.find((entry) => entry.boundsMiddle));
 		this.lines = $derived(library.items.filter(isLine).filter((item) => library.inMode(item)));
 		this.targetOnGraph = $derived(this.lines.find((item) => this.isTarget(item) && item.id !== library.eq.measurementId));
 		this.measurements = $derived(this.lines.filter((item) => !this.isTarget(item)));
-		this.measurementChoices = $derived(this.lines.map((item) => ({ value: item.id, label: item.name, dfStatus: item.dfStatus })));
+		this.measurementChoices = $derived(this.lines.filter((item) => item.dfStatus?.kind !== 'unknown').map((item) => ({ value: item.id, label: item.name, dfStatus: item.dfStatus })));
 		this.targetValue = $derived(library.eq.targetId ?? NOTHING);
 		this.targetChoices = $derived([
 			{ value: NOTHING, label: 'Pick a target', disabled: true },
