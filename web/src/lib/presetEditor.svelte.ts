@@ -7,7 +7,7 @@ import { exportPreset } from './core';
 import { CUSTOM_PROFILE, type Setup } from './setup.svelte';
 import type { Library } from './library.svelte';
 import type { Preset, Presets } from './presets.svelte';
-import type { Studio } from './studio.svelte';
+import { isIdle, type Studio } from './studio.svelte';
 import type { Filter } from './types';
 
 const NEW_NAME = 'My EQ';
@@ -21,7 +21,7 @@ export class PresetEditor {
 	/** The preset the studio holds now. Saving waits until it matches the pick, so a newly
 	 *  picked preset isn't overwritten by the one before it. */
 	private loadedId: string | null = null;
-	/** Set when a headphone with no presets is picked, so the first EQ shown becomes one. */
+	/** Set when a headphone with no presets is picked, so the first EQ made for it becomes one. */
 	private makeFirstPreset = false;
 	/** The preset picked before this one, for Tab. */
 	previousId = $state<string | null>(null);
@@ -154,6 +154,8 @@ export class PresetEditor {
 		else {
 			this.presets.selectedId = null;
 			this.loadedId = null;
+			// A headphone with no presets starts flat, not with the last headphone's EQ.
+			if (device !== null && this.setup.profile) this.studio.loadPreset([], []);
 		}
 	}
 
@@ -181,7 +183,8 @@ export class PresetEditor {
 		if (!heard) return;
 		const selected = this.presets.selectedId;
 		if (selected === null) {
-			if (!this.makeFirstPreset || !this.device) return;
+			// Nothing to keep until a filter moves off 0 dB.
+			if (!this.makeFirstPreset || !this.device || heard.filters.every(isIdle)) return;
 			this.makeFirstPreset = false;
 			const preset = this.presets.create({ name: NEW_NAME, device: this.device, software: this.softwareName(), targetId: this.library.eq.targetId });
 			this.presets.selectedId = preset.id;
