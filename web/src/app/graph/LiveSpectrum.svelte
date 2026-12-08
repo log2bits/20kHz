@@ -20,9 +20,9 @@
 	} = $props();
 
 	/** The top and bottom of the plot, in dBFS per sixth of an octave. A loud master's bass
-	 *  reaches near the top, and a quiet passage still shows. */
-	const TOP_DBFS = -12;
-	const BOTTOM_DBFS = -84;
+	 *  reaches near the top, and quiet treble still clears the bottom. */
+	const TOP_DBFS = 0;
+	const BOTTOM_DBFS = -100;
 	const CAPTION = `Spectrum, ${TOP_DBFS} to ${BOTTOM_DBFS} dBFS`;
 	const CAPTION_LEFT = 44;
 	const CAPTION_ABOVE_BOTTOM = 26;

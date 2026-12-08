@@ -1,6 +1,6 @@
 // Plays a sound through the EQ: a built-in sound or the user's own file, into two EQ chains
-// that crossfade when the preset changes, then the volume, the analyser for the live spectrum,
-// and the output. Nothing starts until the first press of play, since browsers only allow
+// that crossfade when the preset changes, then the volume and the output. The live spectrum
+// listens before the volume, so it shows the sound itself, the same at any volume. Nothing starts until the first press of play, since browsers only allow
 // sound after a click.
 
 import eqProcessorUrl from '../../workers/eqProcessor.ts?worker&url';
@@ -33,6 +33,9 @@ const FFT_SIZE = 16384;
 /** Lower than the analyser's default, since a long FFT already holds a third of a second. */
 const ANALYSER_SMOOTHING = 0.75;
 const DEFAULT_VOLUME_DB = -12;
+/** The volume slider's range. Its bottom is silence. */
+export const VOLUME_MIN_DB = -48;
+export const VOLUME_MAX_DB = 0;
 const DEFAULT_TONE_HZ = 1000;
 const TONE_LEVEL = 0.25;
 const OFF_KEY = 'off';
@@ -171,7 +174,12 @@ export class Player {
 	}
 
 	private masterGain(): number {
-		return this.routeGainDb === null ? 0 : decibelsToGain(this.volumeDb + this.routeGainDb);
+		return this.silent() ? 0 : decibelsToGain(this.volumeDb + this.routeGainDb!);
+	}
+
+	/** Muted, or wired to no output in the node graph. */
+	private silent(): boolean {
+		return this.routeGainDb === null || this.volumeDb <= VOLUME_MIN_DB;
 	}
 
 	private applyMaster(): void {
@@ -214,6 +222,10 @@ export class Player {
 	 *  frequencies have a reader. */
 	spectrum(frequencies: Float64Array, levels: Float32Array): boolean {
 		if (!this.ready || !this.playing) return false;
+		if (this.silent()) {
+			levels.fill(-Infinity);
+			return true;
+		}
 		const { analyser, context } = this.ready;
 		if (this.bins.length !== analyser.frequencyBinCount) this.bins = new Float32Array(analyser.frequencyBinCount);
 		analyser.getFloatFrequencyData(this.bins);
@@ -253,6 +265,7 @@ export class Player {
 		const context = new AudioContext({ latencyHint: 'interactive' });
 		await context.audioWorklet.addModule(eqProcessorUrl);
 		const input = context.createGain();
+		const mix = context.createGain();
 		const master = context.createGain();
 		master.gain.value = this.masterGain();
 		const analyser = context.createAnalyser();
@@ -262,11 +275,12 @@ export class Player {
 			const eq = new AudioWorkletNode(context, 'eq', { outputChannelCount: [2] });
 			const gain = context.createGain();
 			gain.gain.value = 0;
-			input.connect(eq).connect(gain).connect(master);
+			input.connect(eq).connect(gain).connect(mix);
 			return { eq, gain };
 		};
 		const chains: [Chain, Chain] = [chain(), chain()];
-		master.connect(analyser).connect(context.destination);
+		mix.connect(analyser);
+		mix.connect(master).connect(context.destination);
 		return { context, input, chains, master, analyser };
 	}
 

@@ -8,7 +8,7 @@
 	import Switch from '../ui/Switch.svelte';
 	import { SAMPLES, sweepFrequencyAt } from '../../lib/audio/samples';
 	import { frequencyText } from '../../lib/numberText';
-	import type { Player, Source } from '../../lib/audio/player.svelte';
+	import { VOLUME_MAX_DB, VOLUME_MIN_DB, type Player, type Source } from '../../lib/audio/player.svelte';
 
 	/** The preset on now, with ways to step through the list. Null when there's no EQ to play. */
 	export interface PlayingPreset {
@@ -24,8 +24,6 @@
 	const ADD_FILE = 'add-file';
 	const TONE_MIN_HZ = 20;
 	const TONE_MAX_HZ = 20000;
-	const VOLUME_MIN_DB = -48;
-	const VOLUME_MAX_DB = 0;
 	const DEFAULT_OUTPUT = '';
 
 	let fileInput = $state<HTMLInputElement | null>(null);

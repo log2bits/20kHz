@@ -123,7 +123,7 @@ A bar along the bottom of Library and EQ.
 
 - **In.** In the browser: built-in tracks and samples, your own files, and a generated tone, sweep or noise. In the desktop app also virtual devices, apps and mics.
 - The playing preset, with arrows to step through, and whether it's level matched.
-- **Live spectrum.** A switch that draws the FFT of what's playing on the graph, with a point for every pixel from a 16384 sample FFT. Each point averages at least a 24th of an octave and reads as the power in a sixth of an octave, so pink noise draws flat. It shares the graph's frequencies but has its own level scale, -12 to -84 dBFS, since music swings far wider than a headphone's curve. Silence sits on the bottom edge. The bins behind each pixel are worked out once per graph width, so a frame costs about 0.1 ms.
+- **Live spectrum.** A switch that draws the FFT of what's playing on the graph, with a point for every pixel from a 16384 sample FFT. Each point averages at least a 24th of an octave and reads as the power in a sixth of an octave, so pink noise draws flat. It shares the graph's frequencies but has its own level scale, 0 to -100 dBFS, since music swings far wider than a headphone's curve. Silence sits on the bottom edge. The bins behind each pixel are worked out once per graph width, so a frame costs about 0.1 ms.
 - **Out.** Chrome and Edge can pick an output device. Elsewhere it says Default.
 - In the desktop app the player is also an input node, so it can be routed like anything else.
 
