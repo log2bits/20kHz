@@ -70,12 +70,13 @@
 		{#if !ready && deviceKind}
 			<p class="note">{database.status === 'loading' ? 'Loading the database...' : "The measurement database didn't load."}</p>
 		{/if}
-		{#if browsing && deviceKind}
-			<EarGroup {library} {sources} {preview} kind={deviceKind} />
-		{/if}
 		{#each builtGroups.items as group (group.brand)}
 			<BrandGroupView {group} {browsing} deviceKind={deviceKind!} {database} {library} {sources} {preview} />
 		{/each}
+		<!-- Under every brand once they're all built, so it doesn't slide down as they come in. -->
+		{#if browsing && deviceKind && builtGroups.items.length === groups.length}
+			<EarGroup {library} {sources} {preview} kind={deviceKind} />
+		{/if}
 		{#if alsoFound && alsoFound.mode !== 'raw'}
 			<button class="also text-button" onclick={() => workspaces.switchTo(alsoFound.mode)}>
 				Also {alsoFound.count} {MODE_NOUNS[alsoFound.mode]} matches. Switch to {MODE_NOUNS[alsoFound.mode]}
