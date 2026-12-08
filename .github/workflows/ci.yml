@@ -36,4 +36,28 @@ jobs:
       - run: npm run wasm
       - run: npm run check
       - run: npx vite build
+        env:
+          VITE_DATABASE_URL: https://db.20khz.app/
       - run: node scripts/bench-wasm.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: web/dist
+          retention-days: 7
+
+  # Puts the site on Cloudflare Pages once everything passes on main. The database isn't part of
+  # it. That's uploaded to R2 on its own by scripts/publish-database.sh.
+  deploy:
+    needs: [core, web]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: dist
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=20khz --branch=main

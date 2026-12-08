@@ -1,4 +1,4 @@
-# Keeping the database up to date on a server
+# Hosting and updating the database
 
 `scripts/update-database.sh` does one full update:
 
@@ -18,6 +18,31 @@ It takes a lock, so a run that's still going when the timer fires again just get
 | `LOCAL_DIR` | `scraper/local` | Folders of your own measurements. See `scraper/sources/local.js`. |
 
 It needs Node 20 or newer, git, flock and a Rust toolchain. The first run builds the packer, later runs reuse it.
+
+## Where it lives
+
+The site and the database are hosted apart, so new data doesn't need a site deploy.
+
+- **The site** is on Cloudflare Pages at 20khz.app. The `deploy` job in `.github/workflows/ci.yml` builds it and uploads it on every push to main, once the tests pass. It needs the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repo secrets and a Pages project named `20khz`.
+- **The database** is in an R2 bucket served at db.20khz.app. The bucket needs a CORS rule that allows GET from `https://20khz.app`. The build points the app there with `VITE_DATABASE_URL`. Without it, as in dev, the app loads `web/public/db`.
+
+## Updating from your own computer
+
+For now I run the update by hand every so often instead of on a server. `scraper/out` stays on my machine, so each run only fetches what's new. Then I upload the result:
+
+```bash
+scripts/update-database.sh
+```
+
+```bash
+DB_REMOTE=r2:20khz-db scripts/publish-database.sh
+```
+
+`publish-database.sh` copies the 4 database files with rclone and marks them `no-cache`, so browsers check for a newer copy every time. `DB_REMOTE` is any rclone remote and bucket, set up once with `rclone config`. Moving to S3 later just means a different remote.
+
+Someone loading the page during the few seconds of an upload could get a new catalog with old curves. That's rare enough to ignore at this pace.
+
+The sections below are for when this moves to a server.
 
 ## Daily with systemd
 
