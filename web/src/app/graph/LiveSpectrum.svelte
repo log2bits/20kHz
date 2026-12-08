@@ -35,9 +35,9 @@
 	const FILL_BOTTOM_OPACITY = 0.01;
 	/** Past the top, the line stops a little above the plot rather than run off it. */
 	const OVER_TOP_PX = -2;
-	/** Each frame keeps this share of the last one's level, in dB, so noise settles into a line
-	 *  instead of flickering. About a tenth of a second at 60 frames a second. */
-	const FRAME_HOLD = 0.6;
+	/** A level that falls keeps this share of the last frame's, in dB, so a note fades rather
+	 *  than flickers out. A level that rises jumps straight there, so each note shows as it hits. */
+	const FALL_HOLD = 0.5;
 	/** Levels ease toward silence from just under the bottom, so a fade drops smoothly to the edge. */
 	const FLOOR_DBFS = BOTTOM_DBFS - 6;
 
@@ -81,7 +81,10 @@
 	}
 
 	function ease(shown: Float32Array, levels: Float32Array) {
-		for (let point = 0; point < shown.length; point++) shown[point] += (Math.max(FLOOR_DBFS, levels[point]) - shown[point]) * (1 - FRAME_HOLD);
+		for (let point = 0; point < shown.length; point++) {
+			const level = Math.max(FLOOR_DBFS, levels[point]);
+			shown[point] = level > shown[point] ? level : shown[point] + (level - shown[point]) * (1 - FALL_HOLD);
+		}
 	}
 
 	function paint(context: CanvasRenderingContext2D, levels: Float32Array, color: string, fill: CanvasGradient, font: string) {

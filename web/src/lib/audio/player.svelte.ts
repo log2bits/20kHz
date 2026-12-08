@@ -29,10 +29,11 @@ export interface Output {
 const CROSSFADE_SECONDS = 0.01;
 /** Gain changes ramp over this, so a volume drag doesn't zipper. */
 const SMOOTHING_SECONDS = 0.02;
-/** 16384 samples puts bins 2.9 Hz apart at 48 kHz, close enough to draw the low end. */
-const FFT_SIZE = 16384;
-/** Lower than the analyser's default, since a long FFT already holds a third of a second. */
-const ANALYSER_SMOOTHING = 0.75;
+/** 8192 samples is a sixth of a second at 48 kHz, short enough that notes don't run together,
+ *  with bins 5.9 Hz apart. */
+const FFT_SIZE = 8192;
+/** Light, so each note shows as it plays. The spectrum's drawing eases the falls itself. */
+const ANALYSER_SMOOTHING = 0.5;
 const DEFAULT_VOLUME_DB = -12;
 /** The volume slider's range. Its bottom is silence. */
 export const VOLUME_MIN_DB = -48;

@@ -126,7 +126,7 @@ What plays is in a dock at the bottom of the left panel in Library and EQ. It sh
 The bar along the bottom has the rest.
 
 - The playing preset, with arrows to step through, and whether it's level matched.
-- **Live spectrum.** A switch that draws the FFT of what's playing on the graph, with a point for every pixel from a 16384 sample FFT. Each point averages at least a 24th of an octave and reads as the power in a sixth of an octave, so pink noise draws flat. It shares the graph's frequencies but has its own level scale, 0 to -100 dBFS, since music swings far wider than a headphone's curve. Silence sits on the bottom edge. The bins behind each pixel are worked out once per graph width, so a frame costs about 0.1 ms.
+- **Live spectrum.** A switch that draws the FFT of what's playing on the graph, with a point for every pixel from an 8192 sample FFT. Levels jump up as a note hits and ease back down. Each point averages at least a 24th of an octave and reads as the power in a sixth of an octave, so pink noise draws flat. It shares the graph's frequencies but has its own level scale, 0 to -100 dBFS, since music swings far wider than a headphone's curve. Silence sits on the bottom edge. The bins behind each pixel are worked out once per graph width, so a frame costs about 0.1 ms.
 - **Out.** Chrome and Edge can pick an output device. Elsewhere it says Default.
 - In the desktop app the player is also an input node, so it can be routed like anything else.
 
