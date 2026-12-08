@@ -1,7 +1,6 @@
 <script lang="ts">
 	// The curves on the graph, floating over its corner. Clicking one or its sliders opens its
-	// settings. During
-	// a search preview it fades back and names the preview's lines instead.
+	// settings. During a search preview a second key names the preview's lines.
 	import CurvePopover from './CurvePopover.svelte';
 	import HeardViewSwitch from './HeardViewSwitch.svelte';
 	import Popover from '../ui/Popover.svelte';
@@ -75,7 +74,7 @@
 	);
 </script>
 
-<div bind:this={rowsElement} class="legend" class:dimmed={preview !== null}>
+<div bind:this={rowsElement} class="legend">
 	<HeardViewSwitch />
 	{#each library.items as item (item.id)}
 		{@const inMode = library.inMode(item)}
@@ -129,10 +128,6 @@
 		background: var(--surface-1);
 		border-radius: var(--radius-floating);
 		font-size: 13.5px;
-		transition: opacity 120ms ease;
-	}
-	.dimmed {
-		opacity: 0.35;
 	}
 	.preview-key {
 		left: auto;
