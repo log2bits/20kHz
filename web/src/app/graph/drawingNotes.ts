@@ -6,9 +6,10 @@ import { hasAdjustments } from '../../lib/targetAdjust';
 import type { Library, LibraryItem } from '../../lib/library.svelte';
 import type { DeviceKind } from '../../lib/types';
 
-const EARS_NOTES: Record<DeviceKind, string> = {
-	over_ear: "Averaged over 648 people's ears",
-	iem: 'Averaged over ear canals and fit',
+/** Smoothing over how far each listener's ears move a feature, measured per kind. */
+const EAR_SHIFT_NOTES: Record<DeviceKind, string> = {
+	over_ear: 'Ear-shift smoothing, over-ear',
+	iem: 'Ear-shift smoothing, in-ear',
 };
 
 /** Lists names in plain English: "a", "a and b", "a, b and c". */
@@ -52,7 +53,7 @@ export function drawingNotes(library: Library, items: LibraryItem[], earKind: De
 	if (leveled.length > 0) notes.push(`Median level set to 0 dB${whichOf(leveled, items)}`);
 
 	const heard = earKind ? items.filter((item) => item.kind !== 'bounds' && item.answers.accountsForEars) : [];
-	if (earKind && heard.length > 0) notes.push(`${EARS_NOTES[earKind]}${whichOf(heard, items.filter((item) => item.kind !== 'bounds'))}`);
+	if (earKind && heard.length > 0) notes.push(`${EAR_SHIFT_NOTES[earKind]}${whichOf(heard, items.filter((item) => item.kind !== 'bounds'))}`);
 
 	const flat = library.find(library.flatId);
 	if (flat) notes.push(`Drawn against ${flat.name}`);
