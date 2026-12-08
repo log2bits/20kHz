@@ -147,6 +147,13 @@
 		user-select: none;
 	}
 	/* Floats into the corner, so the title's line wraps around it rather than under it. */
+	/* Every popover's title, in the panel headers' size. */
+	.popover :global(.title) {
+		margin-bottom: 12px;
+		font-size: var(--size-heading);
+		font-weight: 600;
+		line-height: 22px;
+	}
 	.corner {
 		float: right;
 		display: flex;

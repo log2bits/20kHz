@@ -130,10 +130,6 @@
 	.open {
 		color: var(--text-main);
 	}
-	.title {
-		font-weight: 600;
-		margin-bottom: 6px;
-	}
 	dl {
 		display: grid;
 		grid-template-columns: 76px minmax(0, 1fr);

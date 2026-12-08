@@ -35,7 +35,7 @@
 <section class="filters" aria-label="Filters">
 	<header>
 		<h2>Filters</h2>
-		{#if slots.length > 0}<span class="count numbers">{inUse} of {slots.length} in use</span>{/if}
+		{#if slots.length > 0}<span class="count">{inUse} of {slots.length} in use</span>{/if}
 		<span class="spacer"></span>
 		<button class="text-button" disabled={!setup.profile} title="Add a peak by hand. It's pinned, so drag it where you want it." onclick={() => setup.addFilter()}>Add</button>
 		<button class="text-button" disabled={!studio.request} title="Search again from scratch with a new seed, with any pins held. Each press can give a different EQ." onclick={() => studio.solveFromScratch()}>Re-solve</button>

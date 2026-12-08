@@ -65,6 +65,7 @@
 	}
 	.title {
 		flex: 1;
+		font-size: var(--size-heading);
 		font-weight: 600;
 	}
 	.pinned {

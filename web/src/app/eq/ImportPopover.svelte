@@ -48,10 +48,6 @@
 </Popover>
 
 <style>
-	.title {
-		font-weight: 600;
-		margin-bottom: 6px;
-	}
 	textarea {
 		width: 100%;
 		white-space: pre;

@@ -1,15 +1,15 @@
-// Curve colors from a smooth sweep through hue in OKLCH. Lightness and chroma are the averages
-// of the Catppuccin accent colors, so the sweep sits with the theme. Curves get colors in the
+// Curve colors from a smooth sweep through hue in OKLCH, at one lightness and chroma that read
+// well on the theme's background. Curves get colors in the
 // order of where they start at the left edge, so the left of the graph reads as a rainbow.
 
 import { theme, type Theme } from './theme.svelte';
 
-/** From Catppuccin red round to mauve. */
+/** From red round to violet. */
 const HUE_RANGE: [number, number] = [3, 305];
 /** Blue is the after-EQ line's, so curves skip it. */
 const SKIPPED_HUES: [number, number] = [232, 278];
 const TONE: Record<Theme, { lightness: number; chroma: number }> = {
-	dark: { lightness: 0.828, chroma: 0.101 },
+	dark: { lightness: 0.8, chroma: 0.13 },
 	light: { lightness: 0.627, chroma: 0.172 },
 };
 const GAMUT_SEARCH_STEPS = 12;

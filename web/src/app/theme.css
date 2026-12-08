@@ -1,69 +1,71 @@
 /* The new layout's look. Two text colors, one blue accent that means "the active thing" and
-   marks what's on the graph from the search, data colors only on curves, and lines and spacing
-   instead of boxes. Colors are Catppuccin Mocha from its darkest shades, with the graph on
-   crust, or Latte in light mode. The names after each value are Catppuccin's. */
+   marks what's on the graph from the search, data colors only on curves, and hairlines and
+   spacing instead of boxes. Dark mode is built for OLED screens: the graph and page are pure
+   black, and panels sit one step above it. */
 :root {
-	--surface-0: #11111b; /* crust */
-	--surface-1: #181825; /* mantle */
-	--surface-2: #1e1e2e; /* base */
-	--surface-hover: #1e1e2e; /* base */
-	--surface-picked: #313244; /* surface0 */
-	--line-soft: #1e1e2e; /* base */
-	--line-strong: #313244; /* surface0 */
-	--text-main: #cdd6f4; /* text */
-	--text-quiet: #9399b2; /* overlay2 */
-	--text-off: #585b70; /* surface2 */
-	--accent: #89b4fa; /* blue */
-	--on-accent: #11111b; /* crust */
+	--surface-0: #000000;
+	--surface-1: #0a0a0b;
+	--surface-2: #111113;
+	--surface-hover: #141416;
+	--surface-picked: #1f1f23;
+	--line-soft: #18181b;
+	--line-strong: #27272c;
+	--text-main: #ededee;
+	--text-quiet: #8b8b92;
+	--text-off: #4a4a51;
+	--accent: #4f8cff;
+	--on-accent: #000000;
+	/* The inside of a box to type or pick in. */
+	--field: #141416;
 	/* A sound percentile's color runs through these, worst to best, mixed in OKLab. */
-	--percentile-0: #f38ba8; /* red */
-	--percentile-1: #fab387; /* peach */
-	--percentile-2: #f9e2af; /* yellow */
-	--percentile-3: #a6e3a1; /* green */
-	--warning-text: #f9e2af; /* yellow */
-	--before: #f5c2e7; /* pink */
-	--after: #89b4fa; /* blue */
-	--center: #9399b2; /* overlay2 */
-	--series-1: #fab387; /* peach */
-	--locked: #fab387; /* peach */
+	--percentile-0: #ff6b6b;
+	--percentile-1: #ff9f5a;
+	--percentile-2: #f5d061;
+	--percentile-3: #5fd38d;
+	--warning-text: #f5c451;
+	--before: #f472b6;
+	--after: #4f8cff;
+	--center: #8b8b92;
+	--series-1: #f0a868;
+	--locked: #f0a868;
 	/* The kind label on a node, one color per palette group. */
-	--node-source: #74c7ec; /* sapphire */
-	--node-shape: #9399b2; /* overlay2 */
-	--node-math: #94e2d5; /* teal */
-	--node-out: #f9e2af; /* yellow */
-	--shadow-floating: 0 8px 24px rgb(0 0 0 / 0.45);
+	--node-source: #38bdf8;
+	--node-shape: #8b8b92;
+	--node-math: #2dd4bf;
+	--node-out: #f5d061;
+	--shadow-floating: 0 8px 28px rgb(0 0 0 / 0.7);
 	color-scheme: dark;
 }
 
 :root[data-theme='light'] {
-	--surface-0: #eff1f5; /* base */
-	--surface-1: #e6e9ef; /* mantle */
-	--surface-2: #dce0e8; /* crust */
-	--surface-hover: #dce0e8; /* crust */
-	--surface-picked: #ccd0da; /* surface0 */
-	--line-soft: #dce0e8; /* crust */
-	--line-strong: #ccd0da; /* surface0 */
-	--text-main: #4c4f69; /* text */
-	--text-quiet: #6c6f85; /* subtext0 */
-	--text-off: #9ca0b0; /* overlay0 */
-	--accent: #1e66f5; /* blue */
-	--on-accent: #eff1f5; /* base */
-	/* A sound percentile's color runs through these, worst to best, mixed in OKLab. */
-	--percentile-0: #d20f39; /* red */
-	--percentile-1: #fe640b; /* peach */
-	--percentile-2: #df8e1d; /* yellow */
-	--percentile-3: #40a02b; /* green */
-	--warning-text: #df8e1d; /* yellow */
-	--before: #ea76cb; /* pink */
-	--after: #1e66f5; /* blue */
-	--center: #7c7f93; /* overlay2 */
-	--series-1: #fe640b; /* peach */
-	--locked: #fe640b; /* peach */
-	--node-source: #209fb5; /* sapphire */
-	--node-shape: #7c7f93; /* overlay2 */
-	--node-math: #179299; /* teal */
-	--node-out: #df8e1d; /* yellow */
-	--shadow-floating: 0 8px 24px rgb(76 79 105 / 0.18);
+	--surface-0: #ffffff;
+	--surface-1: #f6f6f7;
+	--surface-2: #ededef;
+	--surface-hover: #ededef;
+	--surface-picked: #e2e2e6;
+	--line-soft: #ebebed;
+	--line-strong: #dadadf;
+	--text-main: #111114;
+	--text-quiet: #63636b;
+	--text-off: #a6a6ae;
+	--accent: #2563eb;
+	--on-accent: #ffffff;
+	--field: #ebebee;
+	--percentile-0: #dc2626;
+	--percentile-1: #ea580c;
+	--percentile-2: #ca8a04;
+	--percentile-3: #16a34a;
+	--warning-text: #b45309;
+	--before: #db2777;
+	--after: #2563eb;
+	--center: #71717a;
+	--series-1: #ea580c;
+	--locked: #ea580c;
+	--node-source: #0284c7;
+	--node-shape: #71717a;
+	--node-math: #0d9488;
+	--node-out: #ca8a04;
+	--shadow-floating: 0 8px 24px rgb(17 17 20 / 0.12);
 	color-scheme: light;
 }
 
@@ -72,14 +74,11 @@
 	--accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
 	/* What the search shows on the graph is the curve + adds, so it takes the accent. */
 	--preview: var(--accent);
-	/* The inside of a box to type or pick in. */
-	--field: var(--surface-0);
-
-	--font-ui: 'Nunito', system-ui, sans-serif;
-	--font-numbers: 'Maple Mono', ui-monospace, monospace;
-	--size-small: 12.5px;
-	--size-body: 14px;
-	--size-heading: 15px;
+	--font-ui: 'Geist Sans', system-ui, sans-serif;
+	--font-numbers: 'Geist Mono', ui-monospace, monospace;
+	--size-small: 12px;
+	--size-body: 13.5px;
+	--size-heading: 14.5px;
 	--row-height: 30px;
 	/* The percentile and measurement columns in the library, and their header. */
 	--number-column: 28px;

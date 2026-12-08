@@ -108,12 +108,12 @@
 		<div class="title">Software settings</div>
 		{#if profile}
 			<h4>Filters</h4>
-			<Field label="Most filters" title="Up to {MAX_FILTERS}">
+			<Field label="Most filters" title="How many filters the software has, up to {MAX_FILTERS}">
 				<NumberInput label="Most filters" value={slots.length} onchange={(text) => setup.setFilterCount(Number(text))} />
 			</Field>
 			<div class="three">
 				{#each TYPE_LIMITS as { type, label } (type)}
-					<label class="stacked">
+					<label class="stacked" title="The most {label.toLowerCase()} the EQ may use. Empty is no limit.">
 						<span>{label}</span>
 						<NumberInput {label} placeholder="any" value={studio.inputs.typeLimits[type]} onchange={(text) => setTypeLimit(type, text)} />
 					</label>
@@ -123,7 +123,7 @@
 			{#if slots.length > 0}
 				<h4>Every filter's range</h4>
 				<div class="ranges">
-					<span></span><span class="heading">Lowest</span><span class="heading">Highest</span><span class="heading">Step</span>
+					<span></span><span class="heading">Lowest</span><span class="heading">Highest</span><span class="heading" title="The software only takes values this far apart, like gain in 0.5 dB steps. Empty is any value.">Step</span>
 					{#each RANGES as { field, label, unit } (field)}
 						{@const range = rangeOf(field)}
 						<span class="label">{label}</span>
@@ -141,38 +141,38 @@
 
 			<h4>Shapes</h4>
 			<div class="pair">
-				<Field label="Peak Q">
+				<Field label="Peak Q" title="How narrow or wide the EQ may make a peak filter. Higher Q is narrower.">
 					<NumberInput label="Peak Q from" value={fitLimits.peak_q_min} onchange={(text) => setFitLimit('peak_q_min', text)} />
 					<span class="to">to</span>
 					<NumberInput label="Peak Q to" value={fitLimits.peak_q_max} onchange={(text) => setFitLimit('peak_q_max', text)} />
 				</Field>
-				<Field label="Shelf Q">
+				<Field label="Shelf Q" title="How steep a shelf filter may be. Higher Q is steeper and can overshoot.">
 					<NumberInput label="Shelf Q from" value={fitLimits.shelf_q_min} onchange={(text) => setFitLimit('shelf_q_min', text)} />
 					<span class="to">to</span>
 					<NumberInput label="Shelf Q to" value={fitLimits.shelf_q_max} onchange={(text) => setFitLimit('shelf_q_max', text)} />
 				</Field>
 			</div>
-			<Field label="Shelf split" title="Low shelves go below this frequency and high shelves above it">
+			<Field label="Shelf split" title="Low shelves stay below this frequency and high shelves above it, so a low shelf never reaches into the treble">
 				<NumberInput label="Shelves split at" unit="Hz" value={fitLimits.shelf_split_hz} onchange={(text) => setFitLimit('shelf_split_hz', text)} />
 			</Field>
 
 			<h4>Volume</h4>
-			<Field label="Volume">
+			<Field label="Volume" title="What the EQ does to overall loudness">
 				<Select ariaLabel="Volume" value={studio.inputs.volume} choices={Object.entries(VOLUME_LABELS).map(([value, label]) => ({ value, label }))} onchange={(volume) => studio.update({ volume: volume as AppVolume })} />
 			</Field>
-			<Field label="Preamp">
+			<Field label="Preamp" title="Whether the software has its own gain setting to turn the whole EQ down">
 				<Switch label="The software has a preamp" checked={profile.preamp} onchange={(preamp) => setup.editDevice({ preamp })}>The software has one</Switch>
 			</Field>
 			<Field label="Most boost" title="The highest the whole EQ may go. Empty is no limit.">
 				<NumberInput label="Most boost" unit="dB" placeholder="any" value={profile.max_boost ?? null} onchange={(text) => setup.editDevice({ max_boost: numberOrNull(text) ?? undefined })} />
 			</Field>
-			<Field label="Sample rate">
+			<Field label="Sample rate" title="The rate the software runs its filters at, which changes how they behave near 20 kHz">
 				<NumberInput label="Sample rate" unit="Hz" value={profile.sample_rate} onchange={setSampleRate} />
 			</Field>
 			{#if volumeHint}<p class="note">{volumeHint}</p>{/if}
 
 			<h4>Fit</h4>
-			<Field label="Fit from">
+			<Field label="Fit from" title="The EQ only tries to match the target between these frequencies">
 				<NumberInput label="Fit from" unit="Hz" value={studio.inputs.fitMinHz} onchange={(text) => setFitEnd('fitMinHz', text)} />
 				<span class="to">to</span>
 				<NumberInput label="Fit up to" unit="Hz" value={studio.inputs.fitMaxHz} onchange={(text) => setFitEnd('fitMaxHz', text)} />
@@ -191,15 +191,15 @@
 	.settings {
 		--field-label-width: 92px;
 	}
-	.title {
-		font-weight: 600;
-		margin-bottom: 2px;
-	}
+	/* A section of settings, a step under the popover's title. */
 	h4 {
-		margin: 16px 0 4px;
-		color: var(--text-quiet);
-		font-size: var(--size-small);
+		margin: 20px 0 6px;
+		color: var(--text-main);
+		font-size: var(--size-body);
 		font-weight: 600;
+	}
+	h4:first-of-type {
+		margin-top: 0;
 	}
 	.three {
 		display: grid;

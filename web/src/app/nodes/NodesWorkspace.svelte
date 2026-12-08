@@ -87,7 +87,7 @@
 	<div class="bar">
 		<span>Same project as the DB and EQ, drawn as a graph</span>
 		<span class="spacer"></span>
-		<span class="numbers quiet">{graph.nodes.length} nodes</span>
+		<span class="quiet">{graph.nodes.length} nodes</span>
 		<button class="text-button" title="Put every node back in its column and reset the zoom" onclick={() => view.tidy()}>Tidy</button>
 		<span class="numbers quiet zoom">{Math.round(view.zoom * PERCENT)}%</span>
 	</div>

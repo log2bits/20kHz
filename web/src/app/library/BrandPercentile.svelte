@@ -86,10 +86,6 @@
 		border-radius: var(--radius-control);
 		cursor: default;
 	}
-	.title {
-		margin-bottom: 10px;
-		font-weight: 600;
-	}
 	.graph {
 		margin-bottom: 10px;
 	}

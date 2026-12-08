@@ -61,10 +61,6 @@
 	.spacer {
 		flex: 1;
 	}
-	.title {
-		font-weight: 600;
-		margin-bottom: 6px;
-	}
 	.note {
 		margin: 0 0 6px;
 		color: var(--text-quiet);

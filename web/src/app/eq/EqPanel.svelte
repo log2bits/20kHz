@@ -60,7 +60,7 @@
 		border-bottom: 1px solid var(--line-soft);
 	}
 	.eq-panel :global(h3) {
-		margin: 0 0 6px;
+		margin: 0 0 10px;
 		font-size: var(--size-heading);
 		font-weight: 600;
 	}
