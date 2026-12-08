@@ -1,11 +1,12 @@
-// The GPU can't read CSS variables or color names, so a graph color like var(--curve-3), or a
-// mix of variables, is looked up, then turned into numbers by a one-pixel canvas.
+// The GPU can't read CSS variables or color names, so a graph color like var(--curve-3) is
+// looked up, then turned into numbers by a one-pixel canvas.
 
-const VARIABLES = /var\((--[\w-]+)\)/g;
+const VARIABLE = /^var\((--[\w-]+)\)$/;
 
-/** A color as a canvas takes it, with each variable in it looked up in `style`. */
+/** A color as a canvas takes it, with a variable looked up in `style`. */
 export function resolvedColor(color: string, style: CSSStyleDeclaration): string {
-	return color.trim().replace(VARIABLES, (_, name: string) => style.getPropertyValue(name).trim());
+	const variable = VARIABLE.exec(color.trim());
+	return variable ? style.getPropertyValue(variable[1]).trim() : color;
 }
 
 let probe: CanvasRenderingContext2D | null = null;

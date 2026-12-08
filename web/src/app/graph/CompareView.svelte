@@ -14,7 +14,6 @@
 	import { Tween } from 'svelte/motion';
 	import { cubicOut } from 'svelte/easing';
 	import { deviceMode } from '../../lib/deviceMode.svelte';
-	import { percentileColor } from '../ui/percentileColor';
 	import { untrack } from 'svelte';
 
 	/** The plot area's width over its height, 20 Hz to 20 kHz against the dB range. It never
@@ -26,8 +25,6 @@
 	const FADE_IN_MS = 120;
 	const SOLID_EASE_MS = 180;
 	const reducedMotion = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-	/** For a line with no sound percentile, like an ear response. */
-	const PLAIN_PREVIEW = 'var(--preview)';
 	const EMPTY_NOUNS: Record<DeviceKind, string> = { over_ear: 'a headphone', iem: 'an in-ear' };
 
 	let { library, sources, preview, compensations }: { library: Library; sources: Sources; preview: Preview; compensations: NamedCurve[] } = $props();
@@ -55,24 +52,10 @@
 		});
 	});
 
-	/** Each preview line in the color of its sound percentile: a brand's products by theirs and
-	 *  a product's measurements each by its own. The average takes the brand's or product's. */
-	const previewColors = $derived.by((): ShownPreview['colors'] | null => {
-		const current = preview.shown;
-		const kind = deviceMode.deviceKind;
-		if (!current) return null;
-		const colorOf = (percentile: number | null | undefined) => (percentile == null ? PLAIN_PREVIEW : percentileColor(percentile));
-		const each = current.curves.curves.map((curve) =>
-			colorOf(curve.product ? sources.scores.ofProduct(curve.product) : curve.measurement !== null && kind ? sources.scores.ofCurve(curve.values, kind) : null),
-		);
-		return { each, average: colorOf(current.target.percentile()) };
-	});
-
 	const shown = $derived.by((): ShownPreview | null => {
 		const current = preview.shown;
-		if (!current || !previewColors) return null;
+		if (!current) return null;
 		return {
-			colors: previewColors,
 			name: current.target.name,
 			curves: current.curves,
 			solid: solid.current,

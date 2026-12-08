@@ -3,7 +3,6 @@
 // is on.
 
 import { untrack } from 'svelte';
-import { BRAND_PERCENTILES } from '../../lib/brandPercentiles';
 import { productName, type ProductDetail } from '../../lib/database.svelte';
 import type { AveragePreview } from '../../lib/averages';
 import { EAR_GROUPS, earsPreview } from '../../lib/ears';
@@ -18,8 +17,6 @@ export interface PreviewTarget {
 	key: string;
 	name: string;
 	load: () => Promise<AveragePreview>;
-	/** Its own sound percentile, null with none, or undefined while it's worked out. */
-	percentile: () => number | null | undefined;
 }
 
 export function productKey(product: number): string {
@@ -147,22 +144,17 @@ export class Preview {
 	}
 
 	private productTarget(product: ProductDetail): PreviewTarget {
-		return {
-			key: productKey(product.product),
-			name: productName(product),
-			load: () => this.sources.averages.productPreview(product),
-			percentile: () => this.sources.scores.ofProduct(product),
-		};
+		return { key: productKey(product.product), name: productName(product), load: () => this.sources.averages.productPreview(product) };
 	}
 
 	private brandTarget(brand: string, kind: DeviceKind): PreviewTarget {
-		return { key: brandKey(brand), name: brand, load: () => this.sources.averages.brandPreview(brand, kind), percentile: () => BRAND_PERCENTILES[kind][brand] ?? null };
+		return { key: brandKey(brand), name: brand, load: () => this.sources.averages.brandPreview(brand, kind) };
 	}
 
 	private earsTarget(): PreviewTarget {
 		const kind = deviceMode.deviceKind ?? 'over_ear';
 		const entries = this.sources.earEntries;
-		return { key: earsKey(kind), name: EAR_GROUPS[kind].name, load: () => earsPreview(entries), percentile: () => null };
+		return { key: earsKey(kind), name: EAR_GROUPS[kind].name, load: () => earsPreview(entries) };
 	}
 
 	/** Starts loading right away. While one loads, only the latest one hovered waits its turn,
