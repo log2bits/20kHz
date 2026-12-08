@@ -23,14 +23,25 @@
 
 	/** Under the button, or over it when there's no room below, its right edge lined up with
 	 *  the button's and kept inside the window. */
-	function toggled(event: ToggleEvent) {
-		open = event.newState === 'open';
-		if (!open || !button || !list) return;
+	function place() {
+		if (!button || !list) return;
 		const rect = button.getBoundingClientRect();
 		list.style.left = `${Math.max(EDGE, rect.right - list.offsetWidth)}px`;
 		const fitsBelow = rect.bottom + GAP + list.offsetHeight <= window.innerHeight - EDGE;
 		list.style.top = `${fitsBelow ? rect.bottom + GAP : rect.top - GAP - list.offsetHeight}px`;
-		list.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+	}
+
+	/** The toggle event comes a frame after the menu shows, so placing it there paints it once in
+	 *  the wrong spot. An animation frame runs before that first paint. */
+	function beforeToggled(event: ToggleEvent) {
+		if (event.newState === 'open') requestAnimationFrame(place);
+	}
+
+	function toggled(event: ToggleEvent) {
+		open = event.newState === 'open';
+		if (!open) return;
+		place();
+		list?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
 	}
 
 	function run(item: MenuItem) {
@@ -43,7 +54,7 @@
 	<Icon name="more" size={16} />
 </button>
 
-<div bind:this={list} id="{id}-menu" class="menu" popover="auto" role="menu" ontoggle={toggled}>
+<div bind:this={list} id="{id}-menu" class="menu" popover="auto" role="menu" onbeforetoggle={beforeToggled} ontoggle={toggled}>
 	{#each items as item (item.label)}
 		<button role="menuitem" title={item.title} disabled={item.disabled} onclick={() => run(item)}>{item.label}</button>
 	{/each}

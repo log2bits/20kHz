@@ -71,6 +71,12 @@
 		list.style.top = `${above ? rect.top - LIST_GAP - list.offsetHeight : rect.bottom + LIST_GAP}px`;
 	}
 
+	/** The toggle event comes a frame after the list shows, so placing it there paints it once
+	 *  at full height in the wrong spot. An animation frame runs before that first paint. */
+	function beforeToggled(event: ToggleEvent) {
+		if (event.newState === 'open') requestAnimationFrame(place);
+	}
+
 	function show() {
 		if (!open) list?.showPopover({ source: button ?? undefined });
 	}
@@ -207,6 +213,7 @@
 	aria-label={ariaLabel}
 	aria-activedescendant={active >= 0 ? optionId(active) : undefined}
 	{...{ [SELECT_LIST_ATTRIBUTE]: '' }}
+	onbeforetoggle={beforeToggled}
 	ontoggle={toggled}
 	onkeydown={listKey}
 >
