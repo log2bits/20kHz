@@ -6,7 +6,7 @@
 	// Faint bold lines behind the curves, saying what was done to them on the way from raw data
 	// to the graph. It's part of the plot, so a saved picture says it too.
 	const FONT_SIZE = 12;
-	const FAINT_OPACITY = 0.3;
+	const FAINT_OPACITY = 0.18;
 
 	let { lines, alignRight = false, width = $bindable(0) }: { lines: string[]; alignRight?: boolean; width?: number } = $props();
 

@@ -31,12 +31,14 @@ export function drawingNotes(library: Library, items: LibraryItem[], earKind: De
 
 	if (raw) notes.push('No DF taken off');
 	else {
-		const dfNames = new Set(items.map((item) => library.dfNameOf(item)).filter((name) => name !== null));
-		if (dfNames.size === 1) notes.push(`${[...dfNames][0]} DF taken off`);
-		if (dfNames.size > 1) notes.push(`${dfNames.size} different DFs taken off`);
-		const convertible = items.filter((item) => library.conversionOf(item) !== null);
-		const converted = convertible.filter((item) => library.isConverted(item));
-		if (converted.length > 0) notes.push(`Converted to read like a B&K 5128${whichOf(converted, convertible)}`);
+		const compensated = items.filter((item) => library.dfNameOf(item) !== null);
+		const readsLike5128 = (item: LibraryItem) => {
+			const kind = library.kindOf(item);
+			return library.isConverted(item) || (kind !== null && item.df === library.referenceDfOf(kind));
+		};
+		const converted = compensated.filter(readsLike5128);
+		if (converted.length > 0) notes.push(`Reads like DF compensated B&K 5128${whichOf(converted, compensated)}`);
+		else if (compensated.length > 0) notes.push('DF compensated');
 	}
 
 	const adjusted = items.filter((item) => hasAdjustments(item.adjust));
