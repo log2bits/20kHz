@@ -99,7 +99,7 @@
 		{/if}
 	</div>
 </main>
-<NodeInspector node={picked} {library} {sources} {studio} {setup} compensations={setup.compensations} nodeCount={graph.nodes.length} onstepremoved={stepRemoved} onopeneq={() => onworkspace('eq')} />
+<NodeInspector node={picked} {library} {sources} {studio} {setup} compensations={setup.compensations} nodeCount={graph.nodes.length} onstepremoved={stepRemoved} onopeneq={() => onworkspace('eq')} onopendb={() => onworkspace('curves')} />
 <input bind:this={fileInput} type="file" multiple hidden onchange={(event) => sources.addFiles(event.currentTarget.files ?? [])} />
 
 <style>

@@ -95,7 +95,7 @@
 					<LibraryDock {library} {sources} {preview} {workspaces} bind:query />
 					<CurvesView {library} {sources} {preview} compensations={setup.compensations} />
 				{:else if workspace === 'eq'}
-					<EqWorkspace {studio} {setup} {library} {sources} {workspaces} bind:shown={eqShown} />
+					<EqWorkspace {studio} {setup} {library} {sources} {workspaces} bind:shown={eqShown} onopendb={() => (workspace = 'curves')} />
 				{:else}
 					<NodesWorkspace {library} {sources} {studio} {setup} {workspaces} view={nodeView} onworkspace={(next) => (workspace = next)} />
 				{/if}

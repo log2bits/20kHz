@@ -27,6 +27,7 @@
 		nodeCount,
 		onstepremoved,
 		onopeneq,
+		onopendb,
 	}: {
 		node: ProjectNode | undefined;
 		library: Library;
@@ -37,6 +38,7 @@
 		nodeCount: number;
 		onstepremoved: (itemId: string, step: StepKind) => void;
 		onopeneq: () => void;
+		onopendb: () => void;
 	} = $props();
 
 	const SHOW_CHOICES: { value: Display; label: string }[] = (['solid', 'faint', 'hidden'] as Display[]).map((value) => ({ value, label: DISPLAY_LABELS[value] }));
@@ -92,7 +94,7 @@
 			</section>
 		{:else if node.kind === 'autoEq'}
 			<div class="eq">
-				<GoalSection {library} {sources} />
+				<GoalSection {library} {sources} {onopendb} />
 				<SoftwareSection {studio} {setup} />
 				<ResultSection {studio} />
 				<section><div class="actions"><button class="text-button" onclick={onopeneq}>Open in EQ</button></div></section>

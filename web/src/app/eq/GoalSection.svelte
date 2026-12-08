@@ -1,24 +1,23 @@
 <script lang="ts">
-	// What the EQ moves toward what. The curve comes from the ones on the graph. The target
+	// What the EQ makes sound like what. The curve comes from the ones on the graph. The target
 	// can be one of those or any target in the catalog, which goes on the graph when picked.
-	// With no target on the graph, it starts on the middle of the preference bounds.
+	// Until one is picked it shows a target on the graph, or else the middle of the
+	// preference bounds, and that's what picking a curve aims the EQ at.
 	import Select, { type Choice, type ChoiceGroup } from '../ui/Select.svelte';
-	import Field from '../ui/Field.svelte';
-	import CurveQuestions from './CurveQuestions.svelte';
+	import Icon from '../ui/Icon.svelte';
+	import ApproximateSwitch from './ApproximateSwitch.svelte';
 	import { entriesForKind } from '../library/results';
 	import { deviceMode, type DeviceMode } from '../../lib/deviceMode.svelte';
 	import { isLine, type Library, type LibraryItem } from '../../lib/library.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
 	import type { CatalogEntry } from '../../lib/catalog';
 
-	let { library, sources }: { library: Library; sources: Sources } = $props();
+	let { library, sources, onopendb }: { library: Library; sources: Sources; onopendb: () => void } = $props();
 
-	/** What to add first, in the words of the mode the graph is drawn for. */
-	const FIRST_STEP: Record<DeviceMode, string> = {
-		headphones: 'Add a headphone in the DB, then fit an EQ for it here.',
-		iem: 'Add an in-ear in the DB, then fit an EQ for it here.',
-		raw: 'Add a curve in the DB, then fit an EQ for it here.',
-	};
+	/** The curve menu's placeholder, and the button that takes its place when the graph is empty,
+	 *  in the words of the mode the graph is drawn for. */
+	const PICK: Record<DeviceMode, string> = { headphones: 'Pick a headphone', iem: 'Pick an in-ear', raw: 'Pick a curve' };
+	const ADD: Record<DeviceMode, string> = { headphones: 'Add a headphone from the DB', iem: 'Add an in-ear from the DB', raw: 'Add a curve from the DB' };
 	const NOTHING = '';
 	/** Catalog entries in the target menu carry this before their id. */
 	const CATALOG = 'catalog:';
@@ -27,17 +26,11 @@
 	const catalogTargets = $derived(entriesForKind(sources.searchEntries, deviceMode.deviceKind).filter((entry) => entry.kind === 'target' && !library.isAdded(entry.id)));
 	const targetIds = $derived(new Set(entriesForKind(sources.searchEntries, deviceMode.deviceKind).filter((entry) => entry.kind === 'target').map((entry) => entry.id)));
 	const isTarget = (item: LibraryItem) => item.catalogId !== null && targetIds.has(item.catalogId);
-	/** The curve picked on the graph or the first headphone, toward the first target. */
-	const guess = $derived.by(() => {
-		const picked = library.find(library.selectedId);
-		const measurement = isLine(picked) && !isTarget(picked) ? picked : (lines.find((item) => !isTarget(item)) ?? lines[0]);
-		if (!measurement) return null;
-		const others = lines.filter((item) => item.id !== measurement.id);
-		return { measurement, target: others.find(isTarget) ?? null };
-	});
-
 	/** The middle of the mode's preference bounds, the target when none is on the graph. */
 	const preferenceMiddle = $derived(entriesForKind(sources.searchEntries, deviceMode.deviceKind).find((entry) => entry.boundsMiddle));
+	const targetOnGraph = $derived(lines.find((item) => isTarget(item) && item.id !== library.eq.measurementId));
+	/** What the target menu shows before one is picked. */
+	const defaultTargetValue = $derived(targetOnGraph?.id ?? (preferenceMiddle ? CATALOG + preferenceMiddle.id : NOTHING));
 
 	const lineChoices = $derived(lines.map((item) => ({ value: item.id, label: item.name })));
 	const targetChoices = $derived<(Choice | ChoiceGroup)[]>([
@@ -49,10 +42,14 @@
 	const measurement = $derived(library.measurement);
 	const target = $derived(library.target);
 
-	/** Picking the curve the other side has swaps the two. */
-	function pickMeasurement(id: string) {
+	/** Picking the curve the other side has swaps the two. The first curve picked aims at the
+	 *  target the menu shows. */
+	async function pickMeasurement(id: string) {
 		const { measurementId, targetId } = library.eq;
 		library.setEq(id === targetId ? { measurementId: id, targetId: measurementId } : { measurementId: id || null });
+		if (library.eq.targetId) return;
+		if (targetOnGraph) library.setEq({ targetId: targetOnGraph.id });
+		else if (preferenceMiddle) await targetCatalogEntry(preferenceMiddle);
 	}
 
 	async function pickTarget(value: string) {
@@ -71,43 +68,38 @@
 		const added = library.items.find((item) => item.catalogId === entry.id);
 		if (added) library.setEq({ targetId: added.id });
 	}
-
-	async function start() {
-		if (!guess) return;
-		const targetId = guess.target?.id ?? library.eq.targetId;
-		library.setEq({ measurementId: guess.measurement.id, targetId });
-		if (!targetId && preferenceMiddle) await targetCatalogEntry(preferenceMiddle);
-	}
 </script>
 
 <section>
-	<h3>Goal</h3>
-	{#if !library.eq.measurementId && guess}
-		<button class="main-button start" onclick={start}>EQ {guess.measurement.name}</button>
-	{:else if lines.length === 0}
-		<p class="note">{FIRST_STEP[deviceMode.current]}</p>
+	<h3>Make</h3>
+	{#if lines.length === 0}
+		<button class="add" onclick={onopendb}><Icon name="plus" size={13} />{ADD[deviceMode.current]}</button>
+	{:else}
+		<Select ariaLabel="The curve to EQ" value={library.eq.measurementId ?? NOTHING} choices={[{ value: NOTHING, label: PICK[deviceMode.current], disabled: true }, ...lineChoices]} onchange={pickMeasurement} />
+		{#if measurement}<ApproximateSwitch {library} curve={measurement} />{/if}
 	{/if}
-	<Field label="EQ">
-		<Select ariaLabel="The curve to EQ" value={library.eq.measurementId ?? NOTHING} choices={[{ value: NOTHING, label: 'Pick a curve', disabled: true }, ...lineChoices]} onchange={pickMeasurement} />
-	</Field>
-	<Field label="To">
-		<Select ariaLabel="The target" value={library.eq.targetId ?? NOTHING} choices={targetChoices} onchange={pickTarget} />
-	</Field>
-	{#if measurement}<CurveQuestions {library} curve={measurement} role="measurement" />{/if}
-	{#if target}<CurveQuestions {library} curve={target} role="goal" />{/if}
+</section>
+<section>
+	<h3>Sound like</h3>
+	<Select ariaLabel="The target" value={library.eq.targetId ?? defaultTargetValue} choices={targetChoices} onchange={pickTarget} />
+	{#if target}<ApproximateSwitch {library} curve={target} />{/if}
 </section>
 
 <style>
-	.start {
-		align-self: flex-start;
-		max-width: 100%;
-		margin-bottom: 6px;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
+	/* Stands in for the curve menu while the graph is empty, the same size. */
+	.add {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		height: 26px;
+		padding: 0 8px;
+		border: 1px dashed var(--line-strong);
+		border-radius: var(--radius-control);
+		background: none;
+		color: var(--accent);
+		text-align: left;
 	}
-	.note {
-		margin: 0 0 6px;
-		color: var(--text-quiet);
+	.add:hover {
+		border-color: var(--accent);
 	}
 </style>

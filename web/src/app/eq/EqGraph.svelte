@@ -57,7 +57,7 @@
 	/>
 	<EqLegend rows={lines.rows} hasFittedView={lines.hasFittedView} bind:shown />
 	{#if !library.measurement}
-		<p class="empty">Pick a curve to EQ and a target on the left.</p>
+		<p class="empty">Pick what to make sound like what on the left.</p>
 	{/if}
 </div>
 

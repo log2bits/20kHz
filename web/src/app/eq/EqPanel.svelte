@@ -13,7 +13,7 @@
 	import type { Sources } from '../../lib/sources.svelte';
 	import type { Studio } from '../../lib/studio.svelte';
 
-	let { studio, setup, library, sources, workspaces }: { studio: Studio; setup: Setup; library: Library; sources: Sources; workspaces: Workspaces } = $props();
+	let { studio, setup, library, sources, workspaces, onopendb }: { studio: Studio; setup: Setup; library: Library; sources: Sources; workspaces: Workspaces; onopendb: () => void } = $props();
 
 	let showExport = $state(false);
 	let showImport = $state(false);
@@ -24,7 +24,7 @@
 
 <aside class="eq-panel" aria-label="EQ">
 	<ModeSwitch onswitch={(mode) => workspaces.switchTo(mode)} />
-	<GoalSection {library} {sources} />
+	<GoalSection {library} {sources} {onopendb} />
 	<SoftwareSection {studio} {setup} />
 	<ResultSection {studio} />
 	<section class="use">
