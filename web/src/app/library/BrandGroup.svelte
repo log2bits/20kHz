@@ -4,12 +4,14 @@
 	// previews all its products as one average, and + adds that.
 	import Icon from '../ui/Icon.svelte';
 	import ProductRow from './ProductRow.svelte';
+	import { MODE_WORDS } from './modeWords';
+	import { BRAND_PERCENTILES } from '../../lib/brandPercentiles';
 	import { plural } from '../../lib/numberText';
 	import type { MeasurementDb } from '../../lib/database.svelte';
 	import type { Library } from '../../lib/library.svelte';
 	import { brandEntryId, type Sources } from '../../lib/sources.svelte';
 	import type { DeviceKind } from '../../lib/types';
-	import type { BrandGroup } from './results';
+	import { MODE_OF_KIND, type BrandGroup } from './results';
 	import { brandKey, type Preview } from './preview.svelte';
 
 	let {
@@ -34,6 +36,12 @@
 		if (browsing && open) return preview.pinBrand(group.brand, deviceKind);
 	});
 	const previewing = $derived(preview.shown?.target.key === brandKey(group.brand));
+	const percentile = $derived(BRAND_PERCENTILES[deviceKind][group.brand]);
+	const percentileTitle = $derived(
+		percentile === undefined
+			? 'No sound percentile: none of its products could be ranked'
+			: `Its median product sounds better than ${percentile}% of ${MODE_WORDS[MODE_OF_KIND[deviceKind]].products}. Half its products rank above that, half below.`,
+	);
 </script>
 
 {#snippet addBrand()}
@@ -50,6 +58,7 @@
 			<span class="chevron"><Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} /></span>
 			<span class="brand" class:open>{group.brand}</span>
 		</button>
+		<span class="numbers percentile" title={percentileTitle}>{percentile ?? '-'}</span>
 		<span class="numbers count" title={plural(group.total, 'product')}>{group.total}</span>
 		{@render addBrand()}
 	</div>
@@ -81,10 +90,12 @@
 		font-size: var(--size-heading);
 		font-weight: 600;
 	}
+	/* Its numbers line up with ProductRow's. */
 	.brand-row {
-		display: flex;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) var(--number-column) var(--number-column) 16px;
 		align-items: center;
-		gap: 8px;
+		column-gap: 8px;
 		height: 34px;
 		margin: 0 6px;
 		padding: 0 16px 0 10px;
@@ -95,7 +106,6 @@
 		background: var(--surface-hover);
 	}
 	.toggle {
-		flex: 1;
 		min-width: 0;
 		display: flex;
 		align-items: center;
@@ -138,7 +148,11 @@
 	.heading.previewing {
 		background: var(--accent-soft);
 	}
+	.percentile {
+		text-align: right;
+	}
 	.count {
+		text-align: right;
 		color: var(--text-quiet);
 	}
 	.indented :global(.product) {

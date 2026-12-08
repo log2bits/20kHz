@@ -82,7 +82,7 @@ export interface OtherMatch {
 	count: number;
 }
 
-const MODE_OF_KIND: Record<DeviceKind, DeviceMode> = { over_ear: 'headphones', iem: 'iem' };
+export const MODE_OF_KIND: Record<DeviceKind, DeviceMode> = { over_ear: 'headphones', iem: 'iem' };
 
 /** The other kinds of product the query finds, most matches first. */
 export function otherMatches(database: MeasurementDb, text: string, current: DeviceKind | null): OtherMatch[] {
