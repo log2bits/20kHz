@@ -425,6 +425,56 @@ impl MeasurementDatabase {
 		Ok(to_json(&CurveGuess { guesses, kind }))
 	}
 
+	/// Each of `measurements` read off at each of `at`, one run of `at.len()` values after
+	/// another: its channels averaged in dB, then a monotone cubic through them in log frequency,
+	/// as the app resamples curves. Plain numbers rather than JSON, so a brand's hundreds of
+	/// curves come back fast. NaN for a measurement with no curve.
+	pub fn grid_curves(&mut self, measurements: &[u32], at: &[f64]) -> JsResult<Vec<f64>> {
+		self.check_measurements(measurements)?;
+		let blob = self.curves.as_mut().ok_or_else(|| JsError::new("the curve file isn't loaded yet"))?;
+		let log_frequencies: Vec<f64> = grid::frequencies().iter().map(|frequency| frequency.ln()).collect();
+		let log_at: Vec<f64> = at.iter().map(|frequency| frequency.ln()).collect();
+		let mut out = vec![f64::NAN; measurements.len() * at.len()];
+		// In the order their curves sit in the file, so each compressed block is unpacked once.
+		let mut order: Vec<usize> = (0..measurements.len()).collect();
+		order.sort_by_key(|&index| self.first_curves[measurements[index] as usize]);
+		for index in order {
+			let measurement = measurements[index] as usize;
+			let channels = self.catalog.measurements.channels[measurement];
+			let count = [catalog::LEFT, catalog::RIGHT, catalog::AVERAGE].iter().filter(|&&channel| channels & channel != 0).count();
+			if count == 0 {
+				continue;
+			}
+			let first = self.first_curves[measurement] as usize;
+			let mut sum = vec![0.0; log_frequencies.len()];
+			for curve in first..first + count {
+				for (total, value) in sum.iter_mut().zip(blob.curve(curve).map_err(fail)?) {
+					*total += f64::from(value);
+				}
+			}
+			let average: Vec<f64> = sum.into_iter().map(|total| total / count as f64).collect();
+			out[index * at.len()..(index + 1) * at.len()].copy_from_slice(&eq_core::grid::monotone_through(&log_frequencies, &average, &log_at));
+		}
+		Ok(out)
+	}
+
+	/// Each of `measurements` as two numbers: its Diffuse Field by index, or -1 with none, then
+	/// its kind, 0 for over-ear and 1 for in-ear.
+	pub fn measurement_facts(&self, measurements: &[u32]) -> JsResult<Vec<i32>> {
+		self.check_measurements(measurements)?;
+		let facts = &self.catalog.measurements;
+		Ok(measurements
+			.iter()
+			.flat_map(|&measurement| {
+				let measurement = measurement as usize;
+				let df = facts.df[measurement].map_or(-1, |df| df as i32);
+				let category = self.catalog.products[facts.product[measurement] as usize].category;
+				let kind = if device_kind_of(category) == DeviceKind::Iem { 1 } else { 0 };
+				[df, kind]
+			})
+			.collect())
+	}
+
 	/// `{left, right, average, df, compensation}`: each channel a `Curve` or null, and the
 	/// measurement's Diffuse Field by index with where it came from.
 	pub fn curves(&mut self, measurement: usize) -> JsResult<String> {
@@ -458,6 +508,13 @@ impl MeasurementDatabase {
 }
 
 impl MeasurementDatabase {
+	fn check_measurements(&self, measurements: &[u32]) -> JsResult<()> {
+		match measurements.iter().find(|&&measurement| measurement as usize >= self.catalog.measurement_count()) {
+			Some(measurement) => Err(JsError::new(&format!("no measurement {measurement}"))),
+			None => Ok(()),
+		}
+	}
+
 	fn target_curve(&mut self, index: u32, meta: CurveMeta) -> JsResult<Curve> {
 		let values = self.target_curves.curve(index as usize).map_err(fail)?;
 		Ok(Curve { frequencies: grid::frequencies(), values: values.into_iter().map(f64::from).collect(), meta, history: Vec::new() })

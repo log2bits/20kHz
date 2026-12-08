@@ -3,7 +3,26 @@
 // the first time someone adds a measurement.
 
 import { MeasurementDatabase } from '../wasm/eq_wasm.js';
+import { DISPLAY_GRID } from './curveMath';
 import type { Curve, DeviceKind } from './types';
+
+/** A measurement's kind by the number grid_curves' facts give it. */
+const KIND_CODES: DeviceKind[] = ['over_ear', 'iem'];
+
+/** `count` numbers of `from` from `start` as a plain array, which the curve math takes. A loop,
+ *  since Array.from on a typed array is several times slower. */
+function plainArray(from: Float64Array, start: number, count: number): number[] {
+	const out = new Array<number>(count);
+	for (let index = 0; index < count; index++) out[index] = from[start + index];
+	return out;
+}
+
+/** One measurement on a grid, its channels averaged, with the DF it comes off by and its kind. */
+export interface GridCurve {
+	values: number[];
+	df: string | null;
+	kind: DeviceKind;
+}
 
 const DATABASE_URL = `${import.meta.env.BASE_URL}db/`;
 const CATALOG_FILE = 'catalog.json.zst';
@@ -312,6 +331,20 @@ export class MeasurementDb {
 			skipMeasurement,
 		);
 		return JSON.parse(json);
+	}
+
+	/** Many measurements at once on `at`, as resample would read them, each with its channels
+	 *  averaged. One call into the database for all of them, with no JSON on the way. */
+	async gridCurves(measurements: number[], at: number[] = DISPLAY_GRID): Promise<GridCurve[]> {
+		const database = await this.withCurves();
+		const ids = Uint32Array.from(measurements);
+		const values = database.grid_curves(ids, Float64Array.from(at));
+		const facts = database.measurement_facts(ids);
+		return measurements.map((_, index) => ({
+			values: plainArray(values, index * at.length, at.length),
+			df: this.dfId(facts[2 * index] < 0 ? null : facts[2 * index]),
+			kind: KIND_CODES[facts[2 * index + 1]],
+		}));
 	}
 
 	/** One measurement's left and right curves and its DF, fetching the curve file the first time. */

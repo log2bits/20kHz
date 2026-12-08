@@ -4,7 +4,7 @@
 // labeled with it, so Raw can show it as that rig reads it.
 
 import { averageCurves } from './core';
-import { applySmoothing, averageOf, DISPLAY_GRID, levelOf, resample, shift, subtract } from './curveMath';
+import { applySmoothing, averageOf, DISPLAY_GRID, levelOf, shift, subtract } from './curveMath';
 import { productName, withDf, type MeasurementDb, type MeasurementInfo, type ProductDetail } from './database.svelte';
 import { DEFAULT_SMOOTHING, NO_COMPENSATION, type AverageOf, type Library, type NewItem } from './library.svelte';
 import type { LoadedCurve } from './loading';
@@ -16,7 +16,7 @@ interface Leveled {
 	info: MeasurementInfo;
 	values: number[];
 	df: string | null;
-	meta: CurveMeta;
+	kind: DeviceKind;
 }
 
 /** One of a preview's curves: a product's measurement or a brand's product, on the display
@@ -57,9 +57,8 @@ export class Averages {
 
 	/** The average of a product's measurements that have a DF, as an item to add. */
 	async productItem(product: ProductDetail, measurements: MeasurementInfo[]): Promise<NewItem> {
-		const name = productName(product);
-		const curves = await this.leveled(withDf(measurements), name);
-		return this.item(name, curves.map((curve) => [curve]), null);
+		const curves = await this.leveled(withDf(measurements));
+		return this.item(productName(product), curves.map((curve) => [curve]), null);
 	}
 
 	/** The average of a brand's products, each its measurements' average first. */
@@ -71,7 +70,7 @@ export class Averages {
 	/** A product as hovering draws it. Kept, so hovering back over one is instant. */
 	async productPreview(product: ProductDetail): Promise<AveragePreview> {
 		return this.kept(`product-${product.product}`, async () => {
-			const leveled = await this.leveled(withDf(product.measurement_list), productName(product));
+			const leveled = await this.leveled(withDf(product.measurement_list));
 			const curves = leveled.map(({ info, values }) => ({ values: smoothed(values), label: info.measurer || info.site, measurement: info.measurement, product: null }));
 			return { curves, average: averageOf(curves.map(({ values }) => values)), of: plural(curves.length, 'measurement') };
 		});
@@ -98,52 +97,54 @@ export class Averages {
 		return made;
 	}
 
-	/** Each of a brand's products with a DF on at least one measurement, as its leveled curves. */
+	/** Each of a brand's products with a DF on at least one measurement, as its leveled curves.
+	 *  All of them are read in one go. */
 	private async brandGroups(brand: string, kind: DeviceKind): Promise<{ product: ProductDetail; curves: Leveled[] }[]> {
 		const products = this.database.brandProducts(brand, kind).flatMap((summary) => this.database.product(summary.product) ?? []);
-		const groups = await Promise.all(products.map(async (product) => ({ product, curves: await this.leveled(withDf(product.measurement_list), productName(product)) })));
+		const measurements = products.map((product) => withDf(product.measurement_list));
+		const leveled = await this.leveled(measurements.flat());
+		let start = 0;
+		const groups = products.map((product, index) => ({ product, curves: leveled.slice(start, (start += measurements[index].length)) }));
 		return groups.filter(({ curves }) => curves.length > 0);
 	}
 
 	/** Measurements averaged with their DFs off, each converted to the 5128 where it can be, on
 	 *  the display grid. Null when none of them has a DF. Converting always, whatever the
 	 *  setting, keeps a product's score from changing with it. */
-	async compensatedAverage(measurements: MeasurementInfo[], name: string): Promise<number[] | null> {
-		const curves = await this.leveled(withDf(measurements), name, true);
+	async compensatedAverage(measurements: MeasurementInfo[]): Promise<number[] | null> {
+		const curves = await this.leveled(withDf(measurements), true);
 		return curves.length ? averageOf(curves.map((curve) => curve.values)) : null;
 	}
 
-	private async leveled(measurements: MeasurementInfo[], name: string, convert = this.library.convertToReference): Promise<Leveled[]> {
-		return Promise.all(
-			measurements.map(async (info) => {
-				const { curve, df } = await this.measurementCurve(info, name);
-				return { info, df, meta: curve.meta, values: this.withoutDf(curve, df, convert) };
-			}),
-		);
+	private async leveled(measurements: MeasurementInfo[], convert = this.library.convertToReference): Promise<Leveled[]> {
+		if (measurements.length === 0) return [];
+		const curves = await this.database.gridCurves(measurements.map((info) => info.measurement));
+		return curves.map(({ values, df, kind }, index) => ({ info: measurements[index], df, kind, values: this.withoutDf(values, df, kind, convert) }));
 	}
 
 	/** A curve on the display grid with its DF off, leveled to its median. */
-	private withoutDf(curve: Curve, df: string | null, convert: boolean): number[] {
-		const field = df ? this.library.compensationCurve(df, curve.meta.kind, convert) : null;
-		const values = resample(curve.frequencies, curve.values);
-		const compensated = field ? subtract(values, resample(field.frequencies, field.values)) : values;
+	private withoutDf(values: number[], df: string | null, kind: DeviceKind, convert: boolean): number[] {
+		const field = df ? this.library.compensationOnGrid(df, kind, convert) : null;
+		const compensated = field ? subtract(values, field) : values;
 		return shift(compensated, -levelOf(compensated));
 	}
 
 	/** One line from groups of curves: each group averaged, then the groups. For a product each
 	 *  group is one measurement. */
-	private item(name: string, groups: Leveled[][], products: number | null): NewItem {
+	private async item(name: string, groups: Leveled[][], products: number | null): Promise<NewItem> {
 		const curves = groups.flat();
 		if (curves.length === 0) throw new Error('none of its measurements has a DF');
+		// Its rig, kind and coupling come from its first measurement, read in full.
+		const { curve: first } = await this.measurementCurve(curves[0].info, name);
 		const groupAverages = groups.map((group) => averageOf(group.map((curve) => curve.values)));
 		const convert = this.library.convertToReference;
-		const convertedDfs = curves.flatMap(({ df, meta }) => (convert && df && this.library.conversionAfter(df, meta.kind) ? [df] : []));
+		const convertedDfs = curves.flatMap(({ df, kind }) => (convert && df && this.library.conversionAfter(df, kind) ? [df] : []));
 		const average: AverageOf = {
 			measurements: curves.length,
 			products,
 			converted: [...new Set(convertedDfs)].map((df) => ({ df, count: convertedDfs.filter((each) => each === df).length })),
 		};
-		const meta: CurveMeta = { ...curves[0].meta, name, rig: 'other', domain: 'compensated', channel: 'average', source: '', measurer: '', date: '' };
+		const meta: CurveMeta = { ...first.meta, name, rig: 'other', domain: 'compensated', channel: 'average', source: '', measurer: '', date: '' };
 		const what = products === null ? plural(curves.length, 'measurement') : plural(products, 'product');
 		const convertedNote = convertedDfs.length ? `, ${convertedDfs.length} of them converted to the B&K 5128` : '';
 		const note = `The average of ${what}, each measurement with its own DF off${convertedNote}`;

@@ -206,18 +206,22 @@ export class Library {
 		return this.compensationCurve(item.df, kind, this.convertToReference && item.convert);
 	}
 
-	/** The item's DF on the display grid. A converted DF is a new curve each time, so these are
-	 *  kept by what they're made from, until the DF list or the conversions change. */
+	/** The item's DF on the display grid. */
 	private dfOnGrid(item: LibraryItem, raw = this.raw): number[] | null {
 		const kind = this.kindOf(item);
 		if (!kind || raw) return null;
 		if (item.df === CUSTOM_COMPENSATION) return item.customDf ? onDisplayGrid(item.customDf.curve) : null;
-		const convert = this.convertToReference && item.convert;
+		return this.compensationOnGrid(item.df, kind, this.convertToReference && item.convert);
+	}
+
+	/** compensationCurve on the display grid. Kept until the DF list or the conversions change,
+	 *  since a converted DF is a new curve each time and averages take hundreds of these. */
+	compensationOnGrid(df: string, kind: DeviceKind, convert: boolean): number[] | null {
 		const { compensations, conversions } = this.setup;
 		if (this.dfCache.compensations !== compensations || this.dfCache.conversions !== conversions) this.dfCache = { compensations, conversions, values: new Map() };
-		const key = `${item.df} ${kind} ${convert}`;
+		const key = `${df} ${kind} ${convert}`;
 		if (!this.dfCache.values.has(key)) {
-			const curve = this.compensationCurve(item.df, kind, convert);
+			const curve = this.compensationCurve(df, kind, convert);
 			this.dfCache.values.set(key, curve ? resample(curve.frequencies, curve.values) : null);
 		}
 		return this.dfCache.values.get(key)!;

@@ -8,7 +8,7 @@ import { DISPLAY_GRID, resample } from './curveMath';
 import { averagedOverShifts } from './earShifts';
 import { EAR_SHIFT_SD_STEPS, EDGE_FIT_STEPS } from './earShiftTable';
 import { distanceFromMiddle, soundPercentile } from './soundPercentile';
-import { productName, type MeasurementDb, type ProductCategory, type ProductDetail, type ProductSummary } from './database.svelte';
+import { type MeasurementDb, type ProductCategory, type ProductDetail, type ProductSummary } from './database.svelte';
 import type { Averages } from './averages';
 import type { DeviceKind } from './types';
 
@@ -73,7 +73,7 @@ export class Scores {
 		if (this.pending.has(product.product)) return;
 		this.pending.add(product.product);
 		try {
-			const average = await this.averages.compensatedAverage(product.measurement_list, productName(product));
+			const average = await this.averages.compensatedAverage(product.measurement_list);
 			this.distances.set(product.product, average ? this.distanceOf(average, KIND_OF_CATEGORY[product.category]) : null);
 		} catch {
 			this.distances.set(product.product, null);

@@ -58,7 +58,7 @@ const scored = await page.evaluate(async () => {
 			const averages = [];
 			for (const summary of database.brandProducts(brand, kind)) {
 				const product = database.product(summary.product);
-				const average = product && (await sources.averages.compensatedAverage(product.measurement_list, productName(product)).catch(() => null));
+				const average = product && (await sources.averages.compensatedAverage(product.measurement_list).catch(() => null));
 				const distance = average ? sources.scores.distanceOf(average, kind) : null;
 				if (distance === null) continue;
 				products.push({ brand, distance });
