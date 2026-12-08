@@ -2,6 +2,7 @@
 	"name": "miniDSP IL-DSP",
 	"sample_rate": 48000,
 	"preamp": false,
+	"volume": "unchanged",
 	"type_choices": [
 		"peak",
 		"low_shelf",
