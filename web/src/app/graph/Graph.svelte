@@ -444,8 +444,11 @@
 		}),
 	);
 
-	/** Clear of the level numbers on the left and the frequency numbers along the bottom. */
-	const KEY_INSETS = { left: 56, right: 14, top: 12, bottom: 26 };
+	/** In line with the level numbers on the left, which give way to the key, and clear of the
+	 *  frequency numbers along the bottom. */
+	const KEY_INSETS = { left: AXIS_INSET, right: 14, top: 12, bottom: 26 };
+	/** A level number's text reaches about this far above where it's drawn. */
+	const LEVEL_LABEL_HEIGHT = 12;
 	/** A handle under the key is hard to grab, so the key stays well clear of them. */
 	const KEY_HANDLE_WEIGHT = 40;
 	const KEY_FILTER_PEAK_WEIGHT = 5;
@@ -474,6 +477,7 @@
 
 	/** How tall the controls on the top right corner are, which that corner's key or note goes under. */
 	let controlsHeight = $state(0);
+	let controlsWidth = $state(0);
 
 	function cornerBoxes(size: { width: number; height: number }): Record<Corner, Box> {
 		const plot = { width: plotWidth, height: plotHeight };
@@ -541,6 +545,14 @@
 	const keyShownRows = $derived(keyFromBottom ? [...passingKeyRows, ...settledKeyRows] : [...settledKeyRows, ...passingKeyRows]);
 	const keyLeft = $derived(keyBoxes[keyCorner].left);
 	const keyTop = $derived(keyBoxes[keyCorner].top - (keyFromBottom ? passingKeyRows.length * KEY_ROW_HEIGHT : 0));
+
+	/** Level numbers, less any the key or note covers on the left. */
+	const uncoveredLevelLabels = $derived.by(() => {
+		const covering: { top: number; bottom: number }[] = [];
+		if (keyRows.length > 0 && keyCorner.endsWith('left')) covering.push({ top: keyTop, bottom: keyTop + keyShownRows.length * KEY_ROW_HEIGHT });
+		if (notes.length > 0 && noteCorner.endsWith('left')) covering.push({ top: noteBoxes[noteCorner].top, bottom: noteBoxes[noteCorner].top + noteBoxes[noteCorner].height });
+		return levelLabels.filter(({ y: labelBottom }) => !covering.some((box) => labelBottom > box.top && labelBottom - LEVEL_LABEL_HEIGHT < box.bottom));
+	});
 
 	function pointerPosition(event: PointerEvent | WheelEvent, element: Element): [number, number] {
 		const box = element.getBoundingClientRect();
@@ -674,7 +686,7 @@
 				<line x1={x(frequency)} x2={x(frequency)} y1="0" y2={plotHeight} style:stroke={labeled ? 'var(--grid-major)' : 'var(--grid)'} />
 			{/each}
 			<g class="axis-labels" font-size="11" pointer-events="none" style:font-family="var(--font-mono)">
-				{#each levelLabels as label (label.tick)}
+				{#each uncoveredLevelLabels as label (label.tick)}
 					<text x={AXIS_INSET} y={label.y - 3} style:fill="var(--muted)">{label.text}</text>
 				{/each}
 				{#each frequencyLabels as label (label.text)}
@@ -784,8 +796,10 @@
 			{#if hoverIndex !== null && !dragMoved && frequencies.length > 0}
 				{@const hx = x(frequencies[hoverIndex])}
 				{@const flip = hx > plotWidth - hoverBoxWidth - 8}
+				{@const boxLeft = flip ? hx - 8 - hoverBoxWidth : hx + 8}
+				{@const underControls = boxLeft + hoverBoxWidth > plotWidth - controlsWidth}
 				<line x1={hx} x2={hx} y1="0" y2={plotHeight} style:stroke="var(--muted)" stroke-width="1" pointer-events="none" />
-				<g transform="translate({flip ? hx - 8 - hoverBoxWidth : hx + 8},4)" pointer-events="none">
+				<g transform="translate({boxLeft},{underControls ? controlsHeight + 4 : 4})" pointer-events="none">
 					<rect width={hoverBoxWidth} height={18 + 15 * (hoverRows.length + labeledBands.length)} rx="4" style:fill="var(--panel)" style:stroke="var(--border)" />
 					<g bind:this={hoverText}>
 						<text x={HOVER_BOX_PADDING} y="14" style:fill="var(--text)" font-size="10.5" font-weight="700">
@@ -822,7 +836,7 @@
 		</div>
 	{/if}
 	{#if corner}
-		<div class="controls" style:top="{plotTop}px" bind:offsetHeight={controlsHeight}>{@render corner()}</div>
+		<div class="controls" style:top="{plotTop}px" bind:offsetHeight={controlsHeight} bind:offsetWidth={controlsWidth}>{@render corner()}</div>
 	{/if}
 	</div>
 	</div>
