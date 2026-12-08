@@ -1,4 +1,4 @@
-// A sound percentile's color, from red at 0 through peach and yellow to green at 99. It mixes
+// A sound percentile's color, from red at 0 through mauve and lavender to sapphire at 99. It mixes
 // the theme's two nearest --percentile stops in OKLab, so the steps between them stay even.
 
 /** How many --percentile-N stops theme.css defines. */
