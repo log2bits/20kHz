@@ -5,9 +5,13 @@ import { parse, references } from '../../lib/expression';
 import { NO_COMPENSATION, type Library, type LibraryItem } from '../../lib/library.svelte';
 import { hasAdjustments } from '../../lib/targetAdjust';
 import { smoothingLabel } from '../curveChoices';
+import type { AudioNodeKind } from '../../lib/audioRouting';
 
 export type StepKind = 'df' | 'adjust' | 'smooth' | 'level';
-export type NodeKind = 'measurement' | 'target' | 'bounds' | 'expression' | StepKind | 'graph' | 'autoEq' | 'export' | 'systemOutput';
+export type NodeKind = 'measurement' | 'target' | 'bounds' | 'expression' | StepKind | 'graph' | 'autoEq' | 'export' | AudioNodeKind | 'libraryGroup';
+
+/** The groups a node can open: an EQ's curve work, or the Library's curves. */
+export type GroupLevel = 'eq' | 'library';
 
 export interface InputPort {
 	label: string;
@@ -31,6 +35,8 @@ export interface ProjectNode {
 	desktopOnly: boolean;
 	color?: string;
 	problem?: string;
+	/** A group node opens to show what's inside it. */
+	opens?: GroupLevel;
 }
 
 export interface Wire {
@@ -53,8 +59,6 @@ export interface GraphContext {
 	isTarget: (item: LibraryItem) => boolean;
 	/** Adjust steps added from the palette, kept while they're still all zero. */
 	addedAdjusts: ReadonlySet<string>;
-	/** Show the auto EQ even before it has anything to EQ. */
-	showEq: boolean;
 	eq: { filters: number | null; errorAfter: number | null; software: string | null };
 }
 
@@ -62,7 +66,6 @@ export const STEP_ORDER: StepKind[] = ['df', 'adjust', 'smooth', 'level'];
 const GRAPH_NODE_ID = 'graph';
 export const AUTO_EQ_NODE_ID = 'auto-eq';
 export const EXPORT_NODE_ID = 'export';
-const SYSTEM_OUTPUT_NODE_ID = 'system-output';
 const LEVEL_METHOD = 'median level';
 
 export function nodeId(itemId: string, kind: NodeKind): string {
@@ -109,9 +112,12 @@ function readsTags(item: LibraryItem, tags: number[]): number[] {
 	}
 }
 
-export function projectGraph(context: GraphContext): ProjectGraph {
+/** The curve work inside a group. The Library's has every curve's chain into the graph. An
+ *  EQ's has the chains of the curve it EQs and its target, into Auto EQ and the export. */
+export function projectGraph(context: GraphContext, level: GroupLevel): ProjectGraph {
 	const { library } = context;
-	const items = library.items;
+	const { measurementId, targetId } = library.eq;
+	const items = level === 'library' ? library.items : library.items.filter((item) => item.id === measurementId || item.id === targetId);
 	const tags = items.map((item) => item.tag);
 	const byTag = new Map(items.map((item) => [item.tag, item]));
 	const nodes: ProjectNode[] = [];
@@ -174,14 +180,16 @@ export function projectGraph(context: GraphContext): ProjectGraph {
 	const chainRows = rowOf.size;
 
 	const graphColumn = Math.max(0, ...[...chainEnd.values()].map((end) => end.column + 1));
+	if (level === 'eq') return withAutoEq(context, nodes, wires, chainEnd, graphColumn, Math.max(chainRows, 1));
 	const graphInputs = items.map((item) => ({ label: library.shownAs(item) === 'hidden' ? `${item.name} (hidden)` : item.name, color: library.colorOf(item) }));
 	nodes.push({ id: GRAPH_NODE_ID, kind: 'graph', itemId: null, name: `${items.filter((item) => library.shownAs(item) !== 'hidden').length} curves shown`, detail: '', column: graphColumn, row: 0, inputs: graphInputs, hasOutput: false, desktopOnly: false });
 	items.forEach((item, port) => wires.push({ from: chainEnd.get(item.id)!.id, to: GRAPH_NODE_ID, port, desktopOnly: false }));
 
-	const rows = Math.max(chainRows, 1);
-	const { measurementId, targetId } = library.eq;
-	if (!context.showEq && !measurementId && !targetId) return { nodes, wires, rows };
+	return { nodes, wires, rows: Math.max(chainRows, 1) };
+}
 
+function withAutoEq(context: GraphContext, nodes: ProjectNode[], wires: Wire[], chainEnd: Map<string, { id: string; column: number }>, column: number, rows: number): ProjectGraph {
+	const { measurementId, targetId } = context.library.eq;
 	const { filters, errorAfter, software } = context.eq;
 	nodes.push({
 		id: AUTO_EQ_NODE_ID,
@@ -189,8 +197,8 @@ export function projectGraph(context: GraphContext): ProjectGraph {
 		itemId: null,
 		name: filters === null ? 'Not solved yet' : `${filters} filters`,
 		detail: errorAfter === null ? 'needs a curve and a target' : `${errorAfter.toFixed(2)} dB off target`,
-		column: graphColumn,
-		row: rows,
+		column,
+		row: 0,
 		inputs: [{ label: 'EQ this' }, { label: 'Toward' }],
 		hasOutput: true,
 		desktopOnly: false,
@@ -199,9 +207,7 @@ export function projectGraph(context: GraphContext): ProjectGraph {
 		const end = id ? chainEnd.get(id) : undefined;
 		if (end) wires.push({ from: end.id, to: AUTO_EQ_NODE_ID, port, desktopOnly: false });
 	});
-	nodes.push({ id: EXPORT_NODE_ID, kind: 'export', itemId: null, name: software ?? 'Pick EQ software', detail: 'preset file', column: graphColumn + 1, row: rows, inputs: [], hasOutput: false, desktopOnly: false });
-	nodes.push({ id: SYSTEM_OUTPUT_NODE_ID, kind: 'systemOutput', itemId: null, name: 'Desktop app, later', detail: 'plays with the EQ on', column: graphColumn + 1, row: rows + 1, inputs: [], hasOutput: false, desktopOnly: true });
+	nodes.push({ id: EXPORT_NODE_ID, kind: 'export', itemId: null, name: software ?? 'Pick EQ software', detail: 'preset file', column: column + 1, row: 0, inputs: [], hasOutput: false, desktopOnly: false });
 	wires.push({ from: AUTO_EQ_NODE_ID, to: EXPORT_NODE_ID, port: 0, desktopOnly: false });
-	wires.push({ from: AUTO_EQ_NODE_ID, to: SYSTEM_OUTPUT_NODE_ID, port: 0, desktopOnly: true });
 	return { nodes, wires, rows };
 }

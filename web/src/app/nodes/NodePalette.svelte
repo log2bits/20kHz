@@ -11,8 +11,8 @@
 <aside class="palette" aria-label="Add node">
 	<ModeSwitch {onswitch} />
 	<h2 class="section-title">Add node</h2>
-	{#each groups as group (group.group)}
-		<h3 class="overline" style:color={NODE_GROUP_COLORS[group.group]}>{group.label}</h3>
+	{#each groups as group (group.label)}
+		<h3 class="overline" style:color={group.group === 'template' ? 'var(--text-quiet)' : NODE_GROUP_COLORS[group.group]}>{group.label}</h3>
 		{#each group.entries as entry (entry.label)}
 			<button class="entry" disabled={entry.disabled} title={entry.title} onclick={entry.run}>{entry.label}</button>
 		{/each}

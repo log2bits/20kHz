@@ -3,14 +3,15 @@
 	// picks it, and dragging moves it.
 	import { NODE_GROUP_COLORS, NODE_KINDS } from './nodeKinds';
 	import { inputY, NODE_WIDTH, outputY, type Placed } from './nodeLayout';
+	import Icon from '../ui/Icon.svelte';
 
-	let { placed, picked, lit, onpress }: { placed: Placed; picked: boolean; lit: boolean; onpress: (event: PointerEvent) => void } = $props();
+	let { placed, picked, lit, onpress, onopen }: { placed: Placed; picked: boolean; lit: boolean; onpress: (event: PointerEvent) => void; onopen: () => void } = $props();
 
 	const node = $derived(placed.node);
 	const kind = $derived(NODE_KINDS[node.kind]);
 	const named = $derived(node.inputs.length > 1 || node.kind === 'graph');
 	/** A source starts a chain, so it takes nothing in. An expression takes what it reads. */
-	const SOURCE_KINDS = new Set(['measurement', 'target', 'bounds']);
+	const SOURCE_KINDS = new Set(['measurement', 'target', 'bounds', 'player', 'virtualDevice', 'app', 'mic', 'libraryGroup']);
 	const inputPorts = $derived(SOURCE_KINDS.has(node.kind) ? 0 : node.kind === 'expression' ? node.inputs.length : Math.max(1, node.inputs.length));
 </script>
 
@@ -29,8 +30,10 @@
 	aria-pressed={picked}
 	aria-label="{kind.label}: {node.name}"
 	onpointerdown={onpress}
+	ondblclick={() => node.opens && onopen()}
+	onkeydown={(event) => event.key === 'Enter' && node.opens && onopen()}
 >
-	<div class="kind">{kind.label}</div>
+	<div class="kind">{kind.label}{#if node.opens}<span class="opens" title="A group. Double-click to open it.">Open<Icon name="chevronRight" size={11} /></span>{/if}</div>
 	<div class="name" class:mono={node.kind === 'expression' || node.kind === 'smooth'} title={node.name}>
 		{#if node.color}<span class="swatch" style:background={node.color}></span>{/if}{node.name}
 	</div>
@@ -148,5 +151,14 @@
 	}
 	.picked .port {
 		border-color: var(--accent);
+	}
+	.opens {
+		float: right;
+		display: inline-flex;
+		align-items: center;
+		gap: 2px;
+		color: var(--text-quiet);
+		text-transform: none;
+		letter-spacing: 0;
 	}
 </style>

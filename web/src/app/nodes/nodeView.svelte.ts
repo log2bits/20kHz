@@ -1,6 +1,7 @@
 // How the Nodes canvas looks right now, kept while another workspace is open: where nodes were
 // moved, the pan and zoom, and what's picked. None of it changes the project.
 import type { Point } from './nodeLayout';
+import type { GroupLevel } from './projectGraph';
 
 const START_ZOOM = 1;
 /** Fitting never zooms out past this, where the text still reads. Wider projects pan. */
@@ -13,10 +14,16 @@ export class NodeView {
 	pan = $state<Point>({ x: 0, y: 0 });
 	/** Adjust steps added from the palette, shown while they're still all zero. */
 	addedAdjusts = $state.raw(new Set<string>());
-	/** The Auto EQ node was added before there was anything to EQ. */
-	showEq = $state(false);
+	/** Which group is open: the audio graph at the top, or one opened from it. */
+	level = $state<'audio' | GroupLevel>('audio');
 	/** The canvas zooms to fit everything the next time it's drawn, like when it first opens. */
 	fitWanted = $state(true);
+
+	open(level: 'audio' | GroupLevel): void {
+		this.level = level;
+		this.pickedId = null;
+		this.fitWanted = true;
+	}
 
 	tidy(): void {
 		this.moved = new Map();

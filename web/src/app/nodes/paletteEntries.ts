@@ -5,7 +5,7 @@ import { isLine, type Library, type LibraryItem } from '../../lib/library.svelte
 import type { Sources } from '../../lib/sources.svelte';
 import type { NamedCurve } from '../../lib/types';
 import { addAverage, addDifference, addExpression, addStep, averageable, likeliestDf } from './nodeActions';
-import { AUTO_EQ_NODE_ID, EXPORT_NODE_ID, nodeId, type NodeKind, type StepKind } from './projectGraph';
+import { AUTO_EQ_NODE_ID, nodeId, type NodeKind, type StepKind } from './projectGraph';
 import type { NodeGroup } from './nodeKinds';
 
 export interface PaletteEntry {
@@ -16,7 +16,7 @@ export interface PaletteEntry {
 }
 
 export interface PaletteGroup {
-	group: NodeGroup;
+	group: NodeGroup | 'template';
 	label: string;
 	entries: PaletteEntry[];
 }
@@ -31,11 +31,11 @@ export interface PaletteContext {
 	openCurves: () => void;
 	pickFile: () => void;
 	addAdjust: (itemId: string) => void;
-	showEq: () => void;
+	/** Opens the EQ group, where Auto EQ and the export live. */
+	openEq: () => void;
 }
 
 const PICK_A_CURVE = 'Pick a node in a curve first';
-const DESKTOP_ONLY = 'Needs the desktop app, which comes later';
 
 export function paletteGroups(context: PaletteContext): PaletteGroup[] {
 	const { library, item } = context;
@@ -103,29 +103,18 @@ export function paletteGroups(context: PaletteContext): PaletteGroup[] {
 		},
 		{
 			group: 'out',
-			label: 'EQ and out',
+			label: 'EQ',
 			entries: [
 				{
 					label: 'Auto EQ',
-					title: item ? `EQs ${item.name}` : 'Fits filters so one curve lands on another',
+					title: item ? `EQs ${item.name}, in the EQ group` : 'Fits filters so one curve lands on another, in the EQ group',
 					disabled: false,
 					run: () => {
-						context.showEq();
 						if (item && item.kind !== 'bounds' && !library.eq.measurementId) library.setEq({ measurementId: item.id });
+						context.openEq();
 						context.pick(AUTO_EQ_NODE_ID);
 					},
 				},
-				{
-					label: 'Export',
-					title: 'The EQ as a preset file',
-					disabled: false,
-					run: () => {
-						context.showEq();
-						context.pick(EXPORT_NODE_ID);
-					},
-				},
-				{ label: 'System output (desktop)', title: DESKTOP_ONLY, disabled: true, run: () => {} },
-				{ label: 'HRTF (desktop)', title: DESKTOP_ONLY, disabled: true, run: () => {} },
 			],
 		},
 	];

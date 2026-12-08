@@ -19,6 +19,7 @@
 	import { Player, type PlayingEq } from '../lib/audio/player.svelte';
 	import BlindCompare from './eq/BlindCompare.svelte';
 	import { Presets } from '../lib/presets.svelte';
+	import { AudioGraph } from '../lib/audioGraph.svelte';
 	import PlayerBar, { type PlayingPreset } from './shell/PlayerBar.svelte';
 	import PresetKeys from './shell/PresetKeys.svelte';
 	import { PresetEditor } from '../lib/presetEditor.svelte';
@@ -41,6 +42,7 @@
 	const nodeView = new NodeView();
 	const player = new Player();
 	const presets = new Presets();
+	const audioGraph = new AudioGraph();
 	const editor = new PresetEditor(presets, studio, setup, library);
 	const goals = new GoalChoices(library, sources);
 	let blindComparing = $state(false);
@@ -75,13 +77,28 @@
 
 	const status = $derived(loadFailed || library.error);
 
-	$effect(() => {
+	/** The EQ picked on the EQ screen as it plays, or what blind compare plays while it's open. */
+	const pickedEq = $derived.by((): PlayingEq | null => {
+		if (blindComparing && blindEq) return blindEq;
 		const heard = studio.heard;
-		if (blindComparing && blindEq) {
-			player.setEq(blindEq);
-			return;
-		}
-		player.setEq(player.eqOn && heard ? { key: presets.selectedId ?? 'studio', filters: $state.snapshot(heard.filters), preamp: heard.preamp } : null);
+		return heard && { key: presets.selectedId ?? 'studio', filters: $state.snapshot(heard.filters), preamp: heard.preamp };
+	});
+
+	// The player goes the way the node graph sends it: through each EQ node in turn, which
+	// stack as one longer chain of filters, and each gain node.
+	$effect(() => {
+		const path = audioGraph.playerPath;
+		player.setRoute(path.reachesOutput ? path.gainDb : null);
+		const parts = path.eqs.flatMap((presetId): PlayingEq[] => {
+			if (presetId === null) return pickedEq ? [pickedEq] : [];
+			const preset = presets.find(presetId);
+			return preset ? [{ key: preset.id, filters: $state.snapshot(preset.filters), preamp: preset.preamp }] : [];
+		});
+		player.setEq(
+			player.eqOn && parts.length > 0
+				? { key: parts.map((part) => part.key).join('+'), filters: parts.flatMap((part) => part.filters), preamp: parts.reduce((sum, part) => sum + part.preamp, 0) }
+				: null,
+		);
 	});
 	const playingPreset = $derived.by((): PlayingPreset | null => {
 		// Naming what plays would give the blind compare away.
@@ -132,7 +149,7 @@
 				{:else if workspace === 'eq'}
 					<EqWorkspace {studio} {setup} {library} {sources} {workspaces} {player} {editor} {goals} bind:shown={eqShown} onopendb={() => (workspace = 'curves')} onblind={() => (blindComparing = true)} />
 				{:else}
-					<NodesWorkspace {library} {sources} {studio} {setup} {goals} {workspaces} view={nodeView} onworkspace={(next) => (workspace = next)} />
+					<NodesWorkspace {library} {sources} {studio} {setup} {goals} {audioGraph} {presets} {player} {workspaces} view={nodeView} onworkspace={(next) => (workspace = next)} />
 				{/if}
 			</div>
 		{/key}

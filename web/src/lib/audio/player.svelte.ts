@@ -81,6 +81,9 @@ export class Player {
 	readonly canPickOutput = typeof AudioContext !== 'undefined' && 'setSinkId' in AudioContext.prototype;
 	error = $state('');
 
+	/** Gain nodes on the player's way out, added to the volume, or null when it isn't wired to
+	 *  an output and stays silent. */
+	private routeGainDb: number | null = 0;
 	private engine: Promise<Engine> | null = null;
 	private ready: Engine | null = null;
 	private eq: PlayingEq | null = null;
@@ -155,7 +158,22 @@ export class Player {
 
 	setVolume(decibels: number): void {
 		this.volumeDb = decibels;
-		if (this.ready) this.ready.master.gain.setTargetAtTime(decibelsToGain(decibels), this.ready.context.currentTime, SMOOTHING_SECONDS);
+		this.applyMaster();
+	}
+
+	/** Follows the node graph: extra gain on the way out, or null for no way out at all. */
+	setRoute(gainDb: number | null): void {
+		if (gainDb === this.routeGainDb) return;
+		this.routeGainDb = gainDb;
+		this.applyMaster();
+	}
+
+	private masterGain(): number {
+		return this.routeGainDb === null ? 0 : decibelsToGain(this.volumeDb + this.routeGainDb);
+	}
+
+	private applyMaster(): void {
+		if (this.ready) this.ready.master.gain.setTargetAtTime(this.masterGain(), this.ready.context.currentTime, SMOOTHING_SECONDS);
 	}
 
 	setLevelMatched(on: boolean): void {
@@ -222,7 +240,7 @@ export class Player {
 		await context.audioWorklet.addModule(eqProcessorUrl);
 		const input = context.createGain();
 		const master = context.createGain();
-		master.gain.value = decibelsToGain(this.volumeDb);
+		master.gain.value = this.masterGain();
 		const analyser = context.createAnalyser();
 		analyser.fftSize = FFT_SIZE;
 		analyser.smoothingTimeConstant = ANALYSER_SMOOTHING;
