@@ -203,13 +203,15 @@ export class Studio {
 		this.solve({ kind: 'full', warmStart: null });
 	}
 
-	/** The report's preamp when there's a goal. Without one, room for the biggest boost, when
-	 *  the software has a preamp and the volume avoids clipping. */
+	/** The report's preamp when there's a goal. Without one, an estimate from the EQ's curve:
+	 *  room for the biggest boost, or making up its average change, by the volume setting. */
 	private preamp(): number {
 		if (this.report) return this.report.preamp;
 		const eq = this.curves?.eq;
-		if (!eq || !this.inputs.profile?.preamp || this.inputs.volume !== 'avoid_clipping') return 0;
-		return -Math.max(0, ...eq);
+		if (!eq || eq.length === 0 || !this.inputs.profile?.preamp) return 0;
+		if (this.inputs.volume === 'avoid_clipping') return -Math.max(0, ...eq);
+		if (this.inputs.volume === 'keep_volume') return -eq.reduce((sum, value) => sum + value, 0) / eq.length;
+		return 0;
 	}
 
 	get autoEq(): boolean {
@@ -219,7 +221,15 @@ export class Studio {
 	/** Turns Auto EQ on, which fits every filter that isn't pinned, or off, which leaves the
 	 *  filters where they are for moving by hand. */
 	setAutoEq(on: boolean): void {
+		if (!on && this.shown && this.inputs.profile) this.shown = { ...this.shown, filters: this.spreadIdle(this.shown.filters, this.inputs.profile) };
 		this.update({ autoEq: on });
+	}
+
+	/** Auto EQ parks the filters it doesn't use at one end. By hand they're spare filters to
+	 *  drag, so each unpinned one at 0 dB goes back where a new EQ starts it. */
+	private spreadIdle(filters: Filter[], profile: DeviceProfile): Filter[] {
+		const spread = defaultFilters(slotsOf(profile));
+		return filters.map((filter, slot) => (isIdle(filter) && !this.isLocked(slot) && spread[slot] ? spread[slot] : filter));
 	}
 
 	/** True while filters only move by hand, with or without a goal. */
@@ -529,17 +539,40 @@ export class Studio {
 		this.selectedSlot = selected;
 	}
 
-	/** Loads a preset as the EQ, as it was saved. `pinned` are the slots to pin, every one when
-	 *  left out. Nothing is solved, even with Auto EQ on, so loading never changes a preset.
-	 *  Returns warnings about values the device can't do. Throws if it can't be placed. */
-	importPreset(text: string, { pinned, autoEq = this.inputs.autoEq }: { pinned?: number[]; autoEq?: boolean } = {}): string[] {
+	/** Loads a saved preset's filters, already in this software's slot order, with Auto EQ off.
+	 *  No filters loads a flat EQ. Returns false when they don't fit this software's slots, so
+	 *  the caller can place them as an imported preset instead. Nothing is solved. */
+	loadPreset(filters: Filter[], pinned: number[]): boolean {
+		const profile = this.inputs.profile;
+		if (!profile) return false;
+		const slots = slotsOf(profile);
+		// When the software lets slots switch type, Auto EQ may have switched some.
+		const typeFits = (filter: Filter, slot: number) => filter.type === slots[slot].type || (profile.type_choices ?? []).includes(filter.type as SlotType);
+		const fits = filters.length === slots.length && filters.every(typeFits);
+		if (filters.length > 0 && !fits) return false;
+		const locks = pinned.filter((slot) => slot < slots.length && filters[slot]).map((slot) => lockFor(slot, filters[slot]));
+		this.locks = locks;
+		const start = filters.length > 0 ? this.spreadIdle(filters, profile) : defaultFilters(slots);
+		this.update({ autoEq: false }, { start: this.startFrom(start), locks, then: 'keep' });
+		return true;
+	}
+
+	/** Loads a preset file's text as the EQ, with every filter pinned and Auto EQ off. Slots it
+	 *  leaves free spread out, the way a new EQ's do. Returns warnings about values the device
+	 *  can't do. Throws if it can't be placed. */
+	importPreset(text: string): string[] {
 		const profile = this.inputs.profile;
 		if (!profile) throw new Error('Pick EQ software first.');
 		const placement = placePreset(text, $state.snapshot(profile) as typeof profile);
-		const start: Progress = { stage: 'done', cost: 0, filters: placement.filters, offset_db: this.shown?.offset_db ?? 0 };
-		const locks = pinned ? placement.locks.filter((lock) => pinned.includes(lock.slot)) : placement.locks;
-		this.update({ profile: placement.profile, autoEq }, { start, locks, then: 'keep' });
+		const spread = defaultFilters(slotsOf(placement.profile));
+		const pinnedSlots = new Set(placement.locks.map((lock) => lock.slot));
+		const filters = placement.filters.map((filter, slot) => (pinnedSlots.has(slot) ? filter : spread[slot]));
+		this.update({ profile: placement.profile, autoEq: false }, { start: this.startFrom(filters), locks: placement.locks, then: 'keep' });
 		return placement.warnings;
+	}
+
+	private startFrom(filters: Filter[]): Progress {
+		return { stage: 'done', cost: 0, filters, offset_db: this.shown?.offset_db ?? 0 };
 	}
 
 	unlock(slot: number): void {

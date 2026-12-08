@@ -67,7 +67,7 @@
 
 	function subtitle(preset: Preset): string {
 		if (preset.device === null) return 'For any headphone';
-		if (preset.autoEq) return preset.recipe?.target ? `Auto EQ to ${preset.recipe.target}` : 'Auto EQ';
+		if (preset.origin === 'auto' && preset.recipe?.target) return `Auto EQ to ${preset.recipe.target}`;
 		return ORIGIN_WORDS[preset.origin];
 	}
 </script>

@@ -1,8 +1,12 @@
 <script lang="ts" module>
+	import type { DfStatus } from '../../lib/database.svelte';
+
 	export interface Choice {
 		value: string;
 		label: string;
 		disabled?: boolean;
+		/** Shows the curve's DF mark after its name, as the search does. */
+		dfStatus?: DfStatus | null;
 	}
 	export interface ChoiceGroup {
 		group: string;
@@ -13,6 +17,8 @@
 </script>
 
 <script lang="ts">
+	import DfMark from './DfMark.svelte';
+
 	// A dropdown drawn by the app rather than the browser, so it looks the same everywhere. A
 	// native select's list is the system's own in most browsers and flashes its own colors as it
 	// opens. The list opens in the top layer under the box and works from the keyboard like a
@@ -170,7 +176,8 @@
 		onclick={() => choose(index)}
 		onpointermove={() => !choice.disabled && (active = index)}
 	>
-		{choice.label}
+		<span class="label">{choice.label}</span>
+		{#if choice.dfStatus}<DfMark status={choice.dfStatus} />{/if}
 	</div>
 {/snippet}
 
@@ -261,6 +268,7 @@
 	}
 	/* The list floats like the app's popovers, placed by script under or over the box. */
 	.list {
+		max-width: 420px;
 		position: fixed;
 		inset: auto;
 		margin: 0;
@@ -276,7 +284,16 @@
 		scrollbar-width: thin;
 		scrollbar-color: var(--line-strong) transparent;
 	}
+	.option .label {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
 	.option {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
 		padding: 4px 8px;
 		border-radius: var(--radius-control);
 		white-space: nowrap;

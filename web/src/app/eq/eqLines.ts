@@ -5,23 +5,10 @@
 
 import type { Handle, Series, ThinLine } from '../graph/Graph.svelte';
 import { DISPLAY_GRID, fillGaps, levelOf, resample, shift } from '../../lib/curveMath';
-import type { Library, LineItem } from '../../lib/library.svelte';
+import type { Library } from '../../lib/library.svelte';
 import type { Hearing } from '../graph/scene';
 import { COLORS } from '../../lib/plot';
 import { isIdle, type Studio } from '../../lib/studio.svelte';
-import { chainResponseDb } from '../../lib/biquad';
-import type { Filter } from '../../lib/types';
-
-/** Another preset to draw faintly next to the one being edited, for comparing. */
-export interface OtherPreset {
-	id: string;
-	name: string;
-	filters: Filter[];
-}
-
-/** Other presets sit back like the curves that go into an average. */
-const OTHER_PRESET_OPACITY = 0.28;
-const RESPONSE_SAMPLE_RATE = 48000;
 
 export type EqLineKey = 'target' | 'after' | 'before' | 'eqCurve' | 'filters';
 export interface ShownLines {
@@ -68,9 +55,10 @@ export interface EqLines {
 	rows: EqKeyRow[];
 }
 
-/** The EQ's own curve and each filter are electrical, so ears don't move them and `hear` leaves
- *  them alone. A curve whose Approximate is off, like a target by default, is drawn as is. */
-export function eqLines(library: Library, studio: Studio, shown: ShownLines, hear: Hearing, others: OtherPreset[] = []): EqLines {
+/** `hear` is the graphs' ear-shift smoothing, drawn on every response, the target too. The
+ *  EQ's own curve and each filter are electrical, so ears don't move them and it leaves them
+ *  alone. It only changes the drawing, never what the EQ fits. */
+export function eqLines(library: Library, studio: Studio, shown: ShownLines, hear: Hearing): EqLines {
 	const report = studio.report;
 	const curves = studio.curves;
 	const solverFrequencies = report?.frequencies ?? studio.preview?.frequencies ?? [];
@@ -83,7 +71,6 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines, hea
 	const measurementGap = (measurement && library.solverGapOf(measurement)) ?? NO_GAP;
 	const targetGap = (target && library.solverGapOf(target)) ?? NO_GAP;
 	const withGap = (fitted: number[], gap: number[]) => fitted.map((value, point) => value + gap[point]);
-	const hearIf = (item: LineItem | undefined, values: number[]) => (item?.answers.accountsForEars ? hear(values) : values);
 	const drawnTarget = target ? fillGaps(library.drawn.get(target.id)?.values ?? NOTHING) : null;
 
 	// The solver's curves all share one level. Moving them together by the one amount that puts
@@ -103,24 +90,14 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines, hea
 
 	if (target && drawnTarget) {
 		const values = report ? withGap(fromSolver(report.center), targetGap) : drawnTarget;
-		line({ key: 'target', name: target.name, note: 'target', title: 'The target', color: library.colorOf(target), dashed: true, thick: false }, hearIf(target, values), TARGET_WIDTH);
+		line({ key: 'target', name: target.name, note: 'target', title: 'The target', color: library.colorOf(target), dashed: true, thick: false }, hear(values), TARGET_WIDTH);
 	}
 	if (measurement) {
 		const after = curves ? (report ? fromSolver(curves.after) : onDisplayGrid(curves.after)) : null;
-		line({ key: 'after', name: measurement.name, note: 'with EQ', title: 'The measurement with the EQ on', color: COLORS.after, dashed: false, thick: true }, after && hearIf(measurement, withGap(after, measurementGap)), AFTER_WIDTH);
-		if (after && shown.lines.after && others.length > 0) {
-			// Each other preset is drawn as this one's line plus how its EQ differs, so all of them
-			// share this line's level.
-			const current = chainResponseDb(studio.shown?.filters ?? [], 0, DISPLAY_GRID, RESPONSE_SAMPLE_RATE);
-			for (const other of others) {
-				const response = chainResponseDb(other.filters, 0, DISPLAY_GRID, RESPONSE_SAMPLE_RATE);
-				const values = withGap(after, measurementGap).map((value, point) => value + response[point] - current[point]);
-				series.push({ id: `eq-preset-${other.id}`, label: `${other.name}, with EQ`, color: COLORS.after, values: hearIf(measurement, values), width: LINE_WIDTH, opacity: OTHER_PRESET_OPACITY });
-			}
-		}
+		line({ key: 'after', name: measurement.name, note: 'with EQ', title: 'The measurement with the EQ on', color: COLORS.after, dashed: false, thick: true }, after && hear(withGap(after, measurementGap)), AFTER_WIDTH);
 		const drawnMeasurement = fillGaps(library.drawn.get(measurement.id)?.values ?? NOTHING);
 		const before = report ? withGap(fromSolver(report.before), measurementGap) : drawnMeasurement;
-		line({ key: 'before', name: 'Before EQ', note: '', title: 'The measurement as it was, before the EQ', color: library.colorOf(measurement), dashed: false, thick: false }, hearIf(measurement, before), LINE_WIDTH);
+		line({ key: 'before', name: 'Before EQ', note: '', title: 'The measurement as it was, before the EQ', color: library.colorOf(measurement), dashed: false, thick: false }, hear(before), LINE_WIDTH);
 		line({ key: 'eqCurve', name: 'EQ curve', note: '', title: "The EQ's own curve, every filter added up", color: COLORS.eq, dashed: false, thick: false }, curves && onDisplayGrid(curves.eq), EQ_CURVE_WIDTH);
 		rows.push({ key: 'filters', name: 'Each filter', note: '', title: "Each filter's own curve", color: 'var(--text-quiet)', dashed: false, thick: false });
 	}

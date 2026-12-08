@@ -27,9 +27,7 @@
 		const kind = library.earKind();
 		return earShiftSmoothing.on && deviceMode.deviceKind && kind ? (values) => earShiftSmoothed(values, kind) : (values) => values;
 	});
-	/** The headphone's other presets, drawn faintly behind the one picked. */
-	const others = $derived(editor.list.filter((preset) => preset.id !== editor.presets.selectedId && preset.device !== null));
-	const lines = $derived(eqLines(library, studio, shown, hear, others));
+	const lines = $derived(eqLines(library, studio, shown, hear));
 	const notes = $derived(
 		drawingNotes(
 			library,

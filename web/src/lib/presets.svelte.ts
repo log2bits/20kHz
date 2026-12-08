@@ -20,8 +20,6 @@ export interface Preset {
 	origin: PresetOrigin;
 	/** What Auto EQ fit it from, so it can say so and be fit again. */
 	recipe: { measurement: string; target: string } | null;
-	/** Whether Auto EQ fits it, or its filters only move by hand. Off when left out. */
-	autoEq?: boolean;
 	/** The filters, by index, that Auto EQ keeps where they are. Every one when left out. */
 	pinned?: number[];
 	createdAt: number;

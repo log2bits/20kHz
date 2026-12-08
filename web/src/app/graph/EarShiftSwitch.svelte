@@ -14,8 +14,8 @@
 		<InfoButton title={NAME}>
 			<p>A rig has one ear. Real ears move a headphone's peaks and dips up or down in frequency, bigger ears lower and smaller ones higher, so a sharp peak the rig measured lands a little differently for everyone.</p>
 			<p><b>{NAME}</b> averages each curve over how far ears move those features, measured at each frequency. For over-ears that's from three headphones on 648 people, and for in-ears from one in-ear in 25 people's ears. A sharp treble spike becomes the wider, lower bump most people hear, and the bass and mids, which ears don't move, stay as measured. It's how the sound percentile scores curves too.</p>
-			<p>A curve follows its own Approximate switch. With it off, like a target until you turn it on, the curve is drawn as measured. Bounds stay as they are.</p>
-			<p>It only changes how the lines are drawn. The EQ and the scores keep the curves as they are.</p>
+			<p>It's drawn on every curve, targets and bounds included, so they all compare the same way.</p>
+			<p>It only changes how the lines are drawn. The EQ follows each curve's Approximate switch instead, and the scores keep the curves as they are.</p>
 		</InfoButton>
 		<Switch checked={earShiftSmoothing.on} label={NAME} onchange={(on) => earShiftSmoothing.set(on)}><span class="name">{NAME}</span></Switch>
 	</div>

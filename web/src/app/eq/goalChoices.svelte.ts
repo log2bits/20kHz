@@ -25,7 +25,7 @@ export class GoalChoices {
 	readonly lines: LineItem[];
 	readonly measurements: LineItem[];
 	readonly measurementChoices: Choice[];
-	/** What the target menu shows before one is picked. */
+	/** The picked target, or nothing, so the menu asks for one. */
 	readonly targetValue: string;
 	readonly targetChoices: (Choice | ChoiceGroup)[];
 
@@ -39,12 +39,12 @@ export class GoalChoices {
 		this.lines = $derived(library.items.filter(isLine).filter((item) => library.inMode(item)));
 		this.targetOnGraph = $derived(this.lines.find((item) => this.isTarget(item) && item.id !== library.eq.measurementId));
 		this.measurements = $derived(this.lines.filter((item) => !this.isTarget(item)));
-		this.measurementChoices = $derived(this.lines.map((item) => ({ value: item.id, label: item.name })));
-		this.targetValue = $derived(library.eq.targetId ?? this.targetOnGraph?.id ?? (this.preferenceMiddle ? CATALOG + this.preferenceMiddle.id : NOTHING));
+		this.measurementChoices = $derived(this.lines.map((item) => ({ value: item.id, label: item.name, dfStatus: item.dfStatus })));
+		this.targetValue = $derived(library.eq.targetId ?? NOTHING);
 		this.targetChoices = $derived([
 			{ value: NOTHING, label: 'Pick a target', disabled: true },
 			...(this.lines.length > 0 ? [{ group: 'On the graph', choices: this.measurementChoices }] : []),
-			...(this.catalogTargets.length > 0 ? [{ group: 'Targets', choices: this.catalogTargets.map((entry) => ({ value: CATALOG + entry.id, label: entry.name })) }] : []),
+			...(this.catalogTargets.length > 0 ? [{ group: 'Targets', choices: this.catalogTargets.map((entry) => ({ value: CATALOG + entry.id, label: entry.name, dfStatus: entry.dfStatus })) }] : []),
 		]);
 		// With only one measurement for the mode there's nothing to choose, so it's picked.
 		$effect(() => {

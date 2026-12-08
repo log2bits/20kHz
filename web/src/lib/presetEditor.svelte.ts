@@ -1,5 +1,5 @@
 // Ties the saved presets to the EQ on screen. Picking a preset loads it into the studio as it
-// was saved, pins and Auto EQ included, and the studio's settled changes save back into it. A
+// was saved, pins included, with Auto EQ off, and the studio's settled changes save back into it. A
 // headphone with no presets yet gets a flat one, so there's always something to play.
 
 import { untrack } from 'svelte';
@@ -8,6 +8,7 @@ import { CUSTOM_PROFILE, type Setup } from './setup.svelte';
 import type { Library } from './library.svelte';
 import type { Preset, Presets } from './presets.svelte';
 import type { Studio } from './studio.svelte';
+import type { Filter } from './types';
 
 const NEW_NAME = 'My EQ';
 const IMPORTED_NAME = 'Imported';
@@ -55,6 +56,13 @@ export class PresetEditor {
 		const preset = this.presets.find(id);
 		if (!preset || id === this.presets.selectedId) return;
 		this.previousId = this.presets.selectedId;
+		this.switchTo(preset);
+	}
+
+	/** Picks another preset of this headphone's. Each picks its own target, so the last one's
+	 *  doesn't carry over, and Auto EQ starts off. */
+	private switchTo(preset: Preset): void {
+		this.library.setEq({ targetId: null });
 		this.load(preset);
 	}
 
@@ -79,7 +87,7 @@ export class PresetEditor {
 	create(): void {
 		if (!this.device) return;
 		this.previousId = this.presets.selectedId;
-		this.load(this.presets.create({ name: NEW_NAME, device: this.device, software: this.softwareName() }));
+		this.switchTo(this.presets.create({ name: NEW_NAME, device: this.device, software: this.softwareName() }));
 	}
 
 	duplicate(id: string): void {
@@ -96,7 +104,7 @@ export class PresetEditor {
 		const at = this.list.findIndex((preset) => preset.id === id);
 		this.presets.remove(id);
 		const next = this.list[Math.min(at, this.list.length - 1)];
-		if (next) this.load(next);
+		if (next) this.switchTo(next);
 		else this.loadedId = null;
 	}
 
@@ -107,6 +115,7 @@ export class PresetEditor {
 		const before = this.presets.selectedId;
 		const preset = this.presets.create({ name, device: this.device, origin: 'import', software: this.softwareName() });
 		try {
+			this.library.setEq({ targetId: null });
 			const warnings = this.studio.importPreset(text);
 			this.previousId = before;
 			this.presets.selectedId = preset.id;
@@ -137,11 +146,12 @@ export class PresetEditor {
 		if (preset.software && preset.software !== this.setup.profileName) this.setup.chooseProfile(preset.software);
 		const profile = this.setup.profile;
 		if (!profile) return;
+		const filters = $state.snapshot(preset.filters) as Filter[];
+		// Before presets kept their pins, an Auto EQ preset had none and the others had all.
+		const pinned = preset.pinned ?? (preset.origin === 'auto' ? [] : filters.map((_, slot) => slot));
+		if (this.studio.loadPreset(filters, [...pinned])) return;
 		try {
-			// Before presets kept their pins, an Auto EQ preset had none and the others had all.
-			const pinned = preset.pinned ?? (preset.origin === 'auto' ? [] : undefined);
-			const text = exportPreset({ preamp: preset.preamp, filters: $state.snapshot(preset.filters) }, 'apo', profile.sample_rate);
-			this.studio.importPreset(text, { pinned: pinned && [...pinned], autoEq: preset.autoEq ?? false });
+			this.studio.importPreset(exportPreset({ preamp: preset.preamp, filters }, 'apo', profile.sample_rate));
 		} catch {
 			// The software can't hold this preset, so the studio keeps what it has. Saving stays
 			// off until something else is picked, so the preset isn't overwritten.
@@ -165,9 +175,8 @@ export class PresetEditor {
 			filters: $state.snapshot(heard.filters),
 			preamp: heard.preamp,
 			software: this.softwareName(),
-			autoEq,
 			pinned: this.studio.locks.map((lock) => lock.slot),
-			...(autoEq && { recipe: this.recipe() }),
+			...(autoEq && { origin: 'auto' as const, recipe: this.recipe() }),
 		});
 	}
 

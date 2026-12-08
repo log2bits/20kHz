@@ -52,8 +52,7 @@ export function drawingNotes(library: Library, items: LibraryItem[], earKind: De
 	const leveled = items.filter((item) => item.leveled);
 	if (leveled.length > 0) notes.push(`Median level set to 0 dB${whichOf(leveled, items)}`);
 
-	const heard = earKind ? items.filter((item) => item.kind !== 'bounds' && item.answers.accountsForEars) : [];
-	if (earKind && heard.length > 0) notes.push(`${EAR_SHIFT_NOTES[earKind]}${whichOf(heard, items.filter((item) => item.kind !== 'bounds'))}`);
+	if (earKind && items.length > 0) notes.push(EAR_SHIFT_NOTES[earKind]);
 
 	const flat = library.find(library.flatId);
 	if (flat) notes.push(`Drawn against ${flat.name}`);
