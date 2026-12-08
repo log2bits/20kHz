@@ -79,6 +79,5 @@
 	}
 	.note {
 		margin: 6px 0 0;
-		color: var(--text-quiet);
 	}
 </style>

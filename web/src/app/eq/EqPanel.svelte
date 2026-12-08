@@ -55,20 +55,6 @@
 		overflow-y: auto;
 		background: var(--surface-1);
 	}
-	.eq-panel :global(section) {
-		display: flex;
-		flex-direction: column;
-		padding: 12px 16px 14px;
-		border-bottom: 1px solid var(--line-soft);
-	}
-	.eq-panel :global(section:last-child) {
-		border-bottom: 0;
-	}
-	.eq-panel :global(h3) {
-		margin: 0 0 10px;
-		font-size: var(--size-heading);
-		font-weight: 600;
-	}
 	.spacer {
 		flex: 1;
 	}

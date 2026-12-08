@@ -86,7 +86,7 @@
 			</button>
 		{/if}
 		{#each sections as section (section.kind)}
-			<h3>{section.label}</h3>
+			<h3 class="section-title">{section.label}</h3>
 			{#each section.entries as entry (entry.id)}
 				<EntryRow {entry} {library} {sources} />
 			{/each}
@@ -140,16 +140,10 @@
 		grid-column: 1 / 3;
 	}
 	h3 {
-		margin: 0;
 		padding: 18px 16px 6px;
-		font-size: var(--size-heading);
-		font-weight: 600;
 	}
 	.note {
 		margin: 14px 16px;
-		color: var(--text-quiet);
-		font-size: var(--size-small);
-		line-height: 1.5;
 	}
 	.also {
 		margin: 10px 10px 0;

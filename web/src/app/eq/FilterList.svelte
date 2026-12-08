@@ -2,6 +2,7 @@
 	// The filters in use, one compact row each, in the EQ panel under the result. Numbers are
 	// typed in place, and clicking a row picks its handle on the graph. Every filter, with its
 	// type, knockout and its own limits, is in the details popup.
+	import Section from '../ui/Section.svelte';
 	import FilterTypeIcon from '../ui/FilterTypeIcon.svelte';
 	import Icon from '../ui/Icon.svelte';
 	import NumberInput from '../ui/NumberInput.svelte';
@@ -23,17 +24,14 @@
 	let showDetails = $state(false);
 </script>
 
-<section class="filter-list" aria-label="Filters">
-	<div class="head">
-		<h3 class="inline-title">Filters</h3>
-		{#if slots.length > 0}<span class="count">{inUse} of {slots.length}</span>{/if}
-		<span class="spacer"></span>
+<Section title="Filters" aside={slots.length > 0 ? `${inUse} of ${slots.length}` : undefined}>
+	{#snippet actions()}
 		<button class="text-button" disabled={!setup.profile} title="Add a peak by hand. It's pinned, so drag it where you want it." onclick={() => setup.addFilter()}>Add</button>
 		<button class="text-button" disabled={!studio.request} title="Search again from scratch with a new seed, with any pins held. Each press can give a different EQ." onclick={() => studio.solveFromScratch()}>Re-solve</button>
 		<button bind:this={detailsButton} class="bare-icon details" class:open={showDetails} disabled={!setup.profile} aria-label="Filter details" title="Every filter's type, knockout and own limits" onclick={() => (showDetails = !showDetails)}>
 			<Icon name="sliders" size={15} />
 		</button>
-	</div>
+	{/snippet}
 	{#if !setup.profile}
 		<p class="note">Pick EQ software above, and its filters show up here.</p>
 	{:else if rows.length === 0}
@@ -64,26 +62,11 @@
 			{/each}
 		</div>
 	{/if}
-</section>
+</Section>
 
 <FilterDetails {studio} {setup} anchor={detailsButton} bind:open={showDetails} />
 
 <style>
-	.head {
-		display: flex;
-		align-items: center;
-		gap: 2px;
-		margin-bottom: 6px;
-	}
-	.head .inline-title {
-		margin: 0 8px 0 0;
-	}
-	.count {
-		color: var(--text-quiet);
-	}
-	.spacer {
-		flex: 1;
-	}
 	.details.open {
 		color: var(--text-main);
 	}
@@ -93,7 +76,6 @@
 	}
 	.note {
 		margin: 0;
-		color: var(--text-quiet);
 	}
 	.table {
 		margin: 0 -8px;

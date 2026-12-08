@@ -70,8 +70,6 @@
 	.intro,
 	.note {
 		margin: 0 0 8px;
-		color: var(--text-quiet);
-		line-height: 1.4;
 	}
 	.find {
 		width: 100%;

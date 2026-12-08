@@ -1,5 +1,6 @@
 <script lang="ts">
 	// The picked node's settings on the right, and which curve comes out of it.
+	import Section from '../ui/Section.svelte';
 	import CurvePopover from '../graph/CurvePopover.svelte';
 	import ExportPopover from '../eq/ExportPopover.svelte';
 	import GoalSection from '../eq/GoalSection.svelte';
@@ -60,28 +61,27 @@
 
 <aside class="inspector" aria-label="Inspector">
 	{#if !node || !kind}
-		<section>
-			<h3>Inspector</h3>
-			<p class="help">Pick a node to see its settings. Everything here is the same project as the DB and EQ, drawn as a graph.</p>
-			<p class="help">{nodeCount} {nodeCount === 1 ? 'node' : 'nodes'}, {shownCount} {shownCount === 1 ? 'curve' : 'curves'} on the graph</p>
-		</section>
+		<Section title="Inspector">
+			<p class="note">Pick a node to see its settings. Everything here is the same project as the DB and EQ, drawn as a graph.</p>
+			<p class="note">{nodeCount} {nodeCount === 1 ? 'node' : 'nodes'}, {shownCount} {shownCount === 1 ? 'curve' : 'curves'} on the graph</p>
+		</Section>
 	{:else}
-		<section>
-			<div class="kind" style:color={NODE_GROUP_COLORS[kind.group]}>{kind.label} node</div>
-			<h3 class="title">{node.name}</h3>
-			<p class="help">{kind.help}</p>
-			{#if node.problem}<p class="problem">{node.problem}</p>{/if}
-		</section>
+		<Section label={node.name}>
+			<p class="overline kind" style:color={NODE_GROUP_COLORS[kind.group]}>{kind.label} node</p>
+			<h3 class="section-title title">{node.name}</h3>
+			<p class="note">{kind.help}</p>
+			{#if node.problem}<p class="note problem">{node.problem}</p>{/if}
+		</Section>
 
 		{#if step && item}
-			<section>
+			<Section>
 				<StepSettings {step} {item} {library} {compensations} />
 				<div class="actions"><button class="text-button" onclick={takeOut}>Take this step out</button></div>
-			</section>
+			</Section>
 		{:else if item}
-			<section class="curve"><CurvePopover {item} {library} {sources} {compensations} /></section>
+			<Section><CurvePopover {item} {library} {sources} {compensations} /></Section>
 		{:else if node.kind === 'graph'}
-			<section>
+			<Section>
 				{#each library.items as each (each.id)}
 					<div class="graph-row">
 						<Swatch color={library.colorOf(each)} dashed={each.dashed} band={each.kind === 'bounds'} />
@@ -89,34 +89,33 @@
 						<Segmented value={each.display} choices={SHOW_CHOICES} label="Show {each.name}" onchange={(display: Display) => library.change(each.id, { display })} />
 					</div>
 				{:else}
-					<p class="help">No curves yet. Add one from the palette.</p>
+					<p class="note">No curves yet. Add one from the palette.</p>
 				{/each}
-			</section>
+			</Section>
 		{:else if node.kind === 'autoEq'}
 			<div class="eq">
 				<GoalSection {library} {sources} {onopendb} />
 				<SoftwareSection {studio} {setup} />
 				<ResultSection {studio} />
-				<section><div class="actions"><button class="text-button" onclick={onopeneq}>Open in EQ</button></div></section>
+				<Section><div class="actions"><button class="text-button" onclick={onopeneq}>Open in EQ</button></div></Section>
 			</div>
 		{:else if node.kind === 'export'}
-			<section>
+			<Section>
 				<div class="actions">
 					<button bind:this={exportButton} class="main-button" disabled={!studio.solution} onclick={() => (showExport = !showExport)}>Export</button>
 				</div>
-				{#if !studio.solution}<p class="help">Solve the EQ first, in the Auto EQ node.</p>{/if}
-			</section>
+				{#if !studio.solution}<p class="note">Solve the EQ first, in the Auto EQ node.</p>{/if}
+			</Section>
 		{/if}
 
 		{#if item}
-			<section>
-				<h4>Output</h4>
+			<Section title="Output">
 				<div class="output">
 					<Swatch color={library.colorOf(item)} dashed={item.dashed} band={item.kind === 'bounds'} />
 					<span class="name">c{item.tag}, {item.name}</span>
 					<span class="quiet">{library.shownAs(item) === 'hidden' ? 'hidden' : 'on graph'}</span>
 				</div>
-			</section>
+			</Section>
 		{/if}
 	{/if}
 </aside>
@@ -133,44 +132,21 @@
 		background: var(--surface-1);
 		--field-label-width: 74px;
 	}
-	.inspector :global(section) {
-		display: flex;
-		flex-direction: column;
-		padding: 12px 16px 14px;
-		border-bottom: 1px solid var(--line-soft);
-	}
-	.inspector :global(h3) {
-		margin: 0 0 6px;
-		font-size: var(--size-heading);
-		font-weight: 600;
-	}
-	.kind,
-	h4 {
-		margin: 0 0 4px;
-		font-size: var(--size-caption);
-		font-weight: 600;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-	}
-	h4 {
-		color: var(--text-quiet);
+	.kind {
+		margin-bottom: var(--space-2);
 	}
 	.title {
+		margin-bottom: var(--space-3);
 		overflow-wrap: anywhere;
 	}
-	.help {
+	.note {
 		margin: 0;
-		color: var(--text-quiet);
-		font-size: var(--size-small);
-		line-height: 1.45;
 	}
-	.help + .help {
+	.note + .note {
 		margin-top: 8px;
 	}
 	.problem {
 		margin: 6px 0 0;
-		color: var(--warning-text);
-		font-size: var(--size-small);
 	}
 	.actions {
 		display: flex;

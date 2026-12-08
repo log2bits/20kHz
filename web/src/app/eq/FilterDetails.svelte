@@ -100,8 +100,6 @@
 	}
 	.note {
 		margin: 0 0 10px;
-		color: var(--text-quiet);
-		line-height: 1.4;
 	}
 	.note b {
 		color: var(--text-main);

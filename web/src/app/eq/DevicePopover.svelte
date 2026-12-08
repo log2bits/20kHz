@@ -327,8 +327,5 @@
 	}
 	.note {
 		margin: 4px 0 0;
-		color: var(--text-quiet);
-		font-size: var(--size-small);
-		line-height: 1.4;
 	}
 </style>

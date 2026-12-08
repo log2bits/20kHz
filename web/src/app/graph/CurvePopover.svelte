@@ -186,9 +186,6 @@
 		display: flex;
 		gap: 8px;
 		margin: 6px 0 0;
-		color: var(--text-quiet);
-		font-size: var(--size-small);
-		line-height: 1.4;
 	}
 	.guess {
 		display: flex;
@@ -215,9 +212,6 @@
 	}
 	.expression {
 		height: 26px;
-	}
-	.problem {
-		color: var(--warning-text);
 	}
 	.stone {
 		display: flex;

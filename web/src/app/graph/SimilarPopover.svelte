@@ -47,7 +47,6 @@
 <style>
 	.note {
 		margin: 0;
-		color: var(--text-quiet);
 	}
 	.table {
 		display: grid;

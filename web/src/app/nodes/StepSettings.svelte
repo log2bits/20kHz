@@ -84,11 +84,5 @@
 		display: flex;
 		gap: 8px;
 		margin: 4px 0 0;
-		color: var(--text-quiet);
-		font-size: var(--size-small);
-		line-height: 1.4;
-	}
-	.problem {
-		color: var(--warning-text);
 	}
 </style>

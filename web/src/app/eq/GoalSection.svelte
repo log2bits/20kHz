@@ -4,6 +4,7 @@
 	// Until one is picked it shows a target on the graph, or else the middle of the
 	// preference bounds, and that's what picking a curve aims the EQ at. Both menus only offer
 	// curves for the mode shown, and a lone measurement is picked by itself.
+	import Section from '../ui/Section.svelte';
 	import { untrack } from 'svelte';
 	import Select, { type Choice, type ChoiceGroup } from '../ui/Select.svelte';
 	import Icon from '../ui/Icon.svelte';
@@ -80,20 +81,18 @@
 	}
 </script>
 
-<section>
-	<h3>{QUESTION[deviceMode.current]}</h3>
+<Section title={QUESTION[deviceMode.current]}>
 	{#if lines.length === 0}
 		<button class="add" onclick={onopendb}><Icon name="plus" size={13} />{ADD[deviceMode.current]}</button>
 	{:else}
 		<Select ariaLabel="The curve to EQ" value={library.eq.measurementId ?? NOTHING} choices={[{ value: NOTHING, label: PICK[deviceMode.current], disabled: true }, ...lineChoices]} onchange={pickMeasurement} />
 	{/if}
 	<ApproximateSwitch {library} curve={measurement} />
-</section>
-<section>
-	<h3>What should it sound like?</h3>
+</Section>
+<Section title="What should it sound like?">
 	<Select ariaLabel="The target" value={library.eq.targetId ?? defaultTargetValue} choices={targetChoices} onchange={pickTarget} />
 	<ApproximateSwitch {library} curve={target} defaultOn={false} />
-</section>
+</Section>
 
 <style>
 	/* Stands in for the curve menu while the graph is empty, the same size. */

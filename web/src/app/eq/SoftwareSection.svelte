@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Which EQ software the filters are for. Picking one fills in how many filters it has and
 	// their limits, and the sliders open every setting to change by hand.
+	import Section from '../ui/Section.svelte';
 	import Select, { type Choice, type ChoiceGroup } from '../ui/Select.svelte';
 	import DevicePopover from './DevicePopover.svelte';
 	import Icon from '../ui/Icon.svelte';
@@ -30,8 +31,7 @@
 	]);
 </script>
 
-<section>
-	<h3>Which EQ software?</h3>
+<Section title="Which EQ software?">
 	<div class="pick">
 		<Select ariaLabel="EQ software" value={choosing ? NO_SOFTWARE : setup.profileName} choices={softwareChoices} onchange={(name) => setup.chooseProfile(name)} />
 		<button bind:this={settingsButton} class="bare-icon" class:open={showSettings} aria-label="Software settings" title="Every setting: filters, their limits, volume and the fit" disabled={!setup.profile} onclick={() => (showSettings = !showSettings)}>
@@ -39,8 +39,8 @@
 		</button>
 	</div>
 	{#if setup.profile?.notes}<p class="note">{setup.profile.notes}</p>{/if}
-	{#if setup.loadError}<p class="error">{setup.loadError}</p>{/if}
-</section>
+	{#if setup.loadError}<p class="note problem">{setup.loadError}</p>{/if}
+</Section>
 
 <DevicePopover {studio} {setup} anchor={settingsButton} bind:open={showSettings} />
 
@@ -57,13 +57,7 @@
 		color: var(--text-main);
 	}
 	.note,
-	.error {
+	.problem {
 		margin: 4px 0 0;
-		color: var(--text-quiet);
-		font-size: var(--size-small);
-		line-height: 1.4;
-	}
-	.error {
-		color: var(--warning-text);
 	}
 </style>

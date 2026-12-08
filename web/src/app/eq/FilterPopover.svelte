@@ -46,7 +46,7 @@
 		<Field label="Q">
 			<NumberInput label="Filter {slot + 1} Q" value={qText(filter.q)} onchange={(text) => editFilter(studio, slot, 'q', text)} />
 		</Field>
-		<p class="hint">Drag the handle to move it, and scroll on it to change its Q.</p>
+		<p class="note">Drag the handle to move it, and scroll on it to change its Q.</p>
 	</div>
 {/if}
 
@@ -98,10 +98,7 @@
 	.types .on {
 		color: var(--text-main);
 	}
-	.hint {
+	.note {
 		margin: 8px 0 0;
-		color: var(--text-quiet);
-		font-size: var(--size-small);
-		line-height: 1.4;
 	}
 </style>

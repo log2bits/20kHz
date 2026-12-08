@@ -10,9 +10,9 @@
 
 <aside class="palette" aria-label="Add node">
 	<ModeSwitch {onswitch} />
-	<h2>Add node</h2>
+	<h2 class="section-title">Add node</h2>
 	{#each groups as group (group.group)}
-		<h3 style:color={NODE_GROUP_COLORS[group.group]}>{group.label}</h3>
+		<h3 class="overline" style:color={NODE_GROUP_COLORS[group.group]}>{group.label}</h3>
 		{#each group.entries as entry (entry.label)}
 			<button class="entry" disabled={entry.disabled} title={entry.title} onclick={entry.run}>{entry.label}</button>
 		{/each}
@@ -32,15 +32,9 @@
 	}
 	h2 {
 		margin: 10px 16px 2px;
-		font-size: var(--size-heading);
-		font-weight: 600;
 	}
 	h3 {
 		margin: 12px 16px 2px;
-		font-size: var(--size-caption);
-		font-weight: 600;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
 	}
 	.entry {
 		display: block;

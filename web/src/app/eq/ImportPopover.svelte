@@ -37,9 +37,9 @@
 <Popover bind:open {anchor} label="Import a preset" width={360}>
 	<div class="title">Import a preset</div>
 	<textarea class="numbers field-box" rows="5" placeholder={PLACEHOLDER} bind:value={text} aria-label="Preset text"></textarea>
-	{#if error}<p class="error">{error}</p>{/if}
+	{#if error}<p class="note problem">{error}</p>{/if}
 	{#if loadedName}<p class="note">Loaded {loadedName}.</p>{/if}
-	{#each warnings as warning, index (index)}<p class="error">{warning}. Pinned at the nearest value it allows.</p>{/each}
+	{#each warnings as warning, index (index)}<p class="note problem">{warning}. Pinned at the nearest value it allows.</p>{/each}
 	<div class="actions">
 		<button class="text-button" disabled={!text.trim()} onclick={() => load(PASTED_NAME, text)}><Icon name="check" size={14} />Load pasted</button>
 		<button class="text-button" onclick={() => fileInput?.click()}><Icon name="upload" size={14} />Upload a file</button>
@@ -64,12 +64,7 @@
 		gap: 6px;
 	}
 	.note,
-	.error {
+	.problem {
 		margin: 6px 0 0;
-		color: var(--text-quiet);
-		font-size: var(--size-small);
-	}
-	.error {
-		color: var(--warning-text);
 	}
 </style>

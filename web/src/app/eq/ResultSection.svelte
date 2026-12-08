@@ -1,6 +1,7 @@
 <script lang="ts">
 	// How well the EQ fits, before and after, and the numbers to set it up with. The panel puts
 	// its export and import under them.
+	import Section from '../ui/Section.svelte';
 	import type { Snippet } from 'svelte';
 	import { decibelText } from '../../lib/numberText';
 	import { deviceMode, type DeviceMode } from '../../lib/deviceMode.svelte';
@@ -26,10 +27,9 @@
 	});
 </script>
 
-<section>
-	<h3>Result{#if stage}<span class="stage">{stage}</span>{/if}</h3>
+<Section title="Result" aside={stage ?? undefined}>
 	{#if studio.status === 'error'}
-		<p class="error">{studio.message}</p>
+		<p class="note problem">{studio.message}</p>
 	{:else if report}
 		<div class="numbers-table">
 			{#each rows as row (row.label)}
@@ -41,15 +41,9 @@
 		<p class="note">{studio.inputs.measurement ? studio.message : PICK_FIRST[deviceMode.current]}</p>
 	{/if}
 	{#if actions}<div class="actions">{@render actions()}</div>{/if}
-</section>
+</Section>
 
 <style>
-	.stage {
-		margin-left: 8px;
-		color: var(--text-quiet);
-		font-weight: 400;
-		font-size: var(--size-small);
-	}
 	.numbers-table {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto;
@@ -70,12 +64,7 @@
 		margin-top: 12px;
 	}
 	.note,
-	.error {
+	.problem {
 		margin: 0;
-		color: var(--text-quiet);
-		line-height: 1.4;
-	}
-	.error {
-		color: var(--warning-text);
 	}
 </style>

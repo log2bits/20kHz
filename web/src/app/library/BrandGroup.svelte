@@ -59,7 +59,7 @@
 	</div>
 {:else}
 	<div class="heading" class:previewing role="listitem" onpointerenter={() => preview.hoverBrand(group.brand, deviceKind)}>
-		<h3>{group.brand}</h3>
+		<h3 class="section-title">{group.brand}</h3>
 		<BrandPercentile brand={group.brand} kind={deviceKind} />
 		<span class="count-space"></span>
 		{@render addBrand()}
@@ -84,11 +84,6 @@
 		column-gap: 8px;
 		margin: 0 6px;
 		padding: 18px 16px 6px 10px;
-	}
-	h3 {
-		margin: 0;
-		font-size: var(--size-heading);
-		font-weight: 600;
 	}
 	/* Its numbers line up with ProductRow's. */
 	.brand-row {

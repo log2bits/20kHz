@@ -149,6 +149,40 @@ a {
 	font-variant-numeric: tabular-nums;
 }
 
+/* Text styles. Like Apple's, a screen picks one of these by name, not a size and color.
+   Margins are left to where they're used. */
+/* A line or two that says more about what's near it. */
+.note {
+	margin: 0;
+	color: var(--text-quiet);
+	font-size: var(--size-small);
+	line-height: 1.45;
+}
+/* Something wrong, or that needs doing, said the same way as a note. */
+.problem {
+	color: var(--warning-text);
+}
+/* A small caps label over a group, like the node palette's groups. */
+.overline {
+	margin: 0;
+	font-size: var(--size-caption);
+	font-weight: 600;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+}
+/* A title over a section or a floating panel. */
+.section-title {
+	margin: 0;
+	font-size: var(--size-heading);
+	font-weight: 600;
+}
+/* A table or grid's column names. */
+.column-heading {
+	color: var(--text-quiet);
+	font-size: var(--size-small);
+	font-weight: 400;
+}
+
 /* A plain text button, like the ones in a toolbar. */
 .text-button {
 	border: 0;
