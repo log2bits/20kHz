@@ -2,6 +2,7 @@
 	// Every filter in use, one dense row each, under the graph. Numbers are typed in place,
 	// clicking a row picks its handle on the graph, and filters the solver left unused stay
 	// out of the way.
+	import Select from '../ui/Select.svelte';
 	import FilterTypeIcon from '../../components/FilterTypeIcon.svelte';
 	import Icon from '../ui/Icon.svelte';
 	import NumberInput from '../ui/NumberInput.svelte';
@@ -63,9 +64,7 @@
 				<div class="row" class:picked={studio.selectedSlot === slot} role="row" tabindex="-1" onpointerdown={() => (studio.selectedSlot = slot)}>
 					<span class="number numbers" class:pinned>{slot + 1}</span>
 					{#if typeChoices.length > 1}
-						<select aria-label="Filter {slot + 1} type" value={filter.type} onchange={(event) => studio.setSlotType(slot, event.currentTarget.value as SlotType)}>
-							{#each typeChoices as type (type)}<option value={type}>{TYPE_LABELS[type]}</option>{/each}
-						</select>
+						<Select ariaLabel="Filter {slot + 1} type" value={filter.type} choices={typeChoices.map((type) => ({ value: type, label: TYPE_LABELS[type] }))} onchange={(type) => studio.setSlotType(slot, type as SlotType)} />
 					{:else}
 						<span class="type"><FilterTypeIcon type={filter.type} />{TYPE_LABELS[filter.type]}</span>
 					{/if}
@@ -165,12 +164,12 @@
 	/* Fields in the table only show their box under the pointer or while typing, so the rows
 	   read as a table rather than a form. */
 	.row :global(.number-input),
-	.row select {
+	.row :global(.select) {
 		background: none;
 		border-color: transparent;
 	}
 	.row:hover :global(.number-input),
-	.row:hover select,
+	.row:hover :global(.select),
 	.row :global(.number-input:focus-within) {
 		border-color: var(--line-strong);
 		background: var(--field);

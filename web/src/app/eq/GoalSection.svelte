@@ -1,12 +1,15 @@
 <script lang="ts">
 	// What the EQ moves toward what. The curve comes from the ones on the graph. The target
 	// can be one of those or any target in the catalog, which goes on the graph when picked.
+	// With no target on the graph, it starts on the middle of the preference bounds.
+	import Select, { type Choice, type ChoiceGroup } from '../ui/Select.svelte';
 	import Field from '../ui/Field.svelte';
 	import CurveQuestions from './CurveQuestions.svelte';
 	import { entriesForKind } from '../library/results';
 	import { deviceMode, type DeviceMode } from '../../lib/deviceMode.svelte';
 	import { isLine, type Library, type LibraryItem } from '../../lib/library.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
+	import type { CatalogEntry } from '../../lib/catalog';
 
 	let { library, sources }: { library: Library; sources: Sources } = $props();
 
@@ -33,6 +36,16 @@
 		return { measurement, target: others.find(isTarget) ?? null };
 	});
 
+	/** The middle of the mode's preference bounds, the target when none is on the graph. */
+	const preferenceMiddle = $derived(entriesForKind(sources.searchEntries, deviceMode.deviceKind).find((entry) => entry.boundsMiddle));
+
+	const lineChoices = $derived(lines.map((item) => ({ value: item.id, label: item.name })));
+	const targetChoices = $derived<(Choice | ChoiceGroup)[]>([
+		{ value: NOTHING, label: 'Pick a target', disabled: true },
+		...(lines.length > 0 ? [{ group: 'On the graph', choices: lineChoices }] : []),
+		...(catalogTargets.length > 0 ? [{ group: 'Targets', choices: catalogTargets.map((entry) => ({ value: CATALOG + entry.id, label: entry.name })) }] : []),
+	]);
+
 	const measurement = $derived(library.measurement);
 	const target = $derived(library.target);
 
@@ -46,17 +59,24 @@
 		const { measurementId, targetId } = library.eq;
 		if (value.startsWith(CATALOG)) {
 			const entry = catalogTargets.find((candidate) => candidate.id === value.slice(CATALOG.length));
-			if (!entry) return;
-			await sources.addEntry(entry);
-			const added = library.items.find((item) => item.catalogId === entry.id);
-			if (added) library.setEq({ targetId: added.id });
+			if (entry) await targetCatalogEntry(entry);
 			return;
 		}
 		library.setEq(value === measurementId ? { targetId: value, measurementId: targetId } : { targetId: value || null });
 	}
 
-	function start() {
-		if (guess) library.setEq({ measurementId: guess.measurement.id, targetId: guess.target?.id ?? library.eq.targetId });
+	/** Puts a catalog target on the graph, unless it's there already, and aims the EQ at it. */
+	async function targetCatalogEntry(entry: CatalogEntry) {
+		if (!library.isAdded(entry.id)) await sources.addEntry(entry);
+		const added = library.items.find((item) => item.catalogId === entry.id);
+		if (added) library.setEq({ targetId: added.id });
+	}
+
+	async function start() {
+		if (!guess) return;
+		const targetId = guess.target?.id ?? library.eq.targetId;
+		library.setEq({ measurementId: guess.measurement.id, targetId });
+		if (!targetId && preferenceMiddle) await targetCatalogEntry(preferenceMiddle);
 	}
 </script>
 
@@ -68,25 +88,10 @@
 		<p class="note">{FIRST_STEP[deviceMode.current]}</p>
 	{/if}
 	<Field label="EQ">
-		<select aria-label="The curve to EQ" value={library.eq.measurementId ?? NOTHING} onchange={(event) => pickMeasurement(event.currentTarget.value)}>
-			<option value={NOTHING} disabled>Pick a curve</option>
-			{#each lines as item (item.id)}<option value={item.id}>{item.name}</option>{/each}
-		</select>
+		<Select ariaLabel="The curve to EQ" value={library.eq.measurementId ?? NOTHING} choices={[{ value: NOTHING, label: 'Pick a curve', disabled: true }, ...lineChoices]} onchange={pickMeasurement} />
 	</Field>
 	<Field label="To">
-		<select aria-label="The target" value={library.eq.targetId ?? NOTHING} onchange={(event) => pickTarget(event.currentTarget.value)}>
-			<option value={NOTHING} disabled>Pick a target</option>
-			{#if lines.length > 0}
-				<optgroup label="On the graph">
-					{#each lines as item (item.id)}<option value={item.id}>{item.name}</option>{/each}
-				</optgroup>
-			{/if}
-			{#if catalogTargets.length > 0}
-				<optgroup label="Targets">
-					{#each catalogTargets as entry (entry.id)}<option value={CATALOG + entry.id}>{entry.name}</option>{/each}
-				</optgroup>
-			{/if}
-		</select>
+		<Select ariaLabel="The target" value={library.eq.targetId ?? NOTHING} choices={targetChoices} onchange={pickTarget} />
 	</Field>
 	{#if measurement}<CurveQuestions {library} curve={measurement} role="measurement" />{/if}
 	{#if target}<CurveQuestions {library} curve={target} role="goal" />{/if}

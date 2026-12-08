@@ -1,6 +1,7 @@
 <script lang="ts">
 	// A step's own settings in the inspector: which DF and whether to read it as a 5128, how
 	// much smoothing, or the adjustments. Level has nothing to set.
+	import Select from '../ui/Select.svelte';
 	import DfMark from '../ui/DfMark.svelte';
 	import Field from '../ui/Field.svelte';
 	import NumberInput from '../ui/NumberInput.svelte';
@@ -31,10 +32,7 @@
 
 {#if step === 'df'}
 	<Field label="DF">
-		<select aria-label="DF" value={item.df} onchange={(event) => library.chooseDf(item.id, event.currentTarget.value)}>
-			<option value={NO_COMPENSATION}>None</option>
-			{#each compensations as compensation (compensation.id)}<option value={compensation.id}>{compensation.name}</option>{/each}
-		</select>
+		<Select ariaLabel="DF" value={item.df} choices={[{ value: NO_COMPENSATION, label: 'None' }, ...compensations.map((compensation) => ({ value: compensation.id, label: compensation.name }))]} onchange={(df) => library.chooseDf(item.id, df)} />
 	</Field>
 	<label class="check" title={conversion ? 'Reads the curve as a B&K 5128 would' : "This DF has no conversion to the 5128"}>
 		<input type="checkbox" checked={item.convert && conversion !== null} disabled={!conversion} onchange={(event) => library.change(item.id, { convert: event.currentTarget.checked })} />Then read as 5128
@@ -44,9 +42,12 @@
 	{/if}
 {:else if step === 'smooth'}
 	<Field label="Smoothing">
-		<select aria-label="Smoothing" value={String(item.smoothing)} onchange={(event) => library.change(item.id, { smoothing: event.currentTarget.value === PSYCHOACOUSTIC ? PSYCHOACOUSTIC : Number(event.currentTarget.value) })}>
-			{#each SMOOTHING_CHOICES as smoothing (smoothing)}<option value={String(smoothing)}>{smoothingLabel(smoothing)}</option>{/each}
-		</select>
+		<Select
+			ariaLabel="Smoothing"
+			value={String(item.smoothing)}
+			choices={SMOOTHING_CHOICES.map((smoothing) => ({ value: String(smoothing), label: smoothingLabel(smoothing) }))}
+			onchange={(smoothing) => library.change(item.id, { smoothing: smoothing === PSYCHOACOUSTIC ? PSYCHOACOUSTIC : Number(smoothing) })}
+		/>
 	</Field>
 {:else if step === 'adjust'}
 	{#each ADJUSTMENTS as adjustment (adjustment.key)}

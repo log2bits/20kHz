@@ -13,7 +13,7 @@
 	import { loadCatalog } from '../lib/catalog';
 	import { Library } from '../lib/library.svelte';
 	import { Sources } from '../lib/sources.svelte';
-	import { CUSTOM_PROFILE, Setup } from '../lib/setup.svelte';
+	import { DEFAULT_PROFILE, Setup } from '../lib/setup.svelte';
 	import { Studio } from '../lib/studio.svelte';
 	import { deviceMode } from '../lib/deviceMode.svelte';
 	import { fly } from 'svelte/transition';
@@ -46,7 +46,7 @@
 		.then(() => {
 			setup.profiles = builtinProfiles();
 			setup.compensations = builtinCompensations();
-			setup.chooseProfile(CUSTOM_PROFILE);
+			setup.chooseProfile(DEFAULT_PROFILE);
 			// The first mode's preference bounds wait for the database's DFs and rig conversions,
 			// so the reference rig's DF can go on them for Raw.
 			void sources.loadDatabase().then(() => workspaces.start());

@@ -2,6 +2,7 @@
 	// Everything that limits the EQ, all editable: how many filters of which types, the range
 	// every filter can take, how they're shaped, what the software does with volume, and the
 	// span the fit runs over. A software preset fills most of it in.
+	import Select from '../ui/Select.svelte';
 	import Field from '../ui/Field.svelte';
 	import Icon from '../ui/Icon.svelte';
 	import NumberInput from '../ui/NumberInput.svelte';
@@ -151,9 +152,7 @@
 
 			<h4>Volume</h4>
 			<Field label="Volume">
-				<select aria-label="Volume" value={studio.inputs.volume} onchange={(event) => studio.update({ volume: event.currentTarget.value as AppVolume })}>
-					{#each Object.entries(VOLUME_LABELS) as [value, label] (value)}<option {value}>{label}</option>{/each}
-				</select>
+				<Select ariaLabel="Volume" value={studio.inputs.volume} choices={Object.entries(VOLUME_LABELS).map(([value, label]) => ({ value, label }))} onchange={(volume) => studio.update({ volume: volume as AppVolume })} />
 			</Field>
 			<Field label="Preamp">
 				<label class="check"><input type="checkbox" checked={profile.preamp} onchange={(event) => setup.editDevice({ preamp: event.currentTarget.checked })} />The software has one</label>

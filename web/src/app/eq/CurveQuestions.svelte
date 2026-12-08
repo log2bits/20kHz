@@ -19,7 +19,7 @@
 	const HELP = "Ears move where the peaks and dips land. Say no when it was measured in your own ears, like with in-ear mics, since your ears are already in it.";
 	const NO_EARS_REASON = 'Raw draws curves as measured, with no kind of headphone to know whose ears to use. This changes nothing here.';
 	const WHAT_IT_DOES: Record<DeviceKind, string> = {
-		over_ear: "it's averaged over how listeners' outer ears move its peaks and dips. Bigger ears put them lower, from 1042 measured ears",
+		over_ear: "it's averaged over how listeners' ears move its peaks and dips, from three open-back headphones measured on 648 people, taken off and put back on between fits",
 		iem: "it's averaged over how ear canals and insertion depth move its peaks and dips, mostly in the treble, from one in-ear measured at 25 people's eardrums, reinserted 5 times each (the Hearpiece database by Denk and Kollmeier)",
 	};
 

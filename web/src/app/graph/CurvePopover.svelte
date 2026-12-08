@@ -2,6 +2,7 @@
 	// A curve's settings, opened from the legend. How it's drawn comes first. Its DF sits below,
 	// since only people who know what a DF is will want to change it. Which curve the EQ fits and
 	// aims for is picked on the EQ page.
+	import Select from '../ui/Select.svelte';
 	import Segmented from '../ui/Segmented.svelte';
 	import Swatch from '../ui/Swatch.svelte';
 	import DfMark from '../ui/DfMark.svelte';
@@ -104,11 +105,7 @@
 </div>
 <div class="field">
 	<span class="label">Smoothing</span>
-	<select value={String(item.smoothing)} onchange={(event) => setSmoothing(event.currentTarget.value)}>
-		{#each SMOOTHING_CHOICES as smoothing (smoothing)}
-			<option value={String(smoothing)}>{smoothingLabel(smoothing)}</option>
-		{/each}
-	</select>
+	<Select ariaLabel="Smoothing" value={String(item.smoothing)} choices={SMOOTHING_CHOICES.map((smoothing) => ({ value: String(smoothing), label: smoothingLabel(smoothing) }))} onchange={setSmoothing} />
 </div>
 <label class="field" title="Draws every other curve relative to this one, so this one lies flat at 0 dB">
 	<span class="label">Flat</span>
@@ -119,12 +116,7 @@
 	<div class="advanced">
 		<div class="field with-info">
 			<span class="label">DF</span>
-			<select value={item.df} onchange={(event) => library.chooseDf(item.id, event.currentTarget.value)}>
-				<option value={NO_COMPENSATION}>None</option>
-				{#each compensations as compensation (compensation.id)}
-					<option value={compensation.id}>{compensation.name}</option>
-				{/each}
-			</select>
+			<Select ariaLabel="DF" value={item.df} choices={[{ value: NO_COMPENSATION, label: 'None' }, ...compensations.map((compensation) => ({ value: compensation.id, label: compensation.name }))]} onchange={(df) => library.chooseDf(item.id, df)} />
 			<button bind:this={guideButton} class="bare-icon" class:open={showGuide} aria-label="Which DF to use" title="Which DF to use" onclick={() => (showGuide = !showGuide)}><Icon name="info" size={15} /></button>
 		</div>
 		<Popover bind:open={showGuide} anchor={guideButton} label="Which DF to use" width={380}>

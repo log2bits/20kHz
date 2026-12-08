@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Which EQ software the filters are for. Picking one fills in how many filters it has and
 	// their limits, and the sliders open every setting to change by hand.
+	import Select, { type Choice, type ChoiceGroup } from '../ui/Select.svelte';
 	import DevicePopover from './DevicePopover.svelte';
 	import Field from '../ui/Field.svelte';
 	import Icon from '../ui/Icon.svelte';
@@ -23,20 +24,17 @@
 	let settingsButton = $state<HTMLButtonElement | null>(null);
 	const customLabel = $derived(setup.profile && setup.profileName === CUSTOM_PROFILE ? `Custom: ${setup.profile.name}` : 'Custom, start blank');
 	const choosing = $derived(setup.profileName === CUSTOM_PROFILE && setup.slots.length === 0);
+	const softwareChoices = $derived<(Choice | ChoiceGroup)[]>([
+		{ value: NO_SOFTWARE, label: 'Pick EQ software', disabled: true },
+		...GROUPS.map(({ group, matches }) => ({ group, choices: setup.allProfiles.filter(matches).map((profile) => ({ value: profile.name, label: profile.name })) })),
+		{ value: CUSTOM_PROFILE, label: customLabel },
+	]);
 </script>
 
 <section>
 	<h3>Software</h3>
 	<Field label="For">
-		<select aria-label="EQ software" value={choosing ? NO_SOFTWARE : setup.profileName} onchange={(event) => setup.chooseProfile(event.currentTarget.value)}>
-			<option value={NO_SOFTWARE} disabled>Pick EQ software</option>
-			{#each GROUPS as { group, matches } (group)}
-				<optgroup label={group}>
-					{#each setup.allProfiles.filter(matches) as profile (profile.name)}<option value={profile.name}>{profile.name}</option>{/each}
-				</optgroup>
-			{/each}
-			<option value={CUSTOM_PROFILE}>{customLabel}</option>
-		</select>
+		<Select ariaLabel="EQ software" value={choosing ? NO_SOFTWARE : setup.profileName} choices={softwareChoices} onchange={(name) => setup.chooseProfile(name)} />
 		<button bind:this={settingsButton} class="bare-icon" class:open={showSettings} aria-label="Software settings" title="Every setting: filters, their limits, volume and the fit" disabled={!setup.profile} onclick={() => (showSettings = !showSettings)}>
 			<Icon name="sliders" size={15} />
 		</button>

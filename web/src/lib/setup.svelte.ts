@@ -9,6 +9,8 @@ import type { DeviceProfile, Filter, NamedCurve, RigConversion, Slot, ValueRange
 
 /** The device menu's entry for a profile built or changed by hand. */
 export const CUSTOM_PROFILE = 'custom';
+/** The software the EQ starts on. */
+export const DEFAULT_PROFILE = 'Equalizer APO';
 const EDITED_SUFFIX = ' (edited)';
 
 /** The software's own volume setting, or the app's default. Free is the CLI's, not offered here. */

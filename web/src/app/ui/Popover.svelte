@@ -9,6 +9,7 @@
 	// the page, so no panel's overflow clips it.
 	import type { Snippet } from 'svelte';
 	import Icon from './Icon.svelte';
+	import { SELECT_LIST_ATTRIBUTE } from './Select.svelte';
 
 	type Side = 'right' | 'below';
 	const GAP_PX = 6;
@@ -60,6 +61,8 @@
 		if (!open || element?.contains(target) || anchor?.contains(target)) return;
 		// A popover opened from inside this one sits outside it on the page, but using it
 		// shouldn't close this one.
+		// A dropdown's list opens in the top layer, outside the popover it belongs to.
+		if (target.closest?.(`[${SELECT_LIST_ATTRIBUTE}]`)) return;
 		const clickedPopover = target.closest?.('[data-popover]');
 		if (clickedPopover && clickedPopover !== element && Number(clickedPopover.getAttribute('data-popover')) > openedAt) return;
 		open = false;

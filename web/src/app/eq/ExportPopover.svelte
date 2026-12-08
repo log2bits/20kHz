@@ -1,5 +1,6 @@
 <script lang="ts">
 	// The EQ as text for an EQ app, to copy or download.
+	import Select from '../ui/Select.svelte';
 	import Field from '../ui/Field.svelte';
 	import Icon from '../ui/Icon.svelte';
 	import Popover from '../ui/Popover.svelte';
@@ -46,9 +47,7 @@
 <Popover bind:open {anchor} label="Export the EQ" width={380}>
 	<div class="title">Export</div>
 	<Field label="For">
-		<select aria-label="Format" value={format} onchange={(event) => (format = event.currentTarget.value as ExportFormat)}>
-			{#each FORMATS as choice (choice.value)}<option value={choice.value}>{choice.label}</option>{/each}
-		</select>
+		<Select ariaLabel="Format" value={format} choices={FORMATS} onchange={(value) => (format = value as ExportFormat)} />
 	</Field>
 	{#if text}
 		<textarea class="numbers" readonly rows="9" value={text} aria-label="The EQ as text"></textarea>
