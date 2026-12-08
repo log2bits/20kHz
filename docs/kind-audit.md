@@ -160,3 +160,9 @@ Drawn with seed 20261207 from the 3,007 seed models. All 50 are the kind the see
 ## After the fixes
 
 The seed went from 3,011 to 3,005 models. On sites it never saw, the curve model gets 94% of headphones and 93% of in-ears right, against 94% and 94% before. Runs move by a point or two on their own, so that's no change. Only the two Beyerdynamic in-ears changed kind in the database. The DTX 11 iE still measures like a headphone to the model (8% in-ear), so the label is right and the curve just doesn't show it.
+
+## Earbuds filed as headphones (2026-12-07)
+
+A look at the worst scored headphones turned up earbuds among them, and a brand called "Earbuds". Three sites put the tag in front of the name with no brackets, like "Earbuds Fiio FF3" or "EARBUDS - BGVP DX6", so the parser took it for the brand. kr0mka also files its earbuds under its headphones folder, so 13 of them were headphones. Now a bare tag in front comes off like a bracketed one and files the kind. "InEar" stays a brand, since InEar makes the ProPhile 8.
+
+After the rebuild the 31 records sit under their real brands and all of them are in-ear. Nokia Earbuds, Samsung Earbuds and Haylou Moripods carry no tag, so they're in [kinds.json](../crates/eq-db-pack/kinds.json). "EARBUDS LBBS" has no model left once the tag is off, so it's dropped as unnamed.

@@ -57,6 +57,23 @@ fn kind_tag(text: &str) -> Option<Category> {
 	}
 }
 
+/// "InEar" is also a brand, as in "InEar ProPhile 8", so it only counts as a tag in brackets.
+const BRAND_LIKE_TAGS: &[&str] = &["inear", "inears"];
+
+/// A kind tag some sites put in front of a name with no brackets, like "Earbuds Fiio FF3" or
+/// "EARBUDS - BGVP DX6", taken off along with a dash after it. Left alone when nothing follows.
+fn without_leading_tag(head: &str) -> (Option<Category>, String) {
+	let mut words = head.split_whitespace();
+	let Some(kind) = words.next().filter(|word| !BRAND_LIKE_TAGS.contains(&compact(word).as_str())).and_then(kind_tag) else {
+		return (None, head.to_string());
+	};
+	let rest: Vec<&str> = words.skip_while(|word| word.chars().all(|character| !character.is_alphanumeric())).collect();
+	if rest.is_empty() {
+		return (None, head.to_string());
+	}
+	(Some(kind), rest.join(" "))
+}
+
 const MIN_NAME_CHARACTERS: usize = 3;
 
 /// Spelled numbers, one first.
@@ -137,7 +154,8 @@ pub fn parse(name: &str, extra: &str, brands: &Brands) -> ParsedName {
 	// Some sites mark fakes and mods with a leading "*".
 	let name = name.trim_start_matches(|character: char| !character.is_alphanumeric() && character != '(' && character != '[');
 	let (head, mut parts) = split_parentheses(name);
-	let tagged_kind = parts.iter().find_map(|part| kind_tag(part));
+	let (leading_kind, head) = without_leading_tag(&head);
+	let tagged_kind = leading_kind.or_else(|| parts.iter().find_map(|part| kind_tag(part)));
 	parts.retain(|part| kind_tag(part).is_none());
 	let words: Vec<&str> = head.split_whitespace().collect();
 	let brand_count = brands.brand_words(&words);
@@ -392,6 +410,16 @@ mod tests {
 		assert_eq!(parsed("QianYun Qian39 (Earbuds)", "").kind_tag, Some(Category::Iem));
 		assert_eq!(parsed("Apple AirPods Pro (TWS)", "").kind_tag, Some(Category::Iem));
 		assert_eq!(parsed("Sennheiser HD 600", "").kind_tag, None);
+	}
+
+	#[test]
+	fn a_kind_tag_in_front_without_brackets_isnt_the_brand() {
+		let tagged = parsed("Earbuds Fiio FF3", "");
+		assert_eq!((tagged.brand.as_str(), tagged.model.as_str(), tagged.kind_tag), ("Fiio", "FF3", Some(Category::Iem)));
+		let dashed = parsed("EARBUDS - BGVP DX6", "");
+		assert_eq!((dashed.brand.as_str(), dashed.model.as_str(), dashed.kind_tag), ("BGVP", "DX6", Some(Category::Iem)));
+		assert_eq!(parsed("Nokia Earbuds", "").brand, "Nokia");
+		assert_eq!(parsed("InEar ProPhile 8", "").brand, "InEar");
 	}
 
 	#[test]
