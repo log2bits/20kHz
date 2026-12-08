@@ -7,6 +7,7 @@
 	import GoalSection from './GoalSection.svelte';
 	import ImportPopover from './ImportPopover.svelte';
 	import ResultSection from './ResultSection.svelte';
+	import FilterList from './FilterList.svelte';
 	import SoftwareSection from './SoftwareSection.svelte';
 	import type { Library } from '../../lib/library.svelte';
 	import type { Workspaces } from '../../lib/workspaces.svelte';
@@ -39,6 +40,7 @@
 			<Menu label="More ways to use the EQ" items={moreActions} />
 		{/snippet}
 	</ResultSection>
+	<FilterList {studio} {setup} />
 </aside>
 
 <ExportPopover {studio} anchor={exportButton} bind:open={showExport} />
@@ -58,6 +60,9 @@
 		flex-direction: column;
 		padding: 12px 16px 14px;
 		border-bottom: 1px solid var(--line-soft);
+	}
+	.eq-panel :global(section:last-child) {
+		border-bottom: 0;
 	}
 	.eq-panel :global(h3) {
 		margin: 0 0 10px;

@@ -61,9 +61,9 @@ export function editFilter(studio: Studio, slot: number, field: FilterField, tex
 
 /** Each type's shape, drawn in an 18 by 12 box. */
 export const TYPE_ICONS: Record<Filter['type'], string> = {
-	peak: 'M1 10C5 10 6 2 9 2S13 10 17 10',
-	low_shelf: 'M1 3H5C8 3 9 10 12 10H17',
-	high_shelf: 'M1 10H6C9 10 10 3 13 3H17',
+	peak: 'M1 9H5C7 9 7.5 2 9 2S11 9 13 9H17',
+	low_shelf: 'M1 3H5C7.5 3 8.5 9 11 9H17',
+	high_shelf: 'M1 9H7C9.5 9 10.5 3 13 3H17',
 	low_pass: 'M1 4H10C13 4 14 8 17 11',
 	high_pass: 'M1 11C4 8 5 4 8 4H17',
 };
