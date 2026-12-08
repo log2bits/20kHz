@@ -15,7 +15,20 @@
 	import type { Sources } from '../../lib/sources.svelte';
 	import type { DeviceKind } from '../../lib/types';
 
-	let { library, sources, openId = null, onOpenSettings }: { library: Library; sources: Sources; openId?: string | null; onOpenSettings: (id: string, row: Element) => void } = $props();
+	let {
+		library,
+		sources,
+		openId = null,
+		hoveredId = $bindable(null),
+		onOpenSettings,
+	}: {
+		library: Library;
+		sources: Sources;
+		openId?: string | null;
+		/** The curve under the pointer, here or in the graph's key, so the graph can show it. */
+		hoveredId?: string | null;
+		onOpenSettings: (id: string, row: Element) => void;
+	} = $props();
 
 	const NO_VALUE = '-';
 	const PERCENTILE_TITLE = 'How many products of its kind it sounds better than, in percent. Ranked by how close it sits to the middle of the preference bounds, as most people hear it.';
@@ -94,7 +107,15 @@
 		</thead>
 		<tbody>
 			{#each rows as { item, inMode, elsewhere, percentile, levels, needsDf, df, from } (item.id)}
-				<tr data-item={item.id} class:selected={item.id === library.selectedId || item.id === openId} class:elsewhere={!inMode} title={elsewhere?.hint}>
+				<tr
+					data-item={item.id}
+					class:selected={item.id === library.selectedId || item.id === openId}
+					class:hovered={item.id === hoveredId}
+					class:elsewhere={!inMode}
+					title={elsewhere?.hint}
+					onpointerenter={() => (hoveredId = item.id)}
+					onpointerleave={() => hoveredId === item.id && (hoveredId = null)}
+				>
 					<td class="name">
 						<button onclick={(event) => onOpenSettings(item.id, (event.currentTarget as Element).closest('tr')!)} title="Open its settings">
 							<Swatch color={library.colorOf(item)} dashed={item.dashed || item.id === library.eq.targetId} band={item.kind === 'bounds'} />
@@ -120,8 +141,6 @@
 </div>
 
 <style>
-	/* Always tall enough for its heading and a few rows. On a wide window the graph gets
-	   shorter, and narrower to keep its shape, rather than push the table off the bottom. */
 	/* As tall as its rows, up to a share of the screen, and never shorter than its heading and
 	   a few rows. The graph takes the rest. No padding on top, so rows scrolled under the
 	   heading can't show above it. */
@@ -182,6 +201,7 @@
 		text-align: right;
 	}
 	tbody tr:hover,
+	.hovered,
 	.selected {
 		background: var(--surface-hover);
 	}
@@ -199,6 +219,7 @@
 		color: var(--text-quiet);
 	}
 	tr:hover .tool,
+	.hovered .tool,
 	tr:focus-within .tool,
 	.selected .tool {
 		visibility: visible;

@@ -103,6 +103,12 @@
 		plotElement?: HTMLDivElement | null;
 		/** The series drawn bolder, like the curve picked in the list. */
 		pickedId?: string | null;
+		/** A series or band to make stand out for now, like the one under the pointer in a table. */
+		highlightId?: string | null;
+		/** The key row under the pointer, or null once it leaves. */
+		onKeyHover?: (id: string | null) => void;
+		/** Shows an x on each key row that removes its curve. */
+		onKeyRemove?: (id: string) => void;
 		/** Makes lines pickable: the one under the pointer stands out, and a click hands over
 		 *  its id, or null for a click off every line. */
 		onPick?: (id: string | null) => void;
@@ -138,6 +144,9 @@
 		onHandleDoubleClick,
 		plotElement = $bindable(null),
 		pickedId = null,
+		highlightId = null,
+		onKeyHover,
+		onKeyRemove,
 		onPick,
 		keyRows = [],
 		openKeyId = null,
@@ -216,6 +225,8 @@
 	const PICK_DISTANCE_PX = 8;
 	/** How much wider a line under the pointer or picked is drawn. */
 	const PICKED_EXTRA_WIDTH = 1.4;
+	/** While one curve is highlighted, the other lines fade to this, so it's easy to find. */
+	const OTHERS_WHILE_HIGHLIGHTED = 0.3;
 
 	/** The room the graph has. The plot fills it, so its shape follows the window's. */
 	let availableWidth = $state(600);
@@ -247,6 +258,9 @@
 	const plotHeight = $derived(Math.round(Math.max(MIN_PLOT_HEIGHT, Math.min(availableHeight - plotTop - bottomSpace, plotWidth / MIN_WIDTH_PER_HEIGHT))));
 	const width = $derived(plotWidth);
 	const svgHeight = $derived(plotTop + plotHeight + bottomSpace);
+	/** The most height the graph uses at this width. Capped there, whatever sits under the
+	 *  graph moves up against it instead of leaving a gap. */
+	const tallestHeight = $derived(Math.ceil(plotTop + Math.max(MIN_PLOT_HEIGHT, plotWidth / MIN_WIDTH_PER_HEIGHT) + bottomSpace));
 	const edgeFadeShare = $derived(Math.min(0.5, EDGE_FADE_PX / plotWidth));
 	const x = $derived(frequencyScale(plotWidth));
 	const y = $derived(levelScale(yDomain, plotHeight));
@@ -344,8 +358,8 @@
 				xs,
 				levels: edge,
 				color: colorOf(band.color),
-				opacity: BAND_OUTLINE_OPACITY * (band.opacity ?? 1),
-				width: BAND_OUTLINE_WIDTH,
+				opacity: band.id === highlightId ? 1 : BAND_OUTLINE_OPACITY * (band.opacity ?? 1),
+				width: BAND_OUTLINE_WIDTH + (band.id === highlightId ? PICKED_EXTRA_WIDTH : 0),
 				dash: 0,
 				stacked: false,
 			})),
@@ -356,12 +370,13 @@
 		const lines = visibleSeries
 			.filter((series) => series.values.length === frequencies.length)
 			.map((series) => {
-				const standsOut = series.id === nearId || series.id === pickedId;
+				const standsOut = series.id === nearId || series.id === pickedId || series.id === highlightId;
+				const faded = highlightId !== null && series.id !== highlightId;
 				return {
 					xs,
 					levels: series.values,
 					color: colorOf(series.color),
-					opacity: standsOut ? 1 : (series.opacity ?? 1),
+					opacity: faded ? OTHERS_WHILE_HIGHLIGHTED * (series.opacity ?? 1) : standsOut ? 1 : (series.opacity ?? 1),
 					width: (series.width ?? DEFAULT_LINE_WIDTH) + (standsOut ? PICKED_EXTRA_WIDTH : 0),
 					dash: series.dash ?? 0,
 					stacked: (series.stacked ?? false) && !standsOut,
@@ -644,7 +659,7 @@
 	}
 </script>
 
-<figure class="graph">
+<figure class="graph" style:max-height="{tallestHeight}px">
 	<div class="room" bind:clientWidth={availableWidth} bind:clientHeight={availableHeight}>
 	<div class="plot" bind:this={plotElement} style:width="{width}px" style:height="{svgHeight}px">
 	<svg class="back" {width} height={svgHeight} aria-hidden="true" style:font-family="var(--font-ui)">
@@ -706,7 +721,7 @@
 		</g>
 	</svg>
 	<div class="canvases" style:left="0" style:top="{plotTop}px" style:width="{plotWidth}px" style:height="{plotHeight}px">
-		{#if liveSpectrum}<LiveSpectrum read={liveSpectrum} {x} {y} width={plotWidth} height={plotHeight} />{/if}
+		{#if liveSpectrum}<LiveSpectrum read={liveSpectrum} {x} width={plotWidth} height={plotHeight} />{/if}
 		<canvas bind:this={plotCanvas} width={Math.round(plotWidth * pixelRatio)} height={Math.round(plotHeight * pixelRatio)}></canvas>
 		{#if plotCanvas && !renderer}
 			<p class="no-gpu">This graph needs WebGL 2, which this browser has turned off.</p>
@@ -761,6 +776,8 @@
 						bind:width={keyWidth}
 						onSwatch={onKeySwatch}
 						onName={onKeyName}
+						onHover={onKeyHover}
+						onRemove={onKeyRemove}
 						onPointerOver={() => {
 							hoverIndex = null;
 							nearId = null;

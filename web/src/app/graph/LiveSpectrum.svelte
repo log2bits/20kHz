@@ -1,23 +1,33 @@
 <script lang="ts">
-	// What's playing, drawn every frame under the graph's lines as a faint filled shape. It sits
-	// on the graph's own scales, centered on 0 dB.
+	// What's playing, drawn every frame under the graph's lines as a faint filled shape. It
+	// shares the graph's frequencies, but its levels are dB full scale on a scale of its own,
+	// since music swings far wider than the few dB a headphone's curve does. A caption says so.
 	import { resolvedColor } from '../../lib/canvasColor';
 	import { theme } from '../../lib/theme.svelte';
-	import type { ScaleLinear, ScaleLogarithmic } from 'd3-scale';
+	import type { ScaleLogarithmic } from 'd3-scale';
 
 	let {
 		read,
 		x,
-		y,
 		width,
 		height,
 	}: {
 		read: (frequencies: number[]) => (number | null)[] | null;
 		x: ScaleLogarithmic<number, number>;
-		y: ScaleLinear<number, number>;
 		width: number;
 		height: number;
 	} = $props();
+
+	/** The top and bottom of the plot, in dBFS per sixth of an octave. A loud master's bass
+	 *  reaches near the top, and a quiet passage still shows. */
+	const TOP_DBFS = -12;
+	const BOTTOM_DBFS = -84;
+	const CAPTION = `Spectrum, ${TOP_DBFS} to ${BOTTOM_DBFS} dBFS`;
+	const CAPTION_LEFT = 44;
+	const CAPTION_ABOVE_BOTTOM = 26;
+	const CAPTION_OPACITY = 0.6;
+	const CAPTION_SIZE = 11;
+	const levelY = (level: number) => (height * (TOP_DBFS - level)) / (TOP_DBFS - BOTTOM_DBFS);
 
 	/** A point every twelfth of an octave is finer than the eye can follow while it moves. */
 	const POINTS_PER_OCTAVE = 12;
@@ -34,25 +44,27 @@
 		const context = canvas?.getContext('2d');
 		if (!context) return;
 		void theme.current;
-		const color = resolvedColor('var(--text-main)', getComputedStyle(canvas!));
+		const style = getComputedStyle(canvas!);
+		const color = resolvedColor('var(--text-main)', style);
+		const font = `${CAPTION_SIZE}px ${style.fontFamily}`;
 		let frame = requestAnimationFrame(function draw() {
 			context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
 			context.clearRect(0, 0, width, height);
 			const levels = read(FREQUENCIES);
-			if (levels) paint(context, levels, color);
+			if (levels) paint(context, levels, color, font);
 			frame = requestAnimationFrame(draw);
 		});
 		return () => cancelAnimationFrame(frame);
 	});
 
-	function paint(context: CanvasRenderingContext2D, levels: (number | null)[], color: string) {
+	function paint(context: CanvasRenderingContext2D, levels: (number | null)[], color: string, font: string) {
 		const path = new Path2D();
 		let first: number | null = null;
 		let last = 0;
 		levels.forEach((level, index) => {
 			if (level === null) return;
 			const px = x(FREQUENCIES[index]);
-			const py = y(level);
+			const py = levelY(level);
 			if (first === null) {
 				first = px;
 				path.moveTo(px, py);
@@ -60,6 +72,10 @@
 			last = px;
 		});
 		if (first === null) return;
+		context.font = font;
+		context.fillStyle = color;
+		context.globalAlpha = CAPTION_OPACITY;
+		context.fillText(CAPTION, CAPTION_LEFT, height - CAPTION_ABOVE_BOTTOM);
 		context.strokeStyle = color;
 		context.globalAlpha = LINE_OPACITY;
 		context.lineWidth = 1;

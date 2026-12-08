@@ -207,7 +207,8 @@ export class Player {
 		}
 	}
 
-	/** The live spectrum at each of `frequencies`, centered on 0 dB, or null when nothing plays. */
+	/** The live spectrum at each of `frequencies`, in dBFS per sixth of an octave, or null when
+	 *  nothing plays. */
 	spectrum(frequencies: number[]): (number | null)[] | null {
 		if (!this.ready || !this.playing) return null;
 		const bins = new Float32Array(this.ready.analyser.frequencyBinCount);

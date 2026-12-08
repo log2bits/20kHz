@@ -154,6 +154,8 @@
 		];
 	}
 
+	/** The curve under the pointer in the key or the table, drawn standing out. */
+	let hoveredId = $state<string | null>(null);
 	let settingsId = $state<string | null>(null);
 	let settingsAnchor = $state<Element | null>(null);
 	let settingsOpen = $state(false);
@@ -200,6 +202,9 @@
 		yDomain={domain.current}
 		regionNames="below"
 		pickedId={library.selectedId}
+		highlightId={hoveredId}
+		onKeyHover={(id) => (hoveredId = id)}
+		onKeyRemove={(id) => library.remove(id)}
 		onPick={pick}
 		{keyRows}
 		openKeyId={settingsOpen ? settingsId : null}
@@ -210,7 +215,7 @@
 		liveSpectrum={player.liveSpectrum}
 		bind:plotElement={plot}
 	/>
-	<CurveTable {library} {sources} openId={settingsOpen ? settingsId : null} onOpenSettings={toggleSettings} />
+	<CurveTable {library} {sources} bind:hoveredId openId={settingsOpen ? settingsId : null} onOpenSettings={toggleSettings} />
 	<Popover bind:open={settingsOpen} anchor={settingsAnchor} label="Curve settings" width={SETTINGS_WIDTH}>
 		{#if settingsItem}<CurvePopover item={settingsItem} {library} {sources} {compensations} />{/if}
 	</Popover>
