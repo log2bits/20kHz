@@ -12,7 +12,7 @@ import type { DeviceKind } from './types';
 
 
 class EarShiftSmoothing {
-	on = $state(false);
+	on = $state(true);
 
 	set(on: boolean): void {
 		this.on = on;
