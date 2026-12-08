@@ -5,8 +5,7 @@
 import { untrack } from 'svelte';
 import { productName, type ProductDetail } from '../../lib/database.svelte';
 import type { AveragePreview } from '../../lib/averages';
-import { EAR_GROUPS, earsPreview } from '../../lib/ears';
-import { deviceMode } from '../../lib/deviceMode.svelte';
+import { earsPreview, type EarGroup } from '../../lib/ears';
 import type { Sources } from '../../lib/sources.svelte';
 import type { DeviceKind } from '../../lib/types';
 
@@ -27,9 +26,9 @@ export function brandKey(brand: string): string {
 	return `brand-${brand}`;
 }
 
-/** The ears group's preview key. Each kind has its own ears, so its own key. */
-export function earsKey(kind: DeviceKind): string {
-	return `ears-${kind}`;
+/** An ear group's preview key. */
+export function earsKey(group: EarGroup): string {
+	return `ears-${group.id}`;
 }
 
 export class Preview {
@@ -64,13 +63,13 @@ export class Preview {
 		this.hover(this.brandTarget(brand, kind));
 	}
 
-	/** Every ear response, with `ear` picked out when the pointer is on its row. */
-	hoverEars(ear: number | null = null): void {
-		this.hover(this.earsTarget(), ear);
+	/** Every ear in a group, with `ear` picked out when the pointer is on its row. */
+	hoverEars(group: EarGroup, ear: number | null = null): void {
+		this.hover(this.earsTarget(group), ear);
 	}
 
-	pinEars(): () => void {
-		return this.pin(this.earsTarget());
+	pinEars(group: EarGroup): () => void {
+		return this.pin(this.earsTarget(group));
 	}
 
 	/** Keeps an opened product on the graph. The function it returns lets it go. */
@@ -151,10 +150,9 @@ export class Preview {
 		return { key: brandKey(brand), name: brand, load: () => this.sources.averages.brandPreview(brand, kind) };
 	}
 
-	private earsTarget(): PreviewTarget {
-		const kind = deviceMode.deviceKind ?? 'over_ear';
-		const entries = this.sources.earEntries;
-		return { key: earsKey(kind), name: EAR_GROUPS[kind].name, load: () => earsPreview(entries) };
+	private earsTarget(group: EarGroup): PreviewTarget {
+		const entries = this.sources.earEntriesOf(group);
+		return { key: earsKey(group), name: group.name, load: () => earsPreview(entries) };
 	}
 
 	/** Starts loading right away. While one loads, only the latest one hovered waits its turn,

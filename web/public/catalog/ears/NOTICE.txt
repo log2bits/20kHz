@@ -32,3 +32,19 @@ in-the-ear earpiece for hearing device research," Acta Acustica 5 (2).
 Each curve is one ear's eardrum response to the Hearpiece's inner driver, averaged over up to 5
 insertions, smoothed to 1/12 octave and leveled to its 500 Hz to 1 kHz mean.
 From https://zenodo.org/records/4280526.
+
+fits.json comes from three sets of headphone measurements on people's ears, by tools/hptf-spread.
+Each curve is one ear's blocked-canal response to the headphone, averaged over every time it was
+put on, smoothed to 1/12 octave, minus the median ear on the same headphone, and leveled to its
+500 Hz to 1 kHz mean. Ids start with the dataset's name.
+
+sonicom/   SONICOM HpEQ, Imperial College London. Sennheiser HD 650 on 364 people, 5 fits each.
+           CC BY-SA 4.0 as stated in its SOFA files, and these derived curves are shared under the
+           same license. https://ecosystem.sonicom.eu/databases/17
+           I. Engel et al. (2023), "The SONICOM HRTF Dataset," J. Audio Eng. Soc. 71 (5).
+ari/       ARI Headphones, Acoustics Research Institute, Austrian Academy of Sciences. An open
+           over-ear, usually the Sennheiser HD 580, on 188 people, 5 or 10 fits. CC BY-SA 3.0, and
+           these derived curves are shared under the same license.
+           https://ecosystem.sonicom.eu/databases/66
+hutubs/    HUTUBS, Audio Communication Group, TU Berlin. Sennheiser HD 650 on 64 people and HD 800S
+           on 96, 10 fits each. CC BY 4.0. https://doi.org/10.14279/depositonce-8487

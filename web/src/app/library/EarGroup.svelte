@@ -1,22 +1,19 @@
 <script lang="ts">
-	// Every human ear response for the kind of headphone shown, as one group listed like a brand.
+	// One group of human ear responses, listed like a brand.
 	// Hovering it draws all of them and their average, opening it lists each ear, and + adds the
 	// band most ears fall in.
 	import Icon from '../ui/Icon.svelte';
 	import EntryRow from './EntryRow.svelte';
 	import { builtInSteps } from '../../lib/builtInSteps.svelte';
-	import { EAR_GROUPS } from '../../lib/ears';
-	import type { DeviceKind } from '../../lib/types';
+	import type { EarGroup } from '../../lib/ears';
 	import type { Library } from '../../lib/library.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
 	import { earsKey, type Preview } from './preview.svelte';
 
-	let { library, sources, preview, kind }: { library: Library; sources: Sources; preview: Preview; kind: DeviceKind } = $props();
-
-	const group = $derived(EAR_GROUPS[kind]);
+	let { library, sources, preview, group }: { library: Library; sources: Sources; preview: Preview; group: EarGroup } = $props();
 
 	let open = $state(false);
-	const ears = $derived(sources.earEntries);
+	const ears = $derived(sources.earEntriesOf(group));
 	/** --row-height in theme.css, which EntryRow uses. */
 	const EAR_ROW_PX = 30;
 	const NOTHING_BUILT: typeof ears = [];
@@ -26,13 +23,13 @@
 	const addLabel = 'Add the band most ears fall in, 10th to 90th percentile';
 	// Opened, it stays on the graph until it's closed or leaves the list, like a brand.
 	$effect(() => {
-		if (open) return preview.pinEars();
+		if (open) return preview.pinEars(group);
 	});
-	const showingEars = $derived(preview.shown?.target.key === earsKey(kind));
+	const showingEars = $derived(preview.shown?.target.key === earsKey(group));
 	const previewing = $derived(showingEars && preview.highlighted === null);
 </script>
 
-<div class="group-row" class:previewing role="listitem" onpointerenter={() => preview.hoverEars()}>
+<div class="group-row" class:previewing role="listitem" onpointerenter={() => preview.hoverEars(group)}>
 	<button class="toggle" aria-expanded={open} title={group.about} onclick={() => (open = !open)}>
 		<span class="chevron"><Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} /></span>
 		<span class="name" class:open>{group.name}</span>
@@ -41,13 +38,13 @@
 	{#if added}
 		<span class="add-space"></span>
 	{:else}
-		<button class="bare-icon add" disabled={loading} aria-label={addLabel} title={addLabel} onclick={() => { preview.dismiss(); sources.addEarSpread(kind); }}><Icon name="plus" size={14} /></button>
+		<button class="bare-icon add" disabled={loading} aria-label={addLabel} title={addLabel} onclick={() => { preview.dismiss(); sources.addEarSpread(group); }}><Icon name="plus" size={14} /></button>
 	{/if}
 </div>
 {#if open}
 	<div role="list" class="ears">
 		{#each builtEars.items as entry, index (entry.id)}
-			<EntryRow {entry} {library} {sources} highlighted={showingEars && preview.highlighted === index} onhover={() => preview.hoverEars(index)} />
+			<EntryRow {entry} {library} {sources} highlighted={showingEars && preview.highlighted === index} onhover={() => preview.hoverEars(group, index)} />
 		{/each}
 	</div>
 {/if}

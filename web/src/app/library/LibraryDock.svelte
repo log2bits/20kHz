@@ -3,6 +3,7 @@
 	// previews it on the graph, and the + on any row adds it.
 	import BrandGroupView from './BrandGroup.svelte';
 	import EarGroup from './EarGroup.svelte';
+	import { earGroupsFor } from '../../lib/ears';
 	import EntryRow from './EntryRow.svelte';
 	import { MODE_WORDS } from './modeWords';
 	import ModeSwitch from './ModeSwitch.svelte';
@@ -73,9 +74,11 @@
 		{#each builtGroups.items as group (group.brand)}
 			<BrandGroupView {group} {browsing} deviceKind={deviceKind!} {database} {library} {sources} {preview} />
 		{/each}
-		<!-- Under every brand once they're all built, so it doesn't slide down as they come in. -->
-		{#if browsing && deviceKind && builtGroups.items.length === groups.length}
-			<EarGroup {library} {sources} {preview} kind={deviceKind} />
+		<!-- Under every brand once they're all built, so they don't slide down as brands come in. -->
+		{#if browsing && builtGroups.items.length === groups.length}
+			{#each earGroupsFor(deviceKind) as group (group.id)}
+				<EarGroup {library} {sources} {preview} {group} />
+			{/each}
 		{/if}
 		{#if alsoFound && alsoFound.mode !== 'raw'}
 			<button class="also text-button" onclick={() => workspaces.switchTo(alsoFound.mode)}>

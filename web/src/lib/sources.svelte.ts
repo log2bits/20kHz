@@ -22,7 +22,7 @@ import {
 } from './database.svelte';
 import { plural } from './numberText';
 import { DEFAULT_SMOOTHING, NO_COMPENSATION, type Library, type LibraryItem, type NewItem } from './library.svelte';
-import { EAR_GROUPS, earCurve, earSpread } from './ears';
+import { earCurve, earSpread, type EarGroup } from './ears';
 import { curveFromFiles, fetchCurve, fetchExampleCurve, type Example, type LoadedCurve } from './loading';
 import type { Setup } from './setup.svelte';
 import type { Curve, CurveMeta, DeviceKind, NamedCurve, RigConversion } from './types';
@@ -75,9 +75,10 @@ export class Sources {
 		...compensationEntries(this.setup.compensations),
 		...this.catalog,
 	]);
-	/** Every ear response in the one file of them, in the catalog's order. */
-	/** The ears for the kind of headphone shown. Raw has none. */
-	readonly earEntries = $derived(this.catalog.filter((entry) => entry.earPack && entry.deviceKind === deviceMode.deviceKind));
+	/** A group's ears, in the catalog's order. */
+	earEntriesOf(group: EarGroup): CatalogEntry[] {
+		return this.catalog.filter((entry) => entry.earPack === group.pack);
+	}
 
 
 	/** The last upload, when its shape says it's from another kind of headphone than the open
@@ -255,12 +256,11 @@ export class Sources {
 		}
 	}
 
-	/** Adds the band most of a kind's ears fall in, around the median ear. */
-	async addEarSpread(kind: DeviceKind): Promise<void> {
-		const group = EAR_GROUPS[kind];
+	/** Adds the band most of a group's ears fall in, around the median ear. */
+	async addEarSpread(group: EarGroup): Promise<void> {
 		await this.fetching(group.spreadId, group.name, async (add) => {
-			const { upper, lower } = await earSpread(kind);
-			for (const loaded of [upper, lower]) Object.assign(loaded.curve.meta, { kind, source: group.credit });
+			const { upper, lower } = await earSpread(group);
+			for (const loaded of [upper, lower]) Object.assign(loaded.curve.meta, { kind: group.kind, source: group.credit });
 			add({ kind: 'bounds', name: `${group.name}, 10th to 90th percentile`, catalogId: group.spreadId, upper, lower, leveled: false });
 		});
 	}

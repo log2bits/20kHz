@@ -1,12 +1,13 @@
-// Human ear responses, one group per kind of headphone. Over-ears get blocked-canal diffuse
-// fields from HRTF databases, and in-ears get how one in-ear sounds at 25 people's eardrums.
+// Human ear responses, in groups. Over-ears get blocked-canal diffuse fields from HRTF databases
+// and three headphones measured on hundreds of people's ears, and in-ears get how one in-ear
+// sounds at 25 people's eardrums. Each kind's groups list in its own mode, and Raw lists them all.
 //
 // Each ear is drawn against its group's median ear, taken as the reference rig's: the B&K 5128
 // was built to be the average human head and ear, so an ear like the rig's is flat at 0 dB, the
-// way a curve that matches its DF is. The data can't compare to the rig directly. The HRTFs
-// were measured with the canal blocked, and the in-ear wasn't measured on a 5128. Then each ear
-// is leveled to its median like every other curve. Each group's ears come in one file so
-// the list can draw every ear at once, like a brand's products.
+// way a curve that matches its DF is. The data can't compare to the rig directly. The HRTFs and
+// headphones were measured with the canal blocked, and the in-ear wasn't measured on a 5128. Then
+// each ear is leveled to its median like every other curve. Each group's ears come in one file
+// so the list can draw every ear at once, like a brand's products.
 
 import type { AveragePreview } from './averages';
 import type { CatalogEntry } from './catalog';
@@ -15,8 +16,11 @@ import { averageOf, blankedOutside, levelOf, resample, shift } from './curveMath
 import { curveFromTexts, type LoadedCurve } from './loading';
 import { plural } from './numberText';
 
-interface EarGroup {
+export interface EarGroup {
+	id: string;
 	name: string;
+	/** The kind of headphone the group's ears are for. */
+	kind: DeviceKind;
 	/** The pack in catalog/ears that holds the group's ears. */
 	pack: string;
 	/** The band of ears the group's + adds, as a catalog id that isn't in the catalog. */
@@ -26,26 +30,45 @@ interface EarGroup {
 	about: string;
 }
 
-export const EAR_GROUPS: Record<DeviceKind, EarGroup> = {
-	over_ear: {
+export const EAR_GROUPS: readonly EarGroup[] = [
+	{
+		id: 'diffuse-fields',
 		name: 'Human Diffuse Fields',
+		kind: 'over_ear',
 		pack: 'all.json',
 		spreadId: 'ear-spread',
 		credit: 'HUTUBS, ARI, CIPIC, LISTEN, BiLi and Crossmod HRTF databases',
 		about: "Each ear's diffuse field against the median ear, taken as the 5128's, since it was built to be the average ear. An ear like the 5128's is flat.",
 	},
-	iem: {
+	{
+		id: 'headphone-fits',
+		name: 'Human Headphone Fits',
+		kind: 'over_ear',
+		pack: 'fits.json',
+		spreadId: 'fit-spread',
+		credit: 'SONICOM HpEQ (CC BY-SA 4.0), ARI Headphones (CC BY-SA 3.0) and HUTUBS (CC BY 4.0)',
+		about: "How an HD 650, HD 580 or HD 800S sounds at each ear, refit up to 10 times, against the median ear on the same headphone. An ear like the median is flat.",
+	},
+	{
+		id: 'canals',
 		name: 'Human Ear Canals',
+		kind: 'iem',
 		pack: 'canals.json',
 		spreadId: 'canal-spread',
 		credit: 'Hearpiece database, F. Denk and B. Kollmeier, University of Oldenburg, CC BY-SA 4.0',
 		about: "How one in-ear sounds at each ear's eardrum, against the median ear, taken as the rig's, since rigs are built to be the average ear. An ear like the rig's is flat.",
 	},
-};
+];
+
+/** The groups a mode lists: its kind's, or every group in Raw, which has no kind. */
+export function earGroupsFor(kind: DeviceKind | null): readonly EarGroup[] {
+	return kind ? EAR_GROUPS.filter((group) => group.kind === kind) : EAR_GROUPS;
+}
+
 /** The band runs from this percentile of ears to its mirror. */
 const SPREAD_PERCENTILE = 10;
 const PACKS_URL = `${import.meta.env.BASE_URL}catalog/ears/`;
-const EAR_ID_PREFIXES = ['ear-', 'canal-'];
+const EAR_ID_PREFIXES = ['ear-', 'fit-', 'canal-'];
 
 /** Whether a catalog id is an ear's. Ears come leveled over their own data's frequencies, and
  *  only cover those. */
@@ -113,8 +136,8 @@ export async function earCurve(entry: CatalogEntry): Promise<LoadedCurve> {
 }
 
 /** The band from the 10th to the 90th percentile of a group's ears, as the curves of bounds. */
-export async function earSpread(kind: DeviceKind): Promise<{ upper: LoadedCurve; lower: LoadedCurve }> {
-	const { frequencies, ears } = await loadPack(EAR_GROUPS[kind].pack);
+export async function earSpread(group: EarGroup): Promise<{ upper: LoadedCurve; lower: LoadedCurve }> {
+	const { frequencies, ears } = await loadPack(group.pack);
 	const all = [...ears.values()];
 	const band = (percentile: number) => curveFromTexts([{ name: `${percentile}th percentile`, text: curveText(frequencies, quantileCurve(all, percentile / 100)) }]);
 	return { upper: band(100 - SPREAD_PERCENTILE), lower: band(SPREAD_PERCENTILE) };
