@@ -19,9 +19,6 @@
 	import { deviceMode } from '../../lib/deviceMode.svelte';
 	import { untrack } from 'svelte';
 
-	/** The plot area's width over its height, 20 Hz to 20 kHz against the dB range. It never
-	 *  changes, so curves keep the same slopes at any window size. */
-	const PLOT_ASPECT_RATIO = 1740 / 927;
 	const RANGE_EASE_MS = 300;
 	/** A new preview's lines fade in over this long, and its solid line eases over from the last
 	 *  one, so sweeping down the list doesn't flicker. */
@@ -190,7 +187,6 @@
 		series={scene.series}
 		bands={scene.bands}
 		yDomain={domain.current}
-		aspectRatio={PLOT_ASPECT_RATIO}
 		regionNames="below"
 		pickedId={library.selectedId}
 		onPick={pick}

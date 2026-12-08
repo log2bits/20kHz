@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { distanceFromMiddle, percentileAmong } from './soundPercentile.ts';
+import { distanceFromMiddle, levelsAgainstMiddle, percentileAmong } from './soundPercentile.ts';
 
 const FREQUENCIES = Array.from({ length: 300 }, (_, index) => 20 * 1000 ** (index / 299));
 const UPPER = FREQUENCIES.map((frequency) => 3 + Math.log2(frequency / 1000));
@@ -40,4 +40,15 @@ test('closer than every product tops out at 99, and farther than all is 0', () =
 	assert.equal(percentileAmong(0.5, CUTOFFS), 99);
 	assert.equal(percentileAmong(1.5, CUTOFFS), 0);
 	assert.equal(percentileAmong(9, CUTOFFS), 0);
+});
+
+test('a curve with lifted bass reads above the middle in the bass, and below it elsewhere at the best volume', () => {
+	const bassy = MIDDLE.map((value, index) => value + (FREQUENCIES[index] < 200 ? 6 : 0));
+	const [bass, treble] = levelsAgainstMiddle(bassy, UPPER, LOWER, FREQUENCIES, [[20, 200], [2000, 16000]]);
+	assert.ok(bass! > 3, `bass ${bass}`);
+	assert.ok(treble! < 0, `treble ${treble}`);
+});
+
+test('the middle itself sits level everywhere', () => {
+	for (const level of levelsAgainstMiddle(MIDDLE, UPPER, LOWER, FREQUENCIES, [[20, 250], [250, 2000], [2000, 16000]])) assert.ok(Math.abs(level!) < 1e-9);
 });

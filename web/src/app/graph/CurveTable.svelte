@@ -1,6 +1,7 @@
 <script lang="ts">
-	// The curves on the graph as a table under it: each one's sound percentile, the DF that
-	// comes off it and where it's from, with its download and remove. Clicking a name opens its
+	// The curves on the graph as a table under it: each one's sound percentile, how its bass,
+	// mids and treble sit against the preference bounds, the DF that comes off it and where
+	// it's from, with its download and remove. Clicking a name opens its
 	// settings. Another mode's curves stay listed, faded, since they're still in the project.
 	import { percentileColor } from '../ui/percentileColor';
 	import Icon from '../ui/Icon.svelte';
@@ -17,6 +18,14 @@
 
 	const NO_VALUE = '-';
 	const PERCENTILE_TITLE = 'How many products of its kind it sounds better than, in percent. Ranked by how close it sits to the middle of the preference bounds, as most people hear it.';
+	/** Each range's level against the middle of the preference bounds, broad enough to read at a glance. */
+	const TONE_RANGES: { name: string; range: [number, number] }[] = [
+		{ name: 'Bass', range: [20, 250] },
+		{ name: 'Mids', range: [250, 2000] },
+		{ name: 'Treble', range: [2000, 16000] },
+	];
+	const toneTitle = (name: string, [from, to]: [number, number]) =>
+		`${name}: how far above or below the middle of the preference bounds it sits from ${from} Hz to ${to >= 1000 ? `${to / 1000} kHz` : `${to} Hz`}, in dB. Averaged at the volume that fits best, as most people hear it.`;
 	const KIND_NOUNS: Record<DeviceKind, string> = { iem: 'in-ear', over_ear: 'headphones' };
 	const KIND_MODES: Record<DeviceKind, string> = { iem: 'In-ear', over_ear: 'Headphones' };
 
@@ -26,6 +35,15 @@
 		if (item.kind === 'bounds' || library.needsDf(item)) return null;
 		const values = library.compensatedValuesOf(item);
 		return values ? sources.scores.ofCurve(values, library.likelyKindOf(item)) : null;
+	}
+
+	function levelsOf(item: LibraryItem): (number | null)[] {
+		const values = item.kind === 'bounds' || library.needsDf(item) ? null : library.compensatedValuesOf(item);
+		return values ? sources.scores.levelsOf(values, library.likelyKindOf(item), TONE_RANGES.map(({ range }) => range)) : TONE_RANGES.map(() => null);
+	}
+
+	function levelText(level: number | null): string {
+		return level === null ? NO_VALUE : `${level >= 0 ? '+' : ''}${level.toFixed(1)}`;
 	}
 
 	function fromOf(item: LibraryItem): string {
@@ -50,6 +68,7 @@
 				inMode,
 				elsewhere: inMode || !kind ? null : { noun: KIND_NOUNS[kind], hint: `Hidden here. It's ${KIND_NOUNS[kind]}, so it shows in ${KIND_MODES[kind]} and Raw.` },
 				percentile: percentileOf(item),
+				levels: levelsOf(item),
 				df: library.needsDf(item) ? 'Pick a DF' : (library.dfNameOf(item) ?? NO_VALUE),
 				from: fromOf(item),
 			};
@@ -63,13 +82,14 @@
 			<tr>
 				<th class="name">Curve</th>
 				<th class="percentile" title={PERCENTILE_TITLE}>Sound percentile</th>
+				{#each TONE_RANGES as { name, range } (name)}<th class="level" title={toneTitle(name, range)}>{name}</th>{/each}
 				<th>DF</th>
 				<th>From</th>
 				<th class="tools"></th>
 			</tr>
 		</thead>
 		<tbody>
-			{#each rows as { item, inMode, elsewhere, percentile, df, from } (item.id)}
+			{#each rows as { item, inMode, elsewhere, percentile, levels, df, from } (item.id)}
 				<tr data-item={item.id} class:selected={item.id === library.selectedId || item.id === openId} class:elsewhere={!inMode} title={elsewhere?.hint}>
 					<td class="name">
 						<button onclick={(event) => onOpenSettings(item.id, (event.currentTarget as Element).closest('tr')!)} title="Open its settings">
@@ -79,6 +99,7 @@
 						</button>
 					</td>
 					<td class="percentile numbers" style:color={percentile === null ? undefined : percentileColor(percentile)}>{percentile ?? NO_VALUE}</td>
+					{#each levels as level, index (index)}<td class="level numbers">{levelText(level)}</td>{/each}
 					<td class="quiet">{df}</td>
 					<td class="quiet">{from}</td>
 					<td class="tools">
@@ -96,11 +117,15 @@
 <style>
 	/* Always tall enough for its heading and a few rows. On a wide window the graph gets
 	   shorter, and narrower to keep its shape, rather than push the table off the bottom. */
+	/* As tall as its rows, up to a share of the screen, and never shorter than its heading and
+	   a few rows. The graph takes the rest. No padding on top, so rows scrolled under the
+	   heading can't show above it. */
 	.curve-table {
-		flex: 1 0 calc(4 * var(--row-height) + 52px);
-		min-height: 0;
+		flex: 0 1 auto;
+		min-height: calc(4 * var(--row-height) + 40px);
+		max-height: 40%;
 		overflow-y: auto;
-		padding: 4px 12px 12px 16px;
+		padding: 0 12px 12px 16px;
 	}
 	table {
 		width: 100%;
@@ -127,10 +152,14 @@
 		text-overflow: ellipsis;
 	}
 	.name {
-		width: 40%;
+		width: 30%;
 	}
 	.percentile {
 		width: 120px;
+		text-align: right;
+	}
+	.level {
+		width: 64px;
 		text-align: right;
 	}
 	.tools {

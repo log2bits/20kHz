@@ -36,31 +36,58 @@ export function percentileAmong(distance: number, cutoffs: readonly number[]): n
 	return Math.min(TOP_PERCENTILE, Math.floor(farther));
 }
 
-/** How far `values` sits from the middle of the bounds, as an RMS over octaves in half-widths of
- *  the bounds, at the volume that brings it closest. Null with nothing to judge. */
-export function distanceFromMiddle(values: readonly number[], upper: readonly number[], lower: readonly number[], frequencies: readonly number[]): number | null {
-	const points = frequencies.flatMap((frequency, index) => {
-		const usable = frequency >= LOWEST_HZ && frequency <= HIGHEST_HZ && [values[index], upper[index], lower[index]].every(Number.isFinite);
-		if (!usable) return [];
+interface FitPoint {
+	octave: number;
+	/** The middle of the bounds minus the curve, in dB. */
+	gap: number;
+	halfWidth: number;
+	/** The share of octaves the point covers. */
+	weight: number;
+}
+
+/** The curve against the middle of the bounds at each usable frequency, and the volume shift
+ *  that brings it closest, by least squares weighted by octaves and the bounds' width. */
+function fitToMiddle(values: readonly number[], upper: readonly number[], lower: readonly number[], frequencies: readonly number[]): { points: FitPoint[]; shift: number } | null {
+	const usable = frequencies.flatMap((frequency, index) => {
+		const inRange = frequency >= LOWEST_HZ && frequency <= HIGHEST_HZ && [values[index], upper[index], lower[index]].every(Number.isFinite);
+		if (!inRange) return [];
 		const halfWidth = Math.max(MIN_HALF_WIDTH_DB, Math.abs(upper[index] - lower[index]) / 2);
 		return [{ octave: Math.log2(frequency), gap: (upper[index] + lower[index]) / 2 - values[index], halfWidth }];
 	});
-	if (points.length < 2) return null;
-	// Each point counts for the share of octaves it covers.
-	const weights = points.map((_, index) => (points[Math.min(points.length - 1, index + 1)].octave - points[Math.max(0, index - 1)].octave) / 2);
-	// The volume that brings the curve closest to the middle, by weighted least squares.
+	if (usable.length < 2) return null;
+	const points = usable.map((point, index) => ({ ...point, weight: (usable[Math.min(usable.length - 1, index + 1)].octave - usable[Math.max(0, index - 1)].octave) / 2 }));
 	let gapSum = 0;
 	let precisionSum = 0;
-	points.forEach(({ gap, halfWidth }, index) => {
-		gapSum += (weights[index] * gap) / halfWidth ** 2;
-		precisionSum += weights[index] / halfWidth ** 2;
-	});
-	const shift = gapSum / precisionSum;
+	for (const { gap, halfWidth, weight } of points) {
+		gapSum += (weight * gap) / halfWidth ** 2;
+		precisionSum += weight / halfWidth ** 2;
+	}
+	return { points, shift: gapSum / precisionSum };
+}
+
+/** How far `values` sits from the middle of the bounds, as an RMS over octaves in half-widths of
+ *  the bounds, at the volume that brings it closest. Null with nothing to judge. */
+export function distanceFromMiddle(values: readonly number[], upper: readonly number[], lower: readonly number[], frequencies: readonly number[]): number | null {
+	const fit = fitToMiddle(values, upper, lower, frequencies);
+	if (!fit) return null;
 	let squares = 0;
 	let weightSum = 0;
-	points.forEach(({ gap, halfWidth }, index) => {
-		squares += weights[index] * ((gap - shift) / halfWidth) ** 2;
-		weightSum += weights[index];
-	});
+	for (const { gap, halfWidth, weight } of fit.points) {
+		squares += weight * ((gap - fit.shift) / halfWidth) ** 2;
+		weightSum += weight;
+	}
 	return Math.sqrt(squares / weightSum);
+}
+
+/** How far above the middle of the bounds `values` sits on average over each range, in dB, at
+ *  the same best volume as distanceFromMiddle. Negative is below. Null for a range with nothing
+ *  to judge. */
+export function levelsAgainstMiddle(values: readonly number[], upper: readonly number[], lower: readonly number[], frequencies: readonly number[], ranges: readonly [number, number][]): (number | null)[] {
+	const fit = fitToMiddle(values, upper, lower, frequencies);
+	return ranges.map(([from, to]) => {
+		const inside = fit?.points.filter(({ octave }) => octave >= Math.log2(from) && octave <= Math.log2(to)) ?? [];
+		const weightSum = inside.reduce((sum, { weight }) => sum + weight, 0);
+		if (!fit || weightSum === 0) return null;
+		return inside.reduce((sum, { gap, weight }) => sum + weight * (fit.shift - gap), 0) / weightSum;
+	});
 }

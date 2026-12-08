@@ -15,8 +15,6 @@
 	import { Tween } from 'svelte/motion';
 	import { cubicOut } from 'svelte/easing';
 
-	/** The plot area's width over its height, the same as the DB's, so curves keep their slopes. */
-	const PLOT_ASPECT_RATIO = 1740 / 927;
 	const RANGE_EASE_MS = 300;
 
 	let { library, studio, shown = $bindable() }: { library: Library; studio: Studio; shown: ShownLines } = $props();
@@ -70,7 +68,6 @@
 		handles={lines.handles}
 		selectedSlot={studio.selectedSlot}
 		yDomain={domain.current}
-		aspectRatio={PLOT_ASPECT_RATIO}
 		regionNames="below"
 		handlePopover={filterPopover}
 		onHandleDrag={dragHandle}

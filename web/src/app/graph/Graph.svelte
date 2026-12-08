@@ -87,9 +87,6 @@
 		yDomain: [number, number];
 		/** Names the frequency regions, like Bass and Presence, in a strip above or below the plot. */
 		regionNames?: 'above' | 'below' | null;
-		/** The plot area's width over its height. The graph is as tall as this shape needs at its
-		 *  width, and only narrows if its container squeezes it shorter. */
-		aspectRatio: number;
 		/** Floats beside the selected handle, like the picked filter's knobs. */
 		handlePopover?: Snippet<[number]>;
 		onHandleDrag?: (slot: number, phase: DragPhase, frequency: number, gain: number) => void;
@@ -123,7 +120,6 @@
 		selectedSlot = null,
 		yDomain,
 		regionNames = null,
-		aspectRatio,
 		handlePopover,
 		onHandleDrag,
 		onHandleWheel,
@@ -181,8 +177,10 @@
 	const LEVEL_STEPS_DB = [5, 10, 20, 40];
 	const MIN_LEVEL_LINE_PX = 24;
 	const MIN_PLOT_WIDTH = 10;
-	/** The room asks for a pixel more than the plot needs, so rounding never shrinks the plot. */
-	const ROUNDING_SLACK_PX = 1;
+	const MIN_PLOT_HEIGHT = 160;
+	/** The plot fills its room, but on a tall, narrow window it stops at this width per height,
+	 *  past which the curves' slopes look too steep to read. */
+	const MIN_WIDTH_PER_HEIGHT = 1.25;
 	/** Filters smaller than this (dB) aren't drawn. */
 	const MIN_FILTER_DB = 0.1;
 	/** A filter's shape is drawn where it's at least this share of its peak. */
@@ -205,7 +203,7 @@
 	/** How much wider a line under the pointer or picked is drawn. */
 	const PICKED_EXTRA_WIDTH = 1.4;
 
-	/** The room the graph has. The plot takes the biggest box of its shape that fits. */
+	/** The room the graph has. The plot fills it, so its shape follows the window's. */
 	let availableWidth = $state(600);
 	let availableHeight = $state(0);
 	let hoverIndex = $state<number | null>(null);
@@ -231,18 +229,10 @@
 	const regionSpace = REGION_ROW + REGION_GAP;
 	const plotTop = $derived(regionNames === 'above' ? regionSpace : 0);
 	const bottomSpace = $derived(regionNames === 'below' ? regionSpace : 0);
-	const plotWidth = $derived.by(() => {
-		const byWidth = availableWidth;
-		const byHeight = (availableHeight - plotTop - bottomSpace) * aspectRatio;
-		return Math.max(MIN_PLOT_WIDTH, Math.floor(Math.min(byWidth, byHeight)));
-	});
-	const plotHeight = $derived(Math.round(plotWidth / aspectRatio));
+	const plotWidth = $derived(Math.max(MIN_PLOT_WIDTH, Math.floor(availableWidth)));
+	const plotHeight = $derived(Math.round(Math.max(MIN_PLOT_HEIGHT, Math.min(availableHeight - plotTop - bottomSpace, plotWidth / MIN_WIDTH_PER_HEIGHT))));
 	const width = $derived(plotWidth);
 	const svgHeight = $derived(plotTop + plotHeight + bottomSpace);
-	/** The height the plot's shape asks for at the graph's full width, in CSS so it needs no measuring. */
-	const roomHeight = $derived(
-		`calc(100cqw / ${aspectRatio} + ${plotTop + bottomSpace + ROUNDING_SLACK_PX}px)`,
-	);
 	const edgeFadeShare = $derived(Math.min(0.5, EDGE_FADE_PX / plotWidth));
 	const x = $derived(frequencyScale(plotWidth));
 	const y = $derived(levelScale(yDomain, plotHeight));
@@ -608,7 +598,7 @@
 </script>
 
 <figure class="graph">
-	<div class="room" style:height={roomHeight} bind:clientWidth={availableWidth} bind:clientHeight={availableHeight}>
+	<div class="room" bind:clientWidth={availableWidth} bind:clientHeight={availableHeight}>
 	<div class="plot" bind:this={plotElement} style:width="{width}px" style:height="{svgHeight}px">
 	<svg class="back" {width} height={svgHeight} aria-hidden="true" style:font-family="var(--font-sans)">
 		<rect {width} height={svgHeight} style:fill="var(--card)" />
@@ -801,19 +791,17 @@
 </figure>
 
 <style>
-	/* The graph is a container, so its room can take its height from its width. Squeezed
-	   shorter than that, the room shrinks and the plot narrows to keep its shape. */
+	/* The graph takes whatever room its container leaves it, and the plot fills that. */
 	.graph {
-		flex: 0 1 auto;
+		flex: 1 1 0;
 		display: flex;
 		flex-direction: column;
 		min-width: 0;
 		min-height: 0;
 		margin: 0;
-		container-type: inline-size;
 	}
 	.room {
-		flex: 0 1 auto;
+		flex: 1 1 0;
 		min-height: 0;
 		display: grid;
 		justify-items: center;

@@ -7,7 +7,7 @@ import { SvelteMap } from 'svelte/reactivity';
 import { DISPLAY_GRID, resample } from './curveMath';
 import { averagedOverShifts } from './earShifts';
 import { EAR_SHIFT_SD_STEPS, EDGE_FIT_STEPS } from './earShiftTable';
-import { distanceFromMiddle, soundPercentile } from './soundPercentile';
+import { distanceFromMiddle, levelsAgainstMiddle, soundPercentile } from './soundPercentile';
 import { type MeasurementDb, type ProductCategory, type ProductDetail, type ProductSummary } from './database.svelte';
 import type { Averages } from './averages';
 import type { DeviceKind } from './types';
@@ -62,6 +62,15 @@ export class Scores {
 		if (!bounds) return null;
 		const heard = averagedOverShifts(values, EAR_SHIFT_SD_STEPS[kind], EDGE_FIT_STEPS);
 		return distanceFromMiddle(heard, bounds.upper, bounds.lower, DISPLAY_GRID);
+	}
+
+	/** How far above the middle of its kind's bounds a compensated curve sits over each range, in
+	 *  dB, as most people hear it and at the volume that fits best. */
+	levelsOf(values: number[], kind: DeviceKind, ranges: readonly [number, number][]): (number | null)[] {
+		const bounds = this.boundsFor(kind);
+		if (!bounds) return ranges.map(() => null);
+		const heard = averagedOverShifts(values, EAR_SHIFT_SD_STEPS[kind], EDGE_FIT_STEPS);
+		return levelsAgainstMiddle(heard, bounds.upper, bounds.lower, DISPLAY_GRID, ranges);
 	}
 
 	private distanceOfProduct(product: ProductDetail): number | null | undefined {
