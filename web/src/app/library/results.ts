@@ -1,5 +1,5 @@
 // What the library dock lists for a query: products grouped under their brand, then targets,
-// bounds and DF curves. With nothing typed, it lists every brand, best sound percentile first.
+// bounds and DF curves. With nothing typed, it lists every brand, most products first.
 
 import { nameMatch, search, WORD_START_MATCH, type CatalogEntry, type EntryKind } from '../../lib/catalog';
 import { BRAND_PERCENTILES } from '../../lib/brandPercentiles';
@@ -44,14 +44,14 @@ export function entriesForKind(entries: CatalogEntry[], kind: DeviceKind | null)
 	);
 }
 
-/** Every brand, best sound percentile first and A to Z among ties, with its products listed once
- *  it's opened. Brands with no percentile go last. */
+/** Every brand, most products first, then best sound percentile, then A to Z, with its products
+ *  listed once it's opened. Among brands of one size, those with no percentile go last. */
 export function allBrands(database: MeasurementDb, kind: DeviceKind): BrandGroup[] {
 	const percentiles = BRAND_PERCENTILES[kind];
 	return database
 		.brands(kind)
 		.map((brand) => ({ brand: brand.brand, products: [], total: brand.products }))
-		.sort((a, b) => (percentiles[b.brand] ?? -1) - (percentiles[a.brand] ?? -1));
+		.sort((a, b) => b.total - a.total || (percentiles[b.brand] ?? -1) - (percentiles[a.brand] ?? -1));
 }
 
 export function productGroups(database: MeasurementDb, text: string, kind: DeviceKind): BrandGroup[] {
