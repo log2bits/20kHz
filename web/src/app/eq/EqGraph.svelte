@@ -11,7 +11,7 @@
 	import { Tween } from 'svelte/motion';
 	import { cubicOut } from 'svelte/easing';
 
-	/** The plot area's width over its height, the same as Compare's, so curves keep their slopes. */
+	/** The plot area's width over its height, the same as the DB's, so curves keep their slopes. */
 	const PLOT_ASPECT_RATIO = 1740 / 927;
 	const RANGE_EASE_MS = 300;
 

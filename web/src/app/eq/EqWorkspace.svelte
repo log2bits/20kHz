@@ -1,6 +1,6 @@
 <script lang="ts">
 	// The EQ workspace: the graph with a handle per filter and the filter table under it, and
-	// the EQ's settings and result on the left, where Compare keeps the library. It EQs the curves of the mode picked in Compare.
+	// the EQ's settings and result on the left, where the DB keeps the library. It EQs the curves of the mode picked in the DB.
 	import EqGraph from './EqGraph.svelte';
 	import EqPanel from './EqPanel.svelte';
 	import FilterTable from './FilterTable.svelte';

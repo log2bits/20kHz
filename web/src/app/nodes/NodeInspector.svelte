@@ -60,7 +60,7 @@
 	{#if !node || !kind}
 		<section>
 			<h3>Inspector</h3>
-			<p class="help">Pick a node to see its settings. Everything here is the same project as Compare and EQ, drawn as a graph.</p>
+			<p class="help">Pick a node to see its settings. Everything here is the same project as the DB and EQ, drawn as a graph.</p>
 			<p class="help numbers">{nodeCount} nodes, {shownCount} curves on the graph</p>
 		</section>
 	{:else}

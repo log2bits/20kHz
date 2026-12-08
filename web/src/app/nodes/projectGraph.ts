@@ -1,6 +1,6 @@
 // The project as a graph of nodes: each curve's chain from its source through the steps the
 // library runs on it, into the graph, and the auto EQ with what it exports. Nothing here keeps
-// state of its own. Compare, EQ and Nodes all show the same library.
+// state of its own. DB, EQ and Nodes all show the same library.
 import { parse, references } from '../../lib/expression';
 import { NO_COMPENSATION, type Library, type LibraryItem } from '../../lib/library.svelte';
 import { hasAdjustments } from '../../lib/targetAdjust';

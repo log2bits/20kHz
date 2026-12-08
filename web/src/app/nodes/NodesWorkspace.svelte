@@ -1,5 +1,5 @@
 <script lang="ts">
-	// The Nodes workspace: the same project as Compare and EQ drawn as a graph. Nodes to add on
+	// The Nodes workspace: the same project as the DB and EQ drawn as a graph. Nodes to add on
 	// the left, the canvas in the middle, and the picked node's settings on the right.
 	import GraphPreview from './GraphPreview.svelte';
 	import NodeCanvas from './NodeCanvas.svelte';
@@ -25,7 +25,7 @@
 		view,
 		onworkspace,
 		workspaces,
-	}: { library: Library; sources: Sources; studio: Studio; setup: Setup; workspaces: Workspaces; view: NodeView; onworkspace: (workspace: 'compare' | 'eq') => void } = $props();
+	}: { library: Library; sources: Sources; studio: Studio; setup: Setup; workspaces: Workspaces; view: NodeView; onworkspace: (workspace: 'curves' | 'eq') => void } = $props();
 
 	let fileInput = $state<HTMLInputElement | null>(null);
 
@@ -57,7 +57,7 @@
 			compensations: setup.compensations,
 			item: pickedItem,
 			pick: (id) => (view.pickedId = id),
-			openCompare: () => onworkspace('compare'),
+			openCurves: () => onworkspace('curves'),
 			pickFile: () => fileInput?.click(),
 			addAdjust: (itemId) => view.addAdjust(itemId),
 			showEq: () => (view.showEq = true),
@@ -85,7 +85,7 @@
 <NodePalette {groups} onswitch={(mode) => workspaces.switchTo(mode)} />
 <main class="center">
 	<div class="bar">
-		<span>Same project as Compare and EQ, drawn as a graph</span>
+		<span>Same project as the DB and EQ, drawn as a graph</span>
 		<span class="spacer"></span>
 		<span class="numbers quiet">{graph.nodes.length} nodes</span>
 		<button class="text-button" title="Put every node back in its column and reset the zoom" onclick={() => view.tidy()}>Tidy</button>
@@ -95,7 +95,7 @@
 		<NodeCanvas {graph} {view} />
 		<GraphPreview {library} />
 		{#if library.items.length === 0}
-			<p class="empty">No curves yet. Add a measurement from Compare's search, or a file, from the list on the left.</p>
+			<p class="empty">No curves yet. Add a measurement from the DB's search, or a file, from the list on the left.</p>
 		{/if}
 	</div>
 </main>

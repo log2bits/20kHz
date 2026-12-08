@@ -1,4 +1,4 @@
-// What the EQ graph draws, all lined up so the target sits where it's drawn in Compare. Targets
+// What the EQ graph draws, all lined up so the target sits where it's drawn in the DB. Targets
 // are dashed and measurements solid. The lines show either the curves the EQ fits, as most
 // people hear them, or the rig's own curves, never both. Each line turns on and off from the
 // legend.
@@ -72,7 +72,7 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines): Eq
 	const drawnTarget = target ? fillGaps(library.drawn.get(target.id)?.values ?? NOTHING) : null;
 
 	// The solver's curves all share one level. Moving them together by the one amount that puts
-	// the measured target where Compare draws it keeps every line lined up with every other.
+	// the measured target where the DB draws it keeps every line lined up with every other.
 	const center = report ? onDisplayGrid(report.center) : null;
 	const solverShift = center ? (drawnTarget ? levelOf(drawnTarget) - levelOf(withGap(center, targetGap)) : -levelOf(center)) : 0;
 	const fromSolver = (values: number[]) => shift(onDisplayGrid(values), solverShift);

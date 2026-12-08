@@ -1,4 +1,4 @@
-// The "Add node" list. A step goes on the picked curve's chain. Sources come from Compare's
+// The "Add node" list. A step goes on the picked curve's chain. Sources come from the DB's
 // search or a file, and the math nodes are expressions on the curves.
 import { deviceMode } from '../../lib/deviceMode.svelte';
 import { isLine, type Library, type LibraryItem } from '../../lib/library.svelte';
@@ -28,7 +28,7 @@ export interface PaletteContext {
 	/** The curve whose chain the picked node is in. */
 	item: LibraryItem | undefined;
 	pick: (nodeId: string) => void;
-	openCompare: () => void;
+	openCurves: () => void;
 	pickFile: () => void;
 	addAdjust: (itemId: string) => void;
 	showEq: () => void;
@@ -62,9 +62,9 @@ export function paletteGroups(context: PaletteContext): PaletteGroup[] {
 			group: 'source',
 			label: 'Sources',
 			entries: [
-				{ label: 'Database measurement', title: "Opens Compare's search, where anything you add shows up here too", disabled: false, run: context.openCompare },
+				{ label: 'Database measurement', title: "Opens the DB's search, where anything you add shows up here too", disabled: false, run: context.openCurves },
 				{ label: 'File', title: 'A measurement or target from a file', disabled: false, run: context.pickFile },
-				{ label: 'Target', title: "Opens Compare's search, where targets are listed with the rest", disabled: false, run: context.openCompare },
+				{ label: 'Target', title: "Opens the DB's search, where targets are listed with the rest", disabled: false, run: context.openCurves },
 			],
 		},
 		{

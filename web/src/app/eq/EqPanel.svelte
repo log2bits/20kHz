@@ -34,8 +34,8 @@
 			<button bind:this={importButton} class="text-button" disabled={!setup.profile} title="Load a preset you already have, with every filter pinned" onclick={() => (showImport = !showImport)}>Import</button>
 		</div>
 		<div class="buttons">
-			<button class="text-button" disabled={!canAdd} title="Add the curve with this EQ on to the curves in Compare" onclick={() => library.addFromEq('after')}>Add result as a curve</button>
-			<button class="text-button" disabled={!canAdd} title="Add the EQ's own curve to the curves in Compare" onclick={() => library.addFromEq('eq')}>Add EQ curve</button>
+			<button class="text-button" disabled={!canAdd} title="Add the curve with this EQ on to the DB" onclick={() => library.addFromEq('after')}>Add result as a curve</button>
+			<button class="text-button" disabled={!canAdd} title="Add the EQ's own curve to the DB" onclick={() => library.addFromEq('eq')}>Add EQ curve</button>
 		</div>
 	</section>
 </aside>

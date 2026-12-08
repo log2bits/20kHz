@@ -12,9 +12,9 @@
 
 	/** What to add first, in the words of the mode the graph is drawn for. */
 	const FIRST_STEP: Record<DeviceMode, string> = {
-		headphones: 'Add a headphone in Compare, then fit an EQ for it here.',
-		iem: 'Add an in-ear in Compare, then fit an EQ for it here.',
-		raw: 'Add a curve in Compare, then fit an EQ for it here.',
+		headphones: 'Add a headphone in the DB, then fit an EQ for it here.',
+		iem: 'Add an in-ear in the DB, then fit an EQ for it here.',
+		raw: 'Add a curve in the DB, then fit an EQ for it here.',
 	};
 	const NOTHING = '';
 	/** Catalog entries in the target menu carry this before their id. */

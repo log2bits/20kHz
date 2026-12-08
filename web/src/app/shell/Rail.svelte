@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	export type Workspace = 'compare' | 'eq' | 'nodes';
+	export type Workspace = 'curves' | 'eq' | 'nodes';
 </script>
 
 <script lang="ts">
@@ -10,7 +10,7 @@
 	import type { IconName } from '../ui/icons';
 
 	const WORKSPACES: { value: Workspace; label: string; icon: IconName }[] = [
-		{ value: 'compare', label: 'Compare', icon: 'compare' },
+		{ value: 'curves', label: 'DB', icon: 'compare' },
 		{ value: 'eq', label: 'EQ', icon: 'sliders' },
 		{ value: 'nodes', label: 'Nodes', icon: 'nodes' },
 	];
@@ -23,7 +23,7 @@
 	<svg class="mark" width="20" height="20" viewBox="0 0 20 20" role="img" aria-label="EQ Studio"><path d="M2 13c3 0 3.5-7 6.5-7s3 9 6 9 2.5-5 3.5-5" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round" /></svg>
 	{#each WORKSPACES as choice (choice.value)}
 		<button class:on={workspace === choice.value} aria-current={workspace === choice.value ? 'page' : undefined} onclick={() => (workspace = choice.value)}>
-			<span class="pill"><Icon name={choice.icon} size={18} /></span>
+			<Icon name={choice.icon} size={18} />
 			{choice.label}
 		</button>
 	{/each}
@@ -47,35 +47,27 @@
 	.mark {
 		margin-bottom: 12px;
 	}
+	/* The selection box wraps the icon and its label. */
 	button {
-		width: 100%;
+		width: calc(100% - 12px);
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: 4px;
-		padding: 8px 0;
+		gap: 3px;
+		padding: 7px 0 6px;
 		border: 0;
+		border-radius: var(--radius-floating);
 		background: none;
 		color: var(--text-quiet);
 		font-size: 11px;
 	}
 	button:hover {
 		color: var(--text-main);
-	}
-	.pill {
-		display: flex;
-		padding: 5px 10px;
-		border-radius: var(--radius-floating);
-	}
-	button:hover .pill {
 		background: var(--surface-hover);
 	}
 	.on,
 	.on:hover {
 		color: var(--text-main);
-	}
-	.on .pill,
-	.on:hover .pill {
 		background: var(--surface-picked);
 	}
 	.theme {

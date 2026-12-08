@@ -3,7 +3,7 @@
 	// one does everything it did.
 	import Rail, { type Workspace } from './shell/Rail.svelte';
 	import LibraryDock from './library/LibraryDock.svelte';
-	import CompareView from './graph/CompareView.svelte';
+	import CurvesView from './graph/CurvesView.svelte';
 	import EqWorkspace from './eq/EqWorkspace.svelte';
 	import { DEFAULT_SHOWN, type ShownLines } from './eq/eqLines';
 	import NodesWorkspace from './nodes/NodesWorkspace.svelte';
@@ -34,7 +34,7 @@
 	const workspaces = new Workspaces(library, sources);
 	const nodeView = new NodeView();
 
-	let workspace = $state<Workspace>('compare');
+	let workspace = $state<Workspace>('curves');
 	/** The EQ graph's extra lines, kept while switching workspaces. */
 	let eqShown = $state<ShownLines>(structuredClone(DEFAULT_SHOWN));
 	/** The library search, kept while switching workspaces. */
@@ -91,9 +91,9 @@
 	<div class="main">
 		{#key workspace}
 			<div class="body" in:fly={{ y: WORKSPACE_RISE_PX, duration: reducedMotion ? 0 : WORKSPACE_IN_MS, easing: cubicOut }}>
-				{#if workspace === 'compare'}
+				{#if workspace === 'curves'}
 					<LibraryDock {library} {sources} {preview} {workspaces} bind:query />
-					<CompareView {library} {sources} {preview} compensations={setup.compensations} />
+					<CurvesView {library} {sources} {preview} compensations={setup.compensations} />
 				{:else if workspace === 'eq'}
 					<EqWorkspace {studio} {setup} {library} {sources} {workspaces} bind:shown={eqShown} />
 				{:else}

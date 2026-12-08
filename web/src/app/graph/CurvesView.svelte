@@ -1,5 +1,5 @@
 <script lang="ts">
-	// The Compare workspace's graph: every curve on the graph, a search preview over them, and
+	// The DB workspace's graph: every curve on the graph, a search preview over them, and
 	// the legend that opens each curve's settings.
 	import Graph from '../../components/Graph.svelte';
 	import Legend from './Legend.svelte';
