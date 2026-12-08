@@ -31,6 +31,6 @@ export const NODE_KINDS: Record<NodeKind, { label: string; group: NodeGroup; hel
 	eq: { label: 'EQ', group: 'shape', help: 'Plays a preset. Open it to see the curve work behind it: the measurement, its target and Auto EQ.' },
 	gain: { label: 'Gain', group: 'shape', help: 'Turns the sound up or down.' },
 	mix: { label: 'Mix', group: 'math', help: 'Adds several sounds into one. Needs the desktop app to have more than the player to mix.' },
-	output: { label: 'Output', group: 'out', help: 'Where the sound plays. In the browser that is the output picked from the player's speaker button.' },
+	output: { label: 'Output', group: 'out', help: 'Where the sound plays. In the browser that is the output picked with the speaker button in the player dock.' },
 	libraryGroup: { label: 'Library', group: 'source', help: "The Library's curves and the steps each goes through on its way to the graph. Open it to change them." },
 };
