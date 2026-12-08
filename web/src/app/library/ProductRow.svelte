@@ -1,6 +1,7 @@
 <script lang="ts">
 	// A product in the results. Hovering previews all its measurements and their average, + adds
 	// the average, and opening it lists the measurements to pick from.
+	import { percentileColor } from '../ui/percentileColor';
 	import Icon from '../ui/Icon.svelte';
 	import MeasurementRow from './MeasurementRow.svelte';
 	import { MODE_WORDS } from './modeWords';
@@ -55,7 +56,7 @@
 		<span class="chevron"><Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} /></span>
 		<span class="model" class:open>{shownName}</span>
 	</button>
-	<span class="numbers percentile" title={percentile === undefined ? undefined : percentileTitle}>{percentile === undefined ? '' : (percentile ?? '-')}</span>
+	<span class="numbers percentile" style:color={percentile == null ? undefined : percentileColor(percentile)} title={percentile === undefined ? undefined : percentileTitle}>{percentile === undefined ? '' : (percentile ?? '-')}</span>
 	<span class="numbers count" title={measurementsTitle}>{product.measurements}</span>
 	<button class="bare-icon add" disabled={loading || usable === 0} aria-label={addLabel} title={addLabel} onclick={() => { preview.dismiss(); sources.addProduct(product); }}><Icon name="plus" size={14} /></button>
 </div>

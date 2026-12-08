@@ -15,6 +15,11 @@
 	--text-off: #585b70; /* surface2 */
 	--accent: #89b4fa; /* blue */
 	--on-accent: #11111b; /* crust */
+	/* A sound percentile's color runs through these, worst to best, mixed in OKLab. */
+	--percentile-0: #f38ba8; /* red */
+	--percentile-1: #fab387; /* peach */
+	--percentile-2: #f9e2af; /* yellow */
+	--percentile-3: #a6e3a1; /* green */
 	--warning-text: #f9e2af; /* yellow */
 	--before: #f5c2e7; /* pink */
 	--after: #89b4fa; /* blue */
@@ -43,6 +48,11 @@
 	--text-off: #9ca0b0; /* overlay0 */
 	--accent: #1e66f5; /* blue */
 	--on-accent: #eff1f5; /* base */
+	/* A sound percentile's color runs through these, worst to best, mixed in OKLab. */
+	--percentile-0: #d20f39; /* red */
+	--percentile-1: #fe640b; /* peach */
+	--percentile-2: #df8e1d; /* yellow */
+	--percentile-3: #40a02b; /* green */
 	--warning-text: #df8e1d; /* yellow */
 	--before: #ea76cb; /* pink */
 	--after: #1e66f5; /* blue */

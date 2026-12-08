@@ -3,6 +3,7 @@
 	// with nothing typed, it's one row that opens to list all its products. Products list best sound
 	// percentile first, once every one is ranked. Hovering the brand
 	// previews all its products as one average, and + adds that.
+	import { percentileColor } from '../ui/percentileColor';
 	import Icon from '../ui/Icon.svelte';
 	import ProductRow from './ProductRow.svelte';
 	import { MODE_WORDS } from './modeWords';
@@ -60,7 +61,7 @@
 			<span class="chevron"><Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} /></span>
 			<span class="brand" class:open>{group.brand}</span>
 		</button>
-		<span class="numbers percentile" title={percentileTitle}>{percentile ?? '-'}</span>
+		<span class="numbers percentile" style:color={percentile === undefined ? undefined : percentileColor(percentile)} title={percentileTitle}>{percentile ?? '-'}</span>
 		<span class="numbers count" title={plural(group.total, 'product')}>{group.total}</span>
 		{@render addBrand()}
 	</div>

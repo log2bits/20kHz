@@ -1,6 +1,7 @@
 <script lang="ts">
 	// The curves on the graph as a table under it: each one's sound percentile, the DF that
 	// comes off it and where it's from. Clicking a name opens its settings in the legend.
+	import { percentileColor } from '../ui/percentileColor';
 	import Swatch from '../ui/Swatch.svelte';
 	import { plural } from '../../lib/numberText';
 	import type { Library, LibraryItem } from '../../lib/library.svelte';
@@ -51,7 +52,7 @@
 							<span>{item.name}</span>
 						</button>
 					</td>
-					<td class="percentile numbers">{percentile ?? NO_VALUE}</td>
+					<td class="percentile numbers" style:color={percentile === null ? undefined : percentileColor(percentile)}>{percentile ?? NO_VALUE}</td>
 					<td class="quiet">{df}</td>
 					<td class="quiet">{from}</td>
 				</tr>
