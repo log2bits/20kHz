@@ -1,13 +1,16 @@
 // The mode is a filter on one shared list of curves. In-ear and Headphones each show their own
 // kind, and Raw shows everything with no DF. A mode's first visit puts its preference bounds on.
+// Each mode keeps its own EQ picks, so switching never EQs a curve of the wrong kind.
 
 import { deviceMode, type DeviceMode } from './deviceMode.svelte';
-import type { Library } from './library.svelte';
+import { isLine, type EqChoice, type Library } from './library.svelte';
 import type { Sources } from './sources.svelte';
 
 export class Workspaces {
 	/** Modes whose preference bounds went on when they were first shown. */
 	#started = new Set<DeviceMode>();
+	/** What each mode had picked to EQ when it was left. */
+	#eqByMode = new Map<DeviceMode, EqChoice>();
 
 	constructor(
 		private library: Library,
@@ -17,10 +20,22 @@ export class Workspaces {
 	switchTo(mode: DeviceMode): void {
 		if (mode === deviceMode.current) return;
 		this.sources.uploadKind = null;
+		this.#eqByMode.set(deviceMode.current, { ...this.library.eq });
 		deviceMode.set(mode);
-		// Raw hands the EQ its curves with no DF, so the solver needs them again.
-		this.library.sync();
+		// This also syncs, which Raw needs since it hands the EQ its curves with no DF.
+		this.library.setEq(this.eqFor(mode));
 		this.start();
+	}
+
+	/** The mode's last picks, if those curves are still there. Otherwise nothing, so the target
+	 *  menu falls back to its default. */
+	private eqFor(mode: DeviceMode): EqChoice {
+		const saved = this.#eqByMode.get(mode);
+		const keep = (id: string | null | undefined) => {
+			const item = this.library.find(id ?? null);
+			return isLine(item) && this.library.inMode(item) ? item.id : null;
+		};
+		return { measurementId: keep(saved?.measurementId), targetId: keep(saved?.targetId) };
 	}
 
 	/** Reads the last upload again as `mode`'s kind of headphone, and switches to that mode. */

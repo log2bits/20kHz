@@ -2,7 +2,9 @@
 	// Which curve to EQ and what it should sound like, asked as two questions. The curve comes from the ones on the graph. The target
 	// can be one of those or any target in the catalog, which goes on the graph when picked.
 	// Until one is picked it shows a target on the graph, or else the middle of the
-	// preference bounds, and that's what picking a curve aims the EQ at.
+	// preference bounds, and that's what picking a curve aims the EQ at. Both menus only offer
+	// curves for the mode shown, and a lone measurement is picked by itself.
+	import { untrack } from 'svelte';
 	import Select, { type Choice, type ChoiceGroup } from '../ui/Select.svelte';
 	import Icon from '../ui/Icon.svelte';
 	import ApproximateSwitch from './ApproximateSwitch.svelte';
@@ -23,7 +25,7 @@
 	/** Catalog entries in the target menu carry this before their id. */
 	const CATALOG = 'catalog:';
 
-	const lines = $derived(library.items.filter(isLine));
+	const lines = $derived(library.items.filter(isLine).filter((item) => library.inMode(item)));
 	const catalogTargets = $derived(entriesForKind(sources.searchEntries, deviceMode.deviceKind).filter((entry) => entry.kind === 'target' && !library.isAdded(entry.id)));
 	const targetIds = $derived(new Set(entriesForKind(sources.searchEntries, deviceMode.deviceKind).filter((entry) => entry.kind === 'target').map((entry) => entry.id)));
 	const isTarget = (item: LibraryItem) => item.catalogId !== null && targetIds.has(item.catalogId);
@@ -33,6 +35,7 @@
 	/** What the target menu shows before one is picked. */
 	const defaultTargetValue = $derived(targetOnGraph?.id ?? (preferenceMiddle ? CATALOG + preferenceMiddle.id : NOTHING));
 
+	const measurements = $derived(lines.filter((item) => !isTarget(item)));
 	const lineChoices = $derived(lines.map((item) => ({ value: item.id, label: item.name })));
 	const targetChoices = $derived<(Choice | ChoiceGroup)[]>([
 		{ value: NOTHING, label: 'Pick a target', disabled: true },
@@ -62,6 +65,12 @@
 		}
 		library.setEq(value === measurementId ? { targetId: value, measurementId: targetId } : { targetId: value || null });
 	}
+
+	// With only one measurement for the mode there's nothing to choose, so it's picked.
+	$effect(() => {
+		const only = measurements.length === 1 ? measurements[0].id : null;
+		if (only && library.eq.measurementId === null) untrack(() => void pickMeasurement(only));
+	});
 
 	/** Puts a catalog target on the graph, unless it's there already, and aims the EQ at it. */
 	async function targetCatalogEntry(entry: CatalogEntry) {
