@@ -25,7 +25,7 @@ export interface Sound {
 }
 
 const DESKTOP_ONLY = 'Desktop app';
-const SAMPLE_ICONS = { demo: 'music', pink: 'wave', sweep: 'wave', tone: 'wave' } as const;
+const SAMPLE_ICONS = { pink: 'wave', sweep: 'wave', tone: 'wave' } as const;
 
 export function keyOf(source: Source): string {
 	return source.kind === 'file' ? `file:${source.name}` : `${source.kind}:${source.id}`;

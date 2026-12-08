@@ -8,7 +8,7 @@ import eqProcessorUrl from '../../workers/eqProcessor.ts?worker&url';
 import { coefficientsOf } from '../biquad.ts';
 import { loudnessChangeDb } from '../loudness.ts';
 import type { Filter } from '../types';
-import { demoLoop, pinkNoise, sineSweep, type SampleId } from './samples.ts';
+import { pinkNoise, sineSweep, type SampleId } from './samples.ts';
 import { TRACKS, loadTrackFiles, trackUrl, type TrackFiles } from './tracks.ts';
 import { SpectrumReader, spectrumPlan } from './spectrum.ts';
 
@@ -38,6 +38,8 @@ const ANALYSER_SMOOTHING = 0.5;
 const DEFAULT_TONE_HZ = 1000;
 const TONE_LEVEL = 0.25;
 const OFF_KEY = 'off';
+/** What plays until something else is picked. */
+const DEFAULT_SOURCE: Source = { kind: 'track', id: 'september' };
 
 
 const decibelsToGain = (decibels: number) => 10 ** (decibels / 20);
@@ -57,7 +59,7 @@ interface Engine {
 
 export class Player {
 	playing = $state(false);
-	source = $state<Source>({ kind: 'sample', id: 'demo' });
+	source = $state<Source>(DEFAULT_SOURCE);
 	/** The user's own sounds, decoded, by name. */
 	files = $state.raw<{ name: string; buffer: AudioBuffer }[]>([]);
 	toneHz = $state(DEFAULT_TONE_HZ);
@@ -194,7 +196,7 @@ export class Player {
 
 	removeFile(name: string): void {
 		this.files = this.files.filter((each) => each.name !== name);
-		if (this.source.kind === 'file' && this.source.name === name) this.choose({ kind: 'sample', id: 'demo' });
+		if (this.source.kind === 'file' && this.source.name === name) this.choose(DEFAULT_SOURCE);
 	}
 
 	setTone(frequency: number): void {
@@ -351,7 +353,7 @@ export class Player {
 		let buffer = this.samples.get(source.id);
 		if (!buffer) {
 			const { context } = engine;
-			buffer = source.id === 'demo' ? await demoLoop(context.sampleRate) : source.id === 'pink' ? pinkNoise(context) : sineSweep(context);
+			buffer = source.id === 'pink' ? pinkNoise(context) : sineSweep(context);
 			this.samples.set(source.id, buffer);
 		}
 		return buffer;

@@ -18,7 +18,7 @@ Clean and easy for someone who has never used an EQ, the way Apple makes things.
 - Auto EQ: fitting filters to a target within the limits of real EQ software, with device profiles, pinning and re-solving.
 - Preset import and export for Equalizer APO, Peace, Wavelet, AutoEQ, squig.link and others.
 - A node view of the whole project. Its top level is the audio path, with EQ and Library as groups that open.
-- A player in the browser: a demo loop, pink noise, a sine sweep, a tone, full music tracks and your own files, through the EQ in real time. The tracks aren't in the repo. Name each FLAC by its id in `web/src/lib/audio/tracks.ts`, put them in `tools/music/source`, run `tools/music/build.py` to make an AAC file, a lossless FLAC and a cover for each, and `MUSIC_REMOTE=r2:20khz-db/music scripts/publish-music.sh` to put them live at db.20khz.app/music/. They stream, and the next one plays when one ends. Level matching, a volume slider and output picking where the browser allows it.
+- A player in the browser: full music tracks, starting on September, pink noise, a sine sweep, a tone and your own files, through the EQ in real time. The tracks aren't in the repo. Name each FLAC by its id in `web/src/lib/audio/tracks.ts`, put them in `tools/music/source`, run `tools/music/build.py` to make an AAC file, a lossless FLAC and a cover for each, and `MUSIC_REMOTE=r2:20khz-db/music scripts/publish-music.sh` to put them live at db.20khz.app/music/. They stream, and the next one plays when one ends. Level matching and output picking where the browser allows it.
 - Presets as the saved unit of EQ, with many per headphone. Keys 1 to 9 play one, 0 turns the EQ off and Tab goes back.
 - Blind compare: presets play as X and Y, level matched, and pairwise picks rank them.
 - The EQ screen built around presets, with Auto EQ as one button that opens a floating panel.
@@ -121,7 +121,7 @@ Project / HD 600 EQ
 
 What plays is in a dock at the bottom of the left panel in Library and EQ. It shows the cover, name, a scrubber, the time, previous, play and next, and a speaker button for where the sound goes. Previous and next stay in the playing sound's group, so tracks step through tracks. Space plays and pauses. There's no bar along the bottom.
 
-- **In.** The dock's name opens a floating list of everything that can play, with search and a filter for each group. Inputs come first: system sound and the mic, which need the desktop app and say so in the browser. Then music, test sounds (the demo loop, pink noise, a sweep and a tone) and your own files. The music group has the Lossless switch.
+- **In.** The dock's name opens a floating list of everything that can play, with search and a filter for each group. Inputs come first: system sound and the mic, which need the desktop app and say so in the browser. Then music, test sounds (pink noise, a sweep and a tone) and your own files. The music group has the Lossless switch.
 - **Out.** The speaker button lists outputs. Chrome and Edge can pick one. Elsewhere it says the system's default plays.
 - **No volume.** Level matching evens out the presets and the system volume does the rest, so the player plays at full level.
 - **Which preset plays** is picked in the presets list or with the keys, never in the dock. Row 0, No EQ, plays the sound untouched.

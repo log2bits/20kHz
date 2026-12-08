@@ -10,7 +10,7 @@
 	import AudioNodeInspector from './AudioNodeInspector.svelte';
 	import { audioLevel } from './audioLevel';
 	import { audioPaletteGroups } from './audioPalette';
-	import { SAMPLES } from '../../lib/audio/samples';
+	import { keyOf, soundsOf } from '../../lib/audio/soundList';
 	import type { AudioGraph } from '../../lib/audioGraph.svelte';
 	import type { Player } from '../../lib/audio/player.svelte';
 	import type { Presets } from '../../lib/presets.svelte';
@@ -51,7 +51,7 @@
 	}
 
 	const LEVEL_NAMES = { audio: 'Audio', eq: 'EQ', library: 'Library' } as const;
-	const playerSource = $derived(player.source.kind === 'file' ? player.source.name : (SAMPLES.find((sample) => player.source.kind === 'sample' && sample.id === player.source.id)?.name ?? ''));
+	const playerSource = $derived(soundsOf(player).find((sound) => sound.key === keyOf(player.source))?.title ?? '');
 	/** The EQ node that was opened, for the breadcrumb. */
 	let openedEqName = $state('');
 
