@@ -151,6 +151,68 @@ select {
 	border-radius: var(--radius-control);
 }
 
+/* Where the browser lets a select's list be styled, it opens like the app's popovers instead of
+   the system's list, which flashes its own colors as it opens. */
+@supports (appearance: base-select) {
+	select,
+	::picker(select) {
+		appearance: base-select;
+	}
+	select {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		padding: 0 6px 0 8px;
+		outline-offset: -1px;
+	}
+	select::picker-icon {
+		color: var(--text-quiet);
+		font-size: 10px;
+	}
+	select:open::picker-icon {
+		color: var(--text-main);
+	}
+	::picker(select) {
+		margin: 4px 0;
+		padding: 4px;
+		background: var(--surface-1);
+		border: 1px solid var(--line-strong);
+		border-radius: var(--radius-floating);
+		box-shadow: var(--shadow-floating);
+		color: var(--text-main);
+	}
+	option {
+		padding: 4px 8px;
+		border-radius: var(--radius-control);
+		outline: none;
+	}
+	option:hover,
+	option:focus-visible {
+		background: var(--surface-picked);
+	}
+	option:checked {
+		color: var(--accent);
+	}
+	option::checkmark {
+		display: none;
+	}
+	option:disabled {
+		color: var(--text-off);
+	}
+	optgroup {
+		padding-top: 4px;
+		color: var(--text-quiet);
+		font-size: var(--size-small);
+	}
+	optgroup option {
+		color: var(--text-main);
+		font-size: var(--size-body);
+	}
+	select:focus-visible {
+		outline: 1px solid var(--accent);
+	}
+}
+
 a {
 	color: var(--accent);
 }
