@@ -33,6 +33,7 @@
 
 <Section title="Filters" aside={slots.length > 0 ? `${inUse} of ${slots.length}` : undefined}>
 	{#snippet actions()}
+		<button class="text-button" disabled={inUse === 0} title="Put every filter back at 0 dB, with Auto EQ off" onclick={() => studio.resetFilters()}>Reset</button>
 		<button class="text-button" disabled={!setup.profile} title="Add a peak by hand. It's pinned, so drag it where you want it." onclick={() => setup.addFilter()}>Add</button>
 		<button bind:this={detailsButton} class="bare-icon details" class:open={showDetails} disabled={!setup.profile} aria-label="Filter details" title="Every filter's type, knockout and own limits" onclick={() => (showDetails = !showDetails)}>
 			<Icon name="sliders" size={15} />

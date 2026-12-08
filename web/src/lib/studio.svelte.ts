@@ -543,6 +543,11 @@ export class Studio {
 		this.selectedSlot = selected;
 	}
 
+	/** Puts every filter back at 0 dB where a new EQ starts it, with no pins and Auto EQ off. */
+	resetFilters(): void {
+		this.loadPreset([], []);
+	}
+
 	/** Loads a saved preset's filters, already in this software's slot order, with Auto EQ off.
 	 *  No filters loads a flat EQ. Returns false when they don't fit this software's slots, so
 	 *  the caller can place them as an imported preset instead. Nothing is solved. */
