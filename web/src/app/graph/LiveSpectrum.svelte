@@ -2,7 +2,8 @@
 	// What's playing, drawn every frame under the graph's lines as a faint filled shape. It
 	// shares the graph's frequencies, but its levels are dB full scale on a scale of its own,
 	// since music swings far wider than the few dB a headphone's curve does. A caption says so.
-	import { resolvedColor } from '../../lib/canvasColor';
+	// It has a point for every pixel, and silence sits on the graph's bottom edge.
+	import { glColor, resolvedColor } from '../../lib/canvasColor';
 	import { theme } from '../../lib/theme.svelte';
 	import type { ScaleLogarithmic } from 'd3-scale';
 
@@ -12,7 +13,7 @@
 		width,
 		height,
 	}: {
-		read: (frequencies: number[]) => (number | null)[] | null;
+		read: (frequencies: Float64Array, levels: Float32Array) => boolean;
 		x: ScaleLogarithmic<number, number>;
 		width: number;
 		height: number;
@@ -27,15 +28,23 @@
 	const CAPTION_ABOVE_BOTTOM = 26;
 	const CAPTION_OPACITY = 0.6;
 	const CAPTION_SIZE = 11;
-	const levelY = (level: number) => (height * (TOP_DBFS - level)) / (TOP_DBFS - BOTTOM_DBFS);
+	const LINE_OPACITY = 0.3;
+	const LINE_WIDTH = 1.25;
+	/** The fill fades from this under the line to nothing at the bottom. */
+	const FILL_TOP_OPACITY = 0.1;
+	const FILL_BOTTOM_OPACITY = 0.01;
+	/** Past the top, the line stops a little above the plot rather than run off it. */
+	const OVER_TOP_PX = -2;
+	/** Each frame keeps this share of the last one's level, in dB, so noise settles into a line
+	 *  instead of flickering. About a tenth of a second at 60 frames a second. */
+	const FRAME_HOLD = 0.6;
+	/** Levels ease toward silence from just under the bottom, so a fade drops smoothly to the edge. */
+	const FLOOR_DBFS = BOTTOM_DBFS - 6;
 
-	/** A point every twelfth of an octave is finer than the eye can follow while it moves. */
-	const POINTS_PER_OCTAVE = 12;
-	const FROM_HZ = 20;
-	const TO_HZ = 20000;
-	const LINE_OPACITY = 0.22;
-	const FILL_OPACITY = 0.04;
-	const FREQUENCIES = Array.from({ length: Math.round(Math.log2(TO_HZ / FROM_HZ) * POINTS_PER_OCTAVE) + 1 }, (_, index) => FROM_HZ * 2 ** (index / POINTS_PER_OCTAVE));
+	const levelY = (level: number) => Math.min(height, Math.max(OVER_TOP_PX, (height * (TOP_DBFS - level)) / (TOP_DBFS - BOTTOM_DBFS)));
+
+	/** A point at the middle of each pixel. A new array when the width changes, which gets its own plan. */
+	const frequencies = $derived(Float64Array.from({ length: Math.max(1, Math.round(width)) }, (_, pixel) => x.invert(pixel + 0.5)));
 
 	let canvas = $state<HTMLCanvasElement | null>(null);
 	const pixelRatio = typeof window === 'undefined' ? 1 : window.devicePixelRatio;
@@ -44,48 +53,57 @@
 		const context = canvas?.getContext('2d');
 		if (!context) return;
 		void theme.current;
+		const points = frequencies;
+		const levels = new Float32Array(points.length);
+		const shown = new Float32Array(points.length).fill(FLOOR_DBFS);
 		const style = getComputedStyle(canvas!);
 		const color = resolvedColor('var(--text-main)', style);
 		const font = `${CAPTION_SIZE}px ${style.fontFamily}`;
+		const fill = context.createLinearGradient(0, 0, 0, height);
+		fill.addColorStop(0, withOpacity(color, FILL_TOP_OPACITY));
+		fill.addColorStop(1, withOpacity(color, FILL_BOTTOM_OPACITY));
 		let frame = requestAnimationFrame(function draw() {
 			context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
 			context.clearRect(0, 0, width, height);
-			const levels = read(FREQUENCIES);
-			if (levels) paint(context, levels, color, font);
+			if (read(points, levels)) {
+				ease(shown, levels);
+				paint(context, shown, color, fill, font);
+			}
 			frame = requestAnimationFrame(draw);
 		});
 		return () => cancelAnimationFrame(frame);
 	});
 
-	function paint(context: CanvasRenderingContext2D, levels: (number | null)[], color: string, font: string) {
-		const path = new Path2D();
-		let first: number | null = null;
-		let last = 0;
-		levels.forEach((level, index) => {
-			if (level === null) return;
-			const px = x(FREQUENCIES[index]);
-			const py = levelY(level);
-			if (first === null) {
-				first = px;
-				path.moveTo(px, py);
-			} else path.lineTo(px, py);
-			last = px;
-		});
-		if (first === null) return;
+	/** `color` with its alpha set, for a gradient's stops. */
+	function withOpacity(color: string, opacity: number): string {
+		const [red, green, blue] = glColor(color).map((channel) => Math.round(channel * 255));
+		return `rgba(${red}, ${green}, ${blue}, ${opacity})`;
+	}
+
+	function ease(shown: Float32Array, levels: Float32Array) {
+		for (let point = 0; point < shown.length; point++) shown[point] += (Math.max(FLOOR_DBFS, levels[point]) - shown[point]) * (1 - FRAME_HOLD);
+	}
+
+	function paint(context: CanvasRenderingContext2D, levels: Float32Array, color: string, fill: CanvasGradient, font: string) {
+		const line = new Path2D();
+		line.moveTo(0, levelY(levels[0]));
+		for (let pixel = 1; pixel < levels.length; pixel++) line.lineTo(pixel + 0.5, levelY(levels[pixel]));
+		line.lineTo(width, levelY(levels[levels.length - 1]));
+		const shape = new Path2D(line);
+		shape.lineTo(width, height);
+		shape.lineTo(0, height);
+		shape.closePath();
+		context.fillStyle = fill;
+		context.fill(shape);
+		context.strokeStyle = color;
+		context.globalAlpha = LINE_OPACITY;
+		context.lineWidth = LINE_WIDTH;
+		context.lineJoin = 'round';
+		context.stroke(line);
 		context.font = font;
 		context.fillStyle = color;
 		context.globalAlpha = CAPTION_OPACITY;
 		context.fillText(CAPTION, CAPTION_LEFT, height - CAPTION_ABOVE_BOTTOM);
-		context.strokeStyle = color;
-		context.globalAlpha = LINE_OPACITY;
-		context.lineWidth = 1;
-		context.stroke(path);
-		path.lineTo(last, height);
-		path.lineTo(first, height);
-		path.closePath();
-		context.fillStyle = color;
-		context.globalAlpha = FILL_OPACITY;
-		context.fill(path);
 		context.globalAlpha = 1;
 	}
 </script>

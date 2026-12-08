@@ -8,7 +8,7 @@ import { coefficientsOf } from '../biquad.ts';
 import { loudnessChangeDb } from '../loudness.ts';
 import type { Filter } from '../types';
 import { demoLoop, pinkNoise, sineSweep, type SampleId } from './samples.ts';
-import { spectrumLine } from './spectrum.ts';
+import { SpectrumReader, spectrumPlan } from './spectrum.ts';
 
 export type Source = { kind: 'sample'; id: SampleId } | { kind: 'file'; name: string };
 
@@ -28,8 +28,10 @@ export interface Output {
 const CROSSFADE_SECONDS = 0.01;
 /** Gain changes ramp over this, so a volume drag doesn't zipper. */
 const SMOOTHING_SECONDS = 0.02;
-const FFT_SIZE = 8192;
-const ANALYSER_SMOOTHING = 0.88;
+/** 16384 samples puts bins 2.9 Hz apart at 48 kHz, close enough to draw the low end. */
+const FFT_SIZE = 16384;
+/** Lower than the analyser's default, since a long FFT already holds a third of a second. */
+const ANALYSER_SMOOTHING = 0.75;
 const DEFAULT_VOLUME_DB = -12;
 const DEFAULT_TONE_HZ = 1000;
 const TONE_LEVEL = 0.25;
@@ -77,7 +79,7 @@ export class Player {
 	/** Empty for the system's default output. */
 	outputId = $state('');
 	/** Reads the spectrum for a graph each frame, or null when there's nothing to draw. */
-	readonly liveSpectrum = $derived(this.spectrumShown && this.playing ? (frequencies: number[]) => this.spectrum(frequencies) : null);
+	readonly liveSpectrum = $derived(this.spectrumShown && this.playing ? (frequencies: Float64Array, levels: Float32Array) => this.spectrum(frequencies, levels) : null);
 	readonly canPickOutput = typeof AudioContext !== 'undefined' && 'setSinkId' in AudioContext.prototype;
 	error = $state('');
 
@@ -207,14 +209,25 @@ export class Player {
 		}
 	}
 
-	/** The live spectrum at each of `frequencies`, in dBFS per sixth of an octave, or null when
-	 *  nothing plays. */
-	spectrum(frequencies: number[]): (number | null)[] | null {
-		if (!this.ready || !this.playing) return null;
-		const bins = new Float32Array(this.ready.analyser.frequencyBinCount);
-		this.ready.analyser.getFloatFrequencyData(bins);
-		return spectrumLine(bins, this.ready.context.sampleRate, frequencies);
+	/** Writes the live spectrum at each of `frequencies` into `levels`, in dBFS per sixth of an
+	 *  octave. False when nothing plays. Runs every frame, so it allocates nothing once a graph's
+	 *  frequencies have a reader. */
+	spectrum(frequencies: Float64Array, levels: Float32Array): boolean {
+		if (!this.ready || !this.playing) return false;
+		const { analyser, context } = this.ready;
+		if (this.bins.length !== analyser.frequencyBinCount) this.bins = new Float32Array(analyser.frequencyBinCount);
+		analyser.getFloatFrequencyData(this.bins);
+		let reader = this.spectrumReaders.get(frequencies);
+		if (!reader) {
+			reader = new SpectrumReader(spectrumPlan(frequencies, analyser.frequencyBinCount, context.sampleRate));
+			this.spectrumReaders.set(frequencies, reader);
+		}
+		reader.read(this.bins, levels);
+		return true;
 	}
+	private bins = new Float32Array(0);
+	/** A reader per graph width, since each plans its own bins. */
+	private spectrumReaders = new WeakMap<Float64Array, SpectrumReader>();
 
 	/** The outputs the browser lists. Their names stay hidden until a site has microphone access,
 	 *  so they're numbered instead. */

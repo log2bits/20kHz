@@ -80,7 +80,7 @@
 
 	interface Props {
 		/** What's playing, read each frame, or null when there's nothing to draw. */
-		liveSpectrum?: ((frequencies: number[]) => (number | null)[] | null) | null;
+		liveSpectrum?: ((frequencies: Float64Array, levels: Float32Array) => boolean) | null;
 		/** Read out by screen readers. The card around the graph shows the visible title. */
 		title: string;
 		frequencies: number[];

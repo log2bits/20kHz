@@ -1,35 +1,90 @@
-// Turns an analyser's FFT into a line the graph can draw: one level per graph frequency, the
-// power in a sixth of an octave around it, in dB full scale. Bands a fixed share of an octave
-// wide hold more bins as they go up, so pink noise comes out flat, the way it sounds.
+// Turns an analyser's FFT into a line the graph can draw: one level per graph frequency, in dB
+// full scale per sixth of an octave, so pink noise comes out flat, the way it sounds. The line
+// has a point for every pixel. Where a pixel spans many bins it averages them, and where a bin
+// spans many pixels it eases between bins, so the low end curves instead of stepping.
+//
+// The work that only depends on the frequencies is done once, in a plan. Each frame is then
+// one pass over the bins and one over the points.
 
-/** Each point covers this wide a band, in octaves. */
-const BAND_OCTAVES = 1 / 6;
-/** Low bands hold only a bin or two, which jumps around, so each averages at least this many. */
-const MIN_BINS_EACH_SIDE = 3;
+/** Each level is scaled to this wide a band, in octaves, so the scale reads the same however
+ *  many bins a point averages. */
+const LEVEL_BAND_OCTAVES = 1 / 6;
+/** Each point averages at least this wide a band, in octaves, so the mids don't flicker bin by bin. */
+const MIN_AVERAGE_OCTAVES = 1 / 24;
+/** Under this many bins wide, a point eases between the two nearest bins instead of averaging. */
+const EASED_BELOW_BINS = 2;
 /** An AnalyserNode scales its FFT by 1 / size and applies a Blackman window, whose mean
  *  square is 0.3046. So noise reads this much below the power each bin really holds, counting
  *  the one-sided spectrum's factor of 2. */
 const ANALYSER_NOISE_LOSS_DB = 10 * Math.log10(2 / 0.3046);
-/** Below this the analyser has nothing to say, so a point drops out of the line. */
-export const SILENT_DB = -140;
 
-/** The power in the band around each of `frequencies`, in dBFS, or null where it's silent.
- *  `binsDb` is an AnalyserNode's getFloatFrequencyData, with bins `sampleRate / fftSize` apart.
- *  The bins are averaged, then scaled to the band's width, so a band that borrows bins from its
- *  neighbors reads the same as one that doesn't. */
-export function spectrumLine(binsDb: Float32Array, sampleRate: number, frequencies: number[]): (number | null)[] {
-	const binWidth = sampleRate / 2 / binsDb.length;
-	const halfBand = 2 ** (BAND_OCTAVES / 2);
-	return frequencies.map((frequency) => {
-		const bandLow = frequency / halfBand;
-		const bandHigh = frequency * halfBand;
-		const center = Math.round(frequency / binWidth);
-		const low = Math.max(1, Math.min(center - MIN_BINS_EACH_SIDE, Math.floor(bandLow / binWidth)));
-		const high = Math.min(binsDb.length - 1, Math.max(center + MIN_BINS_EACH_SIDE, Math.ceil(bandHigh / binWidth)));
-		let power = 0;
-		for (let bin = low; bin <= high; bin++) power += 10 ** (binsDb[bin] / 10);
-		const binsInBand = (bandHigh - bandLow) / binWidth;
-		const level = 10 * Math.log10((power / (high - low + 1)) * binsInBand) + ANALYSER_NOISE_LOSS_DB;
-		return level > SILENT_DB ? level : null;
-	});
+export interface SpectrumPlan {
+	binCount: number;
+	/** For an eased point, the bin position it sits at. For an averaged one, the first bin. */
+	starts: Float64Array;
+	/** For an averaged point, one past its last bin. Zero for an eased point. */
+	ends: Float64Array;
+	/** What turns the mean power around a point into dBFS per sixth of an octave there. */
+	offsetsDb: Float64Array;
+}
+
+/** The bins behind each of `frequencies`, for an analyser with `binCount` bins at `sampleRate`.
+ *  `frequencies` go up, one per pixel or so. */
+export function spectrumPlan(frequencies: ArrayLike<number>, binCount: number, sampleRate: number): SpectrumPlan {
+	const binWidth = sampleRate / 2 / binCount;
+	const lastBin = binCount - 1;
+	const count = frequencies.length;
+	const starts = new Float64Array(count);
+	const ends = new Float64Array(count);
+	const offsetsDb = new Float64Array(count);
+	const minHalfBand = 2 ** (MIN_AVERAGE_OCTAVES / 2);
+	const levelBandWidth = 2 ** (LEVEL_BAND_OCTAVES / 2) - 2 ** (-LEVEL_BAND_OCTAVES / 2);
+	for (let point = 0; point < count; point++) {
+		const frequency = frequencies[point];
+		// A pixel's band reaches halfway to each neighbor.
+		const below = point > 0 ? Math.sqrt(frequency * frequencies[point - 1]) : frequency / minHalfBand;
+		const above = point < count - 1 ? Math.sqrt(frequency * frequencies[point + 1]) : frequency * minHalfBand;
+		const low = Math.min(below, frequency / minHalfBand) / binWidth;
+		const high = Math.max(above, frequency * minHalfBand) / binWidth;
+		if (high - low < EASED_BELOW_BINS) {
+			starts[point] = Math.min(lastBin, Math.max(1, frequency / binWidth));
+		} else {
+			starts[point] = Math.max(1, Math.round(low));
+			ends[point] = Math.min(binCount, Math.max(starts[point] + 1, Math.round(high)));
+		}
+		offsetsDb[point] = 10 * Math.log10((frequency * levelBandWidth) / binWidth) + ANALYSER_NOISE_LOSS_DB;
+	}
+	return { binCount, starts, ends, offsetsDb };
+}
+
+/** Reads a plan's levels from analyser bins, reusing its buffers from frame to frame. */
+export class SpectrumReader {
+	private readonly plan: SpectrumPlan;
+	private readonly powerSums: Float64Array;
+
+	constructor(plan: SpectrumPlan) {
+		this.plan = plan;
+		this.powerSums = new Float64Array(plan.binCount + 1);
+	}
+
+	/** Writes each point's level into `levels`, in dBFS per sixth of an octave, -Infinity where
+	 *  it's silent. `binsDb` is an AnalyserNode's getFloatFrequencyData. */
+	read(binsDb: Float32Array, levels: Float32Array): void {
+		const { starts, ends, offsetsDb } = this.plan;
+		const sums = this.powerSums;
+		for (let bin = 0; bin < binsDb.length; bin++) sums[bin + 1] = sums[bin] + 10 ** (binsDb[bin] / 10);
+		const powerOf = (bin: number) => sums[bin + 1] - sums[bin];
+		for (let point = 0; point < levels.length; point++) {
+			let power: number;
+			if (ends[point] === 0) {
+				const position = starts[point];
+				const below = Math.floor(position);
+				const toward = position - below;
+				power = powerOf(below) * (1 - toward) + powerOf(Math.min(below + 1, binsDb.length - 1)) * toward;
+			} else {
+				power = (sums[ends[point]] - sums[starts[point]]) / (ends[point] - starts[point]);
+			}
+			levels[point] = 10 * Math.log10(power) + offsetsDb[point];
+		}
+	}
 }
