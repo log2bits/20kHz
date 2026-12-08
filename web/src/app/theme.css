@@ -37,7 +37,8 @@
 	color-scheme: dark;
 }
 
-:root[data-theme='light'] {
+:root[data-theme='light'],
+[data-theme='light'] {
 	--surface-0: #ffffff;
 	--surface-1: #f6f6f7;
 	--surface-2: #ededef;

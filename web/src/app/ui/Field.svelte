@@ -41,7 +41,8 @@
 		flex: 1;
 		min-width: 0;
 	}
-	.control > :global(.bare-icon) {
+	.control > :global(.bare-icon),
+	.control > :global(.switch) {
 		flex: none;
 	}
 </style>
