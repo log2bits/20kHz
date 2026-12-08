@@ -97,7 +97,9 @@
 	--background-b: var(--surface-1);
 	--panel: var(--surface-1);
 	--card: var(--surface-0);
-	--grid: color-mix(in srgb, var(--text-main) 8%, transparent);
+	/* The graph's lines. Faint on the black, so the curves carry the picture. */
+	--grid: color-mix(in srgb, var(--text-main) 5%, transparent);
+	--grid-major: color-mix(in srgb, var(--text-main) 9%, transparent);
 	--border: var(--line-strong);
 	--line: var(--line-soft);
 	--text: var(--text-main);

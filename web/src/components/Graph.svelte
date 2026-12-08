@@ -542,7 +542,7 @@
 			{/each}
 			{#each FREQUENCY_GRID.filter((frequency) => frequency > FREQUENCY_RANGE[0] && frequency < FREQUENCY_RANGE[1]) as frequency (frequency)}
 				{@const labeled = FREQUENCY_TICKS.includes(frequency)}
-				<line x1={x(frequency)} x2={x(frequency)} y1="0" y2={plotHeight} style:stroke={labeled ? 'var(--border)' : 'var(--grid)'} />
+				<line x1={x(frequency)} x2={x(frequency)} y1="0" y2={plotHeight} style:stroke={labeled ? 'var(--grid-major)' : 'var(--grid)'} />
 			{/each}
 			<g class="axis-labels" font-size="11" pointer-events="none" style:font-family="var(--font-mono)">
 				{#each levelLabels as label (label.tick)}

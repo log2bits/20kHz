@@ -14,6 +14,7 @@
 	/* Lines are the text color, see-through, so a line reads the same on any background. The
 	   graph's grid is fainter than every other line. */
 	--grid: color-mix(in srgb, var(--text) 9%, transparent);
+	--grid-major: var(--border);
 	--border: color-mix(in srgb, var(--text) 17%, transparent);
 	--before: #fab387; /* peach */
 	--after: #89b4fa; /* blue */
@@ -127,6 +128,7 @@
 	--muted: #7c7f93;
 	--faint: #9ca0b0;
 	--grid: color-mix(in srgb, var(--text) 11%, transparent);
+	--grid-major: var(--border);
 	--border: color-mix(in srgb, var(--text) 20%, transparent);
 	--before: #fe640b;
 	--after: #1e66f5;
