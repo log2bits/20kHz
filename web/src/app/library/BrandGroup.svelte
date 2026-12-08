@@ -3,18 +3,15 @@
 	// with nothing typed, it's one row that opens to list all its products. Products list best sound
 	// percentile first, once every one is ranked. Hovering the brand
 	// previews all its products as one average, and + adds that.
-	import { percentileColor } from '../ui/percentileColor';
 	import Icon from '../ui/Icon.svelte';
 	import ProductRow from './ProductRow.svelte';
-	import { MODE_WORDS } from './modeWords';
-	import BrandSpread from './BrandSpread.svelte';
-	import { BRAND_PERCENTILES, BRAND_SPREADS } from '../../lib/brandPercentiles';
+	import BrandPercentile from './BrandPercentile.svelte';
 	import { plural } from '../../lib/numberText';
 	import type { MeasurementDb } from '../../lib/database.svelte';
 	import type { Library } from '../../lib/library.svelte';
 	import { brandEntryId, type Sources } from '../../lib/sources.svelte';
 	import type { DeviceKind } from '../../lib/types';
-	import { MODE_OF_KIND, type BrandGroup } from './results';
+	import type { BrandGroup } from './results';
 	import { brandKey, type Preview } from './preview.svelte';
 
 	let {
@@ -40,20 +37,7 @@
 		if (browsing && open) return preview.pinBrand(group.brand, deviceKind);
 	});
 	const previewing = $derived(preview.shown?.target.key === brandKey(group.brand));
-	const percentile = $derived(BRAND_PERCENTILES[deviceKind][group.brand]);
-	const spread = $derived(BRAND_SPREADS[deviceKind][group.brand]);
-	const percentileTitle = $derived(
-		percentile === undefined
-			? 'No sound percentile: none of its products could be ranked'
-			: `Its median product sounds better than ${percentile}% of ${MODE_WORDS[MODE_OF_KIND[deviceKind]].products}. Half its products rank above that, half below.`,
-	);
 </script>
-
-{#snippet spreadCell()}
-	<span class="spread" title={spread ? 'How all its products spread over sound percentiles, worst at the left' : undefined}>
-		{#if spread}<BrandSpread {spread} />{/if}
-	</span>
-{/snippet}
 
 {#snippet addBrand()}
 	{#if added}
@@ -69,16 +53,16 @@
 			<span class="chevron"><Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} /></span>
 			<span class="brand" class:open>{group.brand}</span>
 		</button>
-		{@render spreadCell()}
-		<span class="numbers percentile" style:color={percentile === undefined ? undefined : percentileColor(percentile)} title={percentileTitle}>{percentile ?? '-'}</span>
+		<BrandPercentile brand={group.brand} kind={deviceKind} />
 		<span class="numbers count" title={plural(group.total, 'product')}>{group.total}</span>
 		{@render addBrand()}
 	</div>
 {:else}
 	<div class="heading" class:previewing role="listitem" onpointerenter={() => preview.hoverBrand(group.brand, deviceKind)}>
 		<h3>{group.brand}</h3>
-		{@render spreadCell()}
-		<span class="add-column">{@render addBrand()}</span>
+		<BrandPercentile brand={group.brand} kind={deviceKind} />
+		<span class="count-space"></span>
+		{@render addBrand()}
 	</div>
 {/if}
 {#if !products}
@@ -92,18 +76,14 @@
 {/if}
 
 <style>
-	/* Its columns match .brand-row's, so the spread lines up with the ones above and below. */
+	/* Its columns match .brand-row's, so the percentile lines up with the ones below. */
 	.heading {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto var(--number-column) var(--number-column) 16px;
+		grid-template-columns: minmax(0, 1fr) var(--number-column) var(--number-column) 16px;
 		align-items: end;
 		column-gap: 8px;
 		margin: 0 6px;
 		padding: 18px 16px 6px 10px;
-	}
-	.add-column {
-		grid-column: 5;
-		display: flex;
 	}
 	h3 {
 		margin: 0;
@@ -113,7 +93,7 @@
 	/* Its numbers line up with ProductRow's. */
 	.brand-row {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto var(--number-column) var(--number-column) 16px;
+		grid-template-columns: minmax(0, 1fr) var(--number-column) var(--number-column) 16px;
 		align-items: center;
 		column-gap: 8px;
 		height: 34px;
@@ -167,9 +147,6 @@
 	.brand-row.previewing,
 	.heading.previewing {
 		background: var(--accent-soft);
-	}
-	.percentile {
-		text-align: right;
 	}
 	.count {
 		text-align: right;
