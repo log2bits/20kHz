@@ -1,8 +1,10 @@
 <script lang="ts">
-	// What's playing, drawn every frame under the graph's lines as a faint filled shape. It
-	// shares the graph's frequencies, but its levels are dB full scale on a scale of its own,
-	// since music swings far wider than the few dB a headphone's curve does. A caption says so.
-	// It has a point for every pixel, and silence sits on the graph's bottom edge.
+	// What's heard after the EQ, drawn every frame under the graph's lines as a faint filled
+	// shape in the bottom part of the plot, so it stays clear of most filters. It shares the
+	// graph's frequencies, but its levels are on a scale of their own, since music swings far
+	// wider than the few dB a headphone's curve does. The top follows the music's recent peak,
+	// so quiet and loud songs both fill the area. It has a point for every pixel, and silence
+	// sits on the graph's bottom edge.
 	import { glColor, resolvedColor } from '../../lib/canvasColor';
 	import { theme } from '../../lib/theme.svelte';
 	import type { ScaleLogarithmic } from 'd3-scale';
@@ -19,11 +21,15 @@
 		height: number;
 	} = $props();
 
-	/** The top and bottom of the plot, in dBFS per sixth of an octave. A loud master's bass
-	 *  reaches near the top, and quiet treble still clears the bottom. */
-	const TOP_DBFS = 0;
-	const BOTTOM_DBFS = -100;
-	const CAPTION = `Spectrum, ${TOP_DBFS} to ${BOTTOM_DBFS} dBFS`;
+	/** The share of the plot's height it draws in, from the bottom. */
+	const HEIGHT_SHARE = 0.45;
+	/** How many dB, per sixth of an octave, it shows under its top. */
+	const RANGE_DB = 66;
+	const HEADROOM_DB = 3;
+	const STARTING_TOP_DBFS = -20;
+	/** How fast the top settles back down after a loud part, in dB per frame. */
+	const TOP_FALL_DB = 0.03;
+	const CAPTION = `Spectrum, ${RANGE_DB} dB under its peak`;
 	const CAPTION_LEFT = 44;
 	const CAPTION_ABOVE_BOTTOM = 26;
 	const CAPTION_OPACITY = 0.6;
@@ -33,15 +39,15 @@
 	/** The fill fades from this under the line to nothing at the bottom. */
 	const FILL_TOP_OPACITY = 0.1;
 	const FILL_BOTTOM_OPACITY = 0.01;
-	/** Past the top, the line stops a little above the plot rather than run off it. */
-	const OVER_TOP_PX = -2;
 	/** A level that falls keeps this share of the last frame's, in dB, so a note fades rather
 	 *  than flickers out. A level that rises jumps straight there, so each note shows as it hits. */
 	const FALL_HOLD = 0.5;
-	/** Levels ease toward silence from just under the bottom, so a fade drops smoothly to the edge. */
-	const FLOOR_DBFS = BOTTOM_DBFS - 6;
+	/** Levels ease toward silence from far under any bottom, so a fade drops smoothly to the edge. */
+	const FLOOR_DBFS = -140;
 
-	const levelY = (level: number) => Math.min(height, Math.max(OVER_TOP_PX, (height * (TOP_DBFS - level)) / (TOP_DBFS - BOTTOM_DBFS)));
+	let topDbfs = STARTING_TOP_DBFS;
+	const areaTop = $derived(height * (1 - HEIGHT_SHARE));
+	const levelY = (level: number) => Math.min(height, Math.max(areaTop, areaTop + ((height - areaTop) * (topDbfs - level)) / RANGE_DB));
 
 	/** A point at the middle of each pixel. A new array when the width changes, which gets its own plan. */
 	const frequencies = $derived(Float64Array.from({ length: Math.max(1, Math.round(width)) }, (_, pixel) => x.invert(pixel + 0.5)));
@@ -59,7 +65,7 @@
 		const style = getComputedStyle(canvas!);
 		const color = resolvedColor('var(--text-main)', style);
 		const font = `${CAPTION_SIZE}px ${style.fontFamily}`;
-		const fill = context.createLinearGradient(0, 0, 0, height);
+		const fill = context.createLinearGradient(0, areaTop, 0, height);
 		fill.addColorStop(0, withOpacity(color, FILL_TOP_OPACITY));
 		fill.addColorStop(1, withOpacity(color, FILL_BOTTOM_OPACITY));
 		let frame = requestAnimationFrame(function draw() {
@@ -67,6 +73,7 @@
 			context.clearRect(0, 0, width, height);
 			if (read(points, levels)) {
 				ease(shown, levels);
+				followPeak(shown);
 				paint(context, shown, color, fill, font);
 			}
 			frame = requestAnimationFrame(draw);
@@ -85,6 +92,12 @@
 			const level = Math.max(FLOOR_DBFS, levels[point]);
 			shown[point] = level > shown[point] ? level : shown[point] + (level - shown[point]) * (1 - FALL_HOLD);
 		}
+	}
+
+	function followPeak(levels: Float32Array) {
+		let peak = -Infinity;
+		for (const level of levels) peak = Math.max(peak, level);
+		if (Number.isFinite(peak)) topDbfs = Math.max(peak + HEADROOM_DB, topDbfs - TOP_FALL_DB);
 	}
 
 	function paint(context: CanvasRenderingContext2D, levels: Float32Array, color: string, fill: CanvasGradient, font: string) {

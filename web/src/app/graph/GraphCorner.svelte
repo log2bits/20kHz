@@ -12,7 +12,7 @@
 
 <div class="graph-corner">
 	<Switch checked={player.spectrumShown} label="Live spectrum" onchange={(on) => player.showSpectrum(on)}>
-		<span class="name" title="Draws what's playing on the graph, after the EQ">Spectrum</span>
+		<span class="name" title="Draws what's heard, after the EQ, along the bottom of the graph">Spectrum</span>
 	</Switch>
 	<EarShiftSwitch />
 	<ImageMenu {plot} {filename} />
