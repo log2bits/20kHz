@@ -29,6 +29,8 @@ const CATALOG_FILE = 'catalog.json.zst';
 const SHAPES_FILE = 'shapes.bin.zst';
 const TARGETS_FILE = 'targets.bin';
 const CURVES_FILE = 'curves.bin';
+/** The longest the curves wait for the page to go idle before loading anyway. */
+const CURVES_PREFETCH_TIMEOUT_MS = 2000;
 
 export type ProductCategory = 'iem' | 'headphones';
 /** How a site came by its DF. Target: it states its rig and publishes that rig's DF. Rig: it
@@ -280,6 +282,7 @@ export class MeasurementDb {
 			const shipped = targets.filter((target) => import.meta.env.DEV || !target.dev_only);
 			this.targets = shipped.filter((target) => target.kind !== 'spread' && target.kind !== 'population');
 			this.status = 'ready';
+			this.prefetchCurves();
 		} catch (error) {
 			this.error = String(error);
 			this.status = 'error';
@@ -391,6 +394,14 @@ export class MeasurementDb {
 	dfId(index: number | null | undefined): string | null {
 		const df = index === null || index === undefined ? undefined : this.diffuseFields[index];
 		return df ? databaseDfId(df) : null;
+	}
+
+	/** Loads the curves once the page has settled, so the first hover doesn't wait on them. A
+	 *  failure is left for the first real use to report. */
+	private prefetchCurves(): void {
+		const load = () => void this.withCurves().catch(() => {});
+		if ('requestIdleCallback' in window) requestIdleCallback(load, { timeout: CURVES_PREFETCH_TIMEOUT_MS });
+		else setTimeout(load, CURVES_PREFETCH_TIMEOUT_MS);
 	}
 
 	private async withCurves(): Promise<MeasurementDatabase> {
