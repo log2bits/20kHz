@@ -2,6 +2,7 @@
 
 import { checkProfile, placePreset, preview, Session } from './core';
 import { defaultFilters, idleFilterFor, rangeMax, rangeMin, slotsOf } from './profileEdit';
+import { loudnessChangeDb } from './loudness';
 import { buildRequest, DEFAULT_FIT_LIMITS, DEFAULT_VOLUME, withDomain, type Inputs } from './request';
 import { SolverClient } from './solverClient';
 import type { SolveMode } from './solverMessages';
@@ -204,14 +205,15 @@ export class Studio {
 		this.solve({ kind: 'full', warmStart: null });
 	}
 
-	/** The report's preamp when there's a goal. Without one, an estimate from the EQ's curve:
-	 *  room for the biggest boost, or making up its average change, by the volume setting. */
+	/** The report's preamp when there's a goal. Without one, worked out the same way from the
+	 *  filters: room for the biggest boost, or making up the loudness they add, measured as the
+	 *  solver and level matching measure it. */
 	private preamp(): number {
 		if (this.report) return this.report.preamp;
 		const eq = this.curves?.eq;
 		if (!eq || eq.length === 0 || !this.inputs.profile?.preamp) return 0;
 		if (this.inputs.volume === 'avoid_clipping') return -Math.max(0, ...eq);
-		if (this.inputs.volume === 'keep_volume') return -eq.reduce((sum, value) => sum + value, 0) / eq.length;
+		if (this.inputs.volume === 'keep_volume') return -loudnessChangeDb(this.shown?.filters ?? [], 0);
 		return 0;
 	}
 

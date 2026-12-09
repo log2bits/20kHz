@@ -38,8 +38,8 @@ struct Atom {
 	slots: Vec<usize>,
 	/// dB per dB of gain at each point.
 	shape: Vec<f64>,
-	/// ERB-weighted mean of `shape`.
-	erb_mean: f64,
+	/// Loudness-weighted mean of `shape`.
+	loudness_mean: f64,
 }
 
 pub(crate) struct Dictionary {
@@ -67,8 +67,8 @@ impl Dictionary {
 							let mut shape = vec![0.0; points];
 							problem.basis.magnitude_db_into(filter_type, fc, REFERENCE_GAIN_DB, q, &mut shape);
 							shape.iter_mut().for_each(|value| *value /= REFERENCE_GAIN_DB);
-							let erb_mean = dot(&shape, &problem.erb_weights);
-							atoms.push(Atom { slot_type, log_fc: fc.log10(), log_q: q.log10(), slots: Vec::new(), shape, erb_mean });
+							let loudness_mean = dot(&shape, &problem.loudness_weights);
+							atoms.push(Atom { slot_type, log_fc: fc.log10(), log_q: q.log10(), slots: Vec::new(), shape, loudness_mean });
 							atoms.len() - 1
 						});
 						atoms[index].slots.push(slot);
@@ -86,7 +86,7 @@ impl Dictionary {
 struct Linearized {
 	residual_times_slope: Vec<f64>,
 	squared_slope: Vec<f64>,
-	erb_mean_row: Option<(f64, f64)>,
+	loudness_mean_row: Option<(f64, f64)>,
 	/// Sum of the squared residuals as scored.
 	squared_error: f64,
 }
@@ -99,7 +99,7 @@ impl Linearized {
 		let mut linearized = Linearized {
 			residual_times_slope: vec![0.0; points],
 			squared_slope: vec![0.0; points],
-			erb_mean_row: None,
+			loudness_mean_row: None,
 			squared_error: 0.0,
 		};
 		for (&value, &slope) in values.iter().zip(&slopes) {
@@ -109,7 +109,7 @@ impl Linearized {
 					linearized.residual_times_slope[point] += value * per_eq;
 					linearized.squared_slope[point] += per_eq * per_eq;
 				}
-				Slope::ErbMean { scale } => linearized.erb_mean_row = Some((value, scale)),
+				Slope::LoudnessMean { scale } => linearized.loudness_mean_row = Some((value, scale)),
 			}
 		}
 		linearized
@@ -119,9 +119,9 @@ impl Linearized {
 	fn score(&self, atom: &Atom) -> (f64, f64) {
 		let mut correlation = dot(&atom.shape, &self.residual_times_slope);
 		let mut norm: f64 = atom.shape.iter().zip(&self.squared_slope).map(|(s, b)| s * s * b).sum();
-		if let Some((value, scale)) = self.erb_mean_row {
-			correlation += value * scale * atom.erb_mean;
-			norm += (scale * atom.erb_mean).powi(2);
+		if let Some((value, scale)) = self.loudness_mean_row {
+			correlation += value * scale * atom.loudness_mean;
+			norm += (scale * atom.loudness_mean).powi(2);
 		}
 		let norm = norm.max(1e-30);
 		(correlation * correlation / norm, -correlation / norm)

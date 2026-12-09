@@ -7,6 +7,7 @@ pub mod curve;
 pub mod curve_math;
 pub mod filter;
 pub mod grid;
+pub mod loudness;
 pub mod parse;
 pub mod profile;
 pub mod rig_names;

@@ -35,7 +35,7 @@ pub struct Problem {
 	pub(crate) point_weights: Vec<f64>,
 	/// 1 / sqrt(points), for terms that cover the whole range.
 	pub(crate) uniform_weight: f64,
-	pub(crate) erb_weights: Vec<f64>,
+	pub(crate) loudness_weights: Vec<f64>,
 	pub(crate) regularization: Regularization,
 	/// Multiplies the band cost, from `SolveOptions::band_weight`.
 	pub(crate) band_weight: f64,
@@ -156,7 +156,7 @@ impl Problem {
 			options.boost_penalty.unwrap_or(if profile.preamp && options.volume == Volume::Free { DEFAULT_BOOST_PENALTY } else { 0.0 });
 		Ok(Problem {
 			basis: FrequencyBasis::new(&frequencies, profile.sample_rate),
-			erb_weights: erb_weights(&frequencies),
+			loudness_weights: crate::loudness::loudness_weights(&frequencies),
 			uniform_weight: 1.0 / (frequencies.len() as f64).sqrt(),
 			frequencies,
 			response,
@@ -576,17 +576,4 @@ fn narrow(device: (f64, f64), wanted: (f64, f64)) -> (f64, f64) {
 	} else {
 		(device.0, device.0)
 	}
-}
-
-/// Weight of each log-spaced grid point on the ERB-number axis, summing to 1.
-fn erb_weights(frequencies: &[f64]) -> Vec<f64> {
-	let raw: Vec<f64> = frequencies
-		.iter()
-		.map(|&f| {
-			let u = 4.37 * f / 1000.0;
-			u / (u + 1.0)
-		})
-		.collect();
-	let total: f64 = raw.iter().sum();
-	raw.iter().map(|w| w / total).collect()
 }

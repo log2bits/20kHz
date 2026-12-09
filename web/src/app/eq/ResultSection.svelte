@@ -20,7 +20,7 @@
 		if (studio.inputs.profile?.preamp) list.push({ label: 'Preamp', title: "What to set the software's preamp to", value: decibelText(report.preamp) });
 		list.push(
 			{ label: 'Biggest boost', title: 'The highest point of the EQ, before the preamp', value: decibelText(report.max_eq_db) },
-			{ label: 'Volume change', title: "The EQ's average change in loudness with the preamp, weighted the way hearing spreads over frequency", value: decibelText(report.volume_change_db) },
+			{ label: 'Volume change', title: "How much louder the EQ with its preamp makes things, K-weighted as loudness meters measure it", value: decibelText(report.volume_change_db) },
 		);
 		if (studio.timing) list.push({ label: 'Solve time', title: `${studio.timing.steps} steps`, value: `${Math.round(studio.timing.totalMs)} ms` });
 		return list;

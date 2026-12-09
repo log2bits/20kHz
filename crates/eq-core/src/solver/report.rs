@@ -3,6 +3,7 @@
 use super::problem::Problem;
 use super::Volume;
 use crate::filter::Filter;
+use crate::loudness::loudness_change_db;
 use serde::{Deserialize, Serialize};
 
 /// Error SD and slope are measured over this range, as in Olive et al.'s preference models.
@@ -50,8 +51,8 @@ pub struct Report {
 	pub preamp: f64,
 	/// Highest point of the summed EQ.
 	pub max_eq_db: f64,
-	/// ERB-weighted average of the EQ, a rough loudness change.
-	pub eq_erb_mean_db: f64,
+	/// How much louder the EQ makes pink noise, K-weighted, as `loudness` measures it.
+	pub eq_loudness_db: f64,
 	/// How much louder the EQ with its preamp is on average, by the same measure.
 	pub volume_change_db: f64,
 	pub filters: Vec<FilterReport>,
@@ -98,10 +99,10 @@ fn build_with_offset(problem: &Problem, filters: &[Filter], eq: Vec<f64>, offset
 		})
 		.collect();
 	let max_eq = eq.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-	let eq_erb_mean: f64 = eq.iter().zip(&problem.erb_weights).map(|(e, w)| e * w).sum();
+	let eq_loudness = loudness_change_db(&eq, &problem.loudness_weights);
 	let preamp = match (problem.has_preamp, problem.volume) {
 		(false, _) | (true, Volume::Unchanged) => 0.0,
-		(true, Volume::KeepVolume) => -eq_erb_mean,
+		(true, Volume::KeepVolume) => -eq_loudness,
 		(true, _) => -max_eq.max(0.0),
 	};
 	Report {
@@ -114,8 +115,8 @@ fn build_with_offset(problem: &Problem, filters: &[Filter], eq: Vec<f64>, offset
 		offset_after_db: offset,
 		preamp,
 		max_eq_db: max_eq,
-		eq_erb_mean_db: eq_erb_mean,
-		volume_change_db: eq_erb_mean + preamp,
+		eq_loudness_db: eq_loudness,
+		volume_change_db: eq_loudness + preamp,
 		filters: filter_reports,
 		before,
 		after,

@@ -24,7 +24,7 @@ export const VOLUME_HINTS: Record<AppVolume, { preamp: string; none: string }> =
 	},
 	keep_volume: {
 		preamp: 'The preamp makes up what the filters add or take away.',
-		none: 'No preamp, so the filters are fitted to average 0 dB.',
+		none: "No preamp, so the filters are fitted to change the loudness by 0 dB.",
 	},
 	unchanged: {
 		preamp: 'The preamp stays at 0 dB, so boosts can clip.',

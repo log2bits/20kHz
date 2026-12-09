@@ -181,7 +181,7 @@ export interface Report {
 	offset_after_db: number;
 	preamp: number;
 	max_eq_db: number;
-	eq_erb_mean_db: number;
+	eq_loudness_db: number;
 	/** How much louder the EQ with its preamp is on average, in dB. */
 	volume_change_db: number;
 	filters: FilterReport[];

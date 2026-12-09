@@ -239,8 +239,8 @@ fn zero_mean_holds_loudness_and_fit_cap_ignores_the_treble() {
 	request.options.volume = Volume::KeepVolume;
 	request.options.fit_range = (20.0, 10000.0);
 	let solution = solver::solve(&request).unwrap();
-	println!("zero mean: ERB mean {:+.3} dB, cost {:.5}", solution.report.eq_erb_mean_db, solution.cost);
-	assert!(solution.report.eq_erb_mean_db.abs() < 0.1);
+	println!("zero mean: loudness change {:+.3} dB, cost {:.5}", solution.report.eq_loudness_db, solution.cost);
+	assert!(solution.report.eq_loudness_db.abs() < 0.1);
 	assert!(solution.report.after_stats.outside_percent <= 1.0);
 }
 
@@ -283,10 +283,10 @@ fn solve_with_volume(volume: Volume, preamp: bool) -> Solution {
 	let solution = solver::solve(&request).unwrap();
 	let report = &solution.report;
 	println!(
-		"{volume:?}, preamp {preamp}: peak {:+.2}, average {:+.2}, preamp {:+.2}, volume change {:+.2} dB, outside {:.1}%",
-		report.max_eq_db, report.eq_erb_mean_db, report.preamp, report.volume_change_db, report.after_stats.outside_percent
+		"{volume:?}, preamp {preamp}: peak {:+.2}, loudness {:+.2}, preamp {:+.2}, volume change {:+.2} dB, outside {:.1}%",
+		report.max_eq_db, report.eq_loudness_db, report.preamp, report.volume_change_db, report.after_stats.outside_percent
 	);
-	assert!((report.volume_change_db - (report.eq_erb_mean_db + report.preamp)).abs() < 1e-9);
+	assert!((report.volume_change_db - (report.eq_loudness_db + report.preamp)).abs() < 1e-9);
 	solution
 }
 
@@ -307,15 +307,15 @@ fn avoiding_clipping_with_a_preamp_lowers_the_peak_to_0_db() {
 }
 
 #[test]
-fn keeping_the_volume_with_a_preamp_cancels_the_average() {
+fn keeping_the_volume_with_a_preamp_cancels_the_loudness_change() {
 	let solution = solve_with_volume(Volume::KeepVolume, true);
-	assert!((solution.preamp + solution.report.eq_erb_mean_db).abs() < 1e-9);
+	assert!((solution.preamp + solution.report.eq_loudness_db).abs() < 1e-9);
 	assert!(solution.report.volume_change_db.abs() < 1e-9);
 	assert!(solution.report.after_stats.outside_percent <= 1.0);
 }
 
 #[test]
-fn keeping_the_volume_without_a_preamp_fits_filters_that_average_0_db() {
+fn keeping_the_volume_without_a_preamp_fits_filters_with_no_loudness_change() {
 	let solution = solve_with_volume(Volume::KeepVolume, false);
 	assert_eq!(solution.preamp, 0.0);
 	assert!(solution.report.volume_change_db.abs() < 0.1);

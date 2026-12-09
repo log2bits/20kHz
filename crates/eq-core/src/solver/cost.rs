@@ -7,10 +7,11 @@
 
 use super::problem::{Problem, PARAMS_PER_FILTER};
 use crate::filter::bandwidth_octaves;
+use crate::loudness::{loudness_change_db, loudness_shares};
 
 /// Gains are divided by this before costing, so weights read the same for any profile.
 pub(crate) const GAIN_SCALE_DB: f64 = 6.0;
-/// Zero-mean: weight holding the ERB-weighted EQ average at 0 dB. Large, so it acts as a constraint.
+/// Zero-mean: weight holding the EQ's loudness change at 0 dB. Large, so it acts as a constraint.
 pub(crate) const ZERO_MEAN_WEIGHT: f64 = 2000.0;
 /// Weight on EQ above the profile's max boost. Large, so it acts as a constraint.
 const MAX_BOOST_WEIGHT: f64 = 10.0;
@@ -31,8 +32,8 @@ const PARAMETER_STEP: f64 = 1e-7;
 pub(crate) enum Slope {
 	/// Depends on the EQ at one point, and maybe on the offset.
 	Point { point: usize, per_eq: f64, per_offset: f64 },
-	/// `scale` times the ERB-weighted mean of the EQ.
-	ErbMean { scale: f64 },
+	/// `scale` times the EQ's loudness change, which moves at each point by its share of the power.
+	LoudnessMean { scale: f64 },
 }
 
 /// The EQ residuals and their slopes, for scoring a change to the EQ before making it.
@@ -61,6 +62,7 @@ pub(crate) fn residuals_and_jacobian(
 ) {
 	values.clear();
 	let mut slopes = Vec::with_capacity(eq.len() * 2);
+	let shares = if problem.zero_mean { loudness_shares(&unpinned(problem, eq), &problem.loudness_weights) } else { Vec::new() };
 	eq_terms(problem, eq, params[problem.offset_index()], values, Some(&mut slopes));
 	let eq_count = values.len();
 	parameter_terms(problem, params, values);
@@ -73,7 +75,7 @@ pub(crate) fn residuals_and_jacobian(
 			column.clear();
 			column.extend(slopes.iter().map(|slope| match *slope {
 				Slope::Point { point, per_eq, .. } => per_eq * derivative[point],
-				Slope::ErbMean { scale } => scale * derivative.iter().zip(&problem.erb_weights).map(|(d, w)| d * w).sum::<f64>(),
+				Slope::LoudnessMean { scale } => scale * derivative.iter().zip(&shares).map(|(d, share)| d * share).sum::<f64>(),
 			}));
 			column.resize(total, 0.0);
 		}
@@ -82,7 +84,7 @@ pub(crate) fn residuals_and_jacobian(
 	offset_column.clear();
 	offset_column.extend(slopes.iter().map(|slope| match *slope {
 		Slope::Point { per_offset, .. } => per_offset,
-		Slope::ErbMean { .. } => 0.0,
+		Slope::LoudnessMean { .. } => 0.0,
 	}));
 	offset_column.resize(total, 0.0);
 
@@ -110,6 +112,12 @@ pub(crate) fn residuals_and_jacobian(
 	}
 }
 
+/// The EQ without the pinned filters, which shape the target on purpose and so don't count
+/// against keeping the volume.
+fn unpinned(problem: &Problem, eq: &[f64]) -> Vec<f64> {
+	eq.iter().zip(&problem.pinned_eq).map(|(level, pinned)| level - pinned).collect()
+}
+
 /// Pushes every EQ residual, and its slope when `slopes` is given.
 fn eq_terms(problem: &Problem, eq: &[f64], offset: f64, out: &mut Vec<f64>, mut slopes: Option<&mut Vec<Slope>>) {
 	let reg = &problem.regularization;
@@ -135,8 +143,8 @@ fn eq_terms(problem: &Problem, eq: &[f64], offset: f64, out: &mut Vec<f64>, mut 
 	if problem.zero_mean {
 		let scale = ZERO_MEAN_WEIGHT.sqrt() / GAIN_SCALE_DB;
 		// Pins that shape the target are the user's on purpose, so only the rest keep the level.
-		let mean: f64 = eq.iter().zip(&problem.pinned_eq).zip(&problem.erb_weights).map(|((e, pinned), w)| (e - pinned) * w).sum();
-		push(scale * mean, Slope::ErbMean { scale });
+		let change = loudness_change_db(&unpinned(problem, eq), &problem.loudness_weights);
+		push(scale * change, Slope::LoudnessMean { scale });
 	}
 	let mut hinge = |weight: f64, threshold: f64| {
 		let scale = problem.uniform_weight * weight.sqrt() / GAIN_SCALE_DB;
