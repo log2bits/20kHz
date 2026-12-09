@@ -103,7 +103,7 @@ const scored = await page.evaluate(async () => {
 
 	const byKind = {};
 	for (const kind of ['over_ear', 'iem']) {
-		const { upper, lower } = sources.scores['boundsFor'](kind);
+		const { upper, lower } = sources.averages.boundsFor(kind);
 		const rows = [];
 		for (const { brand } of database.brands(kind)) {
 			for (const summary of database.brandProducts(brand, kind)) {

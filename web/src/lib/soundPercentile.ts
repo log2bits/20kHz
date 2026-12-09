@@ -61,6 +61,17 @@ function missCost(z: number): number {
 	return Math.log(1 + z ** 2 / 2);
 }
 
+/** How much say a point `z` half-widths off gets when fitting by missCost: 1 on the fit, 2/3
+ *  on an edge, 1/3 at twice that. */
+export function missWeight(z: number): number {
+	return 1 / (1 + z ** 2 / 2);
+}
+
+/** Half the bounds' width, never under what a listener could hear. */
+export function boundsHalfWidth(upper: number, lower: number): number {
+	return Math.max(JUST_NOTICEABLE_DB, Math.abs(upper - lower) / 2);
+}
+
 /** The curve against the middle of the bounds at each usable frequency, and the volume shift
  *  that brings it closest. It starts from least squares, weighted by octaves and the bounds' width,
  *  then reweights each point by how close it sits until the shift settles. Each step can only
@@ -70,14 +81,13 @@ function fitToMiddle(values: readonly number[], upper: readonly number[], lower:
 	const usable = frequencies.flatMap((frequency, index) => {
 		const inRange = frequency >= LOWEST_HZ && frequency <= HIGHEST_HZ && [values[index], upper[index], lower[index]].every(Number.isFinite);
 		if (!inRange) return [];
-		const halfWidth = Math.max(JUST_NOTICEABLE_DB, Math.abs(upper[index] - lower[index]) / 2);
-		return [{ octave: Math.log2(frequency), gap: (upper[index] + lower[index]) / 2 - values[index], halfWidth }];
+		return [{ octave: Math.log2(frequency), gap: (upper[index] + lower[index]) / 2 - values[index], halfWidth: boundsHalfWidth(upper[index], lower[index]) }];
 	});
 	if (usable.length < 2) return null;
 	const points = usable.map((point, index) => ({ ...point, weight: (usable[Math.min(usable.length - 1, index + 1)].octave - usable[Math.max(0, index - 1)].octave) / 2 }));
 	let shift = weightedShift(points, () => 1);
 	for (let step = 0; step < MOST_VOLUME_STEPS; step++) {
-		const next = weightedShift(points, ({ gap, halfWidth }) => 1 / (1 + ((gap - shift) / halfWidth) ** 2 / 2));
+		const next = weightedShift(points, ({ gap, halfWidth }) => missWeight((gap - shift) / halfWidth));
 		const settled = Math.abs(next - shift) < SETTLED_DB;
 		shift = next;
 		if (settled) break;

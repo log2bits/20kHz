@@ -4,12 +4,19 @@
 // labeled with it, so Raw can show it as that rig reads it.
 
 import { averageCurves } from './core';
-import { applySmoothing, averageOf, DISPLAY_GRID, levelOf, shift, subtract } from './curveMath';
-import { productName, withDf, type MeasurementDb, type MeasurementInfo, type ProductDetail } from './database.svelte';
+import { applySmoothing, averageOf, DISPLAY_GRID, levelOf, resample, shift, subtract } from './curveMath';
+import { CATEGORY_OF_KIND, productName, withDf, type MeasurementDb, type MeasurementInfo, type ProductDetail } from './database.svelte';
 import { DEFAULT_SMOOTHING, NO_COMPENSATION, type AverageOf, type Library, type NewItem } from './library.svelte';
 import type { LoadedCurve } from './loading';
 import { plural } from './numberText';
+import { robustAverageOf } from './robustAverage';
+import { boundsHalfWidth } from './soundPercentile';
 import type { Curve, CurveMeta, DeviceKind } from './types';
+
+export interface Bounds {
+	upper: number[];
+	lower: number[];
+}
 
 /** One measurement on the display grid, DF off and leveled, with what it came from. */
 interface Leveled {
@@ -45,11 +52,31 @@ const PREVIEWS_KEPT = 24;
 
 export class Averages {
 	private previews = new Map<string, AveragePreview>();
+	private bounds = new Map<DeviceKind, Bounds | null>();
 
 	constructor(
 		private database: MeasurementDb,
 		private library: Library,
 	) {}
+
+	/** The kind's preference bounds on the display grid, compensated for the reference rig. */
+	boundsFor(kind: DeviceKind): Bounds | null {
+		if (!this.bounds.has(kind)) {
+			const target = this.database.targets.find((each) => each.kind === 'bounds' && each.category === CATEGORY_OF_KIND[kind]);
+			const curves = target ? this.database.targetCurves(target.target).curves : [];
+			const [upper, lower] = curves.map((curve) => resample(curve.frequencies, curve.values));
+			this.bounds.set(kind, upper && lower ? { upper, lower } : null);
+		}
+		return this.bounds.get(kind)!;
+	}
+
+	/** A brand's products as one curve, robust to the few far off at each frequency, so an odd
+	 *  product or two doesn't drag it. Plain when the kind has no bounds to scale by. */
+	brandAverageOf(products: number[][], kind: DeviceKind): number[] {
+		const bounds = this.boundsFor(kind);
+		if (!bounds) return averageOf(products);
+		return robustAverageOf(products, bounds.upper.map((upper, index) => boundsHalfWidth(upper, bounds.lower[index])));
+	}
 
 	/** One measurement's curve, left and right averaged, with the id of the DF it comes off by. */
 	async measurementCurve(info: MeasurementInfo, name: string): Promise<{ curve: Curve; df: string | null; channelCount: number }> {
@@ -68,7 +95,7 @@ export class Averages {
 	/** The average of a brand's products, each its measurements' average first. */
 	async brandItem(brand: string, kind: DeviceKind): Promise<NewItem> {
 		const groups = (await this.brandGroups(brand, kind)).map(({ curves }) => curves);
-		return this.item(brand, groups, groups.length);
+		return this.item(brand, groups, groups.length, (products) => this.brandAverageOf(products, kind));
 	}
 
 	/** A product as hovering draws it. Kept, so hovering back over one is instant. */
@@ -88,7 +115,7 @@ export class Averages {
 				measurement: null,
 				product,
 			}));
-			return { curves, average: averageOf(curves.map(({ values }) => values)), of: plural(curves.length, 'product') };
+			return { curves, average: this.brandAverageOf(curves.map(({ values }) => values), kind), of: plural(curves.length, 'product') };
 		});
 	}
 
@@ -130,7 +157,7 @@ export class Averages {
 	 *  when none of its products has a DF. */
 	async brandCompensatedAverage(brand: string, kind: DeviceKind): Promise<number[] | null> {
 		const groups = await this.brandGroups(brand, kind, true);
-		return groups.length ? averageOf(groups.map(({ curves }) => averageOf(curves.map((curve) => curve.values)))) : null;
+		return groups.length ? this.brandAverageOf(groups.map(({ curves }) => averageOf(curves.map((curve) => curve.values))), kind) : null;
 	}
 
 	private async leveled(measurements: MeasurementInfo[], convert = this.library.convertToReference): Promise<Leveled[]> {
@@ -146,9 +173,9 @@ export class Averages {
 		return shift(compensated, -levelOf(compensated));
 	}
 
-	/** One line from groups of curves: each group averaged, then the groups. For a product each
-	 *  group is one measurement. */
-	private async item(name: string, groups: Leveled[][], products: number | null): Promise<NewItem> {
+	/** One line from groups of curves: each group averaged, then the groups by `combine`. For a
+	 *  product each group is one measurement. */
+	private async item(name: string, groups: Leveled[][], products: number | null, combine = averageOf): Promise<NewItem> {
 		const curves = groups.flat();
 		if (curves.length === 0) throw new Error('none of its measurements has a DF');
 		// Its rig, kind and coupling come from its first measurement, read in full.
@@ -164,8 +191,9 @@ export class Averages {
 		const meta: CurveMeta = { ...first.meta, name, rig: 'other', domain: 'compensated', channel: 'average', source: '', measurer: '', date: '' };
 		const what = products === null ? plural(curves.length, 'measurement') : plural(products, 'product');
 		const convertedNote = convertedDfs.length ? `, ${convertedDfs.length} of them converted to the B&K 5128` : '';
-		const note = `The average of ${what}, each measurement with its own DF off${convertedNote}`;
-		const compensated: Curve = { frequencies: [...DISPLAY_GRID], values: averageOf(groupAverages), meta, history: [] };
+		const leaning = products === null ? '' : ', leaning at each frequency toward where most of them agree';
+		const note = `The average of ${what}${leaning}, each measurement with its own DF off${convertedNote}`;
+		const compensated: Curve = { frequencies: [...DISPLAY_GRID], values: combine(groupAverages), meta, history: [] };
 		const df = mostCommonDf(curves);
 		const source: LoadedCurve = { curve: df ? this.library.withDfOn(compensated, df, convert) : compensated, note, warnings: [] };
 		const dfStatus = df ? { kind: 'verified' as const, df, text: "The most common DF among its measurements. Each one had its own DF off before averaging, then this one went back on, so Raw shows the average as that rig reads it." } : null;

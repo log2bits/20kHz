@@ -4,11 +4,11 @@
 // dips first, so a sharp treble peak that lands somewhere else in most ears isn't overcounted.
 
 import { SvelteMap } from 'svelte/reactivity';
-import { DISPLAY_GRID, resample } from './curveMath';
+import { DISPLAY_GRID } from './curveMath';
 import { averagedOverShifts } from './earShifts';
 import { EAR_SHIFT_SD_STEPS, EDGE_FIT_STEPS } from './earShiftTable';
 import { distanceFromMiddle, levelsAgainstMiddle, soundPercentile, toneAgainstMiddle, type ToneCurve } from './soundPercentile';
-import { type MeasurementDb, type ProductCategory, type ProductDetail, type ProductSummary } from './database.svelte';
+import { KIND_OF_CATEGORY, type MeasurementDb, type ProductDetail, type ProductSummary } from './database.svelte';
 import type { Averages } from './averages';
 import type { DeviceKind } from './types';
 
@@ -18,21 +18,12 @@ const TONES_KEPT = 48;
 /** Scoring runs in slices about this long, so a new search's products don't stall typing. */
 const SCORING_SLICE_MS = 8;
 
-const KIND_OF_CATEGORY: Record<ProductCategory, DeviceKind> = { headphones: 'over_ear', iem: 'iem' };
-const CATEGORY_OF_KIND: Record<DeviceKind, ProductCategory> = { over_ear: 'headphones', iem: 'iem' };
-
-interface Bounds {
-	upper: number[];
-	lower: number[];
-}
-
 export class Scores {
 	/** Each product's distance from the middle of its bounds once worked out. Null when it can't be scored. */
 	private distances = new SvelteMap<number, number | null>();
 	private pending = new Set<number>();
 	private queue: ProductDetail[] = [];
 	private draining = false;
-	private bounds = new Map<DeviceKind, Bounds | null>();
 	private tones = new Map<string, Promise<ToneCurve | null>>();
 
 	constructor(
@@ -67,7 +58,7 @@ export class Scores {
 
 	/** How far a compensated curve sits from the middle of its kind's bounds, as most people hear it. */
 	distanceOf(values: number[], kind: DeviceKind): number | null {
-		const bounds = this.boundsFor(kind);
+		const bounds = this.averages.boundsFor(kind);
 		if (!bounds) return null;
 		const heard = averagedOverShifts(values, EAR_SHIFT_SD_STEPS[kind], EDGE_FIT_STEPS);
 		return distanceFromMiddle(heard, bounds.upper, bounds.lower, DISPLAY_GRID);
@@ -76,7 +67,7 @@ export class Scores {
 	/** How far above the middle of its kind's bounds a compensated curve sits over each range, in
 	 *  dB, as most people hear it and at the volume that fits best. */
 	levelsOf(values: number[], kind: DeviceKind, ranges: readonly [number, number][]): (number | null)[] {
-		const bounds = this.boundsFor(kind);
+		const bounds = this.averages.boundsFor(kind);
 		if (!bounds) return ranges.map(() => null);
 		const heard = averagedOverShifts(values, EAR_SHIFT_SD_STEPS[kind], EDGE_FIT_STEPS);
 		return levelsAgainstMiddle(heard, bounds.upper, bounds.lower, DISPLAY_GRID, ranges);
@@ -85,7 +76,7 @@ export class Scores {
 	/** A compensated curve against the middle of its kind's bounds, as most people hear it and at
 	 *  the volume that fits best. */
 	toneOf(values: number[], kind: DeviceKind): ToneCurve | null {
-		const bounds = this.boundsFor(kind);
+		const bounds = this.averages.boundsFor(kind);
 		if (!bounds) return null;
 		const heard = averagedOverShifts(values, EAR_SHIFT_SD_STEPS[kind], EDGE_FIT_STEPS);
 		return toneAgainstMiddle(heard, bounds.upper, bounds.lower, DISPLAY_GRID);
@@ -150,14 +141,4 @@ export class Scores {
 		}
 	}
 
-	/** The kind's preference bounds on the display grid, compensated for the reference rig. */
-	private boundsFor(kind: DeviceKind): Bounds | null {
-		if (!this.bounds.has(kind)) {
-			const target = this.database.targets.find((each) => each.kind === 'bounds' && each.category === CATEGORY_OF_KIND[kind]);
-			const curves = target ? this.database.targetCurves(target.target).curves : [];
-			const [upper, lower] = curves.map((curve) => resample(curve.frequencies, curve.values));
-			this.bounds.set(kind, upper && lower ? { upper, lower } : null);
-		}
-		return this.bounds.get(kind)!;
-	}
 }

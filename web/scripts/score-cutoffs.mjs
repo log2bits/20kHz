@@ -39,7 +39,6 @@ const scored = await page.evaluate(async () => {
 	const { Library } = await import('/src/lib/library.svelte.ts');
 	const { Sources } = await import('/src/lib/sources.svelte.ts');
 	const { productName } = await import('/src/lib/database.svelte.ts');
-	const { averageOf } = await import('/src/lib/curveMath.ts');
 	await loadCore();
 	const studio = new Studio();
 	const setup = new Setup(studio);
@@ -66,7 +65,7 @@ const scored = await page.evaluate(async () => {
 				averages.push(average);
 			}
 			// The brand's curve is its products' average, as adding the brand draws it.
-			const distance = averages.length > 0 ? sources.scores.distanceOf(averageOf(averages), kind) : null;
+			const distance = averages.length > 0 ? sources.scores.distanceOf(sources.averages.brandAverageOf(averages, kind), kind) : null;
 			if (distance !== null) brands[brand] = distance;
 		}
 		byKind[kind] = { products, brands };
