@@ -27,7 +27,6 @@
 	import { fly } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
 	import CursorTooltip from './ui/CursorTooltip.svelte';
-	import SpectrumTuner from './graph/SpectrumTuner.svelte';
 
 	/** A workspace fades in, rising this far, as it's switched to. */
 	const WORKSPACE_RISE_PX = 6;
@@ -157,8 +156,6 @@
 </div>
 
 <CursorTooltip />
-<!-- Temporary, for settling how the spectrum looks. -->
-{#if new URLSearchParams(location.search).has('tune')}<SpectrumTuner />{/if}
 
 {#if blindComparing}
 	<BlindCompare

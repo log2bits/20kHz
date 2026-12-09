@@ -8,7 +8,6 @@ import eqProcessorUrl from '../../workers/eqProcessor.ts?worker&url';
 import { coefficientsOf } from '../biquad.ts';
 import { loudnessChangeDb } from '../loudness.ts';
 import type { Filter } from '../types';
-import { spectrumTuning } from './spectrumTuning.svelte.ts';
 import { pinkNoise, sineSweep, type SampleId } from './samples.ts';
 import { TRACKS, loadTrackFiles, trackUrl, type TrackFiles } from './tracks.ts';
 import { SpectrumTap } from './spectrum.ts';
@@ -29,6 +28,8 @@ export interface Output {
 }
 
 const CROSSFADE_SECONDS = 0.01;
+/** Under a tenth of a second at 48 kHz, so the spectrum keeps up with the beat, with bins 11.7 Hz apart. */
+const SPECTRUM_FFT_SIZE = 4096;
 /** Gain changes ramp over this, so they don't zipper. */
 const SMOOTHING_SECONDS = 0.02;
 const DEFAULT_TONE_HZ = 1000;
@@ -256,8 +257,7 @@ export class Player {
 			levels.fill(-Infinity);
 			return true;
 		}
-		const tuning = spectrumTuning.settings;
-		this.ready.tap.read(frequencies, levels, { fftSize: tuning.fftSize, smoothing: tuning.analyserSmoothing });
+		this.ready.tap.read(frequencies, levels);
 		return true;
 	}
 
@@ -289,6 +289,9 @@ export class Player {
 		const master = context.createGain();
 		master.gain.value = this.masterGain();
 		const analyser = context.createAnalyser();
+		analyser.fftSize = SPECTRUM_FFT_SIZE;
+		// The drawing averages over time itself, by frequency.
+		analyser.smoothingTimeConstant = 0;
 		const chain = (): Chain => {
 			const eq = new AudioWorkletNode(context, 'eq', { outputChannelCount: [2] });
 			const gain = context.createGain();

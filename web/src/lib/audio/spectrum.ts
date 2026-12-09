@@ -118,11 +118,9 @@ export class SpectrumTap {
 		this.analyser = analyser;
 	}
 
-	/** Sets the analyser up, then writes its levels at `frequencies` into `levels`. */
-	read(frequencies: Float64Array, levels: Float32Array, setup: { fftSize: number; smoothing: number }): void {
+	/** Writes the analyser's levels at `frequencies` into `levels`. */
+	read(frequencies: Float64Array, levels: Float32Array): void {
 		const { analyser } = this;
-		if (analyser.fftSize !== setup.fftSize) analyser.fftSize = setup.fftSize;
-		if (analyser.smoothingTimeConstant !== setup.smoothing) analyser.smoothingTimeConstant = setup.smoothing;
 		if (this.bins.length !== analyser.frequencyBinCount) this.bins = new Float32Array(analyser.frequencyBinCount);
 		analyser.getFloatFrequencyData(this.bins);
 		let reader = this.readers.get(frequencies);
