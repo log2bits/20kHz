@@ -470,7 +470,9 @@ fn drop_reposted_copies(entries: &mut Vec<Entry>, records: &[Record]) -> BTreeMa
 		for later in 1..ordered.len() {
 			let (index, site) = (ordered[later], &entries[ordered[later]].site_key);
 			let copied = (0..later).any(|earlier| {
-				!drop[ordered[earlier]] && entries[ordered[earlier]].site_key != *site && rms_difference(&shapes[later], &shapes[earlier]) < DUPLICATE_RMS_DB
+				!drop[ordered[earlier]]
+					&& entries[ordered[earlier]].site_key != *site
+					&& rms_difference(&shapes[later], &shapes[earlier]) < DUPLICATE_RMS_DB
 			});
 			drop[index] = copied;
 		}
@@ -630,7 +632,9 @@ mod tests {
 			record_from("small", "Small", "iec-60318-4"),
 			record_from("other", "Other", "iec-60318-4"),
 		];
-		for (record, date) in records.iter_mut().zip(["Aug 9, 2025 9:59:08 PM", "Jan 1, 2025 1:00:00 PM", "Aug 9, 2025 9:59:08 PM", "Mar 3, 2025 3:00:00 PM"]) {
+		for (record, date) in
+			records.iter_mut().zip(["Aug 9, 2025 9:59:08 PM", "Jan 1, 2025 1:00:00 PM", "Aug 9, 2025 9:59:08 PM", "Mar 3, 2025 3:00:00 PM"])
+		{
 			record.header = Some(crate::input::CurveHeader { date: Some(date.to_string()) });
 		}
 		let shape: Vec<f32> = (0..eq_db::grid::GRID_POINTS).map(|point| (point as f32 / 40.0).sin() * 6.0).collect();

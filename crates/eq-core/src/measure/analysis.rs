@@ -72,21 +72,30 @@ pub fn analyze(recording: &[f64], sweep: &Sweep, settings: &Settings, calibratio
 	let frequencies = log_grid(GRID_POINTS, AUDIBLE_MIN_HZ, AUDIBLE_MAX_HZ);
 	let in_sweep = |frequency: f64| frequency >= sweep.from_hz() && frequency <= sweep.to_hz();
 
-	let correction = |frequency: f64| calibration.map_or(0.0, |calibration| interp_log_one(&calibration.frequencies, &calibration.values, frequency));
+	let correction =
+		|frequency: f64| calibration.map_or(0.0, |calibration| interp_log_one(&calibration.frequencies, &calibration.values, frequency));
 	let spl_offset = calibration.and_then(MicCalibration::spl_offset);
 	let fundamental = windowed_spectrum_db(&impulse, peak, LEAD_SECONDS, window_samples, sample_rate, &frequencies);
-	let response: Vec<f64> = frequencies
-		.iter()
-		.zip(&fundamental)
-		.map(|(&frequency, &db)| if in_sweep(frequency) { db - correction(frequency) + settings.sweep_level_db + spl_offset.unwrap_or(0.0) } else { f64::NAN })
-		.collect();
+	let response: Vec<f64> =
+		frequencies
+			.iter()
+			.zip(&fundamental)
+			.map(|(&frequency, &db)| {
+				if in_sweep(frequency) {
+					db - correction(frequency) + settings.sweep_level_db + spl_offset.unwrap_or(0.0)
+				} else {
+					f64::NAN
+				}
+			})
+			.collect();
 
 	let harmonics: Vec<Vec<f64>> = (2..=HIGHEST_HARMONIC)
 		.map(|harmonic| {
 			let early = (sweep.rate() * (harmonic as f64).ln() * sample_rate).round() as usize;
 			let gap = sweep.rate() * (harmonic as f64 / (harmonic - 1) as f64).ln() * sample_rate * HARMONIC_GAP_SHARE;
 			let at = (peak + impulse.len() - early % impulse.len()) % impulse.len();
-			let product = windowed_spectrum_db(&impulse, at, HARMONIC_LEAD_SECONDS, window_samples.min(gap as usize), sample_rate, &frequencies);
+			let product =
+				windowed_spectrum_db(&impulse, at, HARMONIC_LEAD_SECONDS, window_samples.min(gap as usize), sample_rate, &frequencies);
 			frequencies
 				.iter()
 				.zip(&fundamental)
@@ -102,8 +111,13 @@ pub fn analyze(recording: &[f64], sweep: &Sweep, settings: &Settings, calibratio
 		.collect();
 	let distortion_percent = (0..frequencies.len())
 		.map(|index| {
-			let powers: Vec<f64> = harmonics.iter().map(|harmonic| harmonic[index]).filter(|db| db.is_finite()).map(|db| 10f64.powf(db / 10.0)).collect();
-			if powers.is_empty() { f64::NAN } else { PERCENT * powers.iter().sum::<f64>().sqrt() }
+			let powers: Vec<f64> =
+				harmonics.iter().map(|harmonic| harmonic[index]).filter(|db| db.is_finite()).map(|db| 10f64.powf(db / 10.0)).collect();
+			if powers.is_empty() {
+				f64::NAN
+			} else {
+				PERCENT * powers.iter().sum::<f64>().sqrt()
+			}
 		})
 		.collect();
 
@@ -146,7 +160,8 @@ fn impulse_response(recording: &[f64], sweep: &Sweep) -> Vec<f64> {
 /// Low inside the sweep and rising smoothly past its ends, so bins it barely reached don't
 /// blow up into noise.
 fn regularization_at(frequency: f64, sweep: &Sweep) -> f64 {
-	let octaves_out = if frequency <= 0.0 { f64::INFINITY } else { (sweep.from_hz() / frequency).log2().max((frequency / sweep.to_hz()).log2()) };
+	let octaves_out =
+		if frequency <= 0.0 { f64::INFINITY } else { (sweep.from_hz() / frequency).log2().max((frequency / sweep.to_hz()).log2()) };
 	if octaves_out <= 0.0 {
 		return IN_BAND_REGULARIZATION;
 	}
@@ -161,7 +176,14 @@ fn loudest(samples: &[f64]) -> usize {
 
 /// The spectrum of `window_samples` of `impulse` from `lead_seconds` before `start`, wrapping
 /// around, faded at both ends, in dB on `frequencies`.
-fn windowed_spectrum_db(impulse: &[f64], start: usize, lead_seconds: f64, window_samples: usize, sample_rate: f64, frequencies: &[f64]) -> Vec<f64> {
+fn windowed_spectrum_db(
+	impulse: &[f64],
+	start: usize,
+	lead_seconds: f64,
+	window_samples: usize,
+	sample_rate: f64,
+	frequencies: &[f64],
+) -> Vec<f64> {
 	let lead = (lead_seconds * sample_rate).round() as usize;
 	let total = lead + window_samples.max(1);
 	let fade_from = total - (total as f64 * TAIL_FADE_SHARE) as usize;
@@ -266,7 +288,14 @@ mod tests {
 		let sweep = Sweep::new(2.0, SAMPLE_RATE);
 		// An echo 2 ms late at half level: peaks at multiples of 500 Hz, dips halfway between.
 		let echo = 96;
-		let recording = record(&sweep, |played| (0..played.len() + echo).map(|index| played.get(index).copied().unwrap_or(0.0) + 0.5 * index.checked_sub(echo).and_then(|early| played.get(early)).copied().unwrap_or(0.0)).collect());
+		let recording = record(&sweep, |played| {
+			(0..played.len() + echo)
+				.map(|index| {
+					played.get(index).copied().unwrap_or(0.0)
+						+ 0.5 * index.checked_sub(echo).and_then(|early| played.get(early)).copied().unwrap_or(0.0)
+				})
+				.collect()
+		});
 		let measured = analyze(&recording, &sweep, &settings(), None).unwrap();
 		let peak = at(&measured, &measured.response, 1000.0);
 		let dip = at(&measured, &measured.response, 1250.0);
@@ -294,7 +323,8 @@ mod tests {
 	fn calibration_comes_off_and_sets_spl() {
 		let sweep = Sweep::new(1.0, SAMPLE_RATE);
 		let recording = record(&sweep, |played| played.to_vec());
-		let calibration = MicCalibration { frequencies: vec![20.0, 20000.0], values: vec![2.0, 2.0], sensitivity_dbfs: Some(-20.0), serial: None };
+		let calibration =
+			MicCalibration { frequencies: vec![20.0, 20000.0], values: vec![2.0, 2.0], sensitivity_dbfs: Some(-20.0), serial: None };
 		let measured = analyze(&recording, &sweep, &Settings { window_seconds: 0.3, sweep_level_db: -12.0 }, Some(&calibration)).unwrap();
 		let db = at(&measured, &measured.response, 1000.0);
 		assert!((db - (0.0 - 2.0 - 12.0 + 114.0)).abs() < 0.2, "{db}");

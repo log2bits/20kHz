@@ -71,8 +71,11 @@ mod tests {
 				evidence: String::new(),
 			}],
 		};
-		let mut records =
-			vec![record("/Innerfidelity/data/over-ear/", UNKNOWN_RIG), record("/Innerfidelity/data/in-ear/", "bk-5128"), record("/oratory1990/data/over-ear/", UNKNOWN_RIG)];
+		let mut records = vec![
+			record("/Innerfidelity/data/over-ear/", UNKNOWN_RIG),
+			record("/Innerfidelity/data/in-ear/", "bk-5128"),
+			record("/oratory1990/data/over-ear/", UNKNOWN_RIG),
+		];
 		assert_eq!(rules.apply(&mut records), 1);
 		assert_eq!(records[0].rig, "hms-ii3");
 		assert_eq!(records[1].rig, "bk-5128");

@@ -18,7 +18,14 @@ pub fn measure_sweep(seconds: f64, sample_rate: f64) -> Vec<f32> {
 /// `Measured`, from a recording of `measure_sweep(seconds, sample_rate)` played at
 /// `sweep_level_db`. `calibration_json` is a `MicCalibration` or "null".
 #[wasm_bindgen]
-pub fn measure_analyze(recording: &[f32], seconds: f64, sample_rate: f64, window_seconds: f64, sweep_level_db: f64, calibration_json: &str) -> JsResult<String> {
+pub fn measure_analyze(
+	recording: &[f32],
+	seconds: f64,
+	sample_rate: f64,
+	window_seconds: f64,
+	sweep_level_db: f64,
+	calibration_json: &str,
+) -> JsResult<String> {
 	let calibration: Option<MicCalibration> = from_json(calibration_json, "mic calibration")?;
 	let samples: Vec<f64> = recording.iter().map(|&sample| sample as f64).collect();
 	let settings = Settings { window_seconds, sweep_level_db };

@@ -673,7 +673,10 @@ fn set_weights(examples: &mut [Example], classes: &Classes) {
 	// Then each DF within a kind counts the same, so a rig few sites use, like the 5128 for
 	// IEMs, isn't guessed as the common one just for being rare.
 	let mut class_totals: BTreeMap<usize, f32> = BTreeMap::new();
-	examples.iter().filter(|example| classes.is_measurement(example.class)).for_each(|example| *class_totals.entry(example.class).or_default() += example.weight);
+	examples
+		.iter()
+		.filter(|example| classes.is_measurement(example.class))
+		.for_each(|example| *class_totals.entry(example.class).or_default() += example.weight);
 	let mut kind_classes: BTreeMap<Category, usize> = BTreeMap::new();
 	class_totals.keys().for_each(|&class| *kind_classes.entry(classes.fields[class].0).or_default() += 1);
 	for example in examples.iter_mut().filter(|example| classes.is_measurement(example.class)) {

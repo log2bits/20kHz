@@ -41,7 +41,11 @@ pub fn parse_calibration(text: &str) -> Result<MicCalibration, String> {
 			calibration.sensitivity_dbfs = numbers_in(&line[at..]).first().copied().or(calibration.sensitivity_dbfs);
 		}
 		if let Some(at) = SERIAL_WORDS.iter().find_map(|word| lower.find(word).map(|at| at + word.len())) {
-			let serial: String = line[at..].trim_start_matches(|character: char| !character.is_ascii_alphanumeric()).chars().take_while(|character| character.is_ascii_alphanumeric()).collect();
+			let serial: String = line[at..]
+				.trim_start_matches(|character: char| !character.is_ascii_alphanumeric())
+				.chars()
+				.take_while(|character| character.is_ascii_alphanumeric())
+				.collect();
 			if !serial.is_empty() {
 				calibration.serial = Some(serial);
 			}
@@ -67,7 +71,10 @@ fn numbers_in(line: &str) -> Vec<f64> {
 		current.clear();
 	};
 	for character in line.chars() {
-		let continues = character.is_ascii_digit() || character == '.' || ((character == '-' || character == '+') && current.is_empty()) || ((character == 'e' || character == 'E') && !current.is_empty() && !current.contains(['e', 'E']));
+		let continues = character.is_ascii_digit()
+			|| character == '.'
+			|| ((character == '-' || character == '+') && current.is_empty())
+			|| ((character == 'e' || character == 'E') && !current.is_empty() && !current.contains(['e', 'E']));
 		if continues {
 			current.push(character);
 		} else {

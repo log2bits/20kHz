@@ -75,7 +75,6 @@ fn stand_in(rig: &str) -> Option<StandIn> {
 	BUILTIN_COMPENSATIONS.iter().flat_map(|builtin| builtin.headphone_stand_ins).find(|stand_in| stand_in.rig == rig).copied()
 }
 
-
 /// Whether a target file is a plain DF rather than a target drawn on one. Deltas, tilts, and
 /// targets with added bass or treble aren't.
 pub fn is_plain_diffuse_field(name: &str) -> bool {
