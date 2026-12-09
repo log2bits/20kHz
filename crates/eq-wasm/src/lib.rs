@@ -50,11 +50,10 @@ struct NamedCurve {
 	iem_rigs: &'static [&'static str],
 	headphone_rigs: &'static [&'static str],
 	headphone_stand_ins: &'static [eq_core::compensation::StandIn],
-	guessed_as: Option<&'static str>,
 	curve: Curve,
 }
 
-/// `[{id, name, note, iem_rigs, headphone_rigs, headphone_stand_ins, guessed_as, curve}]`, the DF curves that ship with the app.
+/// `[{id, name, note, iem_rigs, headphone_rigs, headphone_stand_ins, curve}]`, the DF curves that ship with the app.
 #[wasm_bindgen]
 pub fn builtin_compensations() -> String {
 	let all: Vec<NamedCurve> = BUILTIN_COMPENSATIONS
@@ -66,7 +65,6 @@ pub fn builtin_compensations() -> String {
 			iem_rigs: c.iem_rigs,
 			headphone_rigs: c.headphone_rigs,
 			headphone_stand_ins: c.headphone_stand_ins,
-			guessed_as: c.guessed_as,
 			curve: c.curve(),
 		})
 		.collect();

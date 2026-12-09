@@ -124,9 +124,9 @@
 		For those, the database packer trains a small neural network on the stated ones to guess the DF from the raw curve's shape.
 	</p>
 	<p>
-		I score it the honest way, by holding out whole sites, since a curve from a new site is what it really faces. On headphones it gets 95% of KB50xx curves right, 91% of the
-		ISO 11904-1 stand-in rigs and 83% of 5128 curves. It can't tell JM-1 from ISO 11904-1 on an IEM. It called half of JM-1 curves ISO, and taking one off instead of the other
-		changes how well 5128 IEM curves agree with other sites by under 0.1 dB. So it treats them as one and names ISO 11904-1.
+		I score it the honest way, by holding out whole sites, since a curve from a new site is what it really faces. On IEMs it gets 90% of 711 curves right and 81% of 5128
+		curves. On headphones it gets 85% of KB50xx curves, 90% of the ISO 11904-1 stand-in rigs and 79% of 5128 curves. JM-1 and ISO 11904-1 are nearly the same DF, so on an IEM
+		it's really telling the rig apart, from the bass and the ear canal. That matters, since a 711 IEM gets converted to read like a 5128 and a 5128 one doesn't.
 	</p>
 	<p>
 		It only learns from labels that hold up. A site's stated rig can be wrong, like a site that names its new rig over years of curves from its old one. So each site's curves are

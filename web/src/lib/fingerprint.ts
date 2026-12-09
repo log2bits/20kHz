@@ -31,20 +31,13 @@ export function fingerprintRows(guesses: DfGuess[], fields: BuiltinDiffuseField[
 	const shortName = (id: string) => rigs.find((rig) => rig.id === id)?.short ?? id;
 	return guesses.map((guess) => {
 		if (!('id' in guess)) return { key: guess.looks, looks: guess.looks, label: OTHER_LABELS[guess.looks], similar: [], probability: guess.probability };
-		const [first, ...similar] = rigsTakingOff(guess.id, guess.category, fields).map(shortName);
+		const field = fields.find((each) => each.id === guess.id);
+		const [first, ...similar] = (field ? ownRigs(field, guess.category) : []).map(shortName);
 		const kind = KIND_WORDS[guess.category];
 		const where = first ?? dfNames.get(guess.id) ?? guess.id;
 		const label = guess.looks === 'target' ? `${kind} target, ${where}` : `${kind} on ${where}`;
 		return { key: `${guess.looks}-${guess.category}-${guess.id}`, looks: guess.looks, category: guess.category, df: guess.id, label, similar, probability: guess.probability };
 	});
-}
-
-/** The rigs whose `category` curves take `df` off, its own first, then those of DFs the
- *  fingerprint names as this one. */
-function rigsTakingOff(df: string, category: ProductCategory, fields: BuiltinDiffuseField[]): string[] {
-	const own = fields.filter((field) => field.id === df);
-	const lookAlikes = fields.filter((field) => field.guessed_as === df);
-	return [...new Set([...own, ...lookAlikes].flatMap((field) => ownRigs(field, category)))];
 }
 
 /** The rigs whose `category` curves take a built-in DF off. */

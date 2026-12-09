@@ -79,21 +79,11 @@
 				fields.find((field) => field.id === compensation.id),
 				category,
 			),
-			hint: dfHint(compensation.id),
+			hint: hintFor(chances.get(compensation.id) ?? 0),
 		}));
 		return [...choices, { value: FIND_RIG, label: 'Find your rig...' }];
 	});
 
-	/** The DF the fingerprint names for curves that take `df` off, when it can't tell them apart. */
-	function lookAlikeOf(df: string): string | null {
-		return sources.rigBook().fields.find((field) => field.id === df)?.guessed_as ?? null;
-	}
-	/** A DF the graph can't tell from another gets their chance together, and says so. */
-	function dfHint(df: string): string | undefined {
-		const lookAlike = lookAlikeOf(df);
-		const hint = hintFor(chances.get(lookAlike ?? df) ?? 0);
-		return hint && lookAlike ? `${hint} for this or ${nameOf(lookAlike)}, which is nearly identical` : hint;
-	}
 
 	/** Under the answers: the first one the fingerprint picks differently, or how sure it is of
 	 *  them all together. */
@@ -103,8 +93,8 @@
 		if (productPick && productPick.key !== product) return { text: `Graph looks like ${PRODUCT_WORDS[productPick.key]}, ${chanceText(productPick.chance)}.`, unsure: true };
 		if (product === 'other') return sureness(productPick?.chance ?? 1);
 		if (curvePick && curvePick.key !== curveState) return { text: `Graph looks ${curvePick.key}, ${chanceText(curvePick.chance)}.`, unsure: true };
-		const dfChance = curveState === 'raw' ? (chances.get(lookAlikeOf(item.df) ?? item.df) ?? 0) : 1;
-		if (dfPick && curveState === 'raw' && dfPick.key !== (lookAlikeOf(item.df) ?? item.df)) return { text: `Graph looks like ${nameOf(dfPick.key)}, ${chanceText(dfPick.chance)}.`, unsure: true };
+		const dfChance = curveState === 'raw' ? (chances.get(item.df) ?? 0) : 1;
+		if (dfPick && curveState === 'raw' && dfPick.key !== item.df) return { text: `Graph looks like ${nameOf(dfPick.key)}, ${chanceText(dfPick.chance)}.`, unsure: true };
 		return sureness((productPick?.chance ?? 1) * (curvePick?.chance ?? 1) * dfChance);
 	});
 	function sureness(chance: number) {

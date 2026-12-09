@@ -28,9 +28,6 @@ pub struct BuiltinCompensation {
 	/// Rigs whose headphone measurements take it off for want of a published DF of their own
 	/// that fits.
 	pub headphone_stand_ins: &'static [StandIn],
-	/// The id of the DF the database's guesser names for curves that take this one off, when
-	/// the two look the same on a raw curve. None when it guesses this one itself.
-	pub guessed_as: Option<&'static str>,
 	text: &'static str,
 }
 
@@ -54,7 +51,6 @@ pub const BUILTIN_COMPENSATIONS: &[BuiltinCompensation] = &[
 			// headphone curves this DF, against 4% without.
 			StandIn { rig: "hms-ii3", teaches_guesser: false },
 		],
-		guessed_as: None,
 		text: include_str!("../assets/compensation/iem.txt"),
 	},
 	BuiltinCompensation {
@@ -66,7 +62,6 @@ pub const BUILTIN_COMPENSATIONS: &[BuiltinCompensation] = &[
 		iem_rigs: &[],
 		headphone_rigs: &["bk-5128"],
 		headphone_stand_ins: &[],
-		guessed_as: None,
 		text: include_str!("../assets/compensation/5128_over_ear.txt"),
 	},
 	BuiltinCompensation {
@@ -78,8 +73,6 @@ pub const BUILTIN_COMPENSATIONS: &[BuiltinCompensation] = &[
 		iem_rigs: &["bk-5128"],
 		headphone_rigs: &[],
 		headphone_stand_ins: &[],
-		// 0.37 dB RMS from ISO 11904-1, and held out the guesser calls half of these that.
-		guessed_as: Some("iem"),
 		text: include_str!("../assets/compensation/jm1_5128.txt"),
 	},
 	BuiltinCompensation {
@@ -91,7 +84,6 @@ pub const BUILTIN_COMPENSATIONS: &[BuiltinCompensation] = &[
 		iem_rigs: &[],
 		headphone_rigs: &["kemar-kb501x", "gras-43ag"],
 		headphone_stand_ins: &[],
-		guessed_as: None,
 		text: include_str!("../assets/compensation/kemar_kb50xx.csv"),
 	},
 	BuiltinCompensation {
@@ -103,7 +95,6 @@ pub const BUILTIN_COMPENSATIONS: &[BuiltinCompensation] = &[
 		iem_rigs: &[],
 		headphone_rigs: &[],
 		headphone_stand_ins: &[],
-		guessed_as: None,
 		text: include_str!("../assets/compensation/kemar_kb006x.csv"),
 	},
 ];

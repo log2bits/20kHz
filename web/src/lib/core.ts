@@ -45,7 +45,6 @@ export type BuiltinDiffuseField = NamedCurve & {
 	headphone_rigs: string[];
 	headphone_stand_ins: { rig: string; teaches_guesser: boolean }[];
 	/** The DF the fingerprint names for curves that take this one off, when the two look the same. */
-	guessed_as: string | null;
 };
 
 export function builtinDiffuseFields(): BuiltinDiffuseField[] {

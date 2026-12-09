@@ -75,13 +75,6 @@ fn stand_in(rig: &str) -> Option<StandIn> {
 	BUILTIN_COMPENSATIONS.iter().flat_map(|builtin| builtin.headphone_stand_ins).find(|stand_in| stand_in.rig == rig).copied()
 }
 
-/// The built-in DF the guesser names for curves that take off built-in `df`, by index.
-pub fn guess_class(df: u32) -> u32 {
-	BUILTIN_COMPENSATIONS[df as usize]
-		.guessed_as
-		.and_then(|id| BUILTIN_COMPENSATIONS.iter().position(|builtin| builtin.id == id))
-		.map_or(df, |index| index as u32)
-}
 
 /// Whether a target file is a plain DF rather than a target drawn on one. Deltas, tilts, and
 /// targets with added bass or treble aren't.
@@ -185,14 +178,6 @@ mod tests {
 		assert!(is_stand_in("hms-ii3", Category::Headphones) && !is_stand_in("hms-ii3", Category::Iem));
 		assert!(!teaches_guesser("hms-ii3", Category::Headphones), "a whole head, unlike the rigs the eardrum DF is for");
 		assert!(teaches_guesser("kemar-kb006x", Category::Headphones) && teaches_guesser("hms-ii3", Category::Iem));
-	}
-
-	#[test]
-	fn the_guesser_names_jm1_curves_as_iso() {
-		let jm1 = for_rig("bk-5128", Category::Iem).unwrap();
-		assert_eq!(Some(guess_class(jm1)), for_rig("iec-60318-4", Category::Iem));
-		let over_ear = for_rig("bk-5128", Category::Headphones).unwrap();
-		assert_eq!(guess_class(over_ear), over_ear);
 	}
 
 	#[test]

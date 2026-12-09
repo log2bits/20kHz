@@ -15,6 +15,9 @@
 //! held-out guesses also set how sure it should sound, so its probabilities match how often
 //! guesses at each level were right.
 //!
+//! Each DF within a kind counts the same as well. Without that, the few sites with 5128 IEMs
+//! taught it they're rare, and it called them ISO 11904-1.
+//!
 //! Tried and dropped, scored that way: taking each DF off and picking the one that leaves the
 //! most typical headphone, or the closest match to another measurement (14% to 58% right, as
 //! rigs differ by much more than their DFs), nearest neighbors (78%), a linear model (79%),
@@ -23,7 +26,9 @@
 //! 79% and separate IEM and headphone groups of 5 got 81%, against 73.5% for always the
 //! commonest. Later, with cleaner labels, separate groups got 97%. Sharing networks for both
 //! kinds got 92% with each DF tied to one kind, since headphones on an IEM coupler then had
-//! no output, and 95% with an output per kind and DF. Weighting each kind the same got 96%.
+//! no output, and 95% with an output per kind and DF. Weighting each kind the same got 96%. With JM-1 as its own
+//! class and each DF counting the same, it got 81% of 5128 IEMs and 90% of 711 ones, where
+//! before it learned no 5128 IEMs at all.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -35,7 +40,6 @@ use eq_db::grid::GRID_POINTS;
 use rayon::prelude::*;
 
 use crate::compensation::Measured;
-use crate::diffuse_fields;
 use crate::network_cache;
 use crate::network_fit::{self, ClassSet, Random, Sample};
 
@@ -273,11 +277,11 @@ fn prepare(
 	let labeled: Vec<Labeled> = on_grid()
 		.filter_map(|(measurement, ((entry, df), _))| {
 			let df = (*df)?;
-			Some(Labeled { measurement, entry, df, class_df: diffuse_fields::guess_class(df) })
+			Some(Labeled { measurement, entry, df })
 		})
 		.collect();
 	let fields: Vec<Field> =
-		labeled.iter().map(|label| (label.entry.category, label.class_df)).collect::<BTreeSet<Field>>().into_iter().collect();
+		labeled.iter().map(|label| (label.entry.category, label.df)).collect::<BTreeSet<Field>>().into_iter().collect();
 	if fields.len() < 2 {
 		return None;
 	}
@@ -355,7 +359,6 @@ struct Labeled<'a> {
 	measurement: usize,
 	entry: &'a Measured<'a>,
 	df: u32,
-	class_df: u32,
 }
 
 /// Every example guessed by networks that never saw its site, before calibration. The trust
@@ -598,7 +601,7 @@ fn examples(labeled: &[Labeled], targets: &[TrainingTarget], classes: &Classes, 
 
 	for (index, label) in labeled.iter().enumerate() {
 		let entry = label.entry;
-		let class = class_of[&(entry.category, label.class_df)];
+		let class = class_of[&(entry.category, label.df)];
 		examples.push(real(entry.curve, entry.category, class, entry.site, Source::Measurement(label.measurement)));
 		if index % COMPENSATED_EVERY == 0 {
 			let curve = compensated(entry.curve, &df_curves[label.df as usize], &mut random);
@@ -610,7 +613,7 @@ fn examples(labeled: &[Labeled], targets: &[TrainingTarget], classes: &Classes, 
 		let site = target.site + target_block;
 		match target.df {
 			Some(df) => {
-				let Some(&field) = class_of.get(&(target.category, diffuse_fields::guess_class(df))) else { continue };
+				let Some(&field) = class_of.get(&(target.category, df)) else { continue };
 				examples.push(real(&target.curve, target.category, classes.target(field), site, Source::Target));
 				let without_df: Vec<f32> = target.curve.iter().zip(&df_curves[df as usize]).map(|(value, field)| value - field).collect();
 				examples.push(real(&without_df, target.category, classes.compensated_target(), site, Source::MadeUp));
@@ -666,6 +669,16 @@ fn set_weights(examples: &mut [Example], classes: &Classes) {
 	let average_kind = kind_totals.values().sum::<f32>() / kind_totals.len().max(1) as f32;
 	for example in examples.iter_mut().filter(|example| matches!(example.source, Source::Measurement(_))) {
 		example.weight *= average_kind / kind_totals[&example.category.expect("real measurements have a kind")];
+	}
+	// Then each DF within a kind counts the same, so a rig few sites use, like the 5128 for
+	// IEMs, isn't guessed as the common one just for being rare.
+	let mut class_totals: BTreeMap<usize, f32> = BTreeMap::new();
+	examples.iter().filter(|example| classes.is_measurement(example.class)).for_each(|example| *class_totals.entry(example.class).or_default() += example.weight);
+	let mut kind_classes: BTreeMap<Category, usize> = BTreeMap::new();
+	class_totals.keys().for_each(|&class| *kind_classes.entry(classes.fields[class].0).or_default() += 1);
+	for example in examples.iter_mut().filter(|example| classes.is_measurement(example.class)) {
+		let kind = classes.fields[example.class].0;
+		example.weight *= average_kind / kind_classes[&kind] as f32 / class_totals[&example.class];
 	}
 	let mut totals: BTreeMap<usize, f32> = BTreeMap::new();
 	examples.iter().for_each(|example| *totals.entry(example.class).or_default() += example.weight);

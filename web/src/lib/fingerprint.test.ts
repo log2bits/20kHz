@@ -4,10 +4,10 @@ import { chanceText, compensatedChance, dfChances, fingerprintRows, productChanc
 import type { BuiltinDiffuseField, RigName } from './core';
 
 const field = (id: string, rigs: Partial<BuiltinDiffuseField>) =>
-	({ id, name: id, iem_rigs: [], headphone_rigs: [], headphone_stand_ins: [], guessed_as: null, ...rigs }) as unknown as BuiltinDiffuseField;
+	({ id, name: id, iem_rigs: [], headphone_rigs: [], headphone_stand_ins: [], ...rigs }) as unknown as BuiltinDiffuseField;
 const FIELDS = [
 	field('iem', { iem_rigs: ['coupler', 'cheek'], headphone_stand_ins: [{ rig: 'pinna', teaches_guesser: true }] }),
-	field('jm-1', { iem_rigs: ['head'], guessed_as: 'iem' }),
+	field('jm-1', { iem_rigs: ['head'] }),
 	field('5128', { headphone_rigs: ['head'] }),
 ];
 const RIGS = [
@@ -18,10 +18,10 @@ const RIGS = [
 ] as RigName[];
 const NAMES = new Map([['db-df-9', 'Some site DF']]);
 
-test('an in-ear row names its first rig, with the rest and look-alike DFs as similar', () => {
+test('an in-ear row names its first rig, with the rest as similar', () => {
 	const [row] = fingerprintRows([{ looks: 'measurement', id: 'iem', category: 'iem', probability: 0.9 }], FIELDS, NAMES, RIGS);
 	assert.equal(row.label, 'In-ear on Coupler');
-	assert.deepEqual(row.similar, ['Cheek', 'Head']);
+	assert.deepEqual(row.similar, ['Cheek']);
 });
 
 test('a headphone row uses headphone rigs and stand-ins, and a target says so', () => {

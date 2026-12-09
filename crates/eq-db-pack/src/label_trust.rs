@@ -26,7 +26,6 @@ use eq_db::grid::{frequency_at, GRID_POINTS};
 
 use crate::compensation::Measured;
 use crate::df_training::{self, HeldOutGuesses};
-use crate::diffuse_fields;
 use crate::segments::{self, Member, Segment};
 
 /// A run's average held-out guess has to give its stated DF at least this.
@@ -92,7 +91,7 @@ pub fn check(
 		})
 		.collect();
 	let output_of = |df: u32, category: Category| {
-		held_out.outputs.iter().position(|output| *output == GuessOutput::Measurement { df: diffuse_fields::guess_class(df), category })
+		held_out.outputs.iter().position(|output| *output == GuessOutput::Measurement { df, category })
 	};
 	let references = references(measured, products, stated_df, df_curves);
 	let candidates = candidates(measured, stated_df);
@@ -147,8 +146,7 @@ fn rig_changes(checks: &[Check], outputs: &[GuessOutput]) -> Vec<(usize, u32, f3
 		.filter(|check| !check.trusted && trusted.contains(&(check.segment.site, check.segment.category, check.segment.stated_df)))
 		.filter_map(|check| {
 			let (df, sureness) = df_training::sure_df(outputs, &check.segment.vote)?;
-			let stated_class = diffuse_fields::guess_class(check.segment.stated_df?);
-			(df != stated_class).then(|| check.segment.members.iter().map(move |&member| (member, df, sureness)))
+			(df != check.segment.stated_df?).then(|| check.segment.members.iter().map(move |&member| (member, df, sureness)))
 		})
 		.flatten()
 		.collect()
