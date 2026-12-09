@@ -24,11 +24,14 @@
 	} = $props();
 
 	const CARD_WIDTH = 260;
-	const products = $derived(MODE_WORDS[deviceMode.current].products);
+	const words = $derived(MODE_WORDS[deviceMode.current]);
 </script>
 
 <HoverCard {anchor} {open} width={CARD_WIDTH} label="{name}'s stats">
 	<div class="title">{name}</div>
+	<p class="summary">
+		{percentile === null ? 'No sound percentile, since none of its measurements has a DF.' : percentile === undefined ? 'Still ranking it.' : `This ${words.one} sounds better than ${percentile}% of ${words.products}.`}
+	</p>
 	<dl>
 		<dt>Measurements</dt>
 		<dd class="numbers">{measurements}</dd>
@@ -37,17 +40,11 @@
 			<dd class="numbers">{variations}</dd>
 		{/if}
 		{#if percentile != null}
-			<dt>Percentile</dt>
+			<dt>Sound percentile</dt>
 			<dd class="numbers" style:color={percentileColor(percentile)}>{percentile}</dd>
 		{/if}
 	</dl>
-	{#if percentile === null}
-		<p>No sound percentile, since none of its measurements has a DF.</p>
-	{:else if percentile === undefined}
-		<p>Still ranking it.</p>
-	{:else}
-		<p>The average of its measurements sounds better than {percentile}% of {products}.</p>
-	{/if}
+	{#if percentile != null}<p>Ranked by how close its curve sits to the middle of the preference bounds, as most people hear it.</p>{/if}
 </HoverCard>
 
 <style>
@@ -57,7 +54,7 @@
 	}
 	dl {
 		display: grid;
-		grid-template-columns: 104px minmax(0, 1fr);
+		grid-template-columns: 124px minmax(0, 1fr);
 		row-gap: 4px;
 		margin: 0 0 8px;
 	}
@@ -66,6 +63,11 @@
 	}
 	dd {
 		margin: 0;
+	}
+	.summary {
+		margin-bottom: 10px;
+		color: var(--text-main);
+		font-size: var(--size-body);
 	}
 	p {
 		margin: 0;

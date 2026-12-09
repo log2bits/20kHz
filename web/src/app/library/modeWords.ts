@@ -5,6 +5,8 @@ import type { DeviceIconName } from '../ui/icons';
 interface ModeWords {
 	noun: string;
 	product: string;
+	/** One product, as said in a sentence like "This in-ear sounds better than...". */
+	one: string;
 	products: string;
 	icon: DeviceIconName;
 	/** The search box's placeholder. */
@@ -19,6 +21,7 @@ export const MODE_WORDS: Record<DeviceMode, ModeWords> = {
 	headphones: {
 		noun: 'headphones',
 		product: 'headphone',
+		one: 'headphone',
 		products: 'headphones',
 		icon: 'headphones',
 		search: 'Search headphones, brands, targets',
@@ -29,6 +32,7 @@ export const MODE_WORDS: Record<DeviceMode, ModeWords> = {
 	iem: {
 		noun: 'in-ear',
 		product: 'in-ear product',
+		one: 'in-ear',
 		products: 'in-ears',
 		icon: 'inEar',
 		search: 'Search in-ears, brands, targets',
@@ -39,6 +43,7 @@ export const MODE_WORDS: Record<DeviceMode, ModeWords> = {
 	speakers: {
 		noun: 'speakers',
 		product: 'speaker',
+		one: 'speaker',
 		products: 'speakers',
 		icon: 'speakers',
 		search: 'Search room targets',
@@ -49,6 +54,7 @@ export const MODE_WORDS: Record<DeviceMode, ModeWords> = {
 	raw: {
 		noun: 'raw',
 		product: 'raw curve',
+		one: 'curve',
 		products: 'raw curves',
 		icon: 'raw',
 		search: 'Search targets, ear responses',

@@ -20,11 +20,17 @@
 	const spread = $derived(BRAND_SPREADS[kind][brand]);
 	const median = $derived(BRAND_MEDIANS[kind][brand]);
 	const middleHalf = $derived(BRAND_MIDDLE_HALVES[kind][brand]);
-	const products = $derived(MODE_WORDS[MODE_OF_KIND[kind]].products);
+	const words = $derived(MODE_WORDS[MODE_OF_KIND[kind]]);
+	const summary = $derived(
+		percentile === undefined
+			? 'No sound percentile, since none of its products could be ranked.'
+			: [`${brand}'s average ${words.one} sounds better than ${percentile}% of ${words.products}.`, median === undefined ? '' : `Its middle ${words.one} sounds better than ${median}%.`].filter(Boolean).join(' '),
+	);
 </script>
 
 <HoverCard {anchor} {open} width={CARD_WIDTH} label="{brand}'s stats">
 	<div class="title">{brand}</div>
+	<p class="summary">{summary}</p>
 	{#if spread && median !== undefined}
 		<div class="graph">
 			<BrandSpread {spread} {median} width={CARD_WIDTH - 2 * CARD_PADDING_PX} height={SPREAD_HEIGHT} />
@@ -35,11 +41,11 @@
 		<dt>Products</dt>
 		<dd class="numbers">{total}</dd>
 		{#if percentile !== undefined}
-			<dt>Percentile</dt>
+			<dt>Sound percentile</dt>
 			<dd class="numbers" style:color={percentileColor(percentile)}>{percentile}</dd>
 		{/if}
 		{#if median !== undefined}
-			<dt>Median</dt>
+			<dt>Middle {words.one}</dt>
 			<dd class="numbers" style:color={percentileColor(median)}>{median}</dd>
 		{/if}
 		{#if middleHalf}
@@ -47,11 +53,7 @@
 			<dd class="numbers">{middleHalf[0]} to {middleHalf[1]}</dd>
 		{/if}
 	</dl>
-	{#if percentile === undefined}
-		<p>No sound percentile, since none of its products could be ranked.</p>
-	{:else}
-		<p>The average of its products' curves sounds better than {percentile}% of {products}. Each is ranked by how close it sits to the middle of the preference bounds, as most people hear it.</p>
-	{/if}
+	{#if percentile !== undefined}<p>Ranked by how close its curve sits to the middle of the preference bounds, as most people hear it.</p>{/if}
 </HoverCard>
 
 <style>
@@ -71,7 +73,7 @@
 	}
 	dl {
 		display: grid;
-		grid-template-columns: 84px minmax(0, 1fr);
+		grid-template-columns: 124px minmax(0, 1fr);
 		row-gap: 4px;
 		margin: 0 0 8px;
 	}
@@ -80,6 +82,11 @@
 	}
 	dd {
 		margin: 0;
+	}
+	.summary {
+		margin-bottom: 10px;
+		color: var(--text-main);
+		font-size: var(--size-body);
 	}
 	p {
 		margin: 0;
