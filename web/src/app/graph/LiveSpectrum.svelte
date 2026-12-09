@@ -3,9 +3,8 @@
 	// shape in the bottom part of the plot, so it stays clear of most filters. It shares the
 	// graph's frequencies, but its levels are on a scale of their own, since music swings far
 	// wider than the few dB a headphone's curve does. It has a point per device pixel, smoothed
-	// only a little, so it moves with the beat but doesn't flicker. The left and right channels
-	// draw over each other in two colors that add where they overlap, so a centered sound shows
-	// in their mix and a sound off to one side in that side's color.
+	// only a little, so it moves with the beat but doesn't flicker. Its fill glows hotter the
+	// louder it gets: the accent color low down, turning toward the text color near the top.
 	import { glColor, resolvedColor } from '../../lib/canvasColor';
 	import { theme } from '../../lib/theme.svelte';
 	import type { ScaleLogarithmic } from 'd3-scale';
@@ -16,7 +15,7 @@
 		width,
 		height,
 	}: {
-		read: (frequencies: Float64Array, left: Float32Array, right: Float32Array) => boolean;
+		read: (frequencies: Float64Array, levels: Float32Array) => boolean;
 		x: ScaleLogarithmic<number, number>;
 		width: number;
 		height: number;
@@ -36,11 +35,16 @@
 	/** The smoothing kernel reaches this many standard deviations each way. */
 	const KERNEL_SIGMAS = 3;
 	const LINE_WIDTH = 1;
-	const FILL_TOP_OPACITY = 0.6;
-	const CHANNELS = [
-		{ name: 'left', color: 'var(--spectrum-left)' },
-		{ name: 'right', color: 'var(--spectrum-right)' },
+	/** The fill's heat by level: how far the accent turns toward the text color, and how opaque
+	 *  it is. Loud music peaks around -25 dBFS in a sixth of an octave, so that's near white. */
+	const HEAT_STOPS = [
+		{ dbfs: -15, hot: 0.9, opacity: 0.9 },
+		{ dbfs: -50, hot: 0, opacity: 0.55 },
+		{ dbfs: -85, hot: 0, opacity: 0.12 },
+		{ dbfs: TOP_DBFS - RANGE_DB, hot: 0, opacity: 0 },
 	];
+	/** The line, this far from the accent toward the text color. */
+	const LINE_HOT = 0.85;
 	const CAPTION_LEFT = 44;
 	const CAPTION_ABOVE_BOTTOM = 26;
 	const CAPTION_OPACITY = 0.6;
@@ -61,19 +65,15 @@
 		if (!context) return;
 		void theme.current;
 		const points = frequencies;
-		const style = getComputedStyle(canvas!);
-		const channels = CHANNELS.map(({ name, color }) => ({
-			name,
-			levels: new Float32Array(points.length),
-			shown: new Float32Array(points.length).fill(FLOOR_DBFS),
-			smoothed: new Float32Array(points.length),
-			color: resolvedColor(color, style),
-		}));
-		const [left, right] = channels;
+		const levels = new Float32Array(points.length);
+		const shown = new Float32Array(points.length).fill(FLOOR_DBFS);
+		const smoothed = new Float32Array(points.length);
 		const kernel = gaussian(SMOOTH_PIXELS * pixelRatio);
-		// Light adds toward white on a dark page. On a light page, ink darkens where it overlaps.
-		const blend: GlobalCompositeOperation = theme.current === 'dark' ? 'lighter' : 'multiply';
-		const captionColor = resolvedColor('var(--text-quiet)', style);
+		const style = getComputedStyle(canvas!);
+		const accent = glColor(resolvedColor('var(--accent)', style));
+		const text = glColor(resolvedColor('var(--text-main)', style));
+		const heat = HEAT_STOPS.map(({ dbfs, hot, opacity }) => ({ at: (TOP_DBFS - dbfs) / RANGE_DB, color: mixed(accent, text, hot, opacity) }));
+		const lineColor = mixed(accent, text, LINE_HOT, 1);
 		const font = `${CAPTION_SIZE}px ${style.fontFamily}`;
 		let lastFrameAt = performance.now();
 		let frame = requestAnimationFrame(function draw(now) {
@@ -81,25 +81,18 @@
 			lastFrameAt = now;
 			context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
 			context.clearRect(0, 0, width, height);
-			if (read(points, left.levels, right.levels)) {
-				const lines = channels.map((channel) => {
-					average(channel.shown, channel.levels, points, frameSeconds);
-					return { line: linePath(smoothAcross(channel.shown, kernel, channel.smoothed)), color: channel.color };
-				});
-				context.globalCompositeOperation = blend;
-				for (const { line, color } of lines) fill(context, line, color);
-				for (const { line, color } of lines) stroke(context, line, color);
-				context.globalCompositeOperation = 'source-over';
-				caption(context, [{ text: `Spectrum, ${TOP_DBFS} to ${TOP_DBFS - RANGE_DB} dBFS, `, color: captionColor }, { text: `${left.name} and `, color: left.color }, { text: right.name, color: right.color }], font);
+			if (read(points, levels)) {
+				average(shown, levels, points, frameSeconds);
+				paint(context, smoothAcross(shown, kernel, smoothed), heat, lineColor, font);
 			}
 			frame = requestAnimationFrame(draw);
 		});
 		return () => cancelAnimationFrame(frame);
 	});
 
-	/** `color` with its alpha set, for a gradient's stops. */
-	function withOpacity(color: string, opacity: number): string {
-		const [red, green, blue] = glColor(color).map((channel) => Math.round(channel * 255));
+	/** `from` turned `share` of the way to `to`, with its alpha set, from colors with channels 0 to 1. */
+	function mixed(from: [number, number, number], to: [number, number, number], share: number, opacity: number): string {
+		const [red, green, blue] = from.map((channel, index) => Math.round((channel + (to[index] - channel) * share) * 255));
 		return `rgba(${red}, ${green}, ${blue}, ${opacity})`;
 	}
 
@@ -135,51 +128,30 @@
 		return out;
 	}
 
-	function areaTop(): number {
-		return height * (1 - HEIGHT_SHARE);
-	}
-
-	function linePath(levels: Float32Array): Path2D {
+	function paint(context: CanvasRenderingContext2D, levels: Float32Array, heat: { at: number; color: string }[], lineColor: string, font: string) {
 		const step = 1 / pixelRatio;
-		const top = areaTop();
-		const levelY = (level: number) => Math.min(height, Math.max(top, top + ((height - top) * (TOP_DBFS - level)) / RANGE_DB));
+		const areaTop = height * (1 - HEIGHT_SHARE);
+		const levelY = (level: number) => Math.min(height, Math.max(areaTop, areaTop + ((height - areaTop) * (TOP_DBFS - level)) / RANGE_DB));
 		const line = new Path2D();
 		line.moveTo(0, levelY(levels[0]));
 		for (let point = 1; point < levels.length; point++) line.lineTo((point + 0.5) * step, levelY(levels[point]));
 		line.lineTo(width, levelY(levels[levels.length - 1]));
-		return line;
-	}
-
-	/** The area under `line`, fading out toward the bottom. */
-	function fill(context: CanvasRenderingContext2D, line: Path2D, color: string) {
 		const shape = new Path2D(line);
 		shape.lineTo(width, height);
 		shape.lineTo(0, height);
 		shape.closePath();
-		const gradient = context.createLinearGradient(0, areaTop(), 0, height);
-		gradient.addColorStop(0, withOpacity(color, FILL_TOP_OPACITY));
-		gradient.addColorStop(1, withOpacity(color, 0));
-		context.fillStyle = gradient;
+		const fill = context.createLinearGradient(0, areaTop, 0, height);
+		for (const { at, color } of heat) fill.addColorStop(at, color);
+		context.fillStyle = fill;
 		context.fill(shape);
-	}
-
-	function stroke(context: CanvasRenderingContext2D, line: Path2D, color: string) {
-		context.strokeStyle = color;
+		context.strokeStyle = lineColor;
 		context.lineWidth = LINE_WIDTH;
 		context.lineJoin = 'round';
 		context.stroke(line);
-	}
-
-	/** Writes `parts` one after another, each in its own color, so each channel's name is in its color. */
-	function caption(context: CanvasRenderingContext2D, parts: { text: string; color: string }[], font: string) {
 		context.font = font;
+		context.fillStyle = lineColor;
 		context.globalAlpha = CAPTION_OPACITY;
-		let x = CAPTION_LEFT;
-		for (const { text, color } of parts) {
-			context.fillStyle = color;
-			context.fillText(text, x, height - CAPTION_ABOVE_BOTTOM);
-			x += context.measureText(text).width;
-		}
+		context.fillText(`Spectrum, ${TOP_DBFS} to ${TOP_DBFS - RANGE_DB} dBFS`, CAPTION_LEFT, height - CAPTION_ABOVE_BOTTOM);
 		context.globalAlpha = 1;
 	}
 </script>
