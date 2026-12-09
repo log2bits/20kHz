@@ -17,12 +17,19 @@
 	const filter = $derived(studio.shown?.filters[slot]);
 	const typeChoices = $derived(studio.inputs.profile?.type_choices ?? []);
 	const pinned = $derived(studio.isLocked(slot));
+	const start = $derived(studio.startingFilter(slot));
+	const atStart = $derived(
+		!!filter && !!start && !pinned && filter.type === start.type && filter.frequency === start.frequency && filter.gain === start.gain && filter.q === start.q,
+	);
 </script>
 
 {#if filter}
 	<div class="filter-popover">
 		<div class="head">
 			<span class="title">Filter {slot + 1}</span>
+			<button class="bare-icon" disabled={atStart} aria-label="Reset filter {slot + 1}" title="Put it back flat, where a new EQ starts it" onclick={() => studio.resetFilter(slot)}>
+				<Icon name="reset" size={14} />
+			</button>
 			{#if studio.autoEq}
 				<button class="bare-icon pin" class:pinned aria-pressed={pinned} aria-label="{pinned ? 'Unpin' : 'Pin'} filter {slot + 1}" title={pinned ? PIN_TITLES.pinned : PIN_TITLES.loose} onclick={() => studio.togglePin(slot)}>
 					<Icon name="pin" size={14} />
