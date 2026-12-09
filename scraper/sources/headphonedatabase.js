@@ -1,46 +1,68 @@
-// headphonedatabase.com. The homepage is one big table; each row carries its
-// brand, model and variant ids. Curves come from a JSON API, one call per
-// variant and channel. robots.txt asks for a 10 second crawl delay; the gap is
-// configurable (--hdb-gap) for when the owner has OK'd going faster, and the
-// per-host backoff still kicks in if the server pushes back.
+// headphonedatabase.com. One list call gives every headphone with its variants, each with a
+// label like "Stock Pads - ANC Off" and the rig it was measured on. Curves come from a JSON
+// API, one call per variant and channel. robots.txt asks for a 10 second crawl delay; the gap
+// is configurable (--hdb-gap) for when the owner has OK'd going faster, and the per-host
+// backoff still kicks in if the server pushes back.
 
-import { getText, getJson } from "../lib/http.js";
+import { getJson } from "../lib/http.js";
 import { writeCurve } from "../lib/store.js";
 import { curveToText } from "../lib/parse.js";
 
-// The site never says which rig a curve was made on. Its owner, GadgetryTech, measured on a
-// clone KB006x rig for years and on a 5128 lately, and the curves show both, so none is stated.
-export const HEADPHONE_DATABASE_RIG = { rig: "unknown", rigLabel: "Unknown" };
+// Its owner, GadgetryTech, measured on a clone KB006x pinna and IEC 711 coupler for years and
+// on a B&K 5128 lately. A variant with a rig the list doesn't name stays unknown, for the
+// packer to guess.
+const UNKNOWN_RIG = { rig: "unknown", rigLabel: "Unknown" };
+const RIGS = {
+  "5128": { rig: "bk-5128", rigLabel: "B&K 5128", rigConfidence: "stated" },
+  "KB006x+IEC711": { rig: "kemar-kb006x", rigLabel: "KB006x clone on an IEC 711", rigConfidence: "stated" },
+};
 
-const HOME_URL = "https://headphonedatabase.com/";
 const API = "https://headphonedatabase.com/api/measurements.php";
+const LIST_URL = `${API}?action=list`;
 const DEFAULT_GAP_MS = 150;
 const CHANNELS = ["L", "R"];
 
-function parseCatalog(html) {
-  const rows = [];
-  const rowRe = /<tr\s+data-id="(\d+)"\s+data-brand="([^"]*)"\s+data-model="([^"]*)">([\s\S]*?)<\/tr>/g;
-  let match;
-  while ((match = rowRe.exec(html))) {
-    const [, id, brand, model, body] = match;
-    const vids = new Set();
-    for (const v of body.matchAll(/vids=([\d,]+)/g)) {
-      for (const vid of v[1].split(",")) vids.add(vid);
-    }
-    if (vids.size) {
-      rows.push({ id, brand: decode(brand), model: decode(model), vids: [...vids] });
-    }
-  }
-  return rows;
+/** Every headphone with its variants, from the one list call. */
+async function fetchList(gapMs) {
+  const data = await getJson(LIST_URL, { minGapMs: gapMs });
+  if (!data || !Array.isArray(data.headphones)) throw new Error("could not load headphonedatabase's list");
+  return data.headphones;
 }
 
-function decode(s) {
-  return s
-    .replace(/&amp;/g, "&")
-    .replace(/&quot;/g, '"')
-    .replace(/&#039;/g, "'")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">");
+/** Each variant id's rig. */
+export async function headphoneDatabaseRigs(gapMs = DEFAULT_GAP_MS) {
+  const rigs = new Map();
+  for (const headphone of await fetchList(gapMs)) {
+    for (const variant of headphone.variants ?? []) rigs.set(String(variant.vid), RIGS[variant.rig] ?? UNKNOWN_RIG);
+  }
+  return rigs;
+}
+
+/** The variant id in an entry's link. */
+export function variantIdOf(url) {
+  return new URL(url).searchParams.get("vids");
+}
+
+/** A variant's rig, unknown when the list didn't have it. */
+export function rigOfVariant(rigs, vid) {
+  return rigs.get(String(vid)) ?? UNKNOWN_RIG;
+}
+
+/** A variant's name. A headphone with one variant is just its name, and one with several gives
+ *  each its label in brackets, which the packer reads as the variant. */
+export function variantName(headphone, variant) {
+  const name = `${headphone.brand} ${headphone.model}`;
+  if (headphone.variants.length === 1) return name;
+  return `${name} (${variant.label?.trim() || `v${variant.vid}`})`;
+}
+
+/** Each variant id's name, for renaming curves saved under an older rule. */
+export async function headphoneDatabaseNames(gapMs = DEFAULT_GAP_MS) {
+  const names = new Map();
+  for (const headphone of await fetchList(gapMs)) {
+    for (const variant of headphone.variants ?? []) names.set(String(variant.vid), variantName(headphone, variant));
+  }
+  return names;
 }
 
 async function fetchChannel(vid, channel, gapMs) {
@@ -59,16 +81,15 @@ function round(x, digits) {
 
 export async function scrapeHeadphoneDatabase(manifest, { limitPhones, progress, hdbGapMs = DEFAULT_GAP_MS } = {}) {
   const gapMs = hdbGapMs;
-  const html = await getText(HOME_URL, { minGapMs: gapMs });
-  if (!html) throw new Error("could not load headphonedatabase homepage");
-  let rows = parseCatalog(html);
-  if (limitPhones) rows = rows.slice(0, limitPhones);
-  console.log(`headphonedatabase: ${rows.length} models`);
+  let headphones = await fetchList(gapMs);
+  if (limitPhones) headphones = headphones.slice(0, limitPhones);
+  console.log(`headphonedatabase: ${headphones.length} models`);
 
   const before = progress.newCount;
-  for (const row of rows) {
-    for (const vid of row.vids) {
-      const model = row.vids.length > 1 ? `${row.brand} ${row.model} (v${vid})` : `${row.brand} ${row.model}`;
+  for (const headphone of headphones) {
+    for (const variant of headphone.variants ?? []) {
+      const vid = String(variant.vid);
+      const model = variantName(headphone, variant);
       if (manifest.has({ source: "headphonedatabase", folder: "/", model })) {
         progress.skip();
         continue;
@@ -76,6 +97,7 @@ export async function scrapeHeadphoneDatabase(manifest, { limitPhones, progress,
       try {
         const got = {};
         for (const channel of CHANNELS) {
+          if (variant[`has_${channel.toLowerCase()}`] === false) continue;
           const points = await fetchChannel(vid, channel, gapMs);
           if (points) {
             writeCurve("headphonedatabase", model, channel, curveToText(points));
@@ -88,12 +110,11 @@ export async function scrapeHeadphoneDatabase(manifest, { limitPhones, progress,
             source: "headphonedatabase",
             measurer: "Headphone Database",
             folder: "/",
-            rig: HEADPHONE_DATABASE_RIG.rig,
-            rigLabel: HEADPHONE_DATABASE_RIG.rigLabel,
+            ...(RIGS[variant.rig] ?? UNKNOWN_RIG),
             model,
-            brand: row.brand,
+            brand: headphone.brand,
             channels: got,
-            url: `https://headphonedatabase.com/measurements?ids=${row.id}&vids=${vid}`,
+            url: `https://headphonedatabase.com/measurements?ids=${headphone.id}&vids=${vid}`,
           });
         }
       } catch (error) {

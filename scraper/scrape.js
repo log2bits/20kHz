@@ -30,7 +30,7 @@ import path from "node:path";
 import { Manifest, OUT_DIR } from "./lib/store.js";
 import { Progress } from "./lib/progress.js";
 import { scrapeSquiglink, scrapeTargets, indexSites } from "./sources/squiglink.js";
-import { scrapeHeadphoneDatabase, HEADPHONE_DATABASE_RIG } from "./sources/headphonedatabase.js";
+import { scrapeHeadphoneDatabase, headphoneDatabaseRigs, rigOfVariant, variantIdOf } from "./sources/headphonedatabase.js";
 import { scrapePeqdb } from "./sources/peqdb.js";
 import { scrapeAutoeq, autoeqRigs, autoeqRoot } from "./sources/autoeq.js";
 import { rigForName } from "./lib/rig.js";
@@ -111,18 +111,23 @@ function showStatus() {
 // Refresh rig labels on data already scraped, using current configs, without re-downloading
 // any curves. squig.link entries take their site's rig, or the rig their name marks when the
 // site marks them. AutoEQ entries are worked out as a fresh AutoEQ scrape would, and
-// headphonedatabase entries take its fixed rig.
-async function relabel() {
+// headphonedatabase entries take their variant's rig from the site's list. Naming sources, like
+// `--relabel headphonedatabase`, relabels only those, which skips fetching every squig.link config.
+async function relabel(sources) {
+  const everything = sources.length === 0 || sources.includes("all");
+  const wanted = (source) => everything || sources.includes(source) || (sources.includes("squiglink") && !ALL_SOURCES.includes(source));
   const jsonlPath = path.join(OUT_DIR, "manifest.jsonl");
   if (!fs.existsSync(jsonlPath)) {
     console.log("nothing to relabel: no manifest.jsonl");
     return;
   }
   console.log("reclassifying rigs from current configs...");
-  const index = await indexSites();
+  const index = wanted("autoeq") || sources.includes("squiglink") ? await indexSites() : new Map();
+  const headphoneDatabase = wanted("headphonedatabase") ? await headphoneDatabaseRigs() : new Map();
   const autoeqRig = autoeqRigs(autoeqRoot(), [...index.values()].filter((record) => record.rigMarker));
   const freshRig = (entry) => {
-    if (entry.source === "headphonedatabase") return { rig: HEADPHONE_DATABASE_RIG.rig, rigLabel: HEADPHONE_DATABASE_RIG.rigLabel };
+    if (!wanted(entry.source)) return null;
+    if (entry.source === "headphonedatabase") return rigOfVariant(headphoneDatabase, variantIdOf(entry.url));
     if (entry.source === "autoeq") {
       const [measurer, , , rigFolder] = entry.folder.split("/").filter(Boolean);
       return autoeqRig(measurer, entry.model, rigFolder);
@@ -161,7 +166,7 @@ async function main() {
     return;
   }
   if (options.relabel) {
-    await relabel();
+    await relabel(sources);
     return;
   }
 
