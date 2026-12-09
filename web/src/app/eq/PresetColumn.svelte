@@ -7,6 +7,7 @@
 	import Select from '../ui/Select.svelte';
 	import Icon from '../ui/Icon.svelte';
 	import Menu, { type MenuItem } from '../ui/Menu.svelte';
+	import { contextMenu } from '../ui/contextMenu.svelte';
 	import NumberInput from '../ui/NumberInput.svelte';
 	import AutoEqSection from './AutoEqSection.svelte';
 	import SoftwareSection from './SoftwareSection.svelte';
@@ -147,6 +148,15 @@
 										editor.select(preset.id);
 									}}
 									ondblclick={() => (renamingId = preset.id)}
+									oncontextmenu={(event) =>
+										contextMenu.open(event, [
+											[{ label: 'Play', run: () => { player.eqOn = true; editor.select(preset.id); } }],
+											[
+												{ label: 'Rename', run: () => (renamingId = preset.id) },
+												{ label: 'Duplicate', run: () => editor.duplicate(preset.id) },
+											],
+											[{ label: 'Delete', danger: true, run: () => editor.remove(preset.id) }],
+										])}
 								>
 									<span class="number numbers">{index < NUMBERED ? index + 1 : ''}</span>
 									<span class="text">

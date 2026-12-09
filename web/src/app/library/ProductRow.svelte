@@ -9,6 +9,7 @@
 	import type { Library } from '../../lib/library.svelte';
 	import { productKey, type Preview } from './preview.svelte';
 	import { untrack } from 'svelte';
+	import { contextMenu } from '../ui/contextMenu.svelte';
 
 	let { product, database, library, sources, preview }: { product: ProductSummary; database: MeasurementDb; library: Library; sources: Sources; preview: Preview } = $props();
 
@@ -43,7 +44,18 @@
 	const variationsLabel = $derived(`${showVariations ? 'Hide' : 'Show'} ${variationCount} ${variationCount === 1 ? 'variation' : 'variations'}`);
 </script>
 
-<div bind:this={row} class="product" class:previewing role="listitem" onpointerenter={() => detail && preview.hoverProduct(detail)}>
+<div
+	bind:this={row}
+	class="product"
+	class:previewing
+	role="listitem"
+	onpointerenter={() => detail && preview.hoverProduct(detail)}
+	oncontextmenu={(event) =>
+		contextMenu.open(event, [
+			[{ label: usable > 1 ? 'Add the average' : 'Add', disabled: loading || usable === 0, run: () => { preview.dismiss(); sources.addProduct(product); } }],
+			[{ label: open ? 'Close' : 'Show measurements', run: () => (open = !open) }],
+		])}
+>
 	<button class="name" aria-expanded={open} onclick={() => (open = !open)}>
 		<span class="chevron"><Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} /></span>
 		<span class="model" class:open>{shownName}</span>

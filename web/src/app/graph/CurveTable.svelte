@@ -8,8 +8,8 @@
 	import Icon from '../ui/Icon.svelte';
 	import Swatch from '../ui/Swatch.svelte';
 	import { CURVE_FILE_TYPES } from '../../lib/loading';
-	import { curveText } from '../../lib/curveExport';
-	import { saveText } from '../../lib/imageExport';
+	import { contextMenu } from '../ui/contextMenu.svelte';
+	import { curveMenu, downloadCurve } from './curveMenu';
 	import { plural } from '../../lib/numberText';
 	import type { Library, LibraryItem } from '../../lib/library.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
@@ -71,9 +71,9 @@
 		return meta.measurer || item.link?.label || meta.source || NO_VALUE;
 	}
 
-	function download(item: LibraryItem) {
-		const drawn = library.drawn.get(item.id);
-		if (drawn && !drawn.error) saveText(curveText(item.name, drawn), item.name);
+	function openMenu(event: MouseEvent, item: LibraryItem) {
+		const row = (event.currentTarget as Element).closest('tr')!;
+		contextMenu.open(event, curveMenu(library, item, () => onOpenSettings(item.id, row)));
 	}
 
 	const rows = $derived(
@@ -115,6 +115,7 @@
 					title={elsewhere?.hint}
 					onpointerenter={() => (hoveredId = item.id)}
 					onpointerleave={() => hoveredId === item.id && (hoveredId = null)}
+					oncontextmenu={(event) => openMenu(event, item)}
 				>
 					<td class="name">
 						<button onclick={(event) => onOpenSettings(item.id, (event.currentTarget as Element).closest('tr')!)} title="Open its settings">
@@ -129,7 +130,7 @@
 						{from}{#if needsDf}<span class="needs-df">pick a DF</span>{:else if df}<span class="df">{df} off</span>{/if}
 					</td>
 					<td class="tools">
-						<button class="bare-icon tool" aria-label="Download {item.name} as text" title="Download as .txt" onclick={() => download(item)}><Icon name="download" size={14} /></button>
+						<button class="bare-icon tool" aria-label="Download {item.name} as text" title="Download as .txt" onclick={() => downloadCurve(library, item)}><Icon name="download" size={14} /></button>
 						<button class="bare-icon tool" aria-label="Remove {item.name}" onclick={() => library.remove(item.id)}><Icon name="close" size={13} /></button>
 					</td>
 				</tr>

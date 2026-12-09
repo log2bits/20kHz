@@ -2,7 +2,9 @@
 	// The Library workspace's graph: every curve on the graph, a search preview over them, and a
 	// key on the plot whose names open each curve's settings, as the table's names do.
 	import type { Player } from '../../lib/audio/player.svelte';
-	import Graph, { type KeyRow } from './Graph.svelte';
+	import Graph, { type GraphSpot, type KeyRow } from './Graph.svelte';
+	import { contextMenu } from '../ui/contextMenu.svelte';
+	import { curveMenu } from './curveMenu';
 	import GraphCorner from './GraphCorner.svelte';
 	import CurveTable from './CurveTable.svelte';
 	import CurvePopover from './CurvePopover.svelte';
@@ -105,6 +107,15 @@
 
 	/** A click on a preview's line opens that product, or picks out that measurement. Anything
 	 *  else lets a picked measurement go and picks a curve on the graph, or nothing. */
+	/** Right-click on a curve's key row or its line opens its menu, with its settings beside the key row. */
+	function openMenu(event: MouseEvent, spot: GraphSpot) {
+		const id = spot.kind === 'key' ? spot.id : spot.kind === 'plot' ? spot.lineId : null;
+		const item = library.find(id);
+		if (!item) return;
+		const row = compareElement?.querySelector(`[data-key-row="${item.id}"]`) ?? compareElement?.querySelector(`[data-item="${item.id}"]`);
+		contextMenu.open(event, curveMenu(library, item, () => row && toggleSettings(item.id, row)));
+	}
+
 	function pick(id: string | null) {
 		const index = previewCurveIndex(id);
 		const curve = index === null ? undefined : preview.shown?.curves.curves[index];
@@ -210,6 +221,7 @@
 		openKeyId={settingsOpen ? settingsId : null}
 		onKeySwatch={(id) => library.cycleDisplay(id)}
 		onKeyName={toggleSettings}
+		onContextMenu={openMenu}
 		{notes}
 		{corner}
 		liveSpectrum={player.liveSpectrum}

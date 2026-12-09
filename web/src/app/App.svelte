@@ -28,6 +28,7 @@
 	import { fly } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
 	import CursorTooltip from './ui/CursorTooltip.svelte';
+	import ContextMenu from './ui/ContextMenu.svelte';
 	import PerformancePanel from './shell/PerformancePanel.svelte';
 
 	/** A workspace fades in, rising this far, as it's switched to. */
@@ -175,6 +176,7 @@
 </div>
 
 <CursorTooltip />
+<ContextMenu />
 <svelte:window onkeydown={shortcuts} />
 
 {#if showingPerformance}

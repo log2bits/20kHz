@@ -2,7 +2,10 @@
 	// The EQ workspace's graph: the target, the measurement with the EQ on, and a handle per
 	// filter to drag. Clicking a handle opens its settings beside it, and clicking a row of the
 	// key turns its line on or off.
-	import Graph, { type DragPhase, type KeyRow } from '../graph/Graph.svelte';
+	import Graph, { type DragPhase, type GraphSpot, type KeyRow } from '../graph/Graph.svelte';
+	import { contextMenu } from '../ui/contextMenu.svelte';
+	import { TYPE_LABELS } from '../../lib/filterKnobs';
+	import type { SlotType } from '../../lib/types';
 	import GraphCorner from '../graph/GraphCorner.svelte';
 	import FilterPopover from './FilterPopover.svelte';
 	import { drawingNotes } from '../graph/drawingNotes';
@@ -12,7 +15,7 @@
 	import type { Hearing } from '../graph/scene';
 	import { DISPLAY_GRID } from '../../lib/curveMath';
 	import type { Library } from '../../lib/library.svelte';
-	import type { Studio } from '../../lib/studio.svelte';
+	import { isIdle, type Studio } from '../../lib/studio.svelte';
 	import type { Setup } from '../../lib/setup.svelte';
 	import type { Player } from '../../lib/audio/player.svelte';
 	import type { PresetEditor } from '../../lib/presetEditor.svelte';
@@ -76,6 +79,40 @@
 	let plot = $state<HTMLDivElement | null>(null);
 	const title = $derived(library.measurement ? `${library.measurement.name} to ${library.target?.name ?? 'no target yet'}` : 'Nothing to EQ yet');
 
+	/** Right-click: a filter's type, pin, reset and remove; on open graph, a filter there and
+	 *  the EQ-wide actions; on a key row, showing or hiding its line. */
+	function openMenu(event: MouseEvent, spot: GraphSpot) {
+		if (spot.kind === 'key') {
+			const row = lines.rows.find((each) => eqSeriesId(each.key) === spot.id);
+			if (row) contextMenu.open(event, [[{ label: shown.lines[row.key] ? `Hide ${row.name}` : `Show ${row.name}`, run: () => toggleLine(spot.id) }]]);
+			return;
+		}
+		if (spot.kind === 'handle') {
+			const slot = spot.slot;
+			const filter = studio.shown?.filters[slot];
+			if (!filter) return;
+			studio.selectedSlot = slot;
+			const types = studio.inputs.profile?.type_choices ?? [];
+			contextMenu.open(event, [
+				types.length > 1 ? types.map((type) => ({ label: TYPE_LABELS[type], checked: filter.type === type, run: () => studio.setSlotType(slot, type as SlotType) })) : [],
+				[
+					{ label: studio.isLocked(slot) ? 'Unpin' : 'Pin', run: () => studio.togglePin(slot) },
+					{ label: 'Reset to 0 dB', run: () => studio.resetFilter(slot) },
+				],
+				[{ label: 'Remove', danger: true, run: () => removeFilter(slot) }],
+			]);
+			return;
+		}
+		const { frequency, gain } = spot;
+		contextMenu.open(event, [
+			[{ label: 'Add a filter here', disabled: !setup.profile, run: () => (studio.selectedSlot = setup.addFilter({ frequency, gain })) }],
+			[
+				{ label: 'Auto EQ', checked: studio.autoEq, run: () => studio.setAutoEq(!studio.autoEq) },
+				{ label: 'Reset every filter', disabled: !studio.shown?.filters.some((filter) => !isIdle(filter)), run: () => studio.resetFilters() },
+			],
+		]);
+	}
+
 	function dragHandle(slot: number, phase: DragPhase, frequency: number, gain: number) {
 		if (phase === 'start') heldDomain = domain.current;
 		if (phase === 'end') heldDomain = null;
@@ -107,6 +144,7 @@
 		onSelect={(slot) => (studio.selectedSlot = slot)}
 		onHandleDoubleClick={(slot) => studio.togglePin(slot)}
 		onPlotClick={(frequency, gain) => setup.addFilter({ frequency, gain })}
+		onContextMenu={openMenu}
 		{keyRows}
 		onKeyName={toggleLine}
 		{notes}

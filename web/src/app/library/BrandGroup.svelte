@@ -4,6 +4,7 @@
 	// percentile first, once every one is ranked. Hovering the brand
 	// previews all its products as one average, and + adds that.
 	import Icon from '../ui/Icon.svelte';
+	import { contextMenu } from '../ui/contextMenu.svelte';
 	import ProductRow from './ProductRow.svelte';
 	import BrandPercentile from './BrandPercentile.svelte';
 	import { plural } from '../../lib/numberText';
@@ -48,7 +49,17 @@
 {/snippet}
 
 {#if browsing}
-	<div class="brand-row" class:previewing role="listitem" onpointerenter={() => preview.hoverBrand(group.brand, deviceKind)}>
+	<div
+		class="brand-row"
+		class:previewing
+		role="listitem"
+		onpointerenter={() => preview.hoverBrand(group.brand, deviceKind)}
+		oncontextmenu={(event) =>
+			contextMenu.open(event, [
+				[{ label: 'Add the average of every product', disabled: loading || added, run: () => { preview.dismiss(); sources.addBrand(group.brand, deviceKind); } }],
+				[{ label: open ? 'Close' : 'Show products', run: () => (open = !open) }],
+			])}
+	>
 		<button class="toggle" aria-expanded={open} onclick={() => (open = !open)}>
 			<span class="chevron"><Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} /></span>
 			<span class="brand" class:open>{group.brand}</span>
