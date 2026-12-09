@@ -33,9 +33,11 @@
 	const category = $derived(deviceMode.category);
 	const product = $derived<ProductChoice>(category ?? 'other');
 	const stated = $derived(item.dfStatus?.df === item.df && (item.dfStatus.kind === 'verified' || item.dfStatus.kind === 'stand_in'));
-	// A database curve's kind is known, so only its DF is in question. A file could be anything.
+	// A database curve's kind is known, so its raw or compensated and DF chances keep to that kind.
+	// A file could be anything. Hovering still gives every answer's chance either way.
 	const kindKnown = $derived(item.catalogId !== null);
-	const rows = $derived(stated ? [] : sources.fingerprint(item.source.curve.frequencies, item.source.curve.values, kindKnown ? category : null));
+	const everyRow = $derived(sources.fingerprint(item.source.curve.frequencies, item.source.curve.values));
+	const rows = $derived(kindKnown ? sources.fingerprint(item.source.curve.frequencies, item.source.curve.values, category) : everyRow);
 
 	/** The likeliest choice and its chance, or null with nothing to go on. */
 	function pickOf<Key>(chances: [Key, number][]): { key: Key; chance: number } | null {
@@ -45,9 +47,9 @@
 	}
 	const hintFor = (chance: number | undefined) => (rows.length && chance !== undefined ? `From graph: ${chanceText(chance)}` : undefined);
 
-	const productChanceOf = $derived(productChances(rows));
+	const productChanceOf = $derived(productChances(everyRow));
 	const productPick = $derived(kindKnown ? null : pickOf(Object.entries(productChanceOf) as [ProductChoice, number][]));
-	const productChoices = $derived((['iem', 'headphones', 'other'] as const).map((value) => ({ value, label: PRODUCT_LABELS[value], hint: kindKnown ? undefined : hintFor(productChanceOf[value]) })));
+	const productChoices = $derived((['iem', 'headphones', 'other'] as const).map((value) => ({ value, label: PRODUCT_LABELS[value], hint: hintFor(productChanceOf[value]) })));
 	const curveState = $derived<CurveState>(item.df === NO_COMPENSATION ? 'compensated' : 'raw');
 	const curveChanceOf = $derived<Record<CurveState, number>>({ compensated: compensatedChance(rows), raw: 1 - compensatedChance(rows) });
 	const curvePick = $derived(pickOf(Object.entries(curveChanceOf) as [CurveState, number][]));
@@ -77,7 +79,7 @@
 				fields.find((field) => field.id === compensation.id),
 				category,
 			),
-			hint: lookAlikeOf(compensation.id) ? `From graph: looks the same as ${nameOf(lookAlikeOf(compensation.id)!)}` : hintFor(chances.get(compensation.id) ?? 0),
+			hint: dfHint(compensation.id),
 		}));
 		return [...choices, { value: FIND_RIG, label: 'Find your rig...' }];
 	});
@@ -86,11 +88,18 @@
 	function lookAlikeOf(df: string): string | null {
 		return sources.rigBook().fields.find((field) => field.id === df)?.guessed_as ?? null;
 	}
+	/** A DF that looks the same as another shares its chance, and says so. */
+	function dfHint(df: string): string | undefined {
+		const lookAlike = lookAlikeOf(df);
+		const hint = hintFor(chances.get(lookAlike ?? df) ?? 0);
+		return hint && lookAlike ? `${hint}, shared with ${nameOf(lookAlike)}, which looks the same` : hint;
+	}
 
 	/** Under the answers: the first one the fingerprint picks differently, or how sure it is of
 	 *  them all together. */
 	const verdict = $derived.by((): { text: string; unsure: boolean } | null => {
-		if (!rows.length) return null;
+		// A site that states the rig settles it, and its own note says so.
+		if (!rows.length || stated) return null;
 		if (productPick && productPick.key !== product) return { text: `Graph looks like ${PRODUCT_WORDS[productPick.key]}, ${chanceText(productPick.chance)}.`, unsure: true };
 		if (product === 'other') return sureness(productPick?.chance ?? 1);
 		if (curvePick && curvePick.key !== curveState) return { text: `Graph looks ${curvePick.key}, ${chanceText(curvePick.chance)}.`, unsure: true };
