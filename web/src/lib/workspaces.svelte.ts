@@ -57,7 +57,9 @@ export class Workspaces {
 		if (this.sources.upload?.itemId === itemId) return this.moveUpload(mode);
 		this.library.remove(itemId);
 		this.switchTo(mode);
-		this.sources.addRawCurve(item.source, { name: item.name, link: item.link });
+		const moved = this.sources.addRawCurve(item.source, { name: item.name, link: item.link, catalogId: item.catalogId });
+		// Its settings were open, so they open again beside it where it went.
+		this.library.settingsRequest = moved.id;
 	}
 
 	/** Gives the mode shown its preference bounds the first time, once the database is in. */

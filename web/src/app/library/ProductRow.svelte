@@ -106,7 +106,7 @@
 	}
 	/* The row whose curves are on the graph, tinted like them. */
 	.product.previewing {
-		background: var(--accent-soft);
+		background: var(--surface-hover);
 	}
 	.name {
 		display: flex;

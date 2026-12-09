@@ -179,16 +179,24 @@
 	let settingsAnchor = $state<Element | null>(null);
 	let settingsOpen = $state(false);
 	const settingsItem = $derived(library.items.find((item) => item.id === settingsId));
+	// A table row sits low on the page, so its settings open above it, and a key row's beside it.
+	const settingsSide = $derived(settingsAnchor?.closest('tr') ? 'above' : 'right');
 	$effect(() => {
 		if (!settingsOpen) settingsId = null;
 	});
+	// A curve that leaves, say moved to another workspace, takes its settings with it.
+	$effect(() => {
+		if (settingsOpen && !settingsItem) settingsOpen = false;
+	});
 
-	/** Opens a curve's settings beside its row, or closes them if they're already open there. */
+	/** Opens a curve's settings beside its row, or closes them if they're already open there.
+	 *  The preview's key rows aren't curves in the library, so they have none. */
 	function toggleSettings(id: string, row: Element) {
 		if (settingsOpen && settingsId === id && settingsAnchor === row) {
 			settingsOpen = false;
 			return;
 		}
+		if (!library.items.some((item) => item.id === id)) return;
 		settingsId = id;
 		settingsAnchor = row;
 		settingsOpen = true;
@@ -199,7 +207,7 @@
 	$effect(() => {
 		const id = library.settingsRequest;
 		if (!id || !compareElement) return;
-		const row = compareElement.querySelector(`[data-key-row="${id}"]`) ?? compareElement.querySelector(`[data-item="${id}"]`);
+		const row = compareElement.querySelector(`[data-key-row="${id}"]`) ?? compareElement.querySelector(`[data-item="${id}"] td.name button`);
 		if (!row) return;
 		library.settingsRequest = null;
 		settingsId = id;
@@ -236,7 +244,7 @@
 		bind:plotElement={plot}
 	/>
 	<CurveTable {library} {sources} bind:hoveredId openId={settingsOpen ? settingsId : null} onOpenSettings={toggleSettings} />
-	<Popover bind:open={settingsOpen} anchor={settingsAnchor} label="Curve settings" width={SETTINGS_WIDTH}>
+	<Popover bind:open={settingsOpen} anchor={settingsAnchor} side={settingsSide} label="Curve settings" width={SETTINGS_WIDTH}>
 		{#if settingsItem}<CurvePopover item={settingsItem} {library} {sources} {compensations} {workspaces} />{/if}
 	</Popover>
 	{#if library.items.length === 0 && !shown}

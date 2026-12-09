@@ -36,8 +36,7 @@
 </script>
 
 <p class="intro">
-		Every measurement rig has an ear and head that shape the sound before its microphone hears it. A DF is that shaping on its own. Taking off the rig's DF leaves the headphone. Pick
-		the one for the rig the curve was measured on.
+		A rig's ear and head shape the sound before its mic hears it. That shaping is its DF. Taking it off leaves the headphone, so pick your rig's DF.
 	</p>
 <input class="find field-box" type="search" placeholder="Find your rig, like 711 or 5128" bind:value={query} aria-label="Find a rig" />
 <div class="list">

@@ -198,7 +198,7 @@ export class Averages {
 		const compensated: Curve = { frequencies: [...DISPLAY_GRID], values: combine(groupAverages), meta, history: [] };
 		const df = mostCommonDf(curves);
 		const source: LoadedCurve = { curve: df ? this.library.withDfOn(compensated, df, convert) : compensated, note, warnings: [] };
-		const dfStatus = df ? { kind: 'verified' as const, df, text: "The most common DF among its measurements. Each one had its own DF off before averaging, then this one went back on, so Raw shows the average as that rig reads it." } : null;
+		const dfStatus = df ? { kind: 'verified' as const, df, text: 'Most common DF among its measurements.' } : null;
 		return { kind: 'curve', name: `${name}, ${what}`, source, df: df ?? NO_COMPENSATION, dfStatus, average };
 	}
 }

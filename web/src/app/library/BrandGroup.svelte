@@ -170,7 +170,7 @@
 	/* The brand whose products are on the graph, tinted like them. */
 	.brand-row.previewing,
 	.heading.previewing {
-		background: var(--accent-soft);
+		background: var(--surface-hover);
 	}
 	.ranking {
 		height: var(--row-height);

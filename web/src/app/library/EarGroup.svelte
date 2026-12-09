@@ -64,7 +64,7 @@
 		background: var(--surface-hover);
 	}
 	.group-row.previewing {
-		background: var(--accent-soft);
+		background: var(--surface-hover);
 	}
 	.toggle {
 		flex: 1;

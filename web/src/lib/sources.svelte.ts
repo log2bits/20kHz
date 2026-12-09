@@ -41,6 +41,11 @@ export function databaseEntryId(measurement: number): string {
 	return `db-${measurement}`;
 }
 
+/** Whether a library item's catalog id is a database measurement's, as `databaseEntryId` makes. */
+export function isMeasurementEntryId(catalogId: string | null): boolean {
+	return catalogId !== null && /^db-\d+$/.test(catalogId);
+}
+
 /** The id of a brand's average, so the list knows it's on the graph. */
 export function brandEntryId(brand: string, kind: DeviceKind): string {
 	return `brand-${kind}-${brand}`;
@@ -122,8 +127,8 @@ export class Sources {
 		const what = guess.looks === 'target' || guess.looks === 'compensated_target' ? 'target' : 'measurement';
 		const text =
 			'id' in guess
-				? `From its fingerprint, ${sureness}% sure. It reads as a raw ${what}.`
-				: `From its fingerprint, ${sureness}% sure. It reads as a ${what} with its DF already off.`;
+				? `DF determined from graph, ${sureness}% sure.`
+				: `Compensated ${what}, determined from graph, ${sureness}% sure.`;
 		return { df, dfStatus: { kind: 'guessed', sureness, text, df } };
 	}
 
@@ -171,13 +176,13 @@ export class Sources {
 
 	/** Adds a raw curve to the workspace that's open and opens its settings, with its DF guessed
 	 *  as this workspace's kind of headphone. */
-	addRawCurve(source: LoadedCurve, keep: { name?: string; link?: LibraryItem['link'] } = {}): LibraryItem {
+	addRawCurve(source: LoadedCurve, keep: { name?: string; link?: LibraryItem['link']; catalogId?: string | null } = {}): LibraryItem {
 		const kind = deviceMode.deviceKind;
 		if (kind) source.curve.meta.kind = kind;
 		const category = deviceMode.category;
 		const guesses = this.database.status === 'ready' ? this.database.guessCurve(source.curve.frequencies, source.curve.values, category).guesses : [];
 		const guessed = category ? this.dfFromGuess(guesses[0]) : null;
-		const item = this.library.add({ kind: 'curve', name: keep.name ?? source.curve.meta.name, source, link: keep.link ?? null, ...guessed });
+		const item = this.library.add({ kind: 'curve', name: keep.name ?? source.curve.meta.name, source, link: keep.link ?? null, catalogId: keep.catalogId ?? null, ...guessed });
 		this.library.openId = item.id;
 		return item;
 	}
@@ -240,7 +245,7 @@ export class Sources {
 		const referenceDf = df === null ? this.library.referenceDfOf(upper.curve.meta.kind) : null;
 		if (!referenceDf) return { upper, lower };
 		const onRig = (loaded: LoadedCurve): LoadedCurve => ({ ...loaded, curve: this.library.withDfOn(loaded.curve, referenceDf, false) });
-		const text = "Drawn compensated for the reference rig, so its DF went on here and comes off everywhere but Raw.";
+		const text = "Drawn compensated, so this DF is only for Raw.";
 		return { upper: onRig(upper), lower: onRig(lower), df: referenceDf, dfStatus: { kind: 'verified', text, df: referenceDf } };
 	}
 

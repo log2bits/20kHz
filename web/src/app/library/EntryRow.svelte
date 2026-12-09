@@ -45,7 +45,7 @@
 		background: var(--surface-hover);
 	}
 	.row.highlighted {
-		background: var(--accent-soft);
+		background: var(--surface-hover);
 	}
 	.lead {
 		display: flex;

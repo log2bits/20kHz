@@ -1,7 +1,7 @@
 <script lang="ts">
 	// One measurement of a product: who measured it and how far to trust its DF. Hovering picks
-	// its line out of the preview and shows the rest in a card beside it, clicking keeps it picked
-	// out, and + adds just this one.
+	// its line out of the preview and shows the rest in a card beside it. Clicking it or + adds
+	// just this one.
 	import DfMark from '../ui/DfMark.svelte';
 	import FingerprintList from '../ui/FingerprintList.svelte';
 	import HoverCard from '../ui/HoverCard.svelte';
@@ -30,8 +30,7 @@
 
 	const added = $derived(library.items.find((item) => item.catalogId === databaseEntryId(info.measurement)));
 	const loading = $derived(sources.loading.includes(databaseEntryId(info.measurement)));
-	const picked = $derived(preview.isPicked(product, info.measurement));
-	// A picked row that's closed or searched away lets go, so the pick can't hide on the graph.
+	// A row picked on the graph that's closed or searched away lets go, so the pick can't hide.
 	$effect(() => {
 		const measurement = info.measurement;
 		return () => preview.release(product, measurement);
@@ -48,6 +47,10 @@
 	});
 	const stated = $derived(status.kind === 'verified' || status.kind === 'stand_in');
 	const inUse = $derived(fingerprint && rowInUse(fingerprint.rows, fingerprint.df, product.category));
+	function add() {
+		preview.dismiss();
+		sources.addMeasurement(product, info);
+	}
 	const channels = $derived(info.average ? 'Left and right averaged by the source' : [info.left && 'left', info.right && 'right'].filter(Boolean).join(' and ') || 'Not given');
 </script>
 
@@ -67,20 +70,14 @@
 	<span class="lead">
 		{#if added}<Swatch color={library.colorOf(added)} />{:else if highlighted}<Swatch color="var(--preview)" thick />{/if}
 	</span>
-	<button
-		class="name"
-		aria-pressed={picked}
-		disabled={!drawable}
-		title={variant ? `${info.measurer || info.site} (${variant})` : undefined}
-		onclick={() => preview.togglePick(product, info.measurement)}
-	>
+	<button class="name" disabled={!!added || loading} title={variant ? `${info.measurer || info.site} (${variant})` : undefined} aria-label={addLabel} onclick={add}>
 		{info.measurer || info.site}{#if variant}<span class="variant">({variant})</span>{/if}
 	</button>
 	<DfMark {status} />
 	{#if added}
 		<span></span>
 	{:else}
-		<button class="bare-icon add" disabled={loading} aria-label={addLabel} onclick={() => { preview.dismiss(); sources.addMeasurement(product, info); }}>
+		<button class="bare-icon add" disabled={loading} aria-label={addLabel} onclick={add}>
 			<Icon name="plus" size={14} />
 		</button>
 	{/if}
@@ -103,7 +100,7 @@
 			<p class="fingerprint" class:disagrees={top.key !== inUse}>
 				<Icon name="fingerprint" size={14} />
 				<span>
-					{#if top.key === inUse}The fingerprint agrees, {statedChance}.{:else}The fingerprint disagrees. Its top pick is {top.label}, {chanceText(top.probability)}, and the site's rig gets {statedChance}.{/if}
+					{#if top.key === inUse}Graph agrees, {statedChance}.{:else}Graph looks more like {top.label}, {chanceText(top.probability)}.{/if}
 				</span>
 			</p>
 		{:else}
@@ -130,7 +127,7 @@
 	}
 	/* The measurement drawn in the average's place, tinted like it. */
 	.row.highlighted {
-		background: var(--accent-soft);
+		background: var(--surface-hover);
 	}
 	.lead {
 		display: flex;
@@ -147,7 +144,7 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
-	/* A measurement without a DF can't go on the graph, so there's nothing to pick out. */
+	/* One that's added already has nothing left to do. */
 	.name:disabled {
 		cursor: default;
 	}

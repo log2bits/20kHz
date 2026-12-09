@@ -13,7 +13,7 @@
 	import { SELECT_LIST_ATTRIBUTE } from './Select.svelte';
 
 	/** Right lines its top up with the anchor's, and right-up its bottom, for an anchor low down. */
-	type Side = 'right' | 'right-up' | 'below';
+	type Side = 'right' | 'right-up' | 'below' | 'above';
 	const GAP_PX = 6;
 	/** How close a popover may come to the window's edge. */
 	const EDGE_PX = 8;
@@ -45,8 +45,14 @@
 	function place() {
 		if (!anchor || !element || dragged) return;
 		const box = anchor.getBoundingClientRect();
-		const left = side === 'below' ? box.left : box.right + GAP_PX;
-		const top = side === 'right' ? box.top : side === 'right-up' ? box.bottom - element.offsetHeight : box.bottom + GAP_PX;
+		const left = side === 'below' || side === 'above' ? box.left : box.right + GAP_PX;
+		const tops: Record<Side, number> = {
+			right: box.top,
+			'right-up': box.bottom - element.offsetHeight,
+			below: box.bottom + GAP_PX,
+			above: box.top - element.offsetHeight - GAP_PX,
+		};
+		const top = tops[side];
 		position = clamped(left, top);
 	}
 

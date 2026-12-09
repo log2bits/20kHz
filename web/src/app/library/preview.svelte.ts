@@ -101,12 +101,6 @@ export class Preview {
 		if (target) this.#pick(target, measurement);
 	}
 
-	/** Picks out a measurement clicked in the list, or lets it go if it already is. */
-	togglePick(product: ProductDetail, measurement: number): void {
-		if (this.isPicked(product, measurement)) this.letGo();
-		else this.#pick(this.productTarget(product), measurement);
-	}
-
 	isPicked(product: ProductDetail, measurement: number): boolean {
 		return this.#pickedIn(productKey(product.product)) === measurement;
 	}

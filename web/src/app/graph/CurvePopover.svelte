@@ -14,7 +14,7 @@
 	import SimilarPopover from './SimilarPopover.svelte';
 	import { dfMenu, SMOOTHING_MENU, smoothingOf } from '../curveChoices';
 	import { NO_COMPENSATION, type Display, type Library, type LibraryItem } from '../../lib/library.svelte';
-	import type { Sources } from '../../lib/sources.svelte';
+	import { isMeasurementEntryId, type Sources } from '../../lib/sources.svelte';
 	import type { NamedCurve } from '../../lib/types';
 	import { deviceMode } from '../../lib/deviceMode.svelte';
 	import { curveText } from '../../lib/curveExport';
@@ -43,9 +43,16 @@
 		{ value: 'dashed', label: isBounds ? 'Hatched' : 'Dashed' },
 	]);
 
-	/** A single raw curve says what it is through its kind and rig. An average, or a curve in a
-	 *  view that can't move it to another workspace, picks its DF straight. */
-	const byRig = $derived(item.kind === 'curve' && !item.average && !!workspaces && (deviceMode.category !== null || deviceMode.current === 'raw'));
+	/** A file or one database measurement says what it is through its kind and DF, since either
+	 *  could be filed wrong. A target or an average, or a curve in a view that can't move it to
+	 *  another workspace, picks its DF straight. */
+	const byRig = $derived(
+		item.kind === 'curve' &&
+			!item.average &&
+			(item.catalogId === null || isMeasurementEntryId(item.catalogId)) &&
+			!!workspaces &&
+			(deviceMode.category !== null || deviceMode.current === 'raw'),
+	);
 	let similarButton = $state<HTMLButtonElement | null>(null);
 	let showSimilar = $state(false);
 	let guideButton = $state<HTMLButtonElement | null>(null);
@@ -115,7 +122,7 @@
 			<DfGuide current={item.df} />
 		</Popover>
 		{#if item.average && item.df === NO_COMPENSATION}
-			<p class="note">Already compensated, so None is correct. Each measurement had its own DF taken off before they were averaged.</p>
+			<p class="note">Already compensated. Each measurement had its DF off before averaging.</p>
 		{:else if item.dfStatus && item.dfStatus.df === item.df}
 			<p class="note"><DfMark status={item.dfStatus} /><span>{item.dfStatus.text}</span></p>
 		{/if}

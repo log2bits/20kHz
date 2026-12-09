@@ -43,7 +43,7 @@
 		const [key, chance] = [...chances].sort((a, b) => b[1] - a[1])[0] ?? [];
 		return key === undefined ? null : { key, chance: chance! };
 	}
-	const hintFor = (chance: number | undefined) => (rows.length && chance !== undefined ? `Fingerprint: ${chanceText(chance)}` : undefined);
+	const hintFor = (chance: number | undefined) => (rows.length && chance !== undefined ? `From graph: ${chanceText(chance)}` : undefined);
 
 	const productChanceOf = $derived(productChances(rows));
 	const productPick = $derived(kindKnown ? null : pickOf(Object.entries(productChanceOf) as [ProductChoice, number][]));
@@ -77,7 +77,7 @@
 				fields.find((field) => field.id === compensation.id),
 				category,
 			),
-			hint: lookAlikeOf(compensation.id) ? `Fingerprint: looks the same as ${nameOf(lookAlikeOf(compensation.id)!)}` : hintFor(chances.get(compensation.id) ?? 0),
+			hint: lookAlikeOf(compensation.id) ? `From graph: looks the same as ${nameOf(lookAlikeOf(compensation.id)!)}` : hintFor(chances.get(compensation.id) ?? 0),
 		}));
 		return [...choices, { value: FIND_RIG, label: 'Find your rig...' }];
 	});
@@ -91,15 +91,15 @@
 	 *  them all together. */
 	const verdict = $derived.by((): { text: string; unsure: boolean } | null => {
 		if (!rows.length) return null;
-		if (productPick && productPick.key !== product) return { text: `Its fingerprint picks ${PRODUCT_WORDS[productPick.key]}, ${chanceText(productPick.chance)}.`, unsure: true };
+		if (productPick && productPick.key !== product) return { text: `Graph looks like ${PRODUCT_WORDS[productPick.key]}, ${chanceText(productPick.chance)}.`, unsure: true };
 		if (product === 'other') return sureness(productPick?.chance ?? 1);
-		if (curvePick && curvePick.key !== curveState) return { text: `Its fingerprint picks ${curvePick.key}, ${chanceText(curvePick.chance)}.`, unsure: true };
+		if (curvePick && curvePick.key !== curveState) return { text: `Graph looks ${curvePick.key}, ${chanceText(curvePick.chance)}.`, unsure: true };
 		const dfChance = curveState === 'raw' ? (chances.get(lookAlikeOf(item.df) ?? item.df) ?? 0) : 1;
-		if (dfPick && curveState === 'raw' && dfPick.key !== (lookAlikeOf(item.df) ?? item.df)) return { text: `Its fingerprint picks ${nameOf(dfPick.key)}, ${chanceText(dfPick.chance)}.`, unsure: true };
+		if (dfPick && curveState === 'raw' && dfPick.key !== (lookAlikeOf(item.df) ?? item.df)) return { text: `Graph looks like ${nameOf(dfPick.key)}, ${chanceText(dfPick.chance)}.`, unsure: true };
 		return sureness((productPick?.chance ?? 1) * (curvePick?.chance ?? 1) * dfChance);
 	});
 	function sureness(chance: number) {
-		return { text: `From its fingerprint, ${chanceText(chance)} sure.`, unsure: chance < SURE_ENOUGH };
+		return { text: `Determined from graph, ${chanceText(chance)} sure.`, unsure: chance < SURE_ENOUGH };
 	}
 
 	function chooseCurve(state: CurveState) {

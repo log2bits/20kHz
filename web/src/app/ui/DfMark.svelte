@@ -7,7 +7,7 @@
 	const MARKS: Record<DfStatus['kind'], { icon: IconName; tone: string; label: string }> = {
 		verified: { icon: 'check', tone: 'verified', label: 'Verified DF' },
 		stand_in: { icon: 'check', tone: 'likely', label: 'Stand-in DF' },
-		guessed: { icon: 'fingerprint', tone: 'likely', label: 'DF from its fingerprint' },
+		guessed: { icon: 'fingerprint', tone: 'likely', label: 'DF determined from graph' },
 		unknown: { icon: 'exclamation', tone: 'unsure', label: 'No DF' },
 	};
 </script>

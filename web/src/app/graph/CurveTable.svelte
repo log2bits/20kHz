@@ -73,7 +73,8 @@
 
 	function openMenu(event: MouseEvent, item: LibraryItem) {
 		const row = (event.currentTarget as Element).closest('tr')!;
-		contextMenu.open(event, curveMenu(library, item, () => onOpenSettings(item.id, row)));
+		const name = row.querySelector('td.name button') ?? row;
+		contextMenu.open(event, curveMenu(library, item, () => onOpenSettings(item.id, name)));
 	}
 
 	const rows = $derived(
@@ -118,7 +119,7 @@
 					oncontextmenu={(event) => openMenu(event, item)}
 				>
 					<td class="name">
-						<button onclick={(event) => onOpenSettings(item.id, (event.currentTarget as Element).closest('tr')!)} title="Open its settings">
+						<button onclick={(event) => onOpenSettings(item.id, event.currentTarget)} title="Open its settings">
 							<Swatch color={library.colorOf(item)} dashed={item.dashed || item.id === library.eq.targetId} band={item.kind === 'bounds'} />
 							<span>{item.name}</span>
 							{#if elsewhere}<span class="quiet">{elsewhere.noun}</span>{/if}

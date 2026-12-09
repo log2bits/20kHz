@@ -167,22 +167,22 @@ export function dfStatus(info: MeasurementInfo): DfStatus {
 	const rig = info.rig === 'Unknown' ? 'its rig' : `the ${info.rig}`;
 	switch (info.compensation) {
 		case 'rig':
-			return { kind: 'verified', text: `Verified DF. ${info.site} says it measures on ${rig}, and this is that rig's DF.` };
+			return { kind: 'verified', text: `DF for ${rig}, as ${info.site} states.` };
 		case 'stand_in':
 			return {
 				kind: 'stand_in',
-				text: `Stand-in DF. ${info.site} says it measures on ${rig}, which has no published DF that fits. This is the one on the list that lines its curves up best with other sites.`,
+				text: `Stand-in DF. ${info.site} states ${rig}, which has no DF of its own.`,
 			};
 		case 'guessed':
 			return {
 				kind: 'guessed',
 				sureness: info.guess_sureness,
-				text: 'DF from its fingerprint. No site states its rig, so its shape picked one.',
+				text: 'DF determined from graph.',
 			};
 		case 'none':
 			return {
 				kind: 'unknown',
-				text: `No DF. None is verified for this curve and its fingerprint isn't sure enough to pick one. Without a DF it can't line up with other curves, so pick its rig's DF to put it on the graph.`,
+				text: 'No DF. Pick one to put it on the graph.',
 			};
 	}
 }
@@ -191,21 +191,21 @@ export function targetDfStatus(target: DatabaseTarget): DfStatus {
 	const sureness = target.guess_sureness ?? 0;
 	switch (target.df_source ?? 'compensated') {
 		case 'exact':
-			return { kind: 'verified', text: "Verified DF. The target is this DF plus a smooth tilt, so it's drawn on that DF's rig." };
+			return { kind: 'verified', text: 'DF from the target itself.' };
 		case 'sites':
-			return { kind: 'verified', text: 'Verified DF. The sites that carry this target say what rig they measure on, and they agree.' };
+			return { kind: 'verified', text: 'DF from the sites that carry it.' };
 		case 'listed':
-			return { kind: 'verified', text: `Verified DF. It's a well-known target drawn on the ${target.rig_label ?? 'rig its DF is for'}, from a hand-made list with a source for each rig.` };
+			return { kind: 'verified', text: `DF for the ${target.rig_label ?? 'rig it was drawn on'}.` };
 		case 'guessed':
 			return target.df === undefined
-				? { kind: 'guessed', sureness, text: `From its fingerprint, ${sureness}% sure. Its shape says this target is already compensated.` }
-				: { kind: 'guessed', sureness, text: "DF from its fingerprint. No one states this target's rig, so its shape picked one." };
+				? { kind: 'guessed', sureness, text: 'Compensated, determined from graph.' }
+				: { kind: 'guessed', sureness, text: 'DF determined from graph.' };
 		case 'compensated':
-			return { kind: 'verified', text: 'Already compensated, so it has no DF to take off.' };
+			return { kind: 'verified', text: 'Already compensated.' };
 		case 'unknown':
 			return {
 				kind: 'unknown',
-				text: "No DF. It's drawn on some rig, but no one says which and its fingerprint isn't sure enough to pick one. Pick its rig's DF in its settings.",
+				text: 'No DF. Pick one in its settings.',
 			};
 	}
 }

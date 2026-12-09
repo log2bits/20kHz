@@ -19,7 +19,7 @@
 </script>
 
 <Dialog icon="fingerprint" heading={upload.source.curve.meta.name} oncancel={close}>
-	<p class="lead">A file doesn't say what it is, so its fingerprint read its shape. Change anything it got wrong.</p>
+	<p class="lead">Determined from graph. Change anything that's wrong.</p>
 	{#if item?.kind === 'curve'}
 		<CurveKindFields {item} {library} {sources} onmove={(mode) => workspaces.moveUpload(mode)} />
 	{/if}
