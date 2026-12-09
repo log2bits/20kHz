@@ -94,7 +94,7 @@
 		{@render addBrand()}
 	</div>
 {/if}
-<BrandStats brand={group.brand} kind={deviceKind} total={group.total} anchor={statsAnchor} open={stats.open} />
+<BrandStats brand={group.brand} kind={deviceKind} total={group.total} loadTone={() => sources.scores.brandTone(group.brand, deviceKind)} anchor={statsAnchor} hover={stats} />
 {#if !products}
 	<p class="ranking" class:indented={browsing}>Ranking {plural(listed.length, 'product')}...</p>
 {:else if products.length > 0}

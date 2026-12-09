@@ -7,10 +7,13 @@ import { SvelteMap } from 'svelte/reactivity';
 import { DISPLAY_GRID, resample } from './curveMath';
 import { averagedOverShifts } from './earShifts';
 import { EAR_SHIFT_SD_STEPS, EDGE_FIT_STEPS } from './earShiftTable';
-import { distanceFromMiddle, levelsAgainstMiddle, soundPercentile } from './soundPercentile';
+import { distanceFromMiddle, levelsAgainstMiddle, soundPercentile, toneAgainstMiddle, type ToneCurve } from './soundPercentile';
 import { type MeasurementDb, type ProductCategory, type ProductDetail, type ProductSummary } from './database.svelte';
 import type { Averages } from './averages';
 import type { DeviceKind } from './types';
+
+/** Tone curves kept for hovering back over. Each is small, but a brand's takes a while to make. */
+const TONES_KEPT = 48;
 
 /** Scoring runs in slices about this long, so a new search's products don't stall typing. */
 const SCORING_SLICE_MS = 8;
@@ -30,6 +33,7 @@ export class Scores {
 	private queue: ProductDetail[] = [];
 	private draining = false;
 	private bounds = new Map<DeviceKind, Bounds | null>();
+	private tones = new Map<string, Promise<ToneCurve | null>>();
 
 	constructor(
 		private database: MeasurementDb,
@@ -76,6 +80,41 @@ export class Scores {
 		if (!bounds) return ranges.map(() => null);
 		const heard = averagedOverShifts(values, EAR_SHIFT_SD_STEPS[kind], EDGE_FIT_STEPS);
 		return levelsAgainstMiddle(heard, bounds.upper, bounds.lower, DISPLAY_GRID, ranges);
+	}
+
+	/** A compensated curve against the middle of its kind's bounds, as most people hear it and at
+	 *  the volume that fits best. */
+	toneOf(values: number[], kind: DeviceKind): ToneCurve | null {
+		const bounds = this.boundsFor(kind);
+		if (!bounds) return null;
+		const heard = averagedOverShifts(values, EAR_SHIFT_SD_STEPS[kind], EDGE_FIT_STEPS);
+		return toneAgainstMiddle(heard, bounds.upper, bounds.lower, DISPLAY_GRID);
+	}
+
+	/** A product's tone, from the same average its percentile comes from. */
+	productTone(product: ProductDetail): Promise<ToneCurve | null> {
+		return this.keptTone(`product-${product.product}`, async () => {
+			const average = await this.averages.compensatedAverage(product.measurement_list);
+			return average && this.toneOf(average, KIND_OF_CATEGORY[product.category]);
+		});
+	}
+
+	/** A brand's tone, from the same average its percentile comes from. */
+	brandTone(brand: string, kind: DeviceKind): Promise<ToneCurve | null> {
+		return this.keptTone(`brand-${kind}-${brand}`, async () => {
+			const average = await this.averages.brandCompensatedAverage(brand, kind);
+			return average && this.toneOf(average, kind);
+		});
+	}
+
+	private keptTone(key: string, make: () => Promise<ToneCurve | null>): Promise<ToneCurve | null> {
+		let tone = this.tones.get(key);
+		if (tone) this.tones.delete(key);
+		else tone = make().catch(() => null);
+		// Back to the end, as the most recent.
+		this.tones.set(key, tone);
+		if (this.tones.size > TONES_KEPT) this.tones.delete(this.tones.keys().next().value!);
+		return tone;
 	}
 
 	private distanceOfProduct(product: ProductDetail): number | null | undefined {

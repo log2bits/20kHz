@@ -79,6 +79,27 @@ export function distanceFromMiddle(values: readonly number[], upper: readonly nu
 	return Math.sqrt(squares / weightSum);
 }
 
+/** A curve against the middle of the bounds at the volume that fits best: at each usable
+ *  frequency, how far above the middle it sits in dB (negative is below) and the bounds'
+ *  half-width there. */
+export interface ToneCurve {
+	frequencies: number[];
+	levels: number[];
+	halfWidths: number[];
+}
+
+/** `values` against the middle of the bounds, at the same best volume as distanceFromMiddle.
+ *  Null with nothing to judge. */
+export function toneAgainstMiddle(values: readonly number[], upper: readonly number[], lower: readonly number[], frequencies: readonly number[]): ToneCurve | null {
+	const fit = fitToMiddle(values, upper, lower, frequencies);
+	if (!fit) return null;
+	return {
+		frequencies: fit.points.map(({ octave }) => 2 ** octave),
+		levels: fit.points.map(({ gap }) => fit.shift - gap),
+		halfWidths: fit.points.map(({ halfWidth }) => halfWidth),
+	};
+}
+
 /** How far above the middle of the bounds `values` sits on average over each range, in dB, at
  *  the same best volume as distanceFromMiddle. Negative is below. Null for a range with nothing
  *  to judge. */

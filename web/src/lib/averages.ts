@@ -109,10 +109,10 @@ export class Averages {
 
 	/** Each of a brand's products with a DF on at least one measurement, as its leveled curves.
 	 *  All of them are read in one go. */
-	private async brandGroups(brand: string, kind: DeviceKind): Promise<{ product: ProductDetail; curves: Leveled[] }[]> {
+	private async brandGroups(brand: string, kind: DeviceKind, convert = this.library.convertToReference): Promise<{ product: ProductDetail; curves: Leveled[] }[]> {
 		const products = this.database.brandProducts(brand, kind).flatMap((summary) => this.database.product(summary.product) ?? []);
 		const measurements = products.map((product) => withDf(product.measurement_list));
-		const leveled = await this.leveled(measurements.flat());
+		const leveled = await this.leveled(measurements.flat(), convert);
 		let start = 0;
 		const groups = products.map((product, index) => ({ product, curves: leveled.slice(start, (start += measurements[index].length)) }));
 		return groups.filter(({ curves }) => curves.length > 0);
@@ -124,6 +124,13 @@ export class Averages {
 	async compensatedAverage(measurements: MeasurementInfo[]): Promise<number[] | null> {
 		const curves = await this.leveled(withDf(measurements), true);
 		return curves.length ? averageOf(curves.map((curve) => curve.values)) : null;
+	}
+
+	/** A brand's curve as it's scored: each product's compensatedAverage, then their average. Null
+	 *  when none of its products has a DF. */
+	async brandCompensatedAverage(brand: string, kind: DeviceKind): Promise<number[] | null> {
+		const groups = await this.brandGroups(brand, kind, true);
+		return groups.length ? averageOf(groups.map(({ curves }) => averageOf(curves.map((curve) => curve.values)))) : null;
 	}
 
 	private async leveled(measurements: MeasurementInfo[], convert = this.library.convertToReference): Promise<Leveled[]> {

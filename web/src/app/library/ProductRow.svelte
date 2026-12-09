@@ -70,7 +70,7 @@
 	</button>
 	<button class="bare-icon add" disabled={loading || usable === 0} aria-label={addLabel} onclick={() => { preview.dismiss(); sources.addProduct(product); }}><Icon name="plus" size={14} /></button>
 </div>
-<ProductStats name={shownName} measurements={product.measurements} variations={variationCount} {percentile} anchor={row} open={stats.open} />
+{#if detail}<ProductStats name={shownName} measurements={product.measurements} variations={variationCount} {percentile} loadTone={() => sources.scores.productTone(detail)} anchor={row} hover={stats} />{/if}
 {#if open && detail}
 	<div class="measurements" role="list">
 		<p class="measured-by">Measured by</p>

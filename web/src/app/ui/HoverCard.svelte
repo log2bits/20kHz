@@ -14,12 +14,19 @@
 		open,
 		width = 280,
 		label,
+		interactive = false,
+		onpointerenter,
+		onpointerleave,
 		children,
 	}: {
 		anchor: HTMLElement | null;
 		open: boolean;
 		width?: number;
 		label: string;
+		/** Takes the pointer, for a card with something to hover inside it. */
+		interactive?: boolean;
+		onpointerenter?: () => void;
+		onpointerleave?: () => void;
 		children: Snippet;
 	} = $props();
 
@@ -45,7 +52,7 @@
 </script>
 
 {#if open}
-	<div bind:this={element} use:portal class="card" role="tooltip" aria-label={label} style:left="{position.left}px" style:top="{position.top}px" style:width="{width}px">
+	<div bind:this={element} use:portal class="card" class:interactive role="tooltip" aria-label={label} style:left="{position.left}px" style:top="{position.top}px" style:width="{width}px" {onpointerenter} {onpointerleave}>
 		{@render children()}
 	</div>
 {/if}
@@ -61,5 +68,8 @@
 		box-shadow: var(--shadow-floating);
 		font-size: var(--size-body);
 		pointer-events: none;
+	}
+	.card.interactive {
+		pointer-events: auto;
 	}
 </style>

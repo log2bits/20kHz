@@ -1,20 +1,32 @@
 <script lang="ts">
-	// A brand's stats in a card beside its row: how many products, its sound percentile from the
-	// average of its products' curves, and how all its products spread, with the median marked.
+	// A brand's card beside its row: its sound percentile among brands, how its average sounds,
+	// and a tiny spread of how its own products rank.
 	import BrandSpread from './BrandSpread.svelte';
 	import HoverCard from '../ui/HoverCard.svelte';
+	import ToneSummary from './ToneSummary.svelte';
 	import { MODE_WORDS } from './modeWords';
 	import { MODE_OF_KIND } from './results';
 	import { percentileColor } from '../ui/percentileColor';
+	import { plural } from '../../lib/numberText';
 	import { BRAND_MEDIANS, BRAND_MIDDLE_HALVES, BRAND_PERCENTILES, BRAND_SPREADS } from '../../lib/brandPercentiles';
 	import type { DeviceKind } from '../../lib/types';
+	import type { ToneCurve } from '../../lib/soundPercentile';
+	import type { StatsHover } from './statsHover.svelte';
 
-	let { brand, kind, total, anchor, open }: { brand: string; kind: DeviceKind; total: number; anchor: HTMLElement | null; open: boolean } = $props();
+	let {
+		brand,
+		kind,
+		total,
+		loadTone,
+		anchor,
+		hover,
+	}: { brand: string; kind: DeviceKind; total: number; loadTone: () => Promise<ToneCurve | null>; anchor: HTMLElement | null; hover: StatsHover } = $props();
 
-	const CARD_WIDTH = 280;
-	const SPREAD_HEIGHT = 56;
+	const CARD_WIDTH = 220;
 	/** The card's padding on each side, as HoverCard sets it. */
 	const CARD_PADDING_PX = 14;
+	const INNER_WIDTH = CARD_WIDTH - 2 * CARD_PADDING_PX;
+	const SPREAD_HEIGHT = 20;
 
 	const percentile = $derived(BRAND_PERCENTILES[kind][brand]);
 	const spread = $derived(BRAND_SPREADS[kind][brand]);
@@ -23,7 +35,7 @@
 	const words = $derived(MODE_WORDS[MODE_OF_KIND[kind]]);
 </script>
 
-<HoverCard {anchor} {open} width={CARD_WIDTH} label="{brand}'s stats">
+<HoverCard {anchor} open={hover.open} width={CARD_WIDTH} label="{brand}'s stats" interactive onpointerenter={hover.enter} onpointerleave={hover.leave}>
 	<div class="title">{brand}</div>
 	<p class="summary">
 		{#if percentile === undefined}
@@ -32,63 +44,36 @@
 			Sounds better than <span style:color={percentileColor(percentile)}>{percentile}%</span> of {words.one} brands.
 		{/if}
 	</p>
-	{#if spread && median !== undefined}
-		<div class="graph">
-			<BrandSpread {spread} {median} width={CARD_WIDTH - 2 * CARD_PADDING_PX} height={SPREAD_HEIGHT} />
-			<div class="axis"><span>0</span><span>50</span><span>99</span></div>
+	{#if percentile !== undefined}<ToneSummary load={loadTone} width={INNER_WIDTH} />{/if}
+	{#if spread && median !== undefined && middleHalf}
+		<div class="spread">
+			<BrandSpread {spread} {median} width={INNER_WIDTH} height={SPREAD_HEIGHT} />
+			<div class="caption">Half its {words.products} rank between {middleHalf[0]} and {middleHalf[1]}.</div>
 		</div>
 	{/if}
-	<dl>
-		<dt>Products</dt>
-		<dd class="numbers">{total}</dd>
-		{#if percentile !== undefined}
-			<dt>Sound percentile</dt>
-			<dd class="numbers" style:color={percentileColor(percentile)}>{percentile}</dd>
-		{/if}
-		{#if middleHalf}
-			<dt>Middle half</dt>
-			<dd class="numbers">{middleHalf[0]} to {middleHalf[1]}</dd>
-		{/if}
-	</dl>
-	{#if percentile !== undefined}<p>Each brand is scored by the average of its products' curves, ranked by how close it sits to the middle of the preference bounds, as most people hear it.</p>{/if}
+	<p class="counts">{plural(total, 'product')}</p>
 </HoverCard>
 
 <style>
 	.title {
-		margin-bottom: 8px;
 		font-weight: 600;
 	}
-	.graph {
-		margin-bottom: 10px;
-	}
-	.axis {
-		display: flex;
-		justify-content: space-between;
-		margin-top: 4px;
-		color: var(--text-quiet);
-		font-size: var(--size-caption);
-	}
-	dl {
-		display: grid;
-		grid-template-columns: 124px minmax(0, 1fr);
-		row-gap: 4px;
-		margin: 0 0 8px;
-	}
-	dt {
-		color: var(--text-quiet);
-	}
-	dd {
-		margin: 0;
-	}
 	.summary {
-		margin-bottom: 10px;
-		color: var(--text-main);
-		font-size: var(--size-body);
+		margin: 2px 0 8px;
+		color: var(--text-quiet);
 	}
-	p {
-		margin: 0;
+	.spread {
+		margin-top: 10px;
+	}
+	.caption {
+		margin-top: 2px;
 		color: var(--text-quiet);
 		font-size: var(--size-small);
-		line-height: 1.45;
+		line-height: 1.4;
+	}
+	.counts {
+		margin: 8px 0 0;
+		color: var(--text-quiet);
+		font-size: var(--size-small);
 	}
 </style>
