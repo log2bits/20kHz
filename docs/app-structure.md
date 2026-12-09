@@ -19,7 +19,7 @@ Clean and easy for someone who has never used an EQ, the way Apple makes things.
 - Auto EQ: fitting filters to a target within the limits of real EQ software, with device profiles, pinning and re-solving.
 - Preset import and export for Equalizer APO, Peace, Wavelet, AutoEQ, squig.link and others.
 - A node view of the whole project. Its top level is the audio path, with EQ and Library as groups that open.
-- A player in the browser: full music tracks, starting on September, pink noise, a sine sweep, a tone and your own files, through the EQ in real time. The tracks aren't in the repo. Name each FLAC by its id in `web/src/lib/audio/tracks.ts`, put them in `tools/music/source`, run `tools/music/build.py` to make an AAC file, a lossless FLAC and a cover for each, and `MUSIC_REMOTE=r2:20khz-db/music scripts/publish-music.sh` to put them live at db.20khz.app/music/. They stream, and the next one plays when one ends. Level matching and output picking where the browser allows it.
+- A player in the browser: full music tracks, starting on September, and your own files, through the EQ in real time. The tracks aren't in the repo. Name each FLAC by its id in `web/src/lib/audio/tracks.ts`, put them in `tools/music/source`, run `tools/music/build.py` to make an AAC file, a lossless FLAC and a cover for each, and `MUSIC_REMOTE=r2:20khz-db/music scripts/publish-music.sh` to put them live at db.20khz.app/music/. They stream, and the next one plays when one ends. Level matching and output picking where the browser allows it.
 - Presets as the saved unit of EQ, with many per headphone. Keys 1 to 9 play one, 0 turns the EQ off and Tab goes back.
 - Blind compare: you switch on the presets to compare, No EQ among them. They play as X and Y, level matched, and pairwise picks rank them. It has its own scrubber and 5 second skips.
 - The EQ screen built around presets, with Auto EQ as one button that opens a floating panel.
@@ -54,20 +54,21 @@ Library is where you work with curves. EQ is where you work with presets. Nodes 
 
 ## The rail
 
-Three workspaces down the left edge.
+Four workspaces down the left edge.
 
 ```
 +------+
 | ~    |   the mark
 | Lib  |   Library: find and compare curves
 | EQ   |   EQ: presets, filters, Auto EQ, A/B
+| Mic  |   Measure: sweeps, test signals, RTA, sound level
 | Node |   Nodes: the whole project, routing included
 |      |
 | sun  |   theme
 +------+
 ```
 
-There's no separate Routing screen. Routing is Nodes at the top level. The mode tabs (Headphones, In-ear, Raw, and later Speakers) sit at the top of the left column in Library and EQ.
+There's no separate Routing screen. Routing is Nodes at the top level. The mode tabs (Headphones, In-ear, Raw, and later Speakers) sit at the top of the left column in Library, EQ and Measure.
 
 ## One node graph, with groups
 
@@ -127,7 +128,7 @@ Project / HD 600 EQ
 
 What plays is in a dock at the bottom of the left panel in Library and EQ. It shows the cover, name, a scrubber, the time, previous, play and next, and a speaker button for where the sound goes. Previous and next stay in the playing sound's group, so tracks step through tracks. Space plays and pauses. There's no bar along the bottom.
 
-- **In.** The dock's name opens a floating list of everything that can play, with search and a filter for each group. Inputs come first: system sound and the mic, which need the desktop app and say so in the browser. Then music, test sounds (pink noise, a sweep and a tone) and your own files. The music group has the Lossless switch.
+- **In.** The dock's name opens a floating list of everything that can play, with search and a filter for each group. Inputs come first: system sound and the mic, which need the desktop app and say so in the browser. Then music and your own files. Test signals live in the Measure tab. The music group has the Lossless switch.
 - **Out.** The speaker button lists outputs. Chrome and Edge can pick one. Elsewhere it says the system's default plays.
 - **No volume.** Level matching evens out the presets and the system volume does the rest, so the player plays at full level.
 - **Which preset plays** is picked in the presets list or with the keys, never in the dock. Row 0, No EQ, plays the sound untouched.
@@ -183,6 +184,17 @@ What's there now: the mode tabs and search on the left, the graph on top, and th
 
 - The curve table has Curve, Percentile, Bass, Mids, Treble and Source. Source is where it's from plus a dimmer "DF name off". Download and remove only show on the row under the pointer.
 - Speakers will be another mode tab, with room targets and dropped-in mic measurements.
+
+## The Measure screen
+
+For speakers in a room, with a mic. The left column has four sections, top to bottom:
+
+- **Which mic?** The input, its calibration file (a UMIK's .txt gives its response and its sensitivity, so levels read in dB SPL), and a live level in dBFS with a warning near clipping. The input list always has a Simulated room, a made-up room with a few bass modes, so you can try it with no mic and so it can be tested headless.
+- **Measure.** Speakers (Left, Both, Right), sweep length and level, and one button. Each press plays a log sweep and records it, and the Rust side works out the response, the harmonics (2nd to 5th) and the noise floor from the silence before it. Names count up, "Seat 1", "Seat 2", so measuring several seats takes no thought.
+- **Test signal.** Pink, white or brown noise, a tone or a 20 Hz to 20 kHz glide, at an RMS level, from the speakers picked. Noise narrows to an octave or a third of one. A switch sends it through the EQ.
+- **Live.** The RTA (Fast, Slow or a Steady running average, 1/3 to 1/48 octave) drawn on the graph, and a sound level meter with A, C or Z weighting and fast or slow speed. "Set it to read dB SPL" takes what another meter reads.
+
+The graph draws each measurement, its distortion as a dashed level under it, and the RTA. The table under it lists each one's time, level, distortion and how far it sat over the noise. "Average on show" power-averages the visible ones and hides them. "Add to library" puts a measurement with the other curves, to EQ toward a room target. Measurements aren't saved, like everything else.
 
 ## The graph
 

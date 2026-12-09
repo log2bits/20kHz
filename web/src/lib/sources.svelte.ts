@@ -95,9 +95,6 @@ export class Sources {
 	private diffuseFields: BuiltinDiffuseField[] | null = null;
 	private rigs: RigName[] | null = null;
 
-	/** The search id of the preference bounds the device mode put on the graph. */
-	private preferenceBoundsId: string | null = null;
-
 	readonly averages: Averages;
 	readonly scores: Scores;
 
@@ -185,19 +182,6 @@ export class Sources {
 		const item = this.library.add({ kind: 'curve', name: keep.name ?? source.curve.meta.name, source, link: keep.link ?? null, catalogId: keep.catalogId ?? null, ...guessed });
 		this.library.openId = item.id;
 		return item;
-	}
-
-	/** Puts the preference bounds for `category` on the graph, and takes off the ones an
-	 *  earlier mode put there. Bounds taken off by hand stay off until the mode changes. */
-	showPreferenceBounds(category: ProductCategory | null): void {
-		const previous = this.preferenceBoundsId;
-		const bounds = category && this.database.targets.find((target) => target.kind === 'bounds' && target.category === category);
-		const entry = bounds ? this.searchEntries.find((each) => each.kind === 'bounds' && each.databaseTarget === bounds.target) : undefined;
-		this.preferenceBoundsId = entry?.id ?? null;
-		if (previous === this.preferenceBoundsId) return;
-		const shown = this.library.items.find((item) => previous !== null && item.catalogId === previous);
-		if (shown) this.library.remove(shown.id);
-		if (entry && !this.library.isAdded(entry.id)) void this.addEntry(entry);
 	}
 
 	/** Puts the preference bounds for `category` on the graph, unless they're on it already. */

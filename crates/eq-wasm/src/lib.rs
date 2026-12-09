@@ -1,6 +1,7 @@
 //! eq-core for the browser. Every argument and result is a JSON string, so the TypeScript side
 //! only needs `JSON.stringify` and `JSON.parse`, and serde does all the shape checking here.
 //! Errors come back as thrown JS errors with eq-core's message.
+//! Measuring (`measure.rs`) passes samples as Float32Arrays instead.
 
 use eq_core::compensation::BUILTIN_COMPENSATIONS;
 use eq_core::curve_math::average;
@@ -15,6 +16,7 @@ use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
 mod database;
+mod measure;
 pub use database::MeasurementDatabase;
 
 type JsResult<T> = Result<T, JsError>;

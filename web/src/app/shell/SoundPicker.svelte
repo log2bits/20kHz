@@ -16,10 +16,9 @@
 		{ value: 'all', label: 'All' },
 		{ value: 'music', label: 'Music' },
 		{ value: 'inputs', label: 'Inputs' },
-		{ value: 'test', label: 'Test' },
 		{ value: 'files', label: 'Files' },
 	];
-	const GROUP_ORDER: SoundGroup[] = ['inputs', 'music', 'test', 'files'];
+	const GROUP_ORDER: SoundGroup[] = ['inputs', 'music', 'files'];
 	const PANEL_WIDTH = 320;
 
 	let query = $state('');

@@ -120,3 +120,37 @@ export class Session {
 		this.inner.free();
 	}
 }
+
+/** A mic calibration file read: dB to take off at each frequency, and the dBFS the mic reads at
+ *  94 dB SPL when the file says. */
+export interface MicCalibration {
+	frequencies: number[];
+	values: number[];
+	sensitivity_dbfs: number | null;
+	serial: string | null;
+}
+
+/** A recorded sweep, read. Values are null where they weren't measured. */
+export interface SweepResult {
+	frequencies: number[];
+	response: (number | null)[];
+	harmonics: (number | null)[][];
+	distortion_percent: (number | null)[];
+	noise_dbfs: number;
+	level_dbfs: number;
+	delay_seconds: number;
+	spl_calibrated: boolean;
+}
+
+export function parseMicCalibration(text: string): MicCalibration {
+	return JSON.parse(wasm.parse_mic_calibration(text));
+}
+
+/** The sweep to play for a measurement, at full scale. */
+export function measurementSweep(seconds: number, sampleRate: number): Float32Array<ArrayBuffer> {
+	return new Float32Array(wasm.measure_sweep(seconds, sampleRate));
+}
+
+export function analyzeSweep(recording: Float32Array, seconds: number, sampleRate: number, windowSeconds: number, sweepLevelDb: number, calibration: MicCalibration | null): SweepResult {
+	return JSON.parse(wasm.measure_analyze(recording, seconds, sampleRate, windowSeconds, sweepLevelDb, JSON.stringify(calibration)));
+}

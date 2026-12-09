@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	export type Workspace = 'curves' | 'eq' | 'nodes';
+	export type Workspace = 'curves' | 'eq' | 'measure' | 'nodes';
 </script>
 
 <script lang="ts">
@@ -12,6 +12,7 @@
 	const WORKSPACES: { value: Workspace; label: string; icon: IconName }[] = [
 		{ value: 'curves', label: 'Library', icon: 'compare' },
 		{ value: 'eq', label: 'EQ', icon: 'sliders' },
+		{ value: 'measure', label: 'Measure', icon: 'microphone' },
 		{ value: 'nodes', label: 'Nodes', icon: 'nodes' },
 	];
 

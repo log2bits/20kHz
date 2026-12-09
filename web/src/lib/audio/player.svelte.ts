@@ -1,4 +1,4 @@
-// Plays a sound through the EQ: a built-in sound, a test track or the user's own file, into two EQ chains
+// Plays a sound through the EQ: a test track or the user's own file, into two EQ chains
 // that crossfade when the preset changes, then the output. There's no volume of its own, since
 // level matching evens out the presets and the system volume does the rest. The live spectrum
 // listens before the route's gain, so it shows the sound itself. Nothing starts until the first press of play, since browsers only allow
@@ -8,11 +8,10 @@ import eqProcessorUrl from '../../workers/eqProcessor.ts?worker&url';
 import { coefficientsOf } from '../biquad.ts';
 import { loudnessChangeDb } from '../loudness.ts';
 import type { Filter } from '../types';
-import { pinkNoise, sineSweep, type SampleId } from './samples.ts';
 import { TRACKS, loadTrackFiles, trackUrl, type TrackFiles } from './tracks.ts';
 import { SpectrumTap } from './spectrum.ts';
 
-export type Source = { kind: 'sample'; id: SampleId } | { kind: 'track'; id: string } | { kind: 'file'; name: string };
+export type Source = { kind: 'track'; id: string } | { kind: 'file'; name: string };
 
 /** What the EQ does. Null plays the sound untouched. */
 export interface PlayingEq {
@@ -42,8 +41,6 @@ const SPECTRUM_FFT_SIZE = 4096;
 const FALLBACK_SAMPLE_RATE = 48000;
 /** Gain changes ramp over this, so they don't zipper. */
 const SMOOTHING_SECONDS = 0.02;
-const DEFAULT_TONE_HZ = 1000;
-const TONE_LEVEL = 0.25;
 const OFF_KEY = 'off';
 /** What plays until something else is picked. */
 const DEFAULT_SOURCE: Source = { kind: 'track', id: 'september' };
@@ -70,7 +67,6 @@ export class Player {
 	source = $state<Source>(DEFAULT_SOURCE);
 	/** The user's own sounds, decoded, by name. */
 	files = $state.raw<{ name: string; buffer: AudioBuffer }[]>([]);
-	toneHz = $state(DEFAULT_TONE_HZ);
 	/** Turns each preset down by what it adds, so the louder one doesn't win. */
 	levelMatched = $state(true);
 	/** Off plays the sound untouched, to hear what the EQ changes. */
@@ -102,8 +98,7 @@ export class Player {
 	private eq: PlayingEq | null = null;
 	private activeChain = 0;
 	private eqKey = OFF_KEY;
-	private sourceNode: AudioScheduledSourceNode | null = null;
-	private samples = new Map<SampleId, AudioBuffer>();
+	private sourceNode: AudioBufferSourceNode | null = null;
 	/** Which test tracks are uploaded, by id. */
 	trackFiles = $state<Record<string, TrackFiles>>({});
 	/** The uploaded tracks, in the list's order, with their files. */
@@ -153,13 +148,11 @@ export class Player {
 		return length ? seconds % length : seconds;
 	}
 
-	/** How long the sound playing is in seconds, or null for one with no end, like the tone. */
+	/** How long the sound playing is in seconds, or null before it's known. */
 	length(): number | null {
 		const source = this.source;
 		if (source.kind === 'track') return this.track?.seconds ?? null;
-		if (source.kind === 'file') return this.files.find((file) => file.name === source.name)?.buffer.duration ?? null;
-		if (source.id === 'tone') return null;
-		return this.samples.get(source.id)?.duration ?? null;
+		return this.files.find((file) => file.name === source.name)?.buffer.duration ?? null;
 	}
 
 	/** Jumps to `seconds` into the sound. Paused, it's where play picks up. */
@@ -221,11 +214,6 @@ export class Player {
 	removeFile(name: string): void {
 		this.files = this.files.filter((each) => each.name !== name);
 		if (this.source.kind === 'file' && this.source.name === name) this.choose(DEFAULT_SOURCE);
-	}
-
-	setTone(frequency: number): void {
-		this.toneHz = frequency;
-		if (this.sourceNode instanceof OscillatorNode) this.sourceNode.frequency.setTargetAtTime(frequency, this.sourceNode.context.currentTime, SMOOTHING_SECONDS);
 	}
 
 	/** Follows the node graph: extra gain on the way out, or null for no way out at all. */
@@ -376,47 +364,26 @@ export class Player {
 		chain.gain.gain.setTargetAtTime(this.chainGain(this.eq), now, (crossfade ? CROSSFADE_SECONDS : SMOOTHING_SECONDS) / 3);
 	}
 
-	private async buffer(engine: Engine): Promise<AudioBuffer | null> {
+	private buffer(): AudioBuffer | null {
 		const source = this.source;
-		if (source.kind === 'file') return this.files.find((each) => each.name === source.name)?.buffer ?? null;
-		if (source.kind === 'track') return null;
-		if (source.id === 'tone') return null;
-		let buffer = this.samples.get(source.id);
-		if (!buffer) {
-			const { context } = engine;
-			buffer = source.id === 'pink' ? pinkNoise(context) : sineSweep(context);
-			this.samples.set(source.id, buffer);
-		}
-		return buffer;
+		return source.kind === 'file' ? (this.files.find((each) => each.name === source.name)?.buffer ?? null) : null;
 	}
 
 	private bufferLength(): number {
-		return this.sourceNode instanceof AudioBufferSourceNode ? (this.sourceNode.buffer?.duration ?? 0) : 0;
+		return this.sourceNode?.buffer?.duration ?? 0;
 	}
 
 	private async connectSource(engine: Engine): Promise<void> {
 		if (this.source.kind === 'track') return this.playTrack(engine, this.source.id);
-		const buffer = await this.buffer(engine);
+		const buffer = this.buffer();
 		this.stopSource();
+		if (!buffer) return;
 		const { context } = engine;
-		let node: AudioScheduledSourceNode;
-		if (buffer) {
-			const player = context.createBufferSource();
-			player.buffer = buffer;
-			player.loop = true;
-			node = player;
-			player.start(0, this.offsetSeconds % buffer.duration);
-		} else {
-			const oscillator = context.createOscillator();
-			oscillator.frequency.value = this.toneHz;
-			const level = context.createGain();
-			level.gain.value = TONE_LEVEL;
-			oscillator.connect(level);
-			node = oscillator;
-			level.connect(engine.input);
-			oscillator.start();
-		}
-		if (buffer) node.connect(engine.input);
+		const node = context.createBufferSource();
+		node.buffer = buffer;
+		node.loop = true;
+		node.start(0, this.offsetSeconds % buffer.duration);
+		node.connect(engine.input);
 		this.startedAt = context.currentTime;
 		this.sourceNode = node;
 	}

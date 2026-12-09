@@ -2,16 +2,13 @@
 	// What's playing, at the bottom of the left panel: its cover, name, a scrubber, the play
 	// controls and where the sound goes. The name opens the list of everything that can play.
 	// Previous and next step through the playing sound's own group, so tracks go to tracks and
-	// test sounds to test sounds. Space plays and pauses, and the left and right arrows skip 5 seconds.
+	// files to files. Space plays and pauses, and the left and right arrows skip 5 seconds.
 	import { untrack } from 'svelte';
 	import Icon from '../ui/Icon.svelte';
-	import NumberInput from '../ui/NumberInput.svelte';
 	import Slider from '../ui/Slider.svelte';
 	import SoundPicker from './SoundPicker.svelte';
 	import OutputPicker from './OutputPicker.svelte';
 	import { keyOf, soundsOf, stepped } from '../../lib/audio/soundList';
-	import { sweepFrequencyAt } from '../../lib/audio/samples';
-	import { frequencyText } from '../../lib/numberText';
 	import type { Player } from '../../lib/audio/player.svelte';
 	import { clock } from './clock';
 	import { playbackPosition, SKIP_SECONDS } from './playbackPosition.svelte';
@@ -19,8 +16,6 @@
 	let { player }: { player: Player } = $props();
 
 	const TYPING_TAGS = ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'];
-	const TONE_MIN_HZ = 20;
-	const TONE_MAX_HZ = 20000;
 	/** Scrubbing steps in tenths of a second, fine enough to feel smooth. */
 	const SCRUB_STEP_SECONDS = 0.1;
 
@@ -33,8 +28,6 @@
 
 	const sounds = $derived(soundsOf(player));
 	const sound = $derived(sounds.find((each) => each.key === keyOf(player.source)) ?? null);
-	const isTone = $derived(player.source.kind === 'sample' && player.source.id === 'tone');
-	const isSweep = $derived(player.source.kind === 'sample' && player.source.id === 'sweep');
 
 	$effect(() => {
 		void player.loadTracks();
@@ -66,16 +59,12 @@
 		{/if}
 		<span class="words">
 			<span class="name">{sound?.title ?? ''}</span>
-			<span class="quiet">{isSweep && player.playing ? frequencyText(sweepFrequencyAt(now)) : (sound?.subtitle ?? '')}</span>
+			<span class="quiet">{sound?.subtitle ?? ''}</span>
 		</span>
 		<Icon name="selector" size={14} />
 	</button>
 
-	{#if isTone}
-		<div class="tone">
-			<NumberInput value={player.toneHz} label="Tone frequency" unit="Hz" onchange={(text) => player.setTone(Math.min(TONE_MAX_HZ, Math.max(TONE_MIN_HZ, Number(text) || player.toneHz)))} />
-		</div>
-	{:else if length}
+	{#if length}
 		<Slider value={Math.min(now, length)} min={0} max={length} step={SCRUB_STEP_SECONDS} label="Position" onchange={(seconds) => player.seek(seconds)} />
 	{/if}
 

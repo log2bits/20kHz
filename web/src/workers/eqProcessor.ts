@@ -57,3 +57,6 @@ class EqProcessor extends AudioWorkletProcessor {
 }
 
 registerProcessor('eq', EqProcessor);
+
+// A module, so its names stay its own.
+export {};

@@ -1,13 +1,12 @@
-// Everything the player can play, as the picker lists it: inputs, music, test sounds and the
-// user's own files. Inputs need the desktop app, so the browser lists them as coming.
+// Everything the player can play, as the picker lists it: inputs, music and the user's own
+// files. Test signals are on the Measure tab. Inputs need the desktop app, so the browser lists them as coming.
 
-import { SAMPLES } from './samples.ts';
 import { trackUrl } from './tracks.ts';
 import type { Player, Source } from './player.svelte.ts';
 
-export type SoundGroup = 'inputs' | 'music' | 'test' | 'files';
+export type SoundGroup = 'inputs' | 'music' | 'files';
 
-export const GROUP_NAMES: Record<SoundGroup, string> = { inputs: 'Inputs', music: 'Music', test: 'Test sounds', files: 'Your files' };
+export const GROUP_NAMES: Record<SoundGroup, string> = { inputs: 'Inputs', music: 'Music', files: 'Your files' };
 
 export interface Sound {
 	key: string;
@@ -25,7 +24,6 @@ export interface Sound {
 }
 
 const DESKTOP_ONLY = 'Desktop app';
-const SAMPLE_ICONS = { pink: 'wave', sweep: 'wave', tone: 'wave' } as const;
 
 export function keyOf(source: Source): string {
 	return source.kind === 'file' ? `file:${source.name}` : `${source.kind}:${source.id}`;
@@ -47,17 +45,6 @@ export function soundsOf(player: Player): Sound[] {
 		seconds: track.seconds,
 		unavailable: null,
 	}));
-	const tests = SAMPLES.map((sample): Sound => ({
-		key: `sample:${sample.id}`,
-		group: 'test',
-		source: { kind: 'sample', id: sample.id },
-		title: sample.name,
-		subtitle: sample.title,
-		cover: null,
-		icon: SAMPLE_ICONS[sample.id],
-		seconds: null,
-		unavailable: null,
-	}));
 	const files = player.files.map((file): Sound => ({
 		key: `file:${file.name}`,
 		group: 'files',
@@ -69,7 +56,7 @@ export function soundsOf(player: Player): Sound[] {
 		seconds: file.buffer.duration,
 		unavailable: null,
 	}));
-	return [...inputs, ...music, ...tests, ...files];
+	return [...inputs, ...music, ...files];
 }
 
 /** The playable sound `steps` away from the one playing, in its own group, wrapping around. */

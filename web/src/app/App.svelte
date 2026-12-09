@@ -6,6 +6,8 @@
 	import EqWorkspace from './eq/EqWorkspace.svelte';
 	import { DEFAULT_SHOWN, type ShownLines } from './eq/eqLines';
 	import NodesWorkspace from './nodes/NodesWorkspace.svelte';
+	import MeasureWorkspace from './measure/MeasureWorkspace.svelte';
+	import { Measurer } from '../lib/measure/measurer.svelte';
 	import { NodeView } from './nodes/nodeView.svelte';
 	import { Preview } from './library/preview.svelte';
 	import { builtinCompensations, builtinProfiles, loadCore } from '../lib/core';
@@ -44,6 +46,7 @@
 	const workspaces = new Workspaces(library, sources);
 	const nodeView = new NodeView();
 	const player = new Player();
+	const measurer = new Measurer(() => player.pause());
 	const presets = new Presets();
 	const audioGraph = new AudioGraph();
 	const editor = new PresetEditor(presets, studio, setup, library);
@@ -58,6 +61,9 @@
 	let workspace = $state<Workspace>('curves');
 	/** The EQ graph's extra lines, kept while switching workspaces. */
 	let eqShown = $state<ShownLines>(structuredClone(DEFAULT_SHOWN));
+	/** The Measure graph's smoothing and distortion lines, kept while switching workspaces. */
+	let measureSmoothing = $state(12);
+	let measureDistortion = $state(false);
 	/** The library search, kept while switching workspaces. */
 	let query = $state('');
 	let loadFailed = $state('');
@@ -100,11 +106,13 @@
 			const preset = presets.find(presetId);
 			return preset ? [{ key: preset.id, filters: $state.snapshot(preset.filters), preamp: preset.preamp }] : [];
 		});
-		player.setEq(
+		const playing =
 			player.eqOn && parts.length > 0
 				? { key: parts.map((part) => part.key).join('+'), filters: parts.flatMap((part) => part.filters), preamp: parts.reduce((sum, part) => sum + part.preamp, 0) }
-				: null,
-		);
+				: null;
+		player.setEq(playing);
+		// The Measure tab's test signal can go through the same EQ.
+		measurer.setEq(playing);
 	});
 
 	/** Ctrl+Z undoes and Ctrl+Shift+Z or Ctrl+Y redoes, except in a text box, which has its own.
@@ -167,6 +175,8 @@
 					<CurvesView {library} {sources} {preview} {player} {workspaces} compensations={setup.compensations} />
 				{:else if workspace === 'eq'}
 					<EqWorkspace {studio} {setup} {library} {sources} {workspaces} {player} {editor} {goals} bind:shown={eqShown} onopendb={() => (workspace = 'curves')} onblind={() => (blindComparing = true)} />
+				{:else if workspace === 'measure'}
+					<MeasureWorkspace {measurer} {player} {sources} {workspaces} bind:smoothing={measureSmoothing} bind:showDistortion={measureDistortion} />
 				{:else}
 					<NodesWorkspace {library} {sources} {studio} {setup} {goals} {audioGraph} {presets} {player} {workspaces} view={nodeView} onworkspace={(next) => (workspace = next)} />
 				{/if}
