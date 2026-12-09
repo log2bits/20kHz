@@ -273,7 +273,7 @@ fn run() -> Result<(), String> {
 		});
 	}
 	summary!(
-		"{} measurements in {} products ({} models), {} peqDB and AutoEQ copies of other sources dropped",
+		"{} measurements in {} products ({} models), {} copies of other sources dropped",
 		grouped.catalog.measurement_count(),
 		grouped.catalog.products.len(),
 		grouped.family_count,
@@ -281,6 +281,9 @@ fn run() -> Result<(), String> {
 	);
 	for (measurer, count) in &grouped.superseded_copies {
 		detail!("  {count} copies of {measurer} gave way to their own site's measurement on the same rig");
+	}
+	for (measurer, count) in &grouped.reposted_copies {
+		detail!("  {count} of {measurer}'s curves were the same take another site posted");
 	}
 
 	let quantized: Vec<Vec<i16>> = grouped.curves.iter().map(|curve| codec::quantize(curve, options.step)).collect();

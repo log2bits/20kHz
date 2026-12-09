@@ -60,6 +60,8 @@ pub struct Grouped {
 	pub dropped_copies: usize,
 	/// Of those, re-hosted copies that gave way to the measurer's own site on the same rig.
 	pub superseded_copies: BTreeMap<String, usize>,
+	/// Of those, one site's posts of a measurement another site has too.
+	pub reposted_copies: BTreeMap<String, usize>,
 	pub family_keys: Vec<String>,
 	pub family_names: Vec<String>,
 	pub family_measurements: Vec<usize>,
@@ -100,6 +102,7 @@ pub fn group(
 		name_changes,
 		dropped_copies,
 		superseded_copies,
+		reposted_copies,
 		brands: brand_list,
 		mut products,
 		family_keys,
@@ -229,6 +232,7 @@ pub fn group(
 		family_count: family_keys.len(),
 		dropped_copies,
 		superseded_copies,
+		reposted_copies,
 		family_keys,
 		family_names,
 		family_measurements: derived.family_measurements,

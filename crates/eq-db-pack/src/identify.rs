@@ -73,6 +73,8 @@ pub struct Identified {
 	pub dropped_copies: usize,
 	/// Of those, re-hosted copies that gave way to the measurer's own site on the same rig.
 	pub superseded_copies: BTreeMap<String, usize>,
+	/// Of those, curves one site posted that another site has too, by the site that gave way.
+	pub reposted_copies: BTreeMap<String, usize>,
 	pub brands: Vec<String>,
 	/// Every product starts out an in-ear, until the kinds are settled.
 	pub products: Vec<Product>,
@@ -143,6 +145,7 @@ pub fn identify(records: &[Record], curves: &[[Option<Vec<f32>>; 3]], sites: &[S
 
 	let before = entries.len();
 	let superseded_copies = drop_rehost_copies(&mut entries, records);
+	let reposted_copies = drop_reposted_copies(&mut entries, records);
 	let dropped_copies = before - entries.len();
 
 	let brand_names =
@@ -228,6 +231,7 @@ pub fn identify(records: &[Record], curves: &[[Option<Vec<f32>>; 3]], sites: &[S
 		name_changes,
 		dropped_copies,
 		superseded_copies,
+		reposted_copies,
 		brands: brand_list,
 		products,
 		family_keys,
@@ -435,6 +439,53 @@ fn drop_rehost_copies(entries: &mut Vec<Entry>, records: &[Record]) -> BTreeMap<
 	superseded
 }
 
+/// Drops a direct site's curve when another direct site has the same product measured at the
+/// same moment, by the measuring software's own clock, with a curve this close. That's one
+/// measurement posted on two sites, and counting it twice would show it twice and train the
+/// guesser on it twice. The site with more curves keeps it, since the smaller one is more
+/// likely the one reposting. Returns how many went, by the measurer that gave way.
+fn drop_reposted_copies(entries: &mut Vec<Entry>, records: &[Record]) -> BTreeMap<String, usize> {
+	let mut site_sizes: HashMap<&(String, String), usize> = HashMap::new();
+	for entry in entries.iter() {
+		*site_sizes.entry(&entry.site_key).or_default() += 1;
+	}
+	let rank = |index: usize| {
+		let entry = &entries[index];
+		(std::cmp::Reverse(site_sizes[&entry.site_key]), entry.site_key.clone(), entry.record)
+	};
+	let mut by_take: HashMap<(&str, &str), Vec<usize>> = HashMap::new();
+	for (index, entry) in entries.iter().enumerate() {
+		let record = &records[entry.record];
+		if let Some(date) = record.date().map(str::trim).filter(|date| !date.is_empty()) {
+			if is_direct(record) {
+				by_take.entry((entry.product_key.as_str(), date)).or_default().push(index);
+			}
+		}
+	}
+	let mut drop = vec![false; entries.len()];
+	for same_take in by_take.values().filter(|indices| indices.len() > 1) {
+		let mut ordered = same_take.clone();
+		ordered.sort_by_key(|&index| rank(index));
+		let shapes: Vec<Vec<f32>> = ordered.iter().map(|&index| similar::shape_of(&entries[index].average)).collect();
+		for later in 1..ordered.len() {
+			let (index, site) = (ordered[later], &entries[ordered[later]].site_key);
+			let copied = (0..later).any(|earlier| {
+				!drop[ordered[earlier]] && entries[ordered[earlier]].site_key != *site && rms_difference(&shapes[later], &shapes[earlier]) < DUPLICATE_RMS_DB
+			});
+			drop[index] = copied;
+		}
+	}
+	let mut reposted: BTreeMap<String, usize> = BTreeMap::new();
+	for (index, entry) in entries.iter().enumerate() {
+		if drop[index] {
+			*reposted.entry(records[entry.record].measurer.clone()).or_default() += 1;
+		}
+	}
+	let mut flags = drop.into_iter();
+	entries.retain(|_| !flags.next().unwrap());
+	reposted
+}
+
 /// A measurer's name as different sources spell it: "RTINGS", "Rtings" and "rtings" match.
 fn measurer_key(name: &str) -> String {
 	name.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_lowercase()
@@ -569,6 +620,25 @@ mod tests {
 		let kept: Vec<usize> = entries.iter().map(|entry| entry.record).collect();
 		assert_eq!(kept, [0, 2, 3], "another rig or another measurer stays");
 		assert_eq!(superseded.get("Rtings"), Some(&1));
+	}
+
+	#[test]
+	fn one_measurement_on_two_sites_counts_once_for_the_bigger_site() {
+		let mut records = vec![
+			record_from("big", "Big", "iec-60318-4"),
+			record_from("big", "Big", "iec-60318-4"),
+			record_from("small", "Small", "iec-60318-4"),
+			record_from("other", "Other", "iec-60318-4"),
+		];
+		for (record, date) in records.iter_mut().zip(["Aug 9, 2025 9:59:08 PM", "Jan 1, 2025 1:00:00 PM", "Aug 9, 2025 9:59:08 PM", "Mar 3, 2025 3:00:00 PM"]) {
+			record.header = Some(crate::input::CurveHeader { date: Some(date.to_string()) });
+		}
+		let shape: Vec<f32> = (0..eq_db::grid::GRID_POINTS).map(|point| (point as f32 / 40.0).sin() * 6.0).collect();
+		let mut entries: Vec<Entry> = (0..records.len()).map(|record| entry_of(record, &records, shape.clone())).collect();
+		let reposted = drop_reposted_copies(&mut entries, &records);
+		let kept: Vec<usize> = entries.iter().map(|entry| entry.record).collect();
+		assert_eq!(kept, [0, 1, 3], "the same take on the smaller site goes, another take stays");
+		assert_eq!(reposted.get("Small"), Some(&1));
 	}
 
 	#[test]
