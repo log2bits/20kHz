@@ -1,6 +1,6 @@
 <script lang="ts">
 	// A brand's card beside its row: its sound percentile among brands, how its average sounds,
-	// and a tiny spread of how its own products rank.
+	// its best product, and a tiny spread of how its own products rank.
 	import BrandSpread from './BrandSpread.svelte';
 	import HoverCard from '../ui/HoverCard.svelte';
 	import ToneSummary from './ToneSummary.svelte';
@@ -8,7 +8,7 @@
 	import { MODE_OF_KIND } from './results';
 	import { percentileColor } from '../ui/percentileColor';
 	import { plural } from '../../lib/numberText';
-	import { BRAND_MEDIANS, BRAND_MIDDLE_HALVES, BRAND_PERCENTILES, BRAND_SPREADS } from '../../lib/brandPercentiles';
+	import { BRAND_BEST, BRAND_MEDIANS, BRAND_MIDDLE_HALVES, BRAND_PERCENTILES, BRAND_SPREADS } from '../../lib/brandPercentiles';
 	import type { DeviceKind } from '../../lib/types';
 	import type { ToneCurve } from '../../lib/soundPercentile';
 	import type { StatsHover } from './statsHover.svelte';
@@ -32,6 +32,7 @@
 	const spread = $derived(BRAND_SPREADS[kind][brand]);
 	const median = $derived(BRAND_MEDIANS[kind][brand]);
 	const middleHalf = $derived(BRAND_MIDDLE_HALVES[kind][brand]);
+	const best = $derived(BRAND_BEST[kind][brand]);
 	const words = $derived(MODE_WORDS[MODE_OF_KIND[kind]]);
 </script>
 
@@ -45,6 +46,9 @@
 		{/if}
 	</p>
 	{#if percentile !== undefined}<ToneSummary load={loadTone} width={INNER_WIDTH} />{/if}
+	{#if best && total > 1}
+		<p class="best">Best is the {best[0]}, better than <span style:color={percentileColor(best[1])}>{best[1]}%</span> of {words.products}.</p>
+	{/if}
 	{#if spread && median !== undefined && middleHalf}
 		<div class="spread">
 			<BrandSpread {spread} {median} width={INNER_WIDTH} height={SPREAD_HEIGHT} />
@@ -61,6 +65,12 @@
 	.summary {
 		margin: 2px 0 8px;
 		color: var(--text-quiet);
+	}
+	.best {
+		margin: 8px 0 0;
+		color: var(--text-quiet);
+		font-size: var(--size-small);
+		line-height: 1.4;
 	}
 	.spread {
 		margin-top: 10px;

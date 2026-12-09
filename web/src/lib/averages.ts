@@ -126,10 +126,11 @@ export class Averages {
 		return curves.length ? averageOf(curves.map((curve) => curve.values)) : null;
 	}
 
-	/** Each of a brand's products with a DF, as its compensatedAverage. All read in one go. */
-	async brandCompensatedAverages(brand: string, kind: DeviceKind): Promise<number[][]> {
+	/** A brand's curve as it's scored: each product's compensatedAverage, then their average. Null
+	 *  when none of its products has a DF. */
+	async brandCompensatedAverage(brand: string, kind: DeviceKind): Promise<number[] | null> {
 		const groups = await this.brandGroups(brand, kind, true);
-		return groups.map(({ curves }) => averageOf(curves.map((curve) => curve.values)));
+		return groups.length ? averageOf(groups.map(({ curves }) => averageOf(curves.map((curve) => curve.values)))) : null;
 	}
 
 	private async leveled(measurements: MeasurementInfo[], convert = this.library.convertToReference): Promise<Leveled[]> {

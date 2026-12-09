@@ -1,6 +1,6 @@
 // Scores every product in the database against its kind's preference bounds, the way the app
 // does. Writes the distance at each percentile to src/lib/scoreCutoffs.ts, and each brand's
-// percentile among brands, from the average percentile of its best quarter of products, with its
+// percentile among brands, from the average of its products' curves, with its best product, its
 // median product, the middle half of its products and their spread, to src/lib/brandPercentiles.ts. Run it with
 // the dev server up whenever the database changes:
 //   node scripts/score-cutoffs.mjs [http://127.0.0.1:5173]
@@ -10,7 +10,6 @@
 import { writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { percentileAmong } from '../src/lib/soundPercentile.ts';
-import { bestQuarter } from '../src/lib/brandScore.ts';
 
 const DEV_SERVER = process.argv[2] ?? 'http://127.0.0.1:5173';
 const BROWSER_TOOLS = process.env.BROWSER_TOOLS ?? `${homedir()}/.local/browser-tools/browser.mjs`;
@@ -40,6 +39,7 @@ const scored = await page.evaluate(async () => {
 	const { Library } = await import('/src/lib/library.svelte.ts');
 	const { Sources } = await import('/src/lib/sources.svelte.ts');
 	const { productName } = await import('/src/lib/database.svelte.ts');
+	const { averageOf } = await import('/src/lib/curveMath.ts');
 	await loadCore();
 	const studio = new Studio();
 	const setup = new Setup(studio);
@@ -52,15 +52,24 @@ const scored = await page.evaluate(async () => {
 	const byKind = {};
 	for (const kind of ['over_ear', 'iem']) {
 		const products = [];
+		const brands = {};
 		for (const { brand } of database.brands(kind)) {
+			const averages = [];
 			for (const summary of database.brandProducts(brand, kind)) {
 				const product = database.product(summary.product);
 				const average = product && (await sources.averages.compensatedAverage(product.measurement_list).catch(() => null));
 				const distance = average ? sources.scores.distanceOf(average, kind) : null;
-				if (distance !== null) products.push({ brand, distance });
+				if (distance === null) continue;
+				// The card already names the brand.
+				const name = productName(product);
+				products.push({ brand, name: name.startsWith(`${brand} `) ? name.slice(brand.length + 1) : name, distance });
+				averages.push(average);
 			}
+			// The brand's curve is its products' average, as adding the brand draws it.
+			const distance = averages.length > 0 ? sources.scores.distanceOf(averageOf(averages), kind) : null;
+			if (distance !== null) brands[brand] = distance;
 		}
-		byKind[kind] = { products };
+		byKind[kind] = { products, brands };
 	}
 	return byKind;
 });
@@ -101,15 +110,13 @@ function brandPercentiles(products, kindCutoffs) {
 	return percentiles;
 }
 
-/** The average percentile of a brand's best quarter of products. */
-function bestQuarterAverage(values) {
-	const best = bestQuarter(values, (value) => value);
-	return best.reduce((sum, value) => sum + value, 0) / best.length;
-}
-
-/** The share of `all` below `value`, as a whole percentile from 0 to 99. */
-function shareBelow(value, all) {
-	return Math.min(99, Math.floor((100 * all.filter((other) => other < value).length) / all.length));
+/** Each brand's best product and its percentile, by brand name. */
+function bestProducts(products, kindCutoffs) {
+	const best = new Map();
+	for (const { brand, name, distance } of products) {
+		if (!best.has(brand) || distance < best.get(brand).distance) best.set(brand, { name, distance });
+	}
+	return new Map([...best].map(([brand, { name, distance }]) => [brand, [name, percentileAmong(distance, kindCutoffs)]]));
 }
 
 function spread(values) {
@@ -137,10 +144,12 @@ ${lines.join('\n')}
 `,
 );
 const byBrand = Object.fromEntries(Object.entries(scored).map(([kind, { products }]) => [kind, brandPercentiles(products, cutoffsByKind[kind])]));
-const brandLines = Object.entries(byBrand).map(([kind, brands]) => {
-	const best = new Map([...brands].map(([brand, values]) => [brand, bestQuarterAverage(values)]));
-	return `\t${kind}: ${JSON.stringify(Object.fromEntries([...best].map(([brand, score]) => [brand, shareBelow(score, [...best.values()])])))},`;
-});
+/** Brands rank against each other, each by its average curve. */
+const brandCutoffsByKind = Object.fromEntries(Object.entries(scored).map(([kind, { brands }]) => [kind, cutoffs(Object.values(brands))]));
+const brandLines = Object.entries(scored).map(
+	([kind, { brands }]) => `\t${kind}: ${JSON.stringify(Object.fromEntries(Object.entries(brands).map(([brand, distance]) => [brand, percentileAmong(distance, brandCutoffsByKind[kind])])))},`,
+);
+const bestLines = Object.entries(scored).map(([kind, { products }]) => `\t${kind}: ${JSON.stringify(Object.fromEntries(bestProducts(products, cutoffsByKind[kind])))},`);
 /** Each kind's line of a per brand table, for brands with enough products to spread. */
 function spreadTable(describe) {
 	return Object.entries(byBrand).map(
@@ -158,9 +167,14 @@ writeFileSync(
 
 import type { DeviceKind } from './types';
 
-/** Each brand's sound percentile among the other brands, each scored by the average percentile of its best quarter of products. */
+/** Each brand's sound percentile among the other brands, each scored by the average of its products' curves. */
 export const BRAND_PERCENTILES: Record<DeviceKind, Readonly<Record<string, number>>> = {
 ${brandLines.join('\n')}
+};
+
+/** Each brand's best product, with its sound percentile among products of its kind. */
+export const BRAND_BEST: Record<DeviceKind, Readonly<Record<string, readonly [string, number]>>> = {
+${bestLines.join('\n')}
 };
 
 /** Each brand's median product's sound percentile. Brands with fewer than ${MIN_SPREAD_PRODUCTS} products have none. */
@@ -181,4 +195,4 @@ ${middleLines.join('\n')}
 };
 `,
 );
-for (const [kind, { products }] of Object.entries(scored)) console.log(kind, products.length, 'products', byBrand[kind].size, 'brands');
+for (const [kind, { products, brands }] of Object.entries(scored)) console.log(kind, products.length, 'products', Object.keys(brands).length, 'brands');
