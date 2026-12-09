@@ -26,7 +26,7 @@
 
 <style>
 	.waiting {
-		height: 62px;
+		height: 74px;
 		color: var(--text-quiet);
 		font-size: var(--size-small);
 	}
@@ -34,8 +34,9 @@
 		margin-top: 6px;
 		font-weight: 600;
 	}
+	/* Drawn like the percentile line under the card's name. */
 	.line {
 		margin: 2px 0 0;
-		line-height: 1.4;
+		color: var(--text-quiet);
 	}
 </style>

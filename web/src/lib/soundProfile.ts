@@ -20,7 +20,7 @@ export interface Band {
 /** Band edges vary from source to source. These follow the common splits, ending at 16 kHz,
  *  past which measurements are too unreliable to judge by. */
 export const BANDS: Band[] = [
-	{ name: 'Sub bass', from: 20, to: 60, above: 'rumbly', below: 'rolled off', aboveLines: ['A bit more deep rumble than most.', 'Lots of deep rumble.'], belowLines: ['The deepest bass fades a little.', 'Not much deep rumble.'] },
+	{ name: 'Sub bass', from: 20, to: 60, above: 'rumbly', below: 'rolled off', aboveLines: ['A bit more deep rumble than most.', 'Lots of deep rumble.'], belowLines: ['A little less deep rumble than most.', 'Not much deep rumble.'] },
 	{ name: 'Bass', from: 60, to: 250, above: 'bassy', below: 'thin', aboveLines: ['A bit more bass than most people like.', 'Bassy, with a lot of punch.'], belowLines: ['Bass is a little light.', 'Thin bass without much punch.'] },
 	{ name: 'Low mids', from: 250, to: 500, above: 'muddy', below: 'lean', aboveLines: ['A little thick in the low mids.', 'Muddy, so vocals and instruments can blur together.'], belowLines: ['A little lean in the low mids.', 'Thin, and can sound tinny.'] },
 	{ name: 'Mids', from: 500, to: 2000, above: 'forward', below: 'recessed', aboveLines: ['Vocals sit a little forward.', 'Vocals are right up front.'], belowLines: ['Vocals sit a little back.', 'Vocals sound pushed back.'] },
