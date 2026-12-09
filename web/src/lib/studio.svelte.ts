@@ -564,6 +564,14 @@ export class Studio {
 		else this.settleFromShown();
 	}
 
+	/** Puts settings, filters and pins back exactly as they were, for undo. Nothing is solved. */
+	restore(settings: Partial<Inputs>, filters: Filter[], locks: Lock[]): void {
+		this.solver.cancel();
+		this.selectedSlot = null;
+		this.locks = locks;
+		this.update(settings, { start: this.startFrom(filters), locks, then: 'keep' });
+	}
+
 	/** Puts every filter back at 0 dB where a new EQ starts it, with no pins and Auto EQ off. */
 	resetFilters(): void {
 		this.loadPreset([], []);

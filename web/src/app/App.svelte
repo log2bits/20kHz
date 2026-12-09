@@ -22,6 +22,7 @@
 	import { AudioGraph } from '../lib/audioGraph.svelte';
 	import PresetKeys from './shell/PresetKeys.svelte';
 	import { PresetEditor } from '../lib/presetEditor.svelte';
+	import { History } from '../lib/history.svelte';
 	import { GoalChoices } from './eq/goalChoices.svelte';
 	import { untrack } from 'svelte';
 	import { fly } from 'svelte/transition';
@@ -46,6 +47,8 @@
 	const audioGraph = new AudioGraph();
 	const editor = new PresetEditor(presets, studio, setup, library);
 	const goals = new GoalChoices(library, sources);
+	const history = new History(studio, setup, library, editor);
+	const TYPING_TAGS = ['INPUT', 'TEXTAREA', 'SELECT'];
 	let blindComparing = $state(false);
 	let showingPerformance = $state(false);
 	/** What blind compare plays, which takes over from the picked preset while it's open. */
@@ -103,10 +106,18 @@
 		);
 	});
 
-	function toggleOnShortcut(event: KeyboardEvent) {
-		if (!(event.ctrlKey && event.shiftKey && event.code === 'KeyD')) return;
+	/** Ctrl+Z undoes and Ctrl+Shift+Z or Ctrl+Y redoes, except in a text box, which has its own.
+	 *  Ctrl+Shift+D shows the performance panel. */
+	function shortcuts(event: KeyboardEvent) {
+		if (!(event.ctrlKey || event.metaKey)) return;
+		const target = event.target;
+		const typing = target instanceof HTMLElement && (target.isContentEditable || TYPING_TAGS.includes(target.tagName));
+		if (event.code === 'KeyD' && event.shiftKey) showingPerformance = !showingPerformance;
+		else if (typing) return;
+		else if (event.code === 'KeyZ' && !event.shiftKey) history.undo();
+		else if ((event.code === 'KeyZ' && event.shiftKey) || event.code === 'KeyY') history.redo();
+		else return;
 		event.preventDefault();
-		showingPerformance = !showingPerformance;
 	}
 
 	const isSound = (file: File) => file.type.startsWith('audio/');
@@ -164,7 +175,7 @@
 </div>
 
 <CursorTooltip />
-<svelte:window onkeydown={toggleOnShortcut} />
+<svelte:window onkeydown={shortcuts} />
 
 {#if showingPerformance}
 	<PerformancePanel {player} {studio} onclose={() => (showingPerformance = false)} />

@@ -25,6 +25,9 @@ Clean and easy for someone who has never used an EQ, the way Apple makes things.
 - A live spectrum (realtime FFT) of what's playing, drawn under the graph's lines.
 - Speakers mode with room targets (flat, tilted and warm).
 - Audio templates in Nodes, including the Media and Games setup. In the browser only the player's path makes sound.
+- Undo and redo (Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y) for the EQ and the curves on the graph. A step is kept once a change settles, so a drag or a solve is one step. Switching modes starts it over.
+- On the EQ graph, a click on an empty spot adds a filter there, and Delete removes the picked one.
+- A flat target, which lies at 0 dB with the DF off, so it's the 5128's DF in Raw.
 - A performance panel on Ctrl+Shift+D: frame times, long frames, memory, storage, network, audio latency, the last solve and the device. Chrome reports the most. It only measures while open.
 
 **Planned**
