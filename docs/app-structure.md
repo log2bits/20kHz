@@ -27,7 +27,7 @@ Clean and easy for someone who has never used an EQ, the way Apple makes things.
 - Audio templates in Nodes, including the Media and Games setup. In the browser only the player's path makes sound.
 - Undo and redo (Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y) for the EQ and the curves on the graph. A step is kept once a change settles, so a drag or a solve is one step. Switching modes starts it over.
 - On the EQ graph, a click on an empty spot adds a filter there, and Delete removes the picked one.
-- Right-click menus on filters and open graph in EQ, on curves (key rows, lines and the curve table), on library product and brand rows, and on presets. Everything in them is also elsewhere.
+- Right-click menus on filters and open graph in EQ, on curves (key rows, lines and the curve table), on library product and brand rows, and on presets. Everything in them is also elsewhere. The browser's own menu only shows in text boxes.
 - A flat target, which lies at 0 dB with the DF off, so it's the 5128's DF in Raw.
 - A performance panel on Ctrl+Shift+D: frame times, long frames, memory, storage, network, audio latency, the last solve and the device. Chrome reports the most. It only measures while open.
 
@@ -130,7 +130,7 @@ What plays is in a dock at the bottom of the left panel in Library and EQ. It sh
 - **Out.** The speaker button lists outputs. Chrome and Edge can pick one. Elsewhere it says the system's default plays.
 - **No volume.** Level matching evens out the presets and the system volume does the rest, so the player plays at full level.
 - **Which preset plays** is picked in the presets list or with the keys, never in the dock. Row 0, No EQ, plays the sound untouched.
-- **Live spectrum.** A switch in the graph's corner, beside Ear-shift smoothing, that draws the FFT of what's heard, after the EQ, in the accent color in the bottom third of the plot, so it stays clear of most filters. It has a point for every device pixel from a 4096 sample FFT, with no smoothing in the analyser. Where bins are wider than a pixel, in the bass, the line follows a smooth curve through them. Each point averages over 2 of its own cycles, so the bass settles while the treble keeps the beat, and a 2 pixel Gaussian rounds off narrow dips. Each point reads as the power in a sixth of an octave, so pink noise draws flat. Its scale is fixed at 0 to -110 dBFS. The bins behind each pixel are worked out once per graph width. Paused, the last frame stays up to look at.
+- **Live spectrum.** A switch in the graph's corner, beside Ear-shift smoothing, that draws the FFT of what's heard, after the EQ, in the accent color in the bottom third of the plot, so it stays clear of most filters. It has a point for every device pixel from a 4096 sample FFT, with no smoothing in the analyser. Where bins are wider than a pixel, in the bass, the line follows a smooth curve through them. Each point averages over 2 of its own cycles, so the bass settles while the treble keeps the beat, and a 2 pixel Gaussian rounds off narrow dips. Each point reads as the power in a sixth of an octave, so pink noise draws flat. Its scale is fixed at 0 to -110 dBFS. The bins behind each pixel are worked out once per graph width. Paused, the last frame stays up to look at. On play it holds until the analyser's window has filled with sound again, so it doesn't dip to the floor.
 - In the desktop app the player is also an input node, so it can be routed like anything else.
 
 ### Several devices, each with its own EQ

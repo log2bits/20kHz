@@ -121,6 +121,14 @@
 		event.preventDefault();
 	}
 
+	/** The app has its own right-click menus, so the browser's never shows, except in a text
+	 *  box, where it has copy, paste and spelling. */
+	function blockBrowserMenu(event: MouseEvent) {
+		const target = event.target;
+		if (target instanceof HTMLElement && (target.isContentEditable || TYPING_TAGS.includes(target.tagName))) return;
+		event.preventDefault();
+	}
+
 	const isSound = (file: File) => file.type.startsWith('audio/');
 
 	function hasFiles(event: DragEvent): boolean {
@@ -177,7 +185,7 @@
 
 <CursorTooltip />
 <ContextMenu />
-<svelte:window onkeydown={shortcuts} />
+<svelte:window onkeydown={shortcuts} oncontextmenu={blockBrowserMenu} />
 
 {#if showingPerformance}
 	<PerformancePanel {player} {studio} onclose={() => (showingPerformance = false)} />
