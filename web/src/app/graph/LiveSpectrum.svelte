@@ -48,6 +48,8 @@
 		const step = 1 / pointsPerPixel;
 		const levels = new Float32Array(points.length);
 		const shown = new Float32Array(points.length).fill(FLOOR_DBFS);
+		const widened = new Float32Array(points.length);
+		const filled = new Float32Array(points.length);
 		const tilts = Float32Array.from(points, (frequency) => Math.log2(frequency / TILT_PIVOT_HZ));
 		const style = getComputedStyle(canvas!);
 		const colors = { main: resolvedColor('var(--text-main)', style), accent: resolvedColor('var(--accent)', style) };
@@ -62,8 +64,10 @@
 			if (read(points, levels)) {
 				for (let point = 0; point < levels.length; point++) levels[point] += tuning.tiltDbPerOctave * tilts[point];
 				ease(shown, levels, tuning, points, frameSeconds);
-				followPeak(shown, tuning);
-				paint(context, shown, step, tuning, tuning.accentColor ? colors.accent : colors.main, font);
+				const reach = Math.round(tuning.dipFillPixels * pointsPerPixel);
+				const drawn = reach > 0 ? fillDips(shown, reach, widened, filled) : shown;
+				followPeak(drawn, tuning);
+				paint(context, drawn, step, tuning, tuning.accentColor ? colors.accent : colors.main, font);
 			}
 			frame = requestAnimationFrame(draw);
 		});
@@ -88,6 +92,24 @@
 		}
 	}
 
+
+	/** A morphological closing: each point takes the highest level within `reach`, then the
+	 *  lowest of those within `reach`. A dip up to twice `reach` wide fills in to the lower of
+	 *  its two sides, and every peak comes back out exactly as it was. */
+	function fillDips(levels: Float32Array, reach: number, widened: Float32Array, out: Float32Array): Float32Array {
+		const last = levels.length - 1;
+		for (let point = 0; point <= last; point++) {
+			let highest = -Infinity;
+			for (let neighbor = Math.max(0, point - reach); neighbor <= Math.min(last, point + reach); neighbor++) highest = Math.max(highest, levels[neighbor]);
+			widened[point] = highest;
+		}
+		for (let point = 0; point <= last; point++) {
+			let lowest = Infinity;
+			for (let neighbor = Math.max(0, point - reach); neighbor <= Math.min(last, point + reach); neighbor++) lowest = Math.min(lowest, widened[neighbor]);
+			out[point] = lowest;
+		}
+		return out;
+	}
 
 	function followPeak(levels: Float32Array, tuning: SpectrumSettings) {
 		if (!tuning.followPeak) {

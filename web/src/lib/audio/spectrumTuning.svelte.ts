@@ -11,7 +11,9 @@ export const SPECTRUM_DEFAULTS = {
 	devicePixels: true,
 	/** Averages each point over this many of its own cycles, so the bass, whose cycles are long,
 	 *  averages longer than the treble. 0 is off. */
-	timeCycles: 0,
+	timeCycles: 2,
+	/** Fills any dip narrower than this, in CSS pixels, from both sides, leaving peaks alone. 0 is off. */
+	dipFillPixels: 1,
 	/** How much of the last frame a rising level keeps, 0 to just under 1. */
 	riseHold: 0,
 	/** How much of the last frame a falling level keeps. */
