@@ -9,7 +9,7 @@
 		dfStatus?: DfStatus | null;
 		/** A quieter second line under the label. */
 		detail?: string;
-		/** Marks the choice a curve's fingerprint picks, saying how sure on hover. */
+		/** Shows on hover. */
 		hint?: string;
 	}
 	export interface ChoiceGroup {
@@ -22,7 +22,6 @@
 
 <script lang="ts">
 	import DfMark from './DfMark.svelte';
-	import Icon from './Icon.svelte';
 
 	// A dropdown drawn by the app rather than the browser, so it looks the same everywhere. A
 	// native select's list is the system's own in most browsers and flashes its own colors as it
@@ -180,6 +179,7 @@
 	<div
 		id={optionId(index)}
 		class="option"
+		title={choice.hint}
 		class:active={index === active}
 		role="option"
 		aria-selected={choice.value === String(value)}
@@ -189,7 +189,6 @@
 	>
 		<span class="label">{choice.label}{#if choice.detail}<span class="detail">{choice.detail}</span>{/if}</span>
 		{#if choice.dfStatus}<DfMark status={choice.dfStatus} />{/if}
-		{#if choice.hint}<span class="hint" title={choice.hint}><Icon name="fingerprint" size={14} /></span>{/if}
 	</div>
 {/snippet}
 
@@ -309,10 +308,6 @@
 		text-overflow: ellipsis;
 		color: var(--text-quiet);
 		font-size: var(--size-small);
-	}
-	.hint {
-		display: flex;
-		color: var(--accent);
 	}
 	.option {
 		display: flex;

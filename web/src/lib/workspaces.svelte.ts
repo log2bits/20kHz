@@ -15,7 +15,9 @@ export class Workspaces {
 	constructor(
 		private library: Library,
 		private sources: Sources,
-	) {}
+	) {
+		sources.switchMode = (mode) => this.switchTo(mode);
+	}
 
 	switchTo(mode: DeviceMode): void {
 		if (mode === deviceMode.current) return;
@@ -44,7 +46,7 @@ export class Workspaces {
 		if (!upload) return;
 		this.library.remove(upload.itemId);
 		this.switchTo(mode);
-		this.sources.addUpload(upload.source);
+		this.sources.addUpload(upload.source, true);
 	}
 
 	/** Reads a curve again as `mode`'s kind of headphone, for when it was filed as the wrong

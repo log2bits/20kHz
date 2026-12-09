@@ -1,8 +1,9 @@
 <script lang="ts">
 	// What a raw curve is, as three answers: the kind of product, whether its DF is already off,
-	// and its DF. The fingerprint's pick for each carries its mark, with how sure on hover, and a
-	// line speaks up when it's torn. The DF menu lists the rigs each DF is for, and finding a rig
-	// picks its DF, since people know their rig and not its DF. No marks when a site states the rig.
+	// and its DF. Hovering an answer gives the fingerprint's chance for it, and a line under them
+	// says how sure it is of the answers picked, or what it picks instead. The DF menu lists the
+	// rigs each DF is for, and finding a rig picks its DF, since people know their rig and not its
+	// DF. None of this shows when a site states the rig.
 	import Segmented from './Segmented.svelte';
 	import Select, { type Choice } from './Select.svelte';
 	import Icon from './Icon.svelte';
@@ -28,6 +29,7 @@
 	let { item, library, sources, onmove }: { item: CurveItem; library: Library; sources: Sources; onmove: (mode: DeviceMode) => void } = $props();
 
 	const compensations = $derived(sources.compensations);
+	const nameOf = (df: string) => compensations.find((compensation) => compensation.id === df)?.name ?? df;
 	const category = $derived(deviceMode.category);
 	const product = $derived<ProductChoice>(category ?? 'other');
 	const stated = $derived(item.dfStatus?.df === item.df && (item.dfStatus.kind === 'verified' || item.dfStatus.kind === 'stand_in'));
@@ -41,17 +43,15 @@
 		const [key, chance] = [...chances].sort((a, b) => b[1] - a[1])[0] ?? [];
 		return key === undefined ? null : { key, chance: chance! };
 	}
-	const hintFor = (chance: number) => `Its fingerprint picks this, ${chanceText(chance)} sure`;
+	const hintFor = (chance: number | undefined) => (rows.length && chance !== undefined ? `Fingerprint: ${chanceText(chance)}` : undefined);
 
-	const productPick = $derived(kindKnown ? null : pickOf(Object.entries(productChances(rows)) as [ProductChoice, number][]));
-	const productChoices = $derived(
-		(['iem', 'headphones', 'other'] as const).map((value) => ({ value, label: PRODUCT_LABELS[value], hint: productPick?.key === value ? hintFor(productPick.chance) : undefined })),
-	);
+	const productChanceOf = $derived(productChances(rows));
+	const productPick = $derived(kindKnown ? null : pickOf(Object.entries(productChanceOf) as [ProductChoice, number][]));
+	const productChoices = $derived((['iem', 'headphones', 'other'] as const).map((value) => ({ value, label: PRODUCT_LABELS[value], hint: kindKnown ? undefined : hintFor(productChanceOf[value]) })));
 	const curveState = $derived<CurveState>(item.df === NO_COMPENSATION ? 'compensated' : 'raw');
-	const curvePick = $derived(pickOf<CurveState>([['compensated', compensatedChance(rows)], ['raw', 1 - compensatedChance(rows)]]));
-	const curveChoices = $derived(
-		(['raw', 'compensated'] as const).map((value) => ({ value, label: value === 'raw' ? 'Raw' : 'Compensated', hint: curvePick?.key === value ? hintFor(curvePick.chance) : undefined })),
-	);
+	const curveChanceOf = $derived<Record<CurveState, number>>({ compensated: compensatedChance(rows), raw: 1 - compensatedChance(rows) });
+	const curvePick = $derived(pickOf(Object.entries(curveChanceOf) as [CurveState, number][]));
+	const curveChoices = $derived((['raw', 'compensated'] as const).map((value) => ({ value, label: value === 'raw' ? 'Raw' : 'Compensated', hint: hintFor(curveChanceOf[value]) })));
 
 	const chances = $derived(category ? dfChances(rows, category) : new Map<string, number>());
 	const dfPick = $derived(pickOf([...chances]));
@@ -77,21 +77,30 @@
 				fields.find((field) => field.id === compensation.id),
 				category,
 			),
-			hint: dfPick?.key === compensation.id ? hintFor(dfPick.chance) : undefined,
+			hint: lookAlikeOf(compensation.id) ? `Fingerprint: looks the same as ${nameOf(lookAlikeOf(compensation.id)!)}` : hintFor(chances.get(compensation.id) ?? 0),
 		}));
 		return [...choices, { value: FIND_RIG, label: 'Find your rig...' }];
 	});
 
-	/** The first answer the fingerprint is torn on, for the line under the rows. */
-	const torn = $derived.by(() => {
-		if (productPick && productPick.chance < SURE_ENOUGH) {
-			const [first, second] = (Object.entries(productChances(rows)) as [ProductChoice, number][]).sort((a, b) => b[1] - a[1]);
-			return `Its shape could be ${PRODUCT_WORDS[first[0]]} or ${PRODUCT_WORDS[second[0]]}. Check where the file came from.`;
-		}
-		if (curvePick && curvePick.chance < SURE_ENOUGH) return 'Its shape could be raw or compensated. Check where the file came from.';
-		if (dfPick && dfPick.chance < SURE_ENOUGH && curveState === 'raw') return "Its shape fits more than one DF. If you know the rig, find it in the DF menu.";
-		return null;
+	/** The DF the fingerprint names for curves that take `df` off, when it can't tell them apart. */
+	function lookAlikeOf(df: string): string | null {
+		return sources.rigBook().fields.find((field) => field.id === df)?.guessed_as ?? null;
+	}
+
+	/** Under the answers: the first one the fingerprint picks differently, or how sure it is of
+	 *  them all together. */
+	const verdict = $derived.by((): { text: string; unsure: boolean } | null => {
+		if (!rows.length) return null;
+		if (productPick && productPick.key !== product) return { text: `Its fingerprint picks ${PRODUCT_WORDS[productPick.key]}, ${chanceText(productPick.chance)}.`, unsure: true };
+		if (product === 'other') return sureness(productPick?.chance ?? 1);
+		if (curvePick && curvePick.key !== curveState) return { text: `Its fingerprint picks ${curvePick.key}, ${chanceText(curvePick.chance)}.`, unsure: true };
+		const dfChance = curveState === 'raw' ? (chances.get(lookAlikeOf(item.df) ?? item.df) ?? 0) : 1;
+		if (dfPick && curveState === 'raw' && dfPick.key !== (lookAlikeOf(item.df) ?? item.df)) return { text: `Its fingerprint picks ${nameOf(dfPick.key)}, ${chanceText(dfPick.chance)}.`, unsure: true };
+		return sureness((productPick?.chance ?? 1) * (curvePick?.chance ?? 1) * dfChance);
 	});
+	function sureness(chance: number) {
+		return { text: `From its fingerprint, ${chanceText(chance)} sure.`, unsure: chance < SURE_ENOUGH };
+	}
 
 	function chooseCurve(state: CurveState) {
 		const fallback = dfMenu[0]?.value ?? NO_COMPENSATION;
@@ -103,7 +112,6 @@
 	}
 
 	let findingRig = $state(false);
-	const nameOf = (df: string) => compensations.find((compensation) => compensation.id === df)?.name ?? df;
 </script>
 
 <div class="field">
@@ -134,7 +142,7 @@
 		{/if}
 	{/if}
 {/if}
-{#if torn}<p class="torn"><Icon name="fingerprint" size={14} /><span>{torn}</span></p>{/if}
+{#if verdict}<p class="verdict" class:unsure={verdict.unsure}><Icon name="fingerprint" size={14} /><span>{verdict.text}</span></p>{/if}
 
 <style>
 	.field {
@@ -147,11 +155,14 @@
 	.label {
 		color: var(--text-quiet);
 	}
-	.torn {
+	.verdict {
 		display: flex;
 		gap: 8px;
 		margin: 6px 0 0;
-		color: var(--warning-text);
+		color: var(--text-quiet);
 		line-height: 1.4;
+	}
+	.verdict.unsure {
+		color: var(--warning-text);
 	}
 </style>

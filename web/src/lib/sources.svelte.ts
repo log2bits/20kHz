@@ -6,9 +6,9 @@ import { flatCurve, flatTargetEntries, FLAT_TARGET_NOTE } from './flatTarget';
 import { Averages, type AveragePreview } from './averages';
 import { Scores } from './scores.svelte';
 import { compensationEntries, databaseTargetEntries, type CatalogEntry } from './catalog';
-import { deviceMode } from './deviceMode.svelte';
+import { deviceMode, type DeviceMode } from './deviceMode.svelte';
 import { DISPLAY_GRID, resample } from './curveMath';
-import { fingerprintRows, type FingerprintRow } from './fingerprint';
+import { fingerprintRows, productChances, type FingerprintRow, type ProductChoice } from './fingerprint';
 import { builtinDiffuseFields, rigNames, type BuiltinDiffuseField, type RigName } from './core';
 import {
 	dfStatus,
@@ -30,6 +30,8 @@ import type { Setup } from './setup.svelte';
 import type { Curve, DeviceKind, NamedCurve, RigConversion } from './types';
 
 const PERCENT = 100;
+/** The workspace each answer to "what is it" belongs in. */
+export const MODE_OF_PRODUCT: Record<ProductChoice, DeviceMode> = { iem: 'iem', headphones: 'headphones', other: 'raw' };
 
 /** The file just added, while its fingerprint is up to check. */
 export type Upload = { itemId: string; source: LoadedCurve };
@@ -81,6 +83,9 @@ export class Sources {
 
 	/** The last upload, until its fingerprint is checked. */
 	upload = $state<Upload | null>(null);
+	/** Switches workspace, set by whoever owns the workspaces, so an upload can go where its
+	 *  fingerprint says it belongs. */
+	switchMode: ((mode: DeviceMode) => void) | null = null;
 
 	private diffuseFields: BuiltinDiffuseField[] | null = null;
 	private rigs: RigName[] | null = null;
@@ -117,8 +122,8 @@ export class Sources {
 		const what = guess.looks === 'target' || guess.looks === 'compensated_target' ? 'target' : 'measurement';
 		const text =
 			'id' in guess
-				? `From its fingerprint. A file doesn't say its rig, so its shape picked one, and says it's a ${what}.`
-				: `From its fingerprint. Its shape says this file is a ${what} that's already compensated.`;
+				? `From its fingerprint, ${sureness}% sure. It reads as a raw ${what}.`
+				: `From its fingerprint, ${sureness}% sure. It reads as a ${what} with its DF already off.`;
 		return { df, dfStatus: { kind: 'guessed', sureness, text, df } };
 	}
 
@@ -151,11 +156,17 @@ export class Sources {
 		return { fields: this.diffuseFields, rigs: this.rigs };
 	}
 
-	/** Adds a curve from the user's files to the workspace that's open, and puts up its
-	 *  fingerprint to check. */
-	addUpload(source: LoadedCurve): void {
+	/** Adds a curve from the user's files, and puts up its fingerprint to check. An upload into
+	 *  the in-ear or headphone workspace goes to the one its fingerprint picks, unless `stay`. */
+	addUpload(source: LoadedCurve, stay = false): void {
+		const ready = this.database.status === 'ready';
+		if (ready && !stay && deviceMode.category) {
+			const chances = productChances(this.fingerprint(source.curve.frequencies, source.curve.values));
+			const [picked] = (Object.entries(chances) as [ProductChoice, number][]).sort((a, b) => b[1] - a[1]);
+			if (picked && MODE_OF_PRODUCT[picked[0]] !== deviceMode.current) this.switchMode?.(MODE_OF_PRODUCT[picked[0]]);
+		}
 		const item = this.addRawCurve(source);
-		this.upload = this.database.status === 'ready' && deviceMode.category ? { itemId: item.id, source } : null;
+		this.upload = ready ? { itemId: item.id, source } : null;
 	}
 
 	/** Adds a raw curve to the workspace that's open and opens its settings, with its DF guessed

@@ -99,7 +99,8 @@
 {#if item.kind === 'curve' && byRig}
 	<div class="advanced">
 		<CurveKindFields {item} {library} {sources} onmove={(mode) => workspaces?.moveCurve(item.id, mode)} />
-		{#if item.dfStatus && item.dfStatus.df === item.df}
+		<!-- A guessed DF's note would repeat the fingerprint's line. -->
+		{#if item.dfStatus && item.dfStatus.df === item.df && item.dfStatus.kind !== 'guessed'}
 			<p class="note"><DfMark status={item.dfStatus} /><span>{item.dfStatus.text}</span></p>
 		{/if}
 	</div>
