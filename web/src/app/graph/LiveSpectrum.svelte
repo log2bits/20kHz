@@ -31,10 +31,6 @@
 	const TILT_PIVOT_HZ = 1000;
 	/** A long gap between frames, like a hidden tab, counts as this long, so levels don't jump. */
 	const MAX_FRAME_SECONDS = 0.1;
-	/** A Gaussian's full width at half height is this many standard deviations. */
-	const FWHM_PER_SIGMA = 2 * Math.sqrt(2 * Math.LN2);
-	/** The smoothing kernel reaches this many standard deviations each way. */
-	const KERNEL_SIGMAS = 3;
 
 	const pixelRatio = typeof window === 'undefined' ? 1 : window.devicePixelRatio;
 	const pointsPerPixel = $derived(spectrumTuning.settings.devicePixels ? pixelRatio : 1);
@@ -52,8 +48,6 @@
 		const step = 1 / pointsPerPixel;
 		const levels = new Float32Array(points.length);
 		const shown = new Float32Array(points.length).fill(FLOOR_DBFS);
-		const smoothed = new Float32Array(points.length);
-		const octavesPerPoint = points.length > 1 ? Math.log2(points[points.length - 1] / points[0]) / (points.length - 1) : 1;
 		const tilts = Float32Array.from(points, (frequency) => Math.log2(frequency / TILT_PIVOT_HZ));
 		const style = getComputedStyle(canvas!);
 		const colors = { main: resolvedColor('var(--text-main)', style), accent: resolvedColor('var(--accent)', style) };
@@ -68,9 +62,8 @@
 			if (read(points, levels)) {
 				for (let point = 0; point < levels.length; point++) levels[point] += tuning.tiltDbPerOctave * tilts[point];
 				ease(shown, levels, tuning, points, frameSeconds);
-				const drawn = tuning.smoothingOctaves > 0 ? smooth(shown, smoothed, tuning, octavesPerPoint) : shown;
-				followPeak(drawn, tuning);
-				paint(context, drawn, step, tuning, tuning.accentColor ? colors.accent : colors.main, font);
+				followPeak(shown, tuning);
+				paint(context, shown, step, tuning, tuning.accentColor ? colors.accent : colors.main, font);
 			}
 			frame = requestAnimationFrame(draw);
 		});
@@ -95,25 +88,6 @@
 		}
 	}
 
-	/** A Gaussian across frequency, in power or in dB. */
-	function smooth(levels: Float32Array, out: Float32Array, tuning: SpectrumSettings, octavesPerPoint: number): Float32Array {
-		const sigma = tuning.smoothingOctaves / FWHM_PER_SIGMA / octavesPerPoint;
-		const reach = Math.ceil(KERNEL_SIGMAS * sigma);
-		const kernel = Float32Array.from({ length: 2 * reach + 1 }, (_, index) => Math.exp(-0.5 * ((index - reach) / sigma) ** 2));
-		const value = (level: number) => (tuning.smoothPower ? 10 ** (level / 10) : level);
-		for (let point = 0; point < levels.length; point++) {
-			let sum = 0;
-			let weight = 0;
-			for (let offset = -reach; offset <= reach; offset++) {
-				const neighbor = point + offset;
-				if (neighbor < 0 || neighbor >= levels.length) continue;
-				sum += kernel[offset + reach] * value(levels[neighbor]);
-				weight += kernel[offset + reach];
-			}
-			out[point] = tuning.smoothPower ? 10 * Math.log10(sum / weight) : sum / weight;
-		}
-		return out;
-	}
 
 	function followPeak(levels: Float32Array, tuning: SpectrumSettings) {
 		if (!tuning.followPeak) {

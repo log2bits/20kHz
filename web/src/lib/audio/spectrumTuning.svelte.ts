@@ -2,31 +2,16 @@
 // music plays. Temporary: once the look is settled, these go back to being constants.
 
 export const SPECTRUM_DEFAULTS = {
-	/** The FFT for everything above the crossover. 4096 samples is under a tenth of a second at
-	 *  48 kHz, so it keeps up with the beat, with bins 11.7 Hz apart. */
+	/** 4096 samples is under a tenth of a second at 48 kHz, so it keeps up with the beat, with
+	 *  bins 11.7 Hz apart. */
 	fftSize: 4096,
 	/** The analyser's own smoothing over time, 0 to just under 1. */
 	analyserSmoothing: 0,
-	/** A longer FFT for the bass, where the short one's bins are a third of an octave wide. */
-	bassFftSize: 16384,
-	bassAnalyserSmoothing: 0,
-	/** Under this the long FFT draws, over it the short one. 0 uses the short one everywhere. */
-	crossoverHz: 250,
-	/** How wide the blend between them is, in octaves. */
-	crossoverOctaves: 1,
-	/** Draws a smooth curve through bins wider than a pixel, not straight lines. */
-	smoothBins: true,
+	/** One point per device pixel rather than per CSS pixel. */
+	devicePixels: true,
 	/** Averages each point over this many of its own cycles, so the bass, whose cycles are long,
 	 *  averages longer than the treble. 0 is off. */
 	timeCycles: 0,
-	/** Each point averages at least 1 / this of an octave. */
-	averageFraction: 96,
-	/** A Gaussian across frequency after reading, its full width at half height in octaves. 0 is off. */
-	smoothingOctaves: 0.02,
-	/** Smooth power rather than dB, which favors peaks. */
-	smoothPower: true,
-	/** One point per device pixel rather than per CSS pixel. */
-	devicePixels: true,
 	/** How much of the last frame a rising level keeps, 0 to just under 1. */
 	riseHold: 0,
 	/** How much of the last frame a falling level keeps. */

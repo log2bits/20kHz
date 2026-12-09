@@ -11,7 +11,7 @@ import type { Filter } from '../types';
 import { spectrumTuning } from './spectrumTuning.svelte.ts';
 import { pinkNoise, sineSweep, type SampleId } from './samples.ts';
 import { TRACKS, loadTrackFiles, trackUrl, type TrackFiles } from './tracks.ts';
-import { blendBass, SpectrumTap } from './spectrum.ts';
+import { SpectrumTap } from './spectrum.ts';
 
 export type Source = { kind: 'sample'; id: SampleId } | { kind: 'track'; id: string } | { kind: 'file'; name: string };
 
@@ -50,10 +50,8 @@ interface Engine {
 	input: GainNode;
 	chains: [Chain, Chain];
 	master: GainNode;
-	/** The short FFT, for everything above the crossover. */
+	/** What the live spectrum reads, after the EQ. */
 	tap: SpectrumTap;
-	/** The long FFT, for the bass. */
-	bassTap: SpectrumTap;
 }
 
 export class Player {
@@ -258,18 +256,10 @@ export class Player {
 			levels.fill(-Infinity);
 			return true;
 		}
-		const { tap, bassTap } = this.ready;
 		const tuning = spectrumTuning.settings;
-		const shared = { minAverageOctaves: 1 / tuning.averageFraction, smoothBins: tuning.smoothBins };
-		tap.read(frequencies, levels, { ...shared, fftSize: tuning.fftSize, smoothing: tuning.analyserSmoothing });
-		if (tuning.crossoverHz <= 0) return true;
-		if (this.bassLevels.length !== levels.length) this.bassLevels = new Float32Array(levels.length);
-		bassTap.read(frequencies, this.bassLevels, { ...shared, fftSize: tuning.bassFftSize, smoothing: tuning.bassAnalyserSmoothing });
-		blendBass(frequencies, levels, this.bassLevels, tuning.crossoverHz, tuning.crossoverOctaves);
+		this.ready.tap.read(frequencies, levels, { fftSize: tuning.fftSize, smoothing: tuning.analyserSmoothing });
 		return true;
 	}
-	/** The long FFT's levels, under the crossover. */
-	private bassLevels = new Float32Array(0);
 
 	/** The outputs the browser lists. Their names stay hidden until a site has microphone access,
 	 *  so they're numbered instead. */
@@ -299,7 +289,6 @@ export class Player {
 		const master = context.createGain();
 		master.gain.value = this.masterGain();
 		const analyser = context.createAnalyser();
-		const bassAnalyser = context.createAnalyser();
 		const chain = (): Chain => {
 			const eq = new AudioWorkletNode(context, 'eq', { outputChannelCount: [2] });
 			const gain = context.createGain();
@@ -309,9 +298,8 @@ export class Player {
 		};
 		const chains: [Chain, Chain] = [chain(), chain()];
 		mix.connect(analyser);
-		mix.connect(bassAnalyser);
 		mix.connect(master).connect(context.destination);
-		return { context, input, chains, master, tap: new SpectrumTap(analyser), bassTap: new SpectrumTap(bassAnalyser) };
+		return { context, input, chains, master, tap: new SpectrumTap(analyser) };
 	}
 
 	private chainGain(eq: PlayingEq | null): number {
