@@ -17,6 +17,8 @@ export const ICONS = {
 	download: 'M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10',
 	upload: 'M8 13.5v-8M4.5 9 8 5.5 11.5 9M3 2.5h10',
 	copy: 'M5.5 5.5h7v8h-7zM3.5 10.5v-8h7',
+	/** An eye struck through, for hearing presets blind. */
+	blind: 'M2 8s2.3-4 6-4 6 4 6 4-2.3 4-6 4-6-4-6-4zM8 6.25a1.75 1.75 0 1 1 0 3.5 1.75 1.75 0 0 1 0-3.5zM2.5 13.5l11-11',
 	more: 'M3.5 8h.01M8 8h.01M12.5 8h.01',
 	grip: 'M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01',
 	compare: 'M1.5 14h13M2 10.5c2.5 0 3-6.5 5.5-6.5s2.5 7.5 5 7.5c1 0 1.5-1.5 2-2.5',

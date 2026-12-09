@@ -70,7 +70,7 @@
 	]);
 
 	function subtitle(preset: Preset): string {
-		if (preset.device === null) return 'For any headphone';
+		if (preset.device === null) return `For any ${words.product}`;
 		if (preset.origin === 'auto' && preset.recipe?.target) return `Auto EQ to ${preset.recipe.target}`;
 		return ORIGIN_WORDS[preset.origin];
 	}
@@ -99,9 +99,14 @@
 			/>
 		</Section>
 		<Section title="Presets" aside={editor.list.length > 0 ? String(editor.list.length) : undefined}>
-			{#snippet actions()}<Menu label="More for this preset" items={menuItems} />{/snippet}
+			{#snippet actions()}
+				<button class="bare-icon action" aria-label="New preset" title="New preset, flat, to EQ by hand or with Auto EQ" onclick={() => editor.create()}><Icon name="plus" size={15} /></button>
+				<button bind:this={importButton} class="bare-icon action" aria-label="Import a preset" title="Import a preset you already have, every filter pinned where it's set" onclick={() => importButton && onimport(importButton)}><Icon name="upload" size={15} /></button>
+				<button class="bare-icon action" aria-label="Blind compare" disabled={editor.list.length < 2} title={editor.list.length < 2 ? 'Blind compare needs two presets' : 'Blind compare: hear presets without knowing which is which, and rank them'} onclick={onblind}><Icon name="blind" size={15} /></button>
+				<Menu label="More for this preset" items={menuItems} />
+			{/snippet}
 			{#if editor.list.length === 0}
-				<p class="note">{editor.device ? 'Its first preset shows up here.' : 'Drag a filter on the graph, and your first preset shows up here. Pick a headphone to EQ it to a target.'}</p>
+				<p class="note">{editor.device ? 'Its first preset shows up here.' : `Drag a filter on the graph, and your first preset shows up here. ${words.pick} to EQ it to a target.`}</p>
 			{:else}
 				<ol class="presets">
 					<li>
@@ -155,11 +160,6 @@
 					{/each}
 				</ol>
 			{/if}
-			<div class="actions">
-				<button class="text-button" title="A flat preset to EQ by hand, or with Auto EQ" onclick={() => editor.create()}>New</button>
-				<button bind:this={importButton} class="text-button" title="Make a preset from one you already have, every filter pinned where it's set" onclick={() => importButton && onimport(importButton)}>Import</button>
-				<button class="text-button" disabled={editor.list.length < 2} title="Hear presets without knowing which is which, and rank them" onclick={onblind}>Blind compare</button>
-			</div>
 			<div class="level-matched">
 				<Switch checked={player.levelMatched} label="Level matched" onchange={(on) => player.setLevelMatched(on)}>
 					<span title="Turns each preset down by how much louder it makes things, so the louder one doesn't win by being louder">Level matched</span>
@@ -275,10 +275,10 @@
 		color: var(--text-quiet);
 		font-size: var(--size-caption);
 	}
-	.actions {
-		display: flex;
-		gap: var(--space-2);
-		margin-top: var(--space-4);
+	.action {
+		width: 26px;
+		height: 26px;
+		border-radius: var(--radius-control);
 	}
 	.export {
 		margin-top: var(--space-4);
