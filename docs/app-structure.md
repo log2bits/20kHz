@@ -54,7 +54,7 @@ Library is where you work with curves. EQ is where you work with presets. Nodes 
 
 ## The rail
 
-Four workspaces down the left edge.
+Five workspaces down the left edge.
 
 ```
 +------+
@@ -62,13 +62,14 @@ Four workspaces down the left edge.
 | Lib  |   Library: find and compare curves
 | EQ   |   EQ: presets, filters, Auto EQ, A/B
 | Mic  |   Measure: sweeps, test signals, RTA, sound level
+| Dig  |   Digitize: a screenshot of a graph into a curve
 | Node |   Nodes: the whole project, routing included
 |      |
 | sun  |   theme
 +------+
 ```
 
-There's no separate Routing screen. Routing is Nodes at the top level. The mode tabs (Headphones, In-ear, Raw, and later Speakers) sit at the top of the left column in Library, EQ and Measure.
+There's no separate Routing screen. Routing is Nodes at the top level. The mode tabs (Headphones, In-ear, Raw, and later Speakers) sit at the top of the left column in Library, EQ, Measure and Digitize.
 
 ## One node graph, with groups
 
@@ -195,6 +196,17 @@ For speakers in a room, with a mic. The left column has four sections, top to bo
 - **Live.** The RTA (Fast, Slow or a Steady running average, 1/3 to 1/48 octave) drawn on the graph, and a sound level meter with A, C or Z weighting and fast or slow speed. "Set it to read dB SPL" takes what another meter reads.
 
 The graph draws each measurement, its distortion as a dashed level under it, and the RTA. The table under it lists each one's time, level, distortion and how far it sat over the noise. "Average on show" power-averages the visible ones and hides them. "Add to library" puts a measurement with the other curves, to EQ toward a room target. Measurements aren't saved, like everything else.
+
+## The Digitize screen
+
+For a graph that's only a picture, like one in a review. Drop or paste a screenshot, and the left column goes through it in order:
+
+- **Picture.** The file, with Replace.
+- **Axes.** Two blue lines each way, dragged onto labeled grid lines, with what they are typed in. Frequency reads on a log scale.
+- **Line.** Clicking the line picks its color, and it traces itself: in each column of pixels, the run closest to that color, and its middle. Where a label of the same color sits in a column, the run nearest the line in the column before wins, and pieces under 4 columns wide are dropped. Tolerance loosens or tightens the color match. Draw and Erase fix parts by hand. Gaps show in yellow, and the note says where. Left alone, they're filled in straight.
+- **Result.** The name and how many points, and Add to library, which adds it as a raw curve so its DF is picked like any file's. It's read at 48 points an octave over the span it traced.
+
+The code is `web/src/lib/digitize` and `web/src/app/digitize`. Mockups are in `docs/mockups/digitizer`.
 
 ## The graph
 

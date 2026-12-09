@@ -3,7 +3,6 @@
 	// mids and treble sit against the preference bounds, and where it's from with the DF that
 	// comes off it. Download and remove show on the row under the pointer. Clicking a name opens
 	// its settings. Another mode's curves stay listed, faded, since they're still in the project.
-	import { MEASURED_BY_YOU } from '../../lib/measure/measurement';
 	import { deviceMode } from '../../lib/deviceMode.svelte';
 	import { percentileColor } from '../ui/percentileColor';
 	import Icon from '../ui/Icon.svelte';
@@ -68,7 +67,8 @@
 		if (item.kind === 'expression') return item.expression;
 		if (item.average) return item.average.products === null ? `Average of ${plural(item.average.measurements, 'measurement')}` : `Average of ${plural(item.average.products, 'product')}`;
 		const meta = (item.kind === 'curve' ? item.source : item.upper).curve.meta;
-		if (item.catalogId === null) return meta.measurer === MEASURED_BY_YOU ? meta.source : 'Your file';
+		// Curves made here, measured or traced, say where from. A file says nothing.
+		if (item.catalogId === null) return meta.source || 'Your file';
 		return meta.measurer || item.link?.label || meta.source || NO_VALUE;
 	}
 

@@ -8,6 +8,8 @@
 	import NodesWorkspace from './nodes/NodesWorkspace.svelte';
 	import MeasureWorkspace from './measure/MeasureWorkspace.svelte';
 	import { Measurer } from '../lib/measure/measurer.svelte';
+	import DigitizeWorkspace from './digitize/DigitizeWorkspace.svelte';
+	import { Digitizer } from '../lib/digitize/digitizer.svelte';
 	import { NodeView } from './nodes/nodeView.svelte';
 	import { Preview } from './library/preview.svelte';
 	import { builtinCompensations, builtinProfiles, loadCore } from '../lib/core';
@@ -47,6 +49,7 @@
 	const nodeView = new NodeView();
 	const player = new Player();
 	const measurer = new Measurer(() => player.pause());
+	const digitizer = new Digitizer();
 	const presets = new Presets();
 	const audioGraph = new AudioGraph();
 	const editor = new PresetEditor(presets, studio, setup, library);
@@ -175,6 +178,8 @@
 					<CurvesView {library} {sources} {preview} {player} {workspaces} compensations={setup.compensations} />
 				{:else if workspace === 'eq'}
 					<EqWorkspace {studio} {setup} {library} {sources} {workspaces} {player} {editor} {goals} bind:shown={eqShown} onopendb={() => (workspace = 'curves')} onblind={() => (blindComparing = true)} />
+				{:else if workspace === 'digitize'}
+					<DigitizeWorkspace {digitizer} {player} {sources} {workspaces} onadded={() => (workspace = 'curves')} />
 				{:else if workspace === 'measure'}
 					<MeasureWorkspace {measurer} {player} {sources} {workspaces} bind:smoothing={measureSmoothing} bind:showDistortion={measureDistortion} />
 				{:else}

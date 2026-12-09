@@ -15,8 +15,6 @@ export const DISTORTION_TO_HZ = 5000;
 const LEVEL_FROM_HZ = 500;
 const LEVEL_TO_HZ = 2000;
 const PERCENT = 100;
-/** Who measured a curve taken in the Measure tab, which tells it from a file in the library. */
-export const MEASURED_BY_YOU = 'You';
 
 export interface Measurement {
 	id: string;
@@ -122,7 +120,7 @@ export function asLoadedCurve(measurement: Measurement, micName: string): Loaded
 		curve: {
 			frequencies: kept.map(([frequency]) => frequency),
 			values: kept.map(([, db]) => db),
-			meta: { name: measurement.name, rig: 'other', domain: 'raw', kind: 'over_ear', channel: 'average', coupling: '', source: `Measured with ${micName}`, measurer: MEASURED_BY_YOU, date: measurement.takenAt.toISOString().slice(0, 10) },
+			meta: { name: measurement.name, rig: 'other', domain: 'raw', kind: 'over_ear', channel: 'average', coupling: '', source: `Measured with ${micName}`, measurer: 'You', date: measurement.takenAt.toISOString().slice(0, 10) },
 			history: [],
 		},
 		note: `Measured here with ${micName}`,

@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	export type Workspace = 'curves' | 'eq' | 'measure' | 'nodes';
+	export type Workspace = 'curves' | 'eq' | 'measure' | 'digitize' | 'nodes';
 </script>
 
 <script lang="ts">
@@ -13,6 +13,7 @@
 		{ value: 'curves', label: 'Library', icon: 'compare' },
 		{ value: 'eq', label: 'EQ', icon: 'sliders' },
 		{ value: 'measure', label: 'Measure', icon: 'microphone' },
+		{ value: 'digitize', label: 'Digitize', icon: 'trace' },
 		{ value: 'nodes', label: 'Nodes', icon: 'nodes' },
 	];
 

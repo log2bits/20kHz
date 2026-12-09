@@ -40,6 +40,7 @@ export const ICONS = {
 	monitor: 'M2 3h12v8H2zM6 14h4M8 11v3',
 	microphone: 'M6 2.5h4v6.5a2 2 0 0 1-4 0zM3.5 8a4.5 4.5 0 0 0 9 0M8 12.5V14',
 	wave: 'M1.5 8c1.5 0 1.5-4.5 3-4.5S6 12.5 8 12.5 9.5 3.5 11 3.5s1.5 4.5 3.5 4.5',
+	trace: 'M2.5 3.5h11v9h-11zM4.5 10c1.5 0 2-3.5 3.5-3.5S10 9 11.5 9',
 	selector: 'M5 6l3-3 3 3M5 10l3 3 3-3',
 } as const;
 
