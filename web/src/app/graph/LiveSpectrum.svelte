@@ -6,6 +6,7 @@
 	// only a little, so it moves with the beat but doesn't flicker. Its fill glows hotter the
 	// louder it gets: the accent color low down, turning toward the text color near the top.
 	import { glColor, resolvedColor } from '../../lib/canvasColor';
+	import { oklabMix, type Rgb } from '../../lib/oklab';
 	import { theme } from '../../lib/theme.svelte';
 	import type { ScaleLogarithmic } from 'd3-scale';
 
@@ -36,13 +37,17 @@
 	const KERNEL_SIGMAS = 3;
 	const LINE_WIDTH = 1;
 	/** The fill's heat by level: how far the accent turns toward the text color, and how opaque
-	 *  it is. Loud music peaks around -25 dBFS in a sixth of an octave, so that's near white. */
+	 *  it is. Music peaks around -30 dBFS in a sixth of an octave, so that's fully white. */
 	const HEAT_STOPS = [
-		{ dbfs: -15, hot: 0.9, opacity: 0.9 },
-		{ dbfs: -50, hot: 0, opacity: 0.55 },
-		{ dbfs: -85, hot: 0, opacity: 0.12 },
+		{ dbfs: TOP_DBFS, hot: 1, opacity: 0.95 },
+		{ dbfs: -30, hot: 1, opacity: 0.9 },
+		{ dbfs: -60, hot: 0, opacity: 0.6 },
+		{ dbfs: -90, hot: 0, opacity: 0.12 },
 		{ dbfs: TOP_DBFS - RANGE_DB, hot: 0, opacity: 0 },
 	];
+	/** The canvas blends gradient stops in sRGB, so the heat is mixed in OKLab at this many stops,
+	 *  close enough that the sRGB blend between them doesn't show. */
+	const HEAT_GRADIENT_STOPS = 48;
 	/** The line, this far from the accent toward the text color. */
 	const LINE_HOT = 0.85;
 	const CAPTION_LEFT = 44;
@@ -72,8 +77,8 @@
 		const style = getComputedStyle(canvas!);
 		const accent = glColor(resolvedColor('var(--accent)', style));
 		const text = glColor(resolvedColor('var(--text-main)', style));
-		const heat = HEAT_STOPS.map(({ dbfs, hot, opacity }) => ({ at: (TOP_DBFS - dbfs) / RANGE_DB, color: mixed(accent, text, hot, opacity) }));
-		const lineColor = mixed(accent, text, LINE_HOT, 1);
+		const heat = heatGradient(accent, text);
+		const lineColor = css(oklabMix(accent, text, LINE_HOT), 1);
 		const font = `${CAPTION_SIZE}px ${style.fontFamily}`;
 		let lastFrameAt = performance.now();
 		let frame = requestAnimationFrame(function draw(now) {
@@ -90,10 +95,24 @@
 		return () => cancelAnimationFrame(frame);
 	});
 
-	/** `from` turned `share` of the way to `to`, with its alpha set, from colors with channels 0 to 1. */
-	function mixed(from: [number, number, number], to: [number, number, number], share: number, opacity: number): string {
-		const [red, green, blue] = from.map((channel, index) => Math.round((channel + (to[index] - channel) * share) * 255));
+	function css(color: Rgb, opacity: number): string {
+		const [red, green, blue] = color.map((channel) => Math.round(channel * 255));
 		return `rgba(${red}, ${green}, ${blue}, ${opacity})`;
+	}
+
+	/** The fill's stops from the top of the area down, the heat stops' colors mixed in OKLab. */
+	function heatGradient(accent: Rgb, text: Rgb): { at: number; color: string }[] {
+		return Array.from({ length: HEAT_GRADIENT_STOPS }, (_, index) => {
+			const at = index / (HEAT_GRADIENT_STOPS - 1);
+			const dbfs = TOP_DBFS - at * RANGE_DB;
+			const below = HEAT_STOPS.findIndex((stop) => stop.dbfs < dbfs);
+			const upper = HEAT_STOPS[below === -1 ? HEAT_STOPS.length - 1 : Math.max(0, below - 1)];
+			const lower = below === -1 ? upper : HEAT_STOPS[below];
+			const toward = lower === upper ? 0 : (upper.dbfs - dbfs) / (upper.dbfs - lower.dbfs);
+			const hot = upper.hot + (lower.hot - upper.hot) * toward;
+			const opacity = upper.opacity + (lower.opacity - upper.opacity) * toward;
+			return { at, color: css(oklabMix(accent, text, hot), opacity) };
+		});
 	}
 
 	/** Moves each shown level toward its new one, keeping more of the last frame's the longer
