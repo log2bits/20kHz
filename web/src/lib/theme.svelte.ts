@@ -1,4 +1,4 @@
-// Dark (Catppuccin Mocha) or light (Catppuccin Latte). Dark is the default, and the choice is
+// Dark or light. Dark is the default, and the choice is
 // remembered in this browser. index.html applies it before the first paint.
 
 export type Theme = 'dark' | 'light';

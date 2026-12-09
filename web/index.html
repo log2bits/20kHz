@@ -3,7 +3,12 @@
 	<head>
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
-		<meta name="color-scheme" content="dark light" />
+		<meta name="color-scheme" content="dark" />
+		<!-- The theme's CSS comes with the script, so the page is painted its color before that loads. -->
+		<style>
+			html { background: #000; color-scheme: dark; }
+			html[data-theme='light'] { background: #fff; color-scheme: light; }
+		</style>
 		<script>
 			// Set the saved theme before the first paint, so light mode doesn't flash dark.
 			try {
