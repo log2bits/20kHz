@@ -13,6 +13,10 @@
 //! curves have no dates to split runs by, it needs stronger proof. Either the second check
 //! passes on enough shared products, or the held-out networks all but agree with its label.
 //!
+//! A run whose fit to other sites confirms its DF on enough shared products needs less from the
+//! guesser, 30% instead of 50%. Otherwise a rig the guesser knows from few sites, like the 5128
+//! for IEMs, loses its borderline runs and learns that rig worse each time.
+//!
 //! A run that fails either is left out of training but keeps its stated DF in the database,
 //! unless the same site has a run that passes and this one clearly looks like another DF,
 //! which is a rig change. Within a run that passes, a curve the held-out networks are all but
@@ -30,6 +34,10 @@ use crate::segments::{self, Member, Segment};
 
 /// A run's average held-out guess has to give its stated DF at least this.
 const MIN_RUN_AGREEMENT: f32 = 0.5;
+/// Or this, when the fit to other sites confirms its DF on enough shared products. That fit
+/// doesn't lean on the guesser, so it breaks the loop where a rig the guesser is still learning,
+/// like the 5128 for IEMs, loses its borderline runs and so learns it worse.
+const FIT_CONFIRMED_MIN_AGREEMENT: f32 = 0.3;
 /// What a run needs from the held-out guess, in place of the fit, when its site names one rig
 /// for every curve and they have no dates.
 const SITE_WIDE_MIN_AGREEMENT: f32 = 0.9;
@@ -90,9 +98,8 @@ pub fn check(
 			probabilities: stated_df[index].and(held_out.probabilities[index].as_deref()),
 		})
 		.collect();
-	let output_of = |df: u32, category: Category| {
-		held_out.outputs.iter().position(|output| *output == GuessOutput::Measurement { df, category })
-	};
+	let output_of =
+		|df: u32, category: Category| held_out.outputs.iter().position(|output| *output == GuessOutput::Measurement { df, category });
 	let references = references(measured, products, stated_df, df_curves);
 	let candidates = candidates(measured, stated_df);
 
@@ -105,11 +112,14 @@ pub fn check(
 			let looks_like = held_out.outputs[segments::likeliest(&segment.vote)];
 			let fit = fit(&segment, df, measured, &references, df_curves, &candidates[&segment.category]);
 			let must_fit = segment.span.is_none() && rig_named_site_wide[segment.site];
+			let fit_confirms =
+				matches!(&fit, Some(fit) if fit.shared_curves >= MIN_FIT_CURVES && fit.own_db - fit.best_db <= FIT_MARGIN_DB);
 			let fits = match &fit {
-				Some(fit) if fit.shared_curves >= MIN_FIT_CURVES => fit.own_db - fit.best_db <= FIT_MARGIN_DB,
+				Some(fit) if fit.shared_curves >= MIN_FIT_CURVES => fit_confirms,
 				_ => !must_fit || agreement >= SITE_WIDE_MIN_AGREEMENT,
 			};
-			let trusted = looks_like == held_out.outputs[own_output] && agreement >= MIN_RUN_AGREEMENT && fits;
+			let guesser_agrees = looks_like == held_out.outputs[own_output] && agreement >= MIN_RUN_AGREEMENT;
+			let trusted = fits && (guesser_agrees || (fit_confirms && agreement >= FIT_CONFIRMED_MIN_AGREEMENT));
 			Some(Check { segment, agreement, looks_like, fit, trusted })
 		})
 		.collect();
