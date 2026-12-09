@@ -3,10 +3,8 @@
 	// shape in the bottom part of the plot, so it stays clear of most filters. It shares the
 	// graph's frequencies, but its levels are on a scale of their own, since music swings far
 	// wider than the few dB a headphone's curve does. It has a point per device pixel, smoothed
-	// only a little, so it moves with the beat but doesn't flicker. Its fill glows hotter the
-	// louder it gets: the accent color low down, turning toward the text color near the top.
+	// only a little, so it moves with the beat but doesn't flicker.
 	import { glColor, resolvedColor } from '../../lib/canvasColor';
-	import { oklabMix, type Rgb } from '../../lib/oklab';
 	import { theme } from '../../lib/theme.svelte';
 	import type { ScaleLogarithmic } from 'd3-scale';
 
@@ -36,20 +34,7 @@
 	/** The smoothing kernel reaches this many standard deviations each way. */
 	const KERNEL_SIGMAS = 3;
 	const LINE_WIDTH = 1;
-	/** The fill's heat by level: how far the accent turns toward the text color, and how opaque
-	 *  it is. Music peaks around -30 dBFS in a sixth of an octave, so that's fully white. */
-	const HEAT_STOPS = [
-		{ dbfs: TOP_DBFS, hot: 1, opacity: 0.95 },
-		{ dbfs: -30, hot: 1, opacity: 0.9 },
-		{ dbfs: -60, hot: 0, opacity: 0.6 },
-		{ dbfs: -90, hot: 0, opacity: 0.12 },
-		{ dbfs: TOP_DBFS - RANGE_DB, hot: 0, opacity: 0 },
-	];
-	/** The canvas blends gradient stops in sRGB, so the heat is mixed in OKLab at this many stops,
-	 *  close enough that the sRGB blend between them doesn't show. */
-	const HEAT_GRADIENT_STOPS = 48;
-	/** The line, this far from the accent toward the text color. */
-	const LINE_HOT = 0.85;
+	const FILL_TOP_OPACITY = 0.6;
 	const CAPTION_LEFT = 44;
 	const CAPTION_ABOVE_BOTTOM = 26;
 	const CAPTION_OPACITY = 0.6;
@@ -75,10 +60,7 @@
 		const smoothed = new Float32Array(points.length);
 		const kernel = gaussian(SMOOTH_PIXELS * pixelRatio);
 		const style = getComputedStyle(canvas!);
-		const accent = glColor(resolvedColor('var(--accent)', style));
-		const text = glColor(resolvedColor('var(--text-main)', style));
-		const heat = heatGradient(accent, text);
-		const lineColor = css(oklabMix(accent, text, LINE_HOT), 1);
+		const color = resolvedColor('var(--accent)', style);
 		const font = `${CAPTION_SIZE}px ${style.fontFamily}`;
 		let lastFrameAt = performance.now();
 		let frame = requestAnimationFrame(function draw(now) {
@@ -88,31 +70,17 @@
 			context.clearRect(0, 0, width, height);
 			if (read(points, levels)) {
 				average(shown, levels, points, frameSeconds);
-				paint(context, smoothAcross(shown, kernel, smoothed), heat, lineColor, font);
+				paint(context, smoothAcross(shown, kernel, smoothed), color, font);
 			}
 			frame = requestAnimationFrame(draw);
 		});
 		return () => cancelAnimationFrame(frame);
 	});
 
-	function css(color: Rgb, opacity: number): string {
-		const [red, green, blue] = color.map((channel) => Math.round(channel * 255));
+	/** `color` with its alpha set, for a gradient's stops. */
+	function withOpacity(color: string, opacity: number): string {
+		const [red, green, blue] = glColor(color).map((channel) => Math.round(channel * 255));
 		return `rgba(${red}, ${green}, ${blue}, ${opacity})`;
-	}
-
-	/** The fill's stops from the top of the area down, the heat stops' colors mixed in OKLab. */
-	function heatGradient(accent: Rgb, text: Rgb): { at: number; color: string }[] {
-		return Array.from({ length: HEAT_GRADIENT_STOPS }, (_, index) => {
-			const at = index / (HEAT_GRADIENT_STOPS - 1);
-			const dbfs = TOP_DBFS - at * RANGE_DB;
-			const below = HEAT_STOPS.findIndex((stop) => stop.dbfs < dbfs);
-			const upper = HEAT_STOPS[below === -1 ? HEAT_STOPS.length - 1 : Math.max(0, below - 1)];
-			const lower = below === -1 ? upper : HEAT_STOPS[below];
-			const toward = lower === upper ? 0 : (upper.dbfs - dbfs) / (upper.dbfs - lower.dbfs);
-			const hot = upper.hot + (lower.hot - upper.hot) * toward;
-			const opacity = upper.opacity + (lower.opacity - upper.opacity) * toward;
-			return { at, color: css(oklabMix(accent, text, hot), opacity) };
-		});
 	}
 
 	/** Moves each shown level toward its new one, keeping more of the last frame's the longer
@@ -147,7 +115,7 @@
 		return out;
 	}
 
-	function paint(context: CanvasRenderingContext2D, levels: Float32Array, heat: { at: number; color: string }[], lineColor: string, font: string) {
+	function paint(context: CanvasRenderingContext2D, levels: Float32Array, color: string, font: string) {
 		const step = 1 / pixelRatio;
 		const areaTop = height * (1 - HEIGHT_SHARE);
 		const levelY = (level: number) => Math.min(height, Math.max(areaTop, areaTop + ((height - areaTop) * (TOP_DBFS - level)) / RANGE_DB));
@@ -160,15 +128,16 @@
 		shape.lineTo(0, height);
 		shape.closePath();
 		const fill = context.createLinearGradient(0, areaTop, 0, height);
-		for (const { at, color } of heat) fill.addColorStop(at, color);
+		fill.addColorStop(0, withOpacity(color, FILL_TOP_OPACITY));
+		fill.addColorStop(1, withOpacity(color, 0));
 		context.fillStyle = fill;
 		context.fill(shape);
-		context.strokeStyle = lineColor;
+		context.strokeStyle = color;
 		context.lineWidth = LINE_WIDTH;
 		context.lineJoin = 'round';
 		context.stroke(line);
 		context.font = font;
-		context.fillStyle = lineColor;
+		context.fillStyle = color;
 		context.globalAlpha = CAPTION_OPACITY;
 		context.fillText(`Spectrum, ${TOP_DBFS} to ${TOP_DBFS - RANGE_DB} dBFS`, CAPTION_LEFT, height - CAPTION_ABOVE_BOTTOM);
 		context.globalAlpha = 1;
