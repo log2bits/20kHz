@@ -71,7 +71,7 @@ export function paletteGroups(context: PaletteContext): PaletteGroup[] {
 			group: 'shape',
 			label: 'Shape',
 			entries: [
-				step('DF off', 'df', "Takes off the DF the guesser likes best for this curve. Change it in the node's settings.", curveCanDf),
+				step('DF off', 'df', "Takes off the DF the fingerprint likes best for this curve. Change it in the node's settings.", curveCanDf),
 				{
 					label: 'Read as 5128',
 					title: !item ? PICK_A_CURVE : canRead5128 ? 'Reads the curve as a B&K 5128 would, after its DF' : 'Needs a DF off step with a 5128 conversion',

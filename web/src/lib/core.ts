@@ -44,6 +44,8 @@ export type BuiltinDiffuseField = NamedCurve & {
 	iem_rigs: string[];
 	headphone_rigs: string[];
 	headphone_stand_ins: { rig: string; teaches_guesser: boolean }[];
+	/** The DF the fingerprint names for curves that take this one off, when the two look the same. */
+	guessed_as: string | null;
 };
 
 export function builtinDiffuseFields(): BuiltinDiffuseField[] {
@@ -54,6 +56,8 @@ export function builtinDiffuseFields(): BuiltinDiffuseField[] {
 export interface RigName {
 	id: string;
 	name: string;
+	/** The few words people use for it, like "IEC 711". */
+	short: string;
 	also_called: string[];
 }
 

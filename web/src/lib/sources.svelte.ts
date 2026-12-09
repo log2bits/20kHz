@@ -7,7 +7,9 @@ import { Averages, type AveragePreview } from './averages';
 import { Scores } from './scores.svelte';
 import { compensationEntries, databaseTargetEntries, type CatalogEntry } from './catalog';
 import { deviceMode } from './deviceMode.svelte';
-import { resample } from './curveMath';
+import { DISPLAY_GRID, resample } from './curveMath';
+import { fingerprintRows, type FingerprintRow } from './fingerprint';
+import { builtinDiffuseFields, rigNames, type BuiltinDiffuseField, type RigName } from './core';
 import {
 	dfStatus,
 	withDf,
@@ -28,15 +30,9 @@ import type { Setup } from './setup.svelte';
 import type { Curve, DeviceKind, NamedCurve, RigConversion } from './types';
 
 const PERCENT = 100;
-/** An upload whose kind of headphone is at least this likely to be another than the open
- *  workspace's gets a prompt to move it. Held out by site, products the guesser called 80 to
- *  90% in-ear were in-ears 96% of the time. */
-const KIND_PROMPT_SHARE = 0.8;
-/** A guess is never shown as 100% sure, since even its surest guesses miss sometimes. */
-const MAX_SHOWN_PERCENT = 99;
 
-/** An upload that looks like it's from another kind of headphone than the workspace it's in. */
-export type UploadKind = { itemId: string; source: LoadedCurve; looksLike: ProductCategory; sureness: number };
+/** The file just added, while its fingerprint is up to check. */
+export type Upload = { itemId: string; source: LoadedCurve };
 
 /** The search id of a database measurement, so the list knows it's on the graph. */
 export function databaseEntryId(measurement: number): string {
@@ -83,9 +79,11 @@ export class Sources {
 	}
 
 
-	/** The last upload, when its shape says it's from another kind of headphone than the open
-	 *  workspace's, and how sure that is in percent. */
-	uploadKind = $state<UploadKind | null>(null);
+	/** The last upload, until its fingerprint is checked. */
+	upload = $state<Upload | null>(null);
+
+	private diffuseFields: BuiltinDiffuseField[] | null = null;
+	private rigs: RigName[] | null = null;
 
 	/** The search id of the preference bounds the device mode put on the graph. */
 	private preferenceBoundsId: string | null = null;
@@ -99,12 +97,6 @@ export class Sources {
 	) {
 		this.averages = new Averages(this.database, library);
 		this.scores = new Scores(this.database, this.averages);
-	}
-
-	/** The likeliest DF for a curve item, from the shape of its raw curve. Null until the
-	 *  database loads, and in raw mode. */
-	guessDf(item: LibraryItem): DfGuess | null {
-		return this.dfGuesses(item)[0] ?? null;
 	}
 
 	/** Every guess for a curve item, as the device mode's kind of headphone, likeliest first.
@@ -125,26 +117,42 @@ export class Sources {
 		const what = guess.looks === 'target' || guess.looks === 'compensated_target' ? 'target' : 'measurement';
 		const text =
 			'id' in guess
-				? `Guessed DF, ${sureness}% sure. A file doesn't say its rig, so an analysis of its shape picked one, and says it's a ${what}. Check it in its settings.`
-				: `Guessed, ${sureness}% sure. An analysis of its shape says this file is a ${what} that's already compensated. Check it in its settings.`;
+				? `From its fingerprint. A file doesn't say its rig, so its shape picked one, and says it's a ${what}.`
+				: `From its fingerprint. Its shape says this file is a ${what} that's already compensated.`;
 		return { df, dfStatus: { kind: 'guessed', sureness, text, df } };
 	}
 
+	/** Every rig and kind a raw curve could come from, likeliest first, keeping to `category` when
+	 *  its kind is known. Empty until the database loads. */
+	fingerprint(frequencies: number[], values: number[], category: ProductCategory | null = null): FingerprintRow[] {
+		if (this.database.status !== 'ready') return [];
+		this.diffuseFields ??= builtinDiffuseFields();
+		this.rigs ??= rigNames();
+		const { guesses } = this.database.guessCurve(frequencies, values, category);
+		const dfNames = new Map(this.setup.compensations.map((compensation) => [compensation.id, compensation.name]));
+		return fingerprintRows(guesses, this.diffuseFields, dfNames, this.rigs);
+	}
+
+	/** A database measurement's fingerprint from its raw curve, as its product's kind, and the DF
+	 *  the database gives it. */
+	async measurementFingerprint(measurement: number, category: ProductCategory): Promise<{ rows: FingerprintRow[]; df: string | null }> {
+		const [curve] = await this.database.gridCurves([measurement]);
+		return curve ? { rows: this.fingerprint(DISPLAY_GRID, curve.values, category), df: curve.df } : { rows: [], df: null };
+	}
+
 	/** Adds a curve from the user's files to the workspace that's open, with its DF guessed as
-	 *  this workspace's kind of headphone. When it looks like another kind, `uploadKind` says so. */
-	addUpload(source: LoadedCurve): void {
+	 *  this workspace's kind of headphone, and puts up its fingerprint to check. `df` overrides
+	 *  the guess. */
+	addUpload(source: LoadedCurve, df?: string): void {
 		const kind = deviceMode.deviceKind;
 		if (kind) source.curve.meta.kind = kind;
 		const category = deviceMode.category;
 		const ready = this.database.status === 'ready';
-		const { guesses, kind: shares } = ready ? this.database.guessCurve(source.curve.frequencies, source.curve.values, category) : { guesses: [], kind: null };
-		const item = this.library.add({ kind: 'curve', name: source.curve.meta.name, source, ...(category ? this.dfFromGuess(guesses[0]) : null) });
+		const guesses = ready ? this.database.guessCurve(source.curve.frequencies, source.curve.values, category).guesses : [];
+		const guessed = category ? this.dfFromGuess(guesses[0]) : null;
+		const item = this.library.add({ kind: 'curve', name: source.curve.meta.name, source, ...(df === undefined ? guessed : { df }) });
 		this.library.openId = item.id;
-		this.uploadKind = null;
-		const likelier = shares && ((Object.keys(shares) as ProductCategory[]).find((each) => shares[each] >= KIND_PROMPT_SHARE) ?? null);
-		if (likelier && likelier !== category) {
-			this.uploadKind = { itemId: item.id, source, looksLike: likelier, sureness: Math.min(MAX_SHOWN_PERCENT, Math.round(shares![likelier] * PERCENT)) };
-		}
+		this.upload = ready && category ? { itemId: item.id, source } : null;
 	}
 
 	/** Puts the preference bounds for `category` on the graph, and takes off the ones an
@@ -227,7 +235,7 @@ export class Sources {
 	}
 
 	/** Pick one file, or two for left and right, which get averaged into one curve. A file
-	 *  doesn't say its rig, so the DF guesser picks one, and whether it's an IEM, from its shape. */
+	 *  doesn't say its rig, so its fingerprint picks one, and whether it's an IEM, from its shape. */
 	async addFiles(files: FileList | File[]): Promise<void> {
 		if (files.length === 0) return;
 		this.library.error = '';

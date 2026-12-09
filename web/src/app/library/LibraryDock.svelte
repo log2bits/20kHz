@@ -10,7 +10,7 @@
 	import AddFileButton from './AddFileButton.svelte';
 	import SearchField from './SearchField.svelte';
 	import SwitchPrompt from './SwitchPrompt.svelte';
-	import UploadKindPrompt from './UploadKindPrompt.svelte';
+	import UploadFingerprint from './UploadFingerprint.svelte';
 	import { allBrands, entriesForKind, entrySections, otherMatches, productGroups } from './results';
 	import { builtInSteps } from '../../lib/builtInSteps.svelte';
 	import { deviceMode } from '../../lib/deviceMode.svelte';
@@ -46,8 +46,8 @@
 	const builtGroups = builtInSteps(() => groups, BRAND_ROW_PX);
 </script>
 
-{#if sources.uploadKind}
-	<UploadKindPrompt upload={sources.uploadKind} onmove={(mode) => workspaces.moveUpload(mode)} onstay={() => (sources.uploadKind = null)} />
+{#if sources.upload}
+	<UploadFingerprint upload={sources.upload} {library} {sources} {workspaces} />
 {/if}
 
 <aside class="dock" aria-label="Library">

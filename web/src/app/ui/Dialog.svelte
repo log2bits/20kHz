@@ -3,9 +3,9 @@
 	// `oncancel`, the answer that leaves things as they are.
 	import type { Snippet } from 'svelte';
 	import Icon from './Icon.svelte';
-	import type { DeviceIconName } from './icons';
+	import type { IconName } from './icons';
 
-	let { icon, heading, oncancel, children, actions }: { icon: DeviceIconName; heading: string; oncancel: () => void; children: Snippet; actions: Snippet } = $props();
+	let { icon, heading, oncancel, children, actions }: { icon: IconName; heading: string; oncancel: () => void; children: Snippet; actions: Snippet } = $props();
 
 	function open(dialog: HTMLDialogElement) {
 		dialog.showModal();
@@ -18,8 +18,8 @@
 </script>
 
 <dialog use:open oncancel={cancel} aria-label={heading}>
-	<div class="heading"><Icon name={icon} device size={20} />{heading}</div>
-	<p>{@render children()}</p>
+	<div class="heading"><Icon name={icon} size={16} /><span class="title">{heading}</span></div>
+	<div class="body">{@render children()}</div>
 	<div class="actions">{@render actions()}</div>
 </dialog>
 
@@ -44,8 +44,14 @@
 		gap: 8px;
 		font-weight: 600;
 	}
-	p {
-		margin: 6px 0 0;
+	.title {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.body {
+		margin-top: 6px;
 		color: var(--text-quiet);
 	}
 	.actions {

@@ -8,6 +8,7 @@
 	import Swatch from '../ui/Swatch.svelte';
 	import DfMark from '../ui/DfMark.svelte';
 	import DfGuide from '../ui/DfGuide.svelte';
+	import FingerprintList from '../ui/FingerprintList.svelte';
 	import Icon from '../ui/Icon.svelte';
 	import Popover from '../ui/Popover.svelte';
 	import SimilarPopover from './SimilarPopover.svelte';
@@ -19,8 +20,8 @@
 	import { curveText } from '../../lib/curveExport';
 	import { saveText } from '../../lib/imageExport';
 	import { tagList } from '../../lib/expression';
+	import { rowInUse, type FingerprintRow } from '../../lib/fingerprint';
 
-	const PERCENT = 100;
 	const SHOW_CHOICES: { value: Display; label: string }[] = [
 		{ value: 'solid', label: 'Normal' },
 		{ value: 'faint', label: 'Faint' },
@@ -36,27 +37,20 @@
 		{ value: 'dashed', label: isBounds ? 'Hatched' : 'Dashed' },
 	]);
 
-	/** What the guesser makes of a curve with no DF: its top verdict, and the DF it likes best
-	 *  even when that isn't its top verdict, so there's always one to try. */
-	function guessOf(curve: CurveItem) {
-		if (curve.df !== NO_COMPENSATION || curve.average) return null;
-		const guesses = sources.dfGuesses(curve);
-		const top = guesses[0];
-		if (!top) return null;
-		const percent = (probability: number) => Math.round(probability * PERCENT);
-		const bestDf = guesses.flatMap((guess) => {
-			if (!('id' in guess)) return [];
-			const guessedId = guess.id;
-			const df = compensations.find((compensation) => compensation.id === guessedId);
-			return df ? [{ df, sureness: percent(guess.probability) }] : [];
-		})[0];
-		return { looks: top.looks, hasDf: 'id' in top, sureness: percent(top.probability), bestDf };
+	/** Every rig and kind the curve's shape could come from, for a curve whose rig no one states.
+	 *  A curve from the database is known to be the workspace's kind, and a file could be either. */
+	function fingerprintOf(curve: CurveItem): FingerprintRow[] {
+		const stated = curve.dfStatus?.kind === 'verified' || curve.dfStatus?.kind === 'stand_in';
+		if (curve.average || stated) return [];
+		return sources.fingerprint(curve.source.curve.frequencies, curve.source.curve.values, curve.catalogId ? deviceMode.category : null);
 	}
+	/** A row of another kind of headphone needs that workspace, and one with no DF has none to use. */
+	const pickable = (row: FingerprintRow) => (row.category ? row.category === deviceMode.category : row.looks !== 'unknown');
 	let similarButton = $state<HTMLButtonElement | null>(null);
 	let showSimilar = $state(false);
 	let guideButton = $state<HTMLButtonElement | null>(null);
 	let showGuide = $state(false);
-	const guess = $derived(item.kind === 'curve' ? guessOf(item) : null);
+	const fingerprint = $derived(item.kind === 'curve' ? fingerprintOf(item) : []);
 	const drawn = $derived(library.drawn.get(item.id));
 	const inputs = $derived(item.kind === 'expression' ? library.inputsOf(item) : []);
 
@@ -64,14 +58,6 @@
 	function download() {
 		if (drawn && !drawn.error) saveText(curveText(item.name, drawn), item.name);
 	}
-
-	const VERDICTS = {
-		measurement: 'a measurement',
-		target: 'a target',
-		compensated_measurement: 'a measurement that is already compensated',
-		compensated_target: 'a target that is already compensated',
-		unknown: "neither a measurement nor a target, like a speaker, so its shape doesn't match any DF well",
-	};
 </script>
 
 <div class="title">
@@ -126,19 +112,9 @@
 		{:else if item.dfStatus && item.dfStatus.df === item.df}
 			<p class="note"><DfMark status={item.dfStatus} /><span>{item.dfStatus.text}</span></p>
 		{/if}
-		{#if guess}
-			<div class="guess">
-				{#if guess.hasDf && guess.bestDf}
-					<p class="note">The guesser thinks it's {VERDICTS[guess.looks]} with the {guess.bestDf.df.name} DF, {guess.bestDf.sureness}% sure.</p>
-				{:else if !guess.hasDf}
-					<p class="note">
-						The guesser thinks it's {VERDICTS[guess.looks]}, {guess.sureness}% sure.{#if guess.bestDf}{' '}Its best DF pick is {guess.bestDf.df.name}, {guess.bestDf.sureness}% sure.{/if}
-					</p>
-				{/if}
-				{#if guess.bestDf}
-					<button class="text-button" onclick={() => library.chooseDf(item.id, guess.bestDf!.df.id)}>Use {guess.bestDf.df.name} anyway</button>
-				{/if}
-			</div>
+		{#if fingerprint.length}
+			<p class="fingerprint-heading"><Icon name="fingerprint" size={14} />Fingerprint, what its shape could be</p>
+			<FingerprintList rows={fingerprint} current={rowInUse(fingerprint, item.df === NO_COMPENSATION ? null : item.df, deviceMode.category)} canPick={pickable} onpick={(row) => library.chooseDf(item.id, row.df ?? NO_COMPENSATION)} />
 		{/if}
 	</div>
 {/if}
@@ -189,15 +165,13 @@
 		gap: 8px;
 		margin: 6px 0 0;
 	}
-	.guess {
+	.fingerprint-heading {
 		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: 2px;
-	}
-	.guess .text-button {
-		margin-left: -8px;
-		color: var(--accent);
+		align-items: center;
+		gap: 6px;
+		margin: 10px 0 0;
+		color: var(--text-quiet);
+		font-size: var(--size-small);
 	}
 	.actions {
 		display: flex;

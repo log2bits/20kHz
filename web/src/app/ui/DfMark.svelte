@@ -2,12 +2,12 @@
 	import type { DfStatus } from '../../lib/database.svelte';
 	import type { IconName } from './icons';
 
-	/** Two checks for a DF its rig settles, one for a guess or a stand-in, and a warning when
-	 *  there's no DF to trust. */
+	/** A check for a DF its rig settles, a quiet one for a stand-in, the fingerprint for a DF
+	 *  picked from the curve's shape, and a warning when there's no DF to trust. */
 	const MARKS: Record<DfStatus['kind'], { icon: IconName; tone: string; label: string }> = {
-		verified: { icon: 'checkTwice', tone: 'verified', label: 'Verified DF' },
+		verified: { icon: 'check', tone: 'verified', label: 'Verified DF' },
 		stand_in: { icon: 'check', tone: 'likely', label: 'Stand-in DF' },
-		guessed: { icon: 'check', tone: 'likely', label: 'Guessed DF' },
+		guessed: { icon: 'fingerprint', tone: 'likely', label: 'DF from its fingerprint' },
 		unknown: { icon: 'exclamation', tone: 'unsure', label: 'No DF' },
 	};
 </script>

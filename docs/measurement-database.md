@@ -68,6 +68,8 @@ An IEM goes past the pinna, so IEMs on any 711-type coupler take the eardrum DF 
 
 A product's shape is its measurements' average from 20 Hz to 10 kHz in 48 bins, minus its own mean. Similar products are the closest shapes by RMS dB in the same category (IEMs or headphones), leaving out the product's own variants. The HD 600's nearest are the HD 6XX, HD 650 and HD 580. Over 18,226 products it takes about 1 ms in wasm.
 
+In the app the guesser is called the rig fingerprint. Its calibrated chances show as they are, so 98% means right about 98 times in 100 on sites it never saw.
+
 ## Checking stated rigs
 
 The guesser has to work on graphs people upload, so it only learns from labels I'm confident in. A label is a stated rig: AutoEQ's rig for each curve, a squig.link site's rig description, RTINGS, or a site I looked up. peqDB never says, so it never teaches the guesser.

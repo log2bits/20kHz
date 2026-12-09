@@ -19,7 +19,7 @@ export class Workspaces {
 
 	switchTo(mode: DeviceMode): void {
 		if (mode === deviceMode.current) return;
-		this.sources.uploadKind = null;
+		this.sources.upload = null;
 		this.#eqByMode.set(deviceMode.current, { ...this.library.eq });
 		deviceMode.set(mode);
 		// This also syncs, which Raw needs since it hands the EQ its curves with no DF.
@@ -39,12 +39,12 @@ export class Workspaces {
 	}
 
 	/** Reads the last upload again as `mode`'s kind of headphone, and switches to that mode. */
-	moveUpload(mode: DeviceMode): void {
-		const upload = this.sources.uploadKind;
+	moveUpload(mode: DeviceMode, df?: string): void {
+		const upload = this.sources.upload;
 		if (!upload) return;
 		this.library.remove(upload.itemId);
 		this.switchTo(mode);
-		this.sources.addUpload(upload.source);
+		this.sources.addUpload(upload.source, df);
 	}
 
 	/** Gives the mode shown its preference bounds the first time, once the database is in. */

@@ -3,6 +3,7 @@
 	// its line out of the preview and shows the rest in a card beside it, clicking keeps it picked
 	// out, and + adds just this one.
 	import DfMark from '../ui/DfMark.svelte';
+	import FingerprintList from '../ui/FingerprintList.svelte';
 	import HoverCard from '../ui/HoverCard.svelte';
 	import Icon from '../ui/Icon.svelte';
 	import Swatch from '../ui/Swatch.svelte';
@@ -11,6 +12,7 @@
 	import type { Library } from '../../lib/library.svelte';
 	import { productKey, type Preview } from './preview.svelte';
 	import { StatsHover } from './statsHover.svelte';
+	import { chanceText, rowInUse, type FingerprintRow } from '../../lib/fingerprint';
 
 	let {
 		product,
@@ -21,7 +23,9 @@
 		variant = '',
 	}: { product: ProductDetail; info: MeasurementInfo; library: Library; sources: Sources; preview: Preview; variant?: string } = $props();
 
-	const CARD_WIDTH = 260;
+	const CARD_WIDTH = 280;
+	/** A card has room for the likeliest rows, with the rest a click away. */
+	const FINGERPRINT_ROWS_FIRST = 2;
 	let row = $state<HTMLDivElement | null>(null);
 	const details = new StatsHover();
 
@@ -37,6 +41,14 @@
 	const status = $derived(dfStatus(info));
 	const drawable = $derived(withDf([info]).length > 0);
 	const addLabel = $derived(`Add ${info.measurer}'s ${productName(product)}${drawable ? '' : ". It has no DF, so you'll pick one"}`);
+	// Worked out the first time the card opens, since it needs the measurement's curve.
+	let fingerprint = $state<{ rows: FingerprintRow[]; df: string | null } | null>(null);
+	$effect(() => {
+		if (!details.open || fingerprint) return;
+		sources.measurementFingerprint(info.measurement, product.category).then((found) => (fingerprint = found), () => {});
+	});
+	const stated = $derived(status.kind === 'verified' || status.kind === 'stand_in');
+	const inUse = $derived(fingerprint && rowInUse(fingerprint.rows, fingerprint.df, product.category));
 	const channels = $derived(info.average ? 'Left and right averaged by the source' : [info.left && 'left', info.right && 'right'].filter(Boolean).join(' and ') || 'Not given');
 </script>
 
@@ -85,6 +97,20 @@
 		<dt>Listed as</dt><dd>{info.label}</dd>
 	</dl>
 	<p class="df"><DfMark {status} /><span>{status.text}</span></p>
+	{#if fingerprint?.rows.length}
+		{@const top = fingerprint.rows[0]}
+		{@const statedChance = chanceText(fingerprint.rows.find((row) => row.key === inUse)?.probability ?? 0)}
+		{#if stated}
+			<p class="fingerprint" class:disagrees={top.key !== inUse}>
+				<Icon name="fingerprint" size={14} />
+				<span>
+					{#if top.key === inUse}The fingerprint agrees, {statedChance}.{:else}The fingerprint disagrees. Its top pick is {top.label}, {chanceText(top.probability)}, and the site's rig gets {statedChance}.{/if}
+				</span>
+			</p>
+		{:else}
+			<FingerprintList rows={fingerprint.rows} first={FINGERPRINT_ROWS_FIRST} current={inUse} />
+		{/if}
+	{/if}
 	{#if info.url}<a href={info.url} target="_blank" rel="noreferrer">Open on {info.site}</a>{/if}
 </HoverCard>
 
@@ -156,6 +182,16 @@
 	}
 	dd {
 		margin: 0;
+	}
+	.fingerprint {
+		display: flex;
+		gap: 8px;
+		margin: 0 0 8px;
+		color: var(--text-quiet);
+		line-height: 1.4;
+	}
+	.fingerprint.disagrees {
+		color: var(--warning-text);
 	}
 	.df {
 		display: flex;

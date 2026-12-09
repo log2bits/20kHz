@@ -7,7 +7,7 @@ import { NO_ADJUSTMENTS } from '../../lib/targetAdjust';
 import type { NamedCurve } from '../../lib/types';
 import type { StepKind } from './projectGraph';
 
-/** The DF the guesser likes best for a curve, or the first in the list if it has no idea. */
+/** The DF the fingerprint likes best for a curve, or the first in the list if it has no idea. */
 export function likeliestDf(item: LibraryItem, sources: Sources, compensations: NamedCurve[]): string | null {
 	const guessed = sources.dfGuesses(item).find((guess) => 'id' in guess && compensations.some((compensation) => compensation.id === guess.id));
 	if (guessed && 'id' in guessed) return guessed.id;

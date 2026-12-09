@@ -38,7 +38,7 @@ export const KIND_OF_CATEGORY: Record<ProductCategory, DeviceKind> = { headphone
 export const CATEGORY_OF_KIND: Record<DeviceKind, ProductCategory> = { over_ear: 'headphones', iem: 'iem' };
 /** How a site came by its DF. Target: it states its rig and publishes that rig's DF. Rig: it
  *  states its rig but not a DF for it, so it gets the DF other sites on that rig take off.
- *  Guessed: it doesn't state its rig, so the DF guesser picked one from its curves. None: raw. */
+ *  Guessed: it doesn't state its rig, so its fingerprint picked one from its curves. None: raw. */
 export type Compensation = 'rig' | 'stand_in' | 'guessed' | 'none';
 
 export interface ProductSummary {
@@ -65,7 +65,7 @@ export interface MeasurementInfo {
 	site: string;
 	site_url: string;
 	compensation: Compensation;
-	/** How sure the guesser was of a guessed DF, in percent. */
+	/** How sure the fingerprint was of its DF, in percent. */
 	guess_sureness: number;
 	measurer: string;
 	/** The rig's name, like "B&K 5128" or "Unknown". */
@@ -96,7 +96,7 @@ export interface DatabaseTarget {
 	rig_label?: string;
 	/** Its place in the hand-made order of well-known targets, lowest first. */
 	rank?: number;
-	/** How sure the guesser was of a guessed DF, in percent. */
+	/** How sure the fingerprint was of its DF, in percent. */
 	guess_sureness?: number;
 	/** How many sites publish it. */
 	sites?: number;
@@ -149,7 +149,7 @@ export function databaseDfId(df: DatabaseDf): string {
 	return df.builtin ?? `db-df-${df.index}`;
 }
 
-/** How far to trust a measurement's DF: the site states it, the guesser picked it, or no one knows. */
+/** How far to trust a measurement's DF: the site states it, its fingerprint picked it, or no one knows. */
 export interface DfStatus {
 	kind: 'verified' | 'stand_in' | 'guessed' | 'unknown';
 	/** For a guess, how sure it is, in percent. */
@@ -177,12 +177,12 @@ export function dfStatus(info: MeasurementInfo): DfStatus {
 			return {
 				kind: 'guessed',
 				sureness: info.guess_sureness,
-				text: `Guessed DF, ${info.guess_sureness}% sure. No DF is verified for this curve, so an analysis of its shape picked one. Check it in its settings.`,
+				text: `DF from its fingerprint, ${info.guess_sureness}% sure. No site states its rig, so its shape picked one.`,
 			};
 		case 'none':
 			return {
 				kind: 'unknown',
-				text: `No DF. None is verified for this curve and the analysis of its shape isn't sure enough to pick one. Without a DF it can't line up with other curves, so pick its rig's DF to put it on the graph.`,
+				text: `No DF. None is verified for this curve and its fingerprint isn't sure enough to pick one. Without a DF it can't line up with other curves, so pick its rig's DF to put it on the graph.`,
 			};
 	}
 }
@@ -198,14 +198,14 @@ export function targetDfStatus(target: DatabaseTarget): DfStatus {
 			return { kind: 'verified', text: `Verified DF. It's a well-known target drawn on the ${target.rig_label ?? 'rig its DF is for'}, from a hand-made list with a source for each rig.` };
 		case 'guessed':
 			return target.df === undefined
-				? { kind: 'guessed', sureness, text: `Guessed, ${sureness}% sure. An analysis of its shape says this target is already compensated. Check it in its settings.` }
-				: { kind: 'guessed', sureness, text: `Guessed DF, ${sureness}% sure. No DF is verified for this target, so an analysis of its shape picked one. Check it in its settings.` };
+				? { kind: 'guessed', sureness, text: `From its fingerprint, ${sureness}% sure. Its shape says this target is already compensated.` }
+				: { kind: 'guessed', sureness, text: `DF from its fingerprint, ${sureness}% sure. No one states this target's rig, so its shape picked one.` };
 		case 'compensated':
 			return { kind: 'verified', text: 'Already compensated, so it has no DF to take off.' };
 		case 'unknown':
 			return {
 				kind: 'unknown',
-				text: "No DF. It's drawn on some rig, but no one says which and the analysis of its shape isn't sure enough to pick one. Pick its rig's DF in its settings.",
+				text: "No DF. It's drawn on some rig, but no one says which and its fingerprint isn't sure enough to pick one. Pick its rig's DF in its settings.",
 			};
 	}
 }
@@ -246,7 +246,7 @@ export type KindShares = Record<ProductCategory, number>;
  *  kind is null when it's likelier a compensated curve or not a headphone at all. */
 export type CurveGuess = { guesses: DfGuess[]; kind: KindShares | null };
 
-/** One output of the database's guesser, as the wasm side writes it. */
+/** One output of the database's fingerprint model, as the wasm side writes it. */
 type WithDf = { df: number; category: ProductCategory };
 type GuessOutput = { measurement: WithDf } | { target: WithDf } | 'compensated_measurement' | 'compensated_target' | 'unknown';
 
@@ -382,7 +382,7 @@ export class MeasurementDb {
 	}
 
 	/** What a curve looks like, keeping only the DFs of `category` when there is one. The
-	 *  probabilities are calibrated on sites the guesser never saw. */
+	 *  probabilities are calibrated on sites the model never saw. */
 	guessCurve(frequencies: number[], values: number[], category: ProductCategory | null): CurveGuess {
 		const nothing: CurveGuess = { guesses: [], kind: null };
 		if (!this.database) return nothing;
