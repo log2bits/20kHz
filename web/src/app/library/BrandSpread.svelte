@@ -1,11 +1,10 @@
 <script lang="ts">
 	// How a brand's products spread over sound percentiles, worst at the left, as a smooth outline
 	// in the percentile colors over a fill that fades out toward the bottom, like the EQ filters'.
-	// A thin line marks `mark`, where the brand's average curve would rank among the products.
 	import { SPREAD_TOP_LEVEL } from '../../lib/brandPercentiles';
 	import { percentileColor } from '../ui/percentileColor';
 
-	let { spread, mark, width, height }: { spread: string; mark: number; width: number; height: number } = $props();
+	let { spread, width, height }: { spread: string; width: number; height: number } = $props();
 
 	const SPREAD_BASE = 36;
 	const TOP_PERCENTILE = 99;
@@ -37,7 +36,6 @@
 		});
 		return `M${points[0].map((value) => value.toFixed(1))} ${bends.join(' ')}`;
 	});
-	const markX = $derived((mark / TOP_PERCENTILE) * width);
 </script>
 
 <svg {width} {height} viewBox="0 0 {width} {height}" aria-hidden="true">
@@ -56,7 +54,6 @@
 		</mask>
 	</defs>
 	<path d="{outline} L{width},{height} L0,{height} Z" fill="url(#{id}-ramp)" mask="url(#{id}-mask)" />
-	<line class="mark" x1={markX} x2={markX} y1="0" y2={height} />
 	<path d={outline} fill="none" stroke="url(#{id}-ramp)" stroke-width={OUTLINE_WIDTH} stroke-linejoin="round" stroke-linecap="round" />
 </svg>
 
@@ -64,10 +61,5 @@
 	svg {
 		display: block;
 		overflow: visible;
-	}
-	.mark {
-		stroke: var(--text-quiet);
-		stroke-width: 1;
-		stroke-dasharray: 2 2;
 	}
 </style>

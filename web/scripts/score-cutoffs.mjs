@@ -1,7 +1,7 @@
 // Scores every product in the database against its kind's preference bounds, the way the app
 // does. Writes the distance at each percentile to src/lib/scoreCutoffs.ts, and each brand's
-// percentile among brands, from the average of its products' curves, where that average would
-// rank among products, and how its products spread, to src/lib/brandPercentiles.ts. Run it with
+// percentile among brands, from the average of its products' curves, and how its products
+// spread, to src/lib/brandPercentiles.ts. Run it with
 // the dev server up whenever the database changes:
 //   node scripts/score-cutoffs.mjs [http://127.0.0.1:5173]
 // It drives a headless Chromium through the module that BROWSER_TOOLS points at, which must
@@ -123,10 +123,6 @@ const brandCutoffsByKind = Object.fromEntries(Object.entries(scored).map(([kind,
 const brandLines = Object.entries(scored).map(
 	([kind, { brands }]) => `\t${kind}: ${JSON.stringify(Object.fromEntries(Object.entries(brands).map(([brand, distance]) => [brand, percentileAmong(distance, brandCutoffsByKind[kind])])))},`,
 );
-/** The brand's average curve, ranked among products, so it can be marked on their spread. */
-const averageRankLines = Object.entries(scored).map(
-	([kind, { brands }]) => `\t${kind}: ${JSON.stringify(Object.fromEntries(Object.entries(brands).map(([brand, distance]) => [brand, percentileAmong(distance, cutoffsByKind[kind])])))},`,
-);
 const spreadLines = Object.entries(byBrand).map(
 	([kind, brands]) => `\t${kind}: ${JSON.stringify(Object.fromEntries([...brands].filter(([, values]) => values.length >= MIN_SPREAD_PRODUCTS).map(([brand, values]) => [brand, spread(values)])))},`,
 );
@@ -141,11 +137,6 @@ import type { DeviceKind } from './types';
 /** Each brand's sound percentile among the other brands, each scored by the average of its products' curves. */
 export const BRAND_PERCENTILES: Record<DeviceKind, Readonly<Record<string, number>>> = {
 ${brandLines.join('\n')}
-};
-
-/** Where each brand's average curve would rank among products of its kind, as a sound percentile. */
-export const BRAND_AVERAGE_RANKS: Record<DeviceKind, Readonly<Record<string, number>>> = {
-${averageRankLines.join('\n')}
 };
 
 /** How many products sit near each of ${SPREAD_POINTS} evenly spaced percentiles from 0 to 99, as one

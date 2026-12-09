@@ -8,7 +8,7 @@
 	import { MODE_OF_KIND } from './results';
 	import { percentileColor } from '../ui/percentileColor';
 	import { plural } from '../../lib/numberText';
-	import { BRAND_AVERAGE_RANKS, BRAND_PERCENTILES, BRAND_SPREADS } from '../../lib/brandPercentiles';
+	import { BRAND_PERCENTILES, BRAND_SPREADS } from '../../lib/brandPercentiles';
 	import type { DeviceKind } from '../../lib/types';
 	import type { ToneCurve } from '../../lib/soundPercentile';
 	import type { StatsHover } from './statsHover.svelte';
@@ -30,7 +30,6 @@
 
 	const percentile = $derived(BRAND_PERCENTILES[kind][brand]);
 	const spread = $derived(BRAND_SPREADS[kind][brand]);
-	const averageRank = $derived(BRAND_AVERAGE_RANKS[kind][brand]);
 </script>
 
 <HoverCard {anchor} open={hover.open} width={CARD_WIDTH} label="{brand}'s stats" interactive onpointerenter={hover.enter} onpointerleave={hover.leave}>
@@ -45,9 +44,9 @@
 			Sounds better than <span style:color={percentileColor(percentile)}>{percentile}%</span> of {MODE_WORDS[MODE_OF_KIND[kind]].one} brands.
 		{/if}
 	</p>
-	{#if spread && averageRank !== undefined}
+	{#if spread}
 		<div class="spread">
-			<BrandSpread {spread} mark={averageRank} width={INNER_WIDTH} height={SPREAD_HEIGHT} />
+			<BrandSpread {spread} width={INNER_WIDTH} height={SPREAD_HEIGHT} />
 			<div class="ends"><span>Worse</span><span>Better</span></div>
 		</div>
 	{/if}
