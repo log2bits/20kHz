@@ -1,8 +1,6 @@
 <script lang="ts">
 	// A card of details beside the thing under the pointer or the keyboard focus, past the edge
-	// of the panel it's in. It shows after
-	// a moment, so sweeping down a list doesn't flash one card after another, and goes as soon as
-	// the pointer leaves. It lives at the end of the page, so no panel's overflow clips it.
+	// of the panel it's in. It lives at the end of the page, so no panel's overflow clips it.
 	import type { Snippet } from 'svelte';
 
 	const GAP_PX = 10;

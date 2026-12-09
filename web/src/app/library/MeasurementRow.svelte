@@ -1,15 +1,16 @@
 <script lang="ts">
-	// One measurement of a product: who measured it and how far to trust its DF. The rest is
-	// behind the (i). Hovering picks its line out of the preview, clicking keeps it picked out,
-	// and + adds just this one.
+	// One measurement of a product: who measured it and how far to trust its DF. Hovering picks
+	// its line out of the preview and shows the rest in a card beside it, clicking keeps it picked
+	// out, and + adds just this one.
 	import DfMark from '../ui/DfMark.svelte';
+	import HoverCard from '../ui/HoverCard.svelte';
 	import Icon from '../ui/Icon.svelte';
-	import Popover from '../ui/Popover.svelte';
 	import Swatch from '../ui/Swatch.svelte';
 	import { dfStatus, productName, withDf, type MeasurementInfo, type ProductDetail } from '../../lib/database.svelte';
 	import { databaseEntryId, type Sources } from '../../lib/sources.svelte';
 	import type { Library } from '../../lib/library.svelte';
 	import { productKey, type Preview } from './preview.svelte';
+	import { StatsHover } from './statsHover.svelte';
 
 	let {
 		product,
@@ -20,8 +21,9 @@
 		variant = '',
 	}: { product: ProductDetail; info: MeasurementInfo; library: Library; sources: Sources; preview: Preview; variant?: string } = $props();
 
-	let infoButton = $state<HTMLButtonElement | null>(null);
-	let showInfo = $state(false);
+	const CARD_WIDTH = 260;
+	let row = $state<HTMLDivElement | null>(null);
+	const details = new StatsHover();
 
 	const added = $derived(library.items.find((item) => item.catalogId === databaseEntryId(info.measurement)));
 	const loading = $derived(sources.loading.includes(databaseEntryId(info.measurement)));
@@ -38,7 +40,19 @@
 	const channels = $derived(info.average ? 'Left and right averaged by the source' : [info.left && 'left', info.right && 'right'].filter(Boolean).join(' and ') || 'Not given');
 </script>
 
-<div class="row" class:highlighted role="listitem" onpointerenter={() => preview.hoverProduct(product, info.measurement)}>
+<div
+	bind:this={row}
+	class="row"
+	class:highlighted
+	role="listitem"
+	onpointerenter={() => {
+		preview.hoverProduct(product, info.measurement);
+		details.enter();
+	}}
+	onpointerleave={details.leave}
+	onfocusin={details.enter}
+	onfocusout={details.leave}
+>
 	<span class="lead">
 		{#if added}<Swatch color={library.colorOf(added)} />{:else if highlighted}<Swatch color="var(--preview)" thick />{/if}
 	</span>
@@ -52,7 +66,6 @@
 		{info.measurer || info.site}{#if variant}<span class="variant">({variant})</span>{/if}
 	</button>
 	<DfMark {status} />
-	<button bind:this={infoButton} class="bare-icon" class:open={showInfo} aria-label="About this measurement" onclick={() => (showInfo = !showInfo)}><Icon name="info" size={15} /></button>
 	{#if added}
 		<span></span>
 	{:else}
@@ -62,7 +75,7 @@
 	{/if}
 </div>
 
-<Popover bind:open={showInfo} anchor={infoButton} label="About this measurement" width={300}>
+<HoverCard anchor={row} open={details.open} width={CARD_WIDTH} label="About this measurement" interactive onpointerenter={details.enter} onpointerleave={details.leave}>
 	<div class="title">{info.measurer || info.site}</div>
 	<dl>
 		<dt>Site</dt><dd>{info.site}</dd>
@@ -73,12 +86,12 @@
 	</dl>
 	<p class="df"><DfMark {status} /><span>{status.text}</span></p>
 	{#if info.url}<a href={info.url} target="_blank" rel="noreferrer">Open on {info.site}</a>{/if}
-</Popover>
+</HoverCard>
 
 <style>
 	.row {
 		display: grid;
-		grid-template-columns: 18px minmax(0, 1fr) 16px 16px 16px;
+		grid-template-columns: 18px minmax(0, 1fr) 16px 16px;
 		align-items: center;
 		column-gap: 10px;
 		height: var(--row-height);
@@ -127,8 +140,9 @@
 	.add:enabled:hover {
 		color: var(--accent);
 	}
-	.open {
-		color: var(--text-main);
+	.title {
+		margin-bottom: 8px;
+		font-weight: 600;
 	}
 	dl {
 		display: grid;

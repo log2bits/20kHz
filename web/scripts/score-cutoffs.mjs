@@ -1,7 +1,7 @@
 // Scores every product in the database against its kind's preference bounds, the way the app
 // does. Writes the distance at each percentile to src/lib/scoreCutoffs.ts, and each brand's
-// percentile among brands, from the average of its products' curves, with its best product, its
-// median product, the middle half of its products and their spread, to src/lib/brandPercentiles.ts. Run it with
+// percentile among brands, from the average of its products' curves, where that average would
+// rank among products, and how its products spread, to src/lib/brandPercentiles.ts. Run it with
 // the dev server up whenever the database changes:
 //   node scripts/score-cutoffs.mjs [http://127.0.0.1:5173]
 // It drives a headless Chromium through the module that BROWSER_TOOLS points at, which must
@@ -25,7 +25,7 @@ const SPREAD_BANDWIDTH = 6;
 /** Each point is one base 36 digit, so a spread is a short string. */
 const SPREAD_TOP_LEVEL = 35;
 const SPREAD_BASE = 36;
-/** With fewer products, a spread is just a bump or two and says nothing the median doesn't. */
+/** With fewer products, a spread is just a bump or two. */
 const MIN_SPREAD_PRODUCTS = 3;
 
 const { openPage } = await import(BROWSER_TOOLS);
@@ -38,7 +38,6 @@ const scored = await page.evaluate(async () => {
 	const { Setup, CUSTOM_PROFILE } = await import('/src/lib/setup.svelte.ts');
 	const { Library } = await import('/src/lib/library.svelte.ts');
 	const { Sources } = await import('/src/lib/sources.svelte.ts');
-	const { productName } = await import('/src/lib/database.svelte.ts');
 	await loadCore();
 	const studio = new Studio();
 	const setup = new Setup(studio);
@@ -59,9 +58,7 @@ const scored = await page.evaluate(async () => {
 				const average = product && (await sources.averages.compensatedAverage(product.measurement_list).catch(() => null));
 				const distance = average ? sources.scores.distanceOf(average, kind) : null;
 				if (distance === null) continue;
-				// The card already names the brand.
-				const name = productName(product);
-				products.push({ brand, name: name.startsWith(`${brand} `) ? name.slice(brand.length + 1) : name, distance });
+				products.push({ brand, distance });
 				averages.push(average);
 			}
 			// The brand's curve is its products' average, as adding the brand draws it.
@@ -86,19 +83,6 @@ function cutoffs(values) {
 	});
 }
 
-/** The middle half of a brand's products, from the one a quarter up to the one three quarters up. */
-function middleHalf(values) {
-	const sorted = [...values].sort((a, b) => a - b);
-	const at = (share) => sorted[Math.round(share * (sorted.length - 1))];
-	return [at(0.25), at(0.75)];
-}
-
-function median(values) {
-	const sorted = [...values].sort((a, b) => a - b);
-	const middle = (sorted.length - 1) / 2;
-	return Math.floor((sorted[Math.floor(middle)] + sorted[Math.ceil(middle)]) / 2);
-}
-
 /** Each brand's products' percentiles, by brand name. */
 function brandPercentiles(products, kindCutoffs) {
 	const percentiles = new Map();
@@ -107,15 +91,6 @@ function brandPercentiles(products, kindCutoffs) {
 		percentiles.get(brand).push(percentileAmong(distance, kindCutoffs));
 	}
 	return percentiles;
-}
-
-/** Each brand's best product and its percentile, by brand name. */
-function bestProducts(products, kindCutoffs) {
-	const best = new Map();
-	for (const { brand, name, distance } of products) {
-		if (!best.has(brand) || distance < best.get(brand).distance) best.set(brand, { name, distance });
-	}
-	return new Map([...best].map(([brand, { name, distance }]) => [brand, [name, percentileAmong(distance, kindCutoffs)]]));
 }
 
 function spread(values) {
@@ -148,16 +123,13 @@ const brandCutoffsByKind = Object.fromEntries(Object.entries(scored).map(([kind,
 const brandLines = Object.entries(scored).map(
 	([kind, { brands }]) => `\t${kind}: ${JSON.stringify(Object.fromEntries(Object.entries(brands).map(([brand, distance]) => [brand, percentileAmong(distance, brandCutoffsByKind[kind])])))},`,
 );
-const bestLines = Object.entries(scored).map(([kind, { products }]) => `\t${kind}: ${JSON.stringify(Object.fromEntries(bestProducts(products, cutoffsByKind[kind])))},`);
-/** Each kind's line of a per brand table, for brands with enough products to spread. */
-function spreadTable(describe) {
-	return Object.entries(byBrand).map(
-		([kind, brands]) => `\t${kind}: ${JSON.stringify(Object.fromEntries([...brands].filter(([, values]) => values.length >= MIN_SPREAD_PRODUCTS).map(([brand, values]) => [brand, describe(values)])))},`,
-	);
-}
-const spreadLines = spreadTable(spread);
-const medianLines = spreadTable(median);
-const middleLines = spreadTable(middleHalf);
+/** The brand's average curve, ranked among products, so it can be marked on their spread. */
+const averageRankLines = Object.entries(scored).map(
+	([kind, { brands }]) => `\t${kind}: ${JSON.stringify(Object.fromEntries(Object.entries(brands).map(([brand, distance]) => [brand, percentileAmong(distance, cutoffsByKind[kind])])))},`,
+);
+const spreadLines = Object.entries(byBrand).map(
+	([kind, brands]) => `\t${kind}: ${JSON.stringify(Object.fromEntries([...brands].filter(([, values]) => values.length >= MIN_SPREAD_PRODUCTS).map(([brand, values]) => [brand, spread(values)])))},`,
+);
 writeFileSync(
 	BRANDS_OUTPUT,
 	`// Made by scripts/score-cutoffs.mjs from the measurement database. Each brand's sound
@@ -171,14 +143,9 @@ export const BRAND_PERCENTILES: Record<DeviceKind, Readonly<Record<string, numbe
 ${brandLines.join('\n')}
 };
 
-/** Each brand's best product, with its sound percentile among products of its kind. */
-export const BRAND_BEST: Record<DeviceKind, Readonly<Record<string, readonly [string, number]>>> = {
-${bestLines.join('\n')}
-};
-
-/** Each brand's median product's sound percentile. Brands with fewer than ${MIN_SPREAD_PRODUCTS} products have none. */
-export const BRAND_MEDIANS: Record<DeviceKind, Readonly<Record<string, number>>> = {
-${medianLines.join('\n')}
+/** Where each brand's average curve would rank among products of its kind, as a sound percentile. */
+export const BRAND_AVERAGE_RANKS: Record<DeviceKind, Readonly<Record<string, number>>> = {
+${averageRankLines.join('\n')}
 };
 
 /** How many products sit near each of ${SPREAD_POINTS} evenly spaced percentiles from 0 to 99, as one
@@ -186,11 +153,6 @@ ${medianLines.join('\n')}
 export const SPREAD_TOP_LEVEL = ${SPREAD_TOP_LEVEL};
 export const BRAND_SPREADS: Record<DeviceKind, Readonly<Record<string, string>>> = {
 ${spreadLines.join('\n')}
-};
-
-/** The percentiles of the products a quarter and three quarters of the way up, for the same brands. */
-export const BRAND_MIDDLE_HALVES: Record<DeviceKind, Readonly<Record<string, readonly [number, number]>>> = {
-${middleLines.join('\n')}
 };
 `,
 );

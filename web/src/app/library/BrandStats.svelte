@@ -1,6 +1,6 @@
 <script lang="ts">
-	// A brand's card beside its row: its sound percentile among brands, how its average sounds,
-	// its best product, and a tiny spread of how its own products rank.
+	// A brand's card beside its row: its sound percentile among brands with how its own products
+	// spread, then how its average sounds.
 	import BrandSpread from './BrandSpread.svelte';
 	import HoverCard from '../ui/HoverCard.svelte';
 	import ToneSummary from './ToneSummary.svelte';
@@ -8,7 +8,7 @@
 	import { MODE_OF_KIND } from './results';
 	import { percentileColor } from '../ui/percentileColor';
 	import { plural } from '../../lib/numberText';
-	import { BRAND_BEST, BRAND_MEDIANS, BRAND_MIDDLE_HALVES, BRAND_PERCENTILES, BRAND_SPREADS } from '../../lib/brandPercentiles';
+	import { BRAND_AVERAGE_RANKS, BRAND_PERCENTILES, BRAND_SPREADS } from '../../lib/brandPercentiles';
 	import type { DeviceKind } from '../../lib/types';
 	import type { ToneCurve } from '../../lib/soundPercentile';
 	import type { StatsHover } from './statsHover.svelte';
@@ -30,60 +30,61 @@
 
 	const percentile = $derived(BRAND_PERCENTILES[kind][brand]);
 	const spread = $derived(BRAND_SPREADS[kind][brand]);
-	const median = $derived(BRAND_MEDIANS[kind][brand]);
-	const middleHalf = $derived(BRAND_MIDDLE_HALVES[kind][brand]);
-	const best = $derived(BRAND_BEST[kind][brand]);
-	const words = $derived(MODE_WORDS[MODE_OF_KIND[kind]]);
+	const averageRank = $derived(BRAND_AVERAGE_RANKS[kind][brand]);
 </script>
 
 <HoverCard {anchor} open={hover.open} width={CARD_WIDTH} label="{brand}'s stats" interactive onpointerenter={hover.enter} onpointerleave={hover.leave}>
-	<div class="title">{brand}</div>
+	<div class="heading">
+		<span class="title">{brand}</span>
+		<span class="count">{plural(total, 'product')}</span>
+	</div>
 	<p class="summary">
 		{#if percentile === undefined}
 			No sound percentile, since none of its products could be ranked.
 		{:else}
-			Sounds better than <span style:color={percentileColor(percentile)}>{percentile}%</span> of {words.one} brands.
+			Sounds better than <span style:color={percentileColor(percentile)}>{percentile}%</span> of {MODE_WORDS[MODE_OF_KIND[kind]].one} brands.
 		{/if}
 	</p>
-	{#if percentile !== undefined}<ToneSummary load={loadTone} width={INNER_WIDTH} />{/if}
-	{#if best && total > 1}
-		<p class="best">Best is the {best[0]}, better than <span style:color={percentileColor(best[1])}>{best[1]}%</span> of {words.products}.</p>
-	{/if}
-	{#if spread && median !== undefined && middleHalf}
+	{#if spread && averageRank !== undefined}
 		<div class="spread">
-			<BrandSpread {spread} {median} width={INNER_WIDTH} height={SPREAD_HEIGHT} />
-			<div class="caption">Half its {words.products} rank between {middleHalf[0]} and {middleHalf[1]}.</div>
+			<BrandSpread {spread} mark={averageRank} width={INNER_WIDTH} height={SPREAD_HEIGHT} />
+			<div class="ends"><span>Worse</span><span>Better</span></div>
 		</div>
 	{/if}
-	<p class="counts">{plural(total, 'product')}</p>
+	{#if percentile !== undefined}<div class="tone"><ToneSummary load={loadTone} width={INNER_WIDTH} /></div>{/if}
 </HoverCard>
 
 <style>
+	.heading {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: 8px;
+	}
 	.title {
 		font-weight: 600;
 	}
-	.summary {
-		margin: 2px 0 8px;
-		color: var(--text-quiet);
-	}
-	.best {
-		margin: 8px 0 0;
+	.count,
+	.ends {
 		color: var(--text-quiet);
 		font-size: var(--size-small);
-		line-height: 1.4;
+	}
+	.count {
+		white-space: nowrap;
+	}
+	.summary {
+		margin: 2px 0 0;
+		color: var(--text-quiet);
 	}
 	.spread {
-		margin-top: 10px;
+		margin-top: 8px;
 	}
-	.caption {
+	.ends {
+		display: flex;
+		justify-content: space-between;
 		margin-top: 2px;
-		color: var(--text-quiet);
-		font-size: var(--size-small);
-		line-height: 1.4;
 	}
-	.counts {
-		margin: 8px 0 0;
-		color: var(--text-quiet);
-		font-size: var(--size-small);
+	.tone {
+		margin-top: 12px;
 	}
 </style>
