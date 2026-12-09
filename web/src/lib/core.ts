@@ -18,11 +18,17 @@ import type {
 } from './types';
 
 let ready: Promise<unknown> | null = null;
+let memory: WebAssembly.Memory | null = null;
 
 /** Loads the wasm module once. Every other function here needs it done first. */
 export function loadCore(): Promise<unknown> {
-	ready ??= init();
+	ready ??= init().then((output) => (memory = output.memory));
 	return ready;
+}
+
+/** The bytes the core's memory holds on this thread. The solver's worker has its own copy. */
+export function coreMemoryBytes(): number | null {
+	return memory?.buffer.byteLength ?? null;
 }
 
 export function builtinProfiles(): DeviceProfile[] {

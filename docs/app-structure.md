@@ -25,6 +25,7 @@ Clean and easy for someone who has never used an EQ, the way Apple makes things.
 - A live spectrum (realtime FFT) of what's playing, drawn under the graph's lines.
 - Speakers mode with room targets (flat, tilted and warm).
 - Audio templates in Nodes, including the Media and Games setup. In the browser only the player's path makes sound.
+- A performance panel on Ctrl+Shift+D: frame times, long frames, memory, storage, network, audio latency, the last solve and the device. Chrome reports the most. It only measures while open.
 
 **Planned**
 - Speakers: importing calibrated mic measurements (REW and similar). Speakers mode today lists every curve, like Raw.

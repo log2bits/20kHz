@@ -22,6 +22,14 @@ export interface PlayingEq {
 	preamp: number;
 }
 
+export interface AudioStats {
+	state: AudioContextState;
+	sampleRate: number;
+	/** The context's own latency plus the output device's, where the browser reports it. */
+	latencySeconds: number;
+	filters: number;
+}
+
 export interface Output {
 	id: string;
 	label: string;
@@ -232,6 +240,18 @@ export class Player {
 	}
 
 	/** Changes what the EQ does. A new preset crossfades in, and the same one updates in place. */
+	/** The audio engine's numbers for the performance panel, or null before anything has played. */
+	get audioStats(): AudioStats | null {
+		if (!this.ready) return null;
+		const { context } = this.ready;
+		return {
+			state: context.state,
+			sampleRate: context.sampleRate,
+			latencySeconds: context.baseLatency + (context.outputLatency || 0),
+			filters: this.eq?.filters.length ?? 0,
+		};
+	}
+
 	setEq(eq: PlayingEq | null): void {
 		this.eq = eq;
 		this.applyEq(false);

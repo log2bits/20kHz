@@ -27,6 +27,7 @@
 	import { fly } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
 	import CursorTooltip from './ui/CursorTooltip.svelte';
+	import PerformancePanel from './shell/PerformancePanel.svelte';
 
 	/** A workspace fades in, rising this far, as it's switched to. */
 	const WORKSPACE_RISE_PX = 6;
@@ -46,6 +47,7 @@
 	const editor = new PresetEditor(presets, studio, setup, library);
 	const goals = new GoalChoices(library, sources);
 	let blindComparing = $state(false);
+	let showingPerformance = $state(false);
 	/** What blind compare plays, which takes over from the picked preset while it's open. */
 	let blindEq = $state.raw<PlayingEq | null>(null);
 
@@ -100,6 +102,12 @@
 				: null,
 		);
 	});
+
+	function toggleOnShortcut(event: KeyboardEvent) {
+		if (!(event.ctrlKey && event.shiftKey && event.code === 'KeyD')) return;
+		event.preventDefault();
+		showingPerformance = !showingPerformance;
+	}
 
 	const isSound = (file: File) => file.type.startsWith('audio/');
 
@@ -156,6 +164,11 @@
 </div>
 
 <CursorTooltip />
+<svelte:window onkeydown={toggleOnShortcut} />
+
+{#if showingPerformance}
+	<PerformancePanel {player} {studio} onclose={() => (showingPerformance = false)} />
+{/if}
 
 {#if blindComparing}
 	<BlindCompare
