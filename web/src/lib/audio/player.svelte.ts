@@ -51,8 +51,8 @@ interface Engine {
 	input: GainNode;
 	chains: [Chain, Chain];
 	master: GainNode;
-	/** What the live spectrum reads, after the EQ. */
-	tap: SpectrumTap;
+	/** What the live spectrum reads, after the EQ, a channel each. */
+	taps: { left: SpectrumTap; right: SpectrumTap };
 }
 
 export class Player {
@@ -71,7 +71,7 @@ export class Player {
 	/** Empty for the system's default output. */
 	outputId = $state('');
 	/** Reads the spectrum for a graph each frame, or null when there's nothing to draw. */
-	readonly liveSpectrum = $derived(this.spectrumShown && this.playing ? (frequencies: Float64Array, levels: Float32Array) => this.spectrum(frequencies, levels) : null);
+	readonly liveSpectrum = $derived(this.spectrumShown && this.playing ? (frequencies: Float64Array, left: Float32Array, right: Float32Array) => this.spectrum(frequencies, left, right) : null);
 	readonly canPickOutput = typeof AudioContext !== 'undefined' && 'setSinkId' in AudioContext.prototype;
 	error = $state('');
 
@@ -248,16 +248,18 @@ export class Player {
 		}
 	}
 
-	/** Writes the live spectrum at each of `frequencies` into `levels`, in dBFS per sixth of an
-	 *  octave. False when nothing plays. Runs every frame, so it allocates nothing once a graph's
-	 *  frequencies have a reader. */
-	spectrum(frequencies: Float64Array, levels: Float32Array): boolean {
+	/** Writes each channel's live spectrum at each of `frequencies` into `left` and `right`, in
+	 *  dBFS per sixth of an octave. False when nothing plays. Runs every frame, so it allocates
+	 *  nothing once a graph's frequencies have a reader. */
+	spectrum(frequencies: Float64Array, left: Float32Array, right: Float32Array): boolean {
 		if (!this.ready || !this.playing) return false;
 		if (this.silent()) {
-			levels.fill(-Infinity);
+			left.fill(-Infinity);
+			right.fill(-Infinity);
 			return true;
 		}
-		this.ready.tap.read(frequencies, levels);
+		this.ready.taps.left.read(frequencies, left);
+		this.ready.taps.right.read(frequencies, right);
 		return true;
 	}
 
@@ -288,10 +290,15 @@ export class Player {
 		const mix = context.createGain();
 		const master = context.createGain();
 		master.gain.value = this.masterGain();
-		const analyser = context.createAnalyser();
-		analyser.fftSize = SPECTRUM_FFT_SIZE;
-		// The drawing averages over time itself, by frequency.
-		analyser.smoothingTimeConstant = 0;
+		const channels = context.createChannelSplitter(2);
+		const [left, right] = [0, 1].map((channel) => {
+			const analyser = context.createAnalyser();
+			analyser.fftSize = SPECTRUM_FFT_SIZE;
+			// The drawing averages over time itself, by frequency.
+			analyser.smoothingTimeConstant = 0;
+			channels.connect(analyser, channel);
+			return new SpectrumTap(analyser);
+		});
 		const chain = (): Chain => {
 			const eq = new AudioWorkletNode(context, 'eq', { outputChannelCount: [2] });
 			const gain = context.createGain();
@@ -300,9 +307,9 @@ export class Player {
 			return { eq, gain };
 		};
 		const chains: [Chain, Chain] = [chain(), chain()];
-		mix.connect(analyser);
+		mix.connect(channels);
 		mix.connect(master).connect(context.destination);
-		return { context, input, chains, master, tap: new SpectrumTap(analyser) };
+		return { context, input, chains, master, taps: { left, right } };
 	}
 
 	private chainGain(eq: PlayingEq | null): number {
