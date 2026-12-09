@@ -6,7 +6,7 @@
 import type { Band, Handle, Series, ThinLine } from '../graph/Graph.svelte';
 import { DISPLAY_GRID, fillGaps, levelOf, resample, shift } from '../../lib/curveMath';
 import type { Library } from '../../lib/library.svelte';
-import type { Hearing } from '../graph/scene';
+import { opacityOf, type Hearing } from '../graph/scene';
 import { COLORS } from '../../lib/plot';
 import { isIdle, type Studio } from '../../lib/studio.svelte';
 
@@ -90,15 +90,15 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines, hea
 		series.push({ id: eqSeriesId(row.key), label: `${row.name}, ${row.note}`, color: row.color, values, width, dash: row.dashed ? 1 : 0 });
 	};
 
-	// The preference bounds the Library shows in this mode, as it draws them, which is the
-	// frame every line here is placed in.
+	// The preference bounds the Library shows in this mode, as it draws them, shade and level
+	// alike. Its levels are the frame every line here is placed in.
 	const bands: Band[] = [];
 	const bounds = library.items.find((item) => item.kind === 'bounds' && library.shownAs(item) !== 'hidden');
 	const drawnBounds = bounds && library.drawn.get(bounds.id);
 	if (bounds && drawnBounds?.upper && drawnBounds.lower) {
 		const color = library.colorOf(bounds);
 		rows.push({ key: 'bounds', name: bounds.name, note: '', title: 'The range most listeners prefer', color, dashed: false, thick: false, band: true });
-		if (shown.lines.bounds) bands.push({ id: eqSeriesId('bounds'), label: bounds.name, upper: hear(fillGaps(drawnBounds.upper)), lower: hear(fillGaps(drawnBounds.lower)), color, hatch: bounds.dashed ? 1 : 0 });
+		if (shown.lines.bounds) bands.push({ id: eqSeriesId('bounds'), label: bounds.name, upper: hear(fillGaps(drawnBounds.upper)), lower: hear(fillGaps(drawnBounds.lower)), color, opacity: opacityOf(library.shownAs(bounds)), hatch: bounds.dashed ? 1 : 0 });
 	}
 
 	if (target && drawnTarget) {

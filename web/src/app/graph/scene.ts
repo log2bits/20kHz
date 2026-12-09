@@ -60,7 +60,7 @@ export interface Scene {
 	bands: Band[];
 }
 
-const opacityOf = (display: Display) => (display === 'faint' ? FAINT_OPACITY : 1);
+export const opacityOf = (display: Display) => (display === 'faint' ? FAINT_OPACITY : 1);
 
 /** How a curve is drawn, as numbers that can ease from one setting to the next: its opacity,
  *  how dashed its line is and how hatched its fill is, each from 0 to 1. */
