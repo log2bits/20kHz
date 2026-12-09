@@ -1,7 +1,7 @@
 // Checks the sound percentile against Harman's listener-tested model. Scores every product three
 // ways: ours (what the app uses), ours as a plain RMS of the misses with a least squares volume,
-// and Olive, Welti and McMullin's 2013 headphone model, 114.49 - 12.62 x SD - 15.52 x slope, with
-// the middle of the preference bounds as its target. Then prints how well the rankings agree and
+// and Harman's predicted preference for that kind, with the middle of the preference bounds as
+// its target. Then prints how well the rankings agree and
 // the products where ours and Harman's disagree most. Run it with the dev server up:
 //   node scripts/compare-scores.mjs [http://127.0.0.1:5173]
 // Like score-cutoffs.mjs, it drives a headless Chromium through BROWSER_TOOLS.
@@ -64,14 +64,26 @@ const scored = await page.evaluate(async () => {
 		return Math.sqrt(squares / weightSum);
 	}
 
-	/** Olive, Welti and McMullin (2013), as AutoEQ implements it: over 50 Hz to 10 kHz, the
-	 *  deviation's population SD and its absolute slope in dB per octave. Higher is better. */
-	const HARMAN_LOWEST_HZ = 50;
-	const HARMAN_HIGHEST_HZ = 10000;
-	function harmanPreference(values, upper, lower) {
+	/** Harman's predicted preference, with the middle of the bounds as its target. Higher is
+	 *  better. Headphones use Olive, Welti and McMullin (2013): over 50 Hz to 10 kHz, 114.49 minus
+	 *  12.62 x the error's SD minus 15.52 x its absolute slope per octave. In-ears use Olive,
+	 *  Welti and Khonsaripour (2017), as Harman's patent US 11,197,095 gives it: SD and slope over
+	 *  20 Hz to 10 kHz, and the mean absolute error over 40 Hz to 10 kHz with both curves level at
+	 *  500 Hz, so 68.685 - 3.238 x SD - 4.473 x slope - 2.658 x mean error. */
+	const MODELS = {
+		over_ear: { from: 50, meanFrom: null, base: 114.49, sd: 12.62, slope: 15.52, mean: 0 },
+		iem: { from: 20, meanFrom: 40, base: 68.685, sd: 3.238, slope: 4.473, mean: 2.658 },
+	};
+	const MODEL_HIGHEST_HZ = 10000;
+	const LEVEL_AT_HZ = 500;
+	function harmanPreference(values, upper, lower, kind) {
+		const model = MODELS[kind];
+		const levelIndex = DISPLAY_GRID.findIndex((frequency) => frequency >= LEVEL_AT_HZ);
+		const errorAt = (index) => values[index] - (upper[index] + lower[index]) / 2;
+		const levelError = errorAt(levelIndex);
 		const points = DISPLAY_GRID.flatMap((frequency, index) => {
-			if (frequency < HARMAN_LOWEST_HZ || frequency > HARMAN_HIGHEST_HZ || !Number.isFinite(values[index])) return [];
-			return [{ octave: Math.log2(frequency), error: values[index] - (upper[index] + lower[index]) / 2 }];
+			if (frequency < model.from || frequency > MODEL_HIGHEST_HZ || !Number.isFinite(values[index])) return [];
+			return [{ frequency, octave: Math.log2(frequency), error: errorAt(index) - levelError }];
 		});
 		const count = points.length;
 		const meanError = points.reduce((sum, { error }) => sum + error, 0) / count;
@@ -83,9 +95,10 @@ const scored = await page.evaluate(async () => {
 			covariance += (octave - meanOctave) * (error - meanError);
 			variance += (octave - meanOctave) ** 2;
 		}
-		return 114.49 - 12.62 * sd - 15.52 * Math.abs(covariance / variance);
+		const meanPoints = model.meanFrom === null ? [] : points.filter(({ frequency }) => frequency >= model.meanFrom);
+		const meanAbsolute = meanPoints.length ? meanPoints.reduce((sum, { error }) => sum + Math.abs(error), 0) / meanPoints.length : 0;
+		return model.base - model.sd * sd - model.slope * Math.abs(covariance / variance) - model.mean * meanAbsolute;
 	}
-
 	/** The share of our score's squared misses that fall outside Harman's 50 Hz to 10 kHz. */
 	function shareOutsideHarman(values, upper, lower) {
 		const { levels, halfWidths, frequencies } = toneAgainstMiddle(values, upper, lower, DISPLAY_GRID);
@@ -96,7 +109,7 @@ const scored = await page.evaluate(async () => {
 			const weight = (octaves[Math.min(octaves.length - 1, index + 1)] - octaves[Math.max(0, index - 1)]) / 2;
 			const miss = weight * (levels[index] / halfWidths[index]) ** 2;
 			total += miss;
-			if (frequencies[index] < HARMAN_LOWEST_HZ || frequencies[index] > HARMAN_HIGHEST_HZ) outside += miss;
+			if (frequencies[index] < MODELS.over_ear.from || frequencies[index] > MODEL_HIGHEST_HZ) outside += miss;
 		}
 		return outside / total;
 	}
@@ -113,7 +126,7 @@ const scored = await page.evaluate(async () => {
 				const heard = averagedOverShifts(average, EAR_SHIFT_SD_STEPS[kind], EDGE_FIT_STEPS);
 				const ours = distanceFromMiddle(heard, upper, lower, DISPLAY_GRID);
 				if (ours === null) continue;
-				rows.push({ name: productName(product), ours, rms: rmsDistance(heard, upper, lower), harman: harmanPreference(average, upper, lower), outside: shareOutsideHarman(heard, upper, lower) });
+				rows.push({ name: productName(product), ours, rms: rmsDistance(heard, upper, lower), harman: harmanPreference(average, upper, lower, kind), outside: shareOutsideHarman(heard, upper, lower) });
 			}
 		}
 		byKind[kind] = rows;

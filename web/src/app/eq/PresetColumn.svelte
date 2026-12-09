@@ -18,6 +18,7 @@
 	import { deviceMode } from '../../lib/deviceMode.svelte';
 	import { MODE_WORDS } from '../library/modeWords';
 	import type { Library } from '../../lib/library.svelte';
+	import type { Sources } from '../../lib/sources.svelte';
 	import type { PresetEditor } from '../../lib/presetEditor.svelte';
 	import type { Preset } from '../../lib/presets.svelte';
 	import type { Workspaces } from '../../lib/workspaces.svelte';
@@ -27,6 +28,7 @@
 
 	let {
 		library,
+		sources,
 		goals,
 		editor,
 		studio,
@@ -39,6 +41,7 @@
 		onblind,
 	}: {
 		library: Library;
+		sources: Sources;
 		goals: GoalChoices;
 		editor: PresetEditor;
 		studio: Studio;
@@ -176,7 +179,7 @@
 				</Switch>
 			</div>
 		</Section>
-		<AutoEqSection {studio} {library} hasMeasurement={library.measurement !== undefined} hasTarget={library.target !== undefined} />
+		<AutoEqSection {studio} {library} scores={sources.scores} hasMeasurement={library.measurement !== undefined} hasTarget={library.target !== undefined} />
 		<SoftwareSection {studio} {setup}>
 			<div class="export">
 				{#if studio.inputs.profile?.preamp && studio.heard}

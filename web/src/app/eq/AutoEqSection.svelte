@@ -7,13 +7,18 @@
 	import ApproximateSwitch from './ApproximateSwitch.svelte';
 	import { STAGE_LABELS, type Studio } from '../../lib/studio.svelte';
 	import type { Library } from '../../lib/library.svelte';
+	import type { Scores } from '../../lib/scores.svelte';
+	import { eqPercentiles } from './eqPercentiles';
+	import { percentileColor } from '../ui/percentileColor';
 
-	let { studio, library, hasMeasurement, hasTarget }: { studio: Studio; library: Library; hasMeasurement: boolean; hasTarget: boolean } = $props();
+	let { studio, library, scores, hasMeasurement, hasTarget }: { studio: Studio; library: Library; scores: Scores; hasMeasurement: boolean; hasTarget: boolean } = $props();
 
 	const solving = $derived(studio.status === 'solving');
 	const stage = $derived(solving && studio.shown ? STAGE_LABELS[studio.shown.stage] : null);
 	const fit = $derived(studio.report ? `${studio.report.before_stats.error_sd_db.toFixed(1)} to ${studio.report.after_stats.error_sd_db.toFixed(1)} dB` : null);
 	const pins = $derived(studio.locks.length);
+	const percentiles = $derived(eqPercentiles(library, studio, scores));
+	const PERCENTILE_TITLE = 'Its sound percentile before the EQ and with it: how many products of its kind it sounds better than, as the library ranks them';
 </script>
 
 <Section label="Auto EQ">
@@ -36,6 +41,12 @@
 			<span class="numbers">{stage ?? fit ?? ''}</span>
 			<button class="text-button" disabled={!studio.request || solving} title="Search again from scratch with a new seed, with pins held. Each press can give a different EQ." onclick={() => studio.solveFromScratch()}>Re-solve</button>
 			<button class="text-button" disabled={pins === 0} title="Let Auto EQ move every filter again" onclick={() => studio.unlockAll()}>Unpin {pins === 0 ? 'all' : pins}</button>
+		</div>
+	{/if}
+	{#if percentiles}
+		<div class="fit">
+			<span class="label" title={PERCENTILE_TITLE}>Percentile</span>
+			<span class="numbers"><span style:color={percentileColor(percentiles.before)}>{percentiles.before}</span> to <span style:color={percentileColor(percentiles.after)}>{percentiles.after}</span></span>
 		</div>
 	{/if}
 	{#if studio.autoEq}
