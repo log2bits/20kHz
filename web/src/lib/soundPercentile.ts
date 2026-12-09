@@ -1,18 +1,21 @@
 // How well a curve fits preference bounds, as a percentile among every product of its kind in
 // the database. At each frequency, how far the curve sits from the middle of the bounds is
 // counted in half-widths of the bounds there: 0 on the middle, 1 on an edge. So the narrow parts,
-// where listeners agree most, count for more. The curve is shifted to the volume that fits best,
+// where listeners agree most, count for more. Frequencies are weighted by ERB, the width of the
+// ear's own filters, so each filter counts once and the bass doesn't outweigh the mids. The curve is shifted to the volume that fits best,
 // since anyone can turn it up or down. A percentile of 90 means it sits closer to the middle than
 // 90% of its kind.
 
+import { erbNumber } from './erbSmoothing.ts';
 import { SCORE_CUTOFFS } from './scoreCutoffs.ts';
 import type { DeviceKind } from './types';
 
 /** Past these, measurements are too unreliable to judge by. */
 const LOWEST_HZ = 20;
 const HIGHEST_HZ = 16000;
-/** Where the bounds pinch tighter than this, a stray tenth of a dB would swamp the score. */
-const MIN_HALF_WIDTH_DB = 1;
+/** About the smallest level change a listener can hear over a broad band. Where the bounds pinch
+ *  tighter than this, a miss smaller than anyone could hear would swamp the score. */
+const JUST_NOTICEABLE_DB = 1;
 /** Closer than every product still only beats all the others, so it tops out here. */
 const TOP_PERCENTILE = 99;
 
@@ -41,21 +44,22 @@ interface FitPoint {
 	/** The middle of the bounds minus the curve, in dB. */
 	gap: number;
 	halfWidth: number;
-	/** The share of octaves the point covers. */
+	/** How many ERBs the point covers. */
 	weight: number;
 }
 
 /** The curve against the middle of the bounds at each usable frequency, and the volume shift
- *  that brings it closest, by least squares weighted by octaves and the bounds' width. */
+ *  that brings it closest, by least squares weighted by ERBs and the bounds' width. */
 function fitToMiddle(values: readonly number[], upper: readonly number[], lower: readonly number[], frequencies: readonly number[]): { points: FitPoint[]; shift: number } | null {
 	const usable = frequencies.flatMap((frequency, index) => {
 		const inRange = frequency >= LOWEST_HZ && frequency <= HIGHEST_HZ && [values[index], upper[index], lower[index]].every(Number.isFinite);
 		if (!inRange) return [];
-		const halfWidth = Math.max(MIN_HALF_WIDTH_DB, Math.abs(upper[index] - lower[index]) / 2);
+		const halfWidth = Math.max(JUST_NOTICEABLE_DB, Math.abs(upper[index] - lower[index]) / 2);
 		return [{ octave: Math.log2(frequency), gap: (upper[index] + lower[index]) / 2 - values[index], halfWidth }];
 	});
 	if (usable.length < 2) return null;
-	const points = usable.map((point, index) => ({ ...point, weight: (usable[Math.min(usable.length - 1, index + 1)].octave - usable[Math.max(0, index - 1)].octave) / 2 }));
+	const erbs = usable.map(({ octave }) => erbNumber(2 ** octave));
+	const points = usable.map((point, index) => ({ ...point, weight: (erbs[Math.min(usable.length - 1, index + 1)] - erbs[Math.max(0, index - 1)]) / 2 }));
 	let gapSum = 0;
 	let precisionSum = 0;
 	for (const { gap, halfWidth, weight } of points) {
@@ -65,7 +69,7 @@ function fitToMiddle(values: readonly number[], upper: readonly number[], lower:
 	return { points, shift: gapSum / precisionSum };
 }
 
-/** How far `values` sits from the middle of the bounds, as an RMS over octaves in half-widths of
+/** How far `values` sits from the middle of the bounds, as an RMS over ERBs in half-widths of
  *  the bounds, at the volume that brings it closest. Null with nothing to judge. */
 export function distanceFromMiddle(values: readonly number[], upper: readonly number[], lower: readonly number[], frequencies: readonly number[]): number | null {
 	const fit = fitToMiddle(values, upper, lower, frequencies);
