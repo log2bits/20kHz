@@ -1,0 +1,12 @@
+{
+	"about": "Rigs looked up for sites that don't state one. Each rule matches a source and a folder prefix, and only fills in curves whose rig the scrape left unknown.",
+	"sites": [
+		{
+			"source": "autoeq",
+			"folder": "/Innerfidelity/",
+			"rig": "hms-ii3",
+			"rig_label": "HEAD acoustics HMS II.3",
+			"evidence": "https://www.stereophile.com/content/innerfidelity-headphone-measurement-procedures says InnerFidelity measured on a Head Acoustics HMS II.3"
+		}
+	]
+}

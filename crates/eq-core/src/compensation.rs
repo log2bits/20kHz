@@ -82,7 +82,8 @@ pub const BUILTIN_COMPENSATIONS: &[BuiltinCompensation] = &[
 		kind: DeviceKind::OverEar,
 		note: "KEMAR with KB5000 pinnae, as on the GRAS 43AG. Calculated by Headphones.com from oratory1990's free-field measurements.",
 		iem_rigs: &[],
-		headphone_rigs: &["kemar-kb501x", "gras-43ag"],
+		// oratory1990 measures headphones on a GRAS 45BC KEMAR, which ships with KB5000 pinnae.
+		headphone_rigs: &["kemar-kb501x", "gras-43ag", "gras-45bc"],
 		headphone_stand_ins: &[],
 		text: include_str!("../assets/compensation/kemar_kb50xx.csv"),
 	},
