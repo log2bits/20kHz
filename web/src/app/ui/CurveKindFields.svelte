@@ -88,11 +88,11 @@
 	function lookAlikeOf(df: string): string | null {
 		return sources.rigBook().fields.find((field) => field.id === df)?.guessed_as ?? null;
 	}
-	/** A DF that looks the same as another shares its chance, and says so. */
+	/** A DF the graph can't tell from another gets their chance together, and says so. */
 	function dfHint(df: string): string | undefined {
 		const lookAlike = lookAlikeOf(df);
 		const hint = hintFor(chances.get(lookAlike ?? df) ?? 0);
-		return hint && lookAlike ? `${hint}, shared with ${nameOf(lookAlike)}, which looks the same` : hint;
+		return hint && lookAlike ? `${hint} for this or ${nameOf(lookAlike)}, which is nearly identical` : hint;
 	}
 
 	/** Under the answers: the first one the fingerprint picks differently, or how sure it is of
