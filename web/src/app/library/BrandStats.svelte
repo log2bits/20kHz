@@ -29,7 +29,7 @@
 		{#if percentile === undefined}
 			No sound percentile, since none of its products could be ranked.
 		{:else}
-			{brand} sounds better than <span style:color={percentileColor(percentile)}>{percentile}%</span> of {words.one} brands.
+			Sounds better than <span style:color={percentileColor(percentile)}>{percentile}%</span> of {words.one} brands.
 		{/if}
 	</p>
 	{#if spread && median !== undefined}

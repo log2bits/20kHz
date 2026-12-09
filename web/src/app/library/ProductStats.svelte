@@ -35,7 +35,7 @@
 		{:else if percentile === undefined}
 			Still ranking it.
 		{:else}
-			This {words.one} sounds better than <span style:color={percentileColor(percentile)}>{percentile}%</span> of {words.products}.
+			Sounds better than <span style:color={percentileColor(percentile)}>{percentile}%</span> of {words.products}.
 		{/if}
 	</p>
 	<dl>
