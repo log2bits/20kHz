@@ -39,6 +39,10 @@ export interface AveragePreview {
 	of: string;
 }
 
+/** Previews kept for hovering back over. A big brand's is hundreds of curves, so only the most
+ *  recent ones stay. */
+const PREVIEWS_KEPT = 24;
+
 export class Averages {
 	private previews = new Map<string, AveragePreview>();
 
@@ -91,9 +95,15 @@ export class Averages {
 	private async kept(key: string, make: () => Promise<AveragePreview>): Promise<AveragePreview> {
 		const fullKey = `${key}-${this.library.convertToReference}`;
 		const kept = this.previews.get(fullKey);
-		if (kept) return kept;
+		if (kept) {
+			// Back to the end, as the most recent.
+			this.previews.delete(fullKey);
+			this.previews.set(fullKey, kept);
+			return kept;
+		}
 		const made = await make();
 		this.previews.set(fullKey, made);
+		if (this.previews.size > PREVIEWS_KEPT) this.previews.delete(this.previews.keys().next().value!);
 		return made;
 	}
 

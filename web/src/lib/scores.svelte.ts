@@ -12,6 +12,9 @@ import { type MeasurementDb, type ProductCategory, type ProductDetail, type Prod
 import type { Averages } from './averages';
 import type { DeviceKind } from './types';
 
+/** Scoring runs in slices about this long, so a new search's products don't stall typing. */
+const SCORING_SLICE_MS = 8;
+
 const KIND_OF_CATEGORY: Record<ProductCategory, DeviceKind> = { headphones: 'over_ear', iem: 'iem' };
 const CATEGORY_OF_KIND: Record<DeviceKind, ProductCategory> = { over_ear: 'headphones', iem: 'iem' };
 
@@ -24,6 +27,8 @@ export class Scores {
 	/** Each product's distance from the middle of its bounds once worked out. Null when it can't be scored. */
 	private distances = new SvelteMap<number, number | null>();
 	private pending = new Set<number>();
+	private queue: ProductDetail[] = [];
+	private draining = false;
 	private bounds = new Map<DeviceKind, Bounds | null>();
 
 	constructor(
@@ -74,13 +79,28 @@ export class Scores {
 	}
 
 	private distanceOfProduct(product: ProductDetail): number | null | undefined {
-		if (!this.distances.has(product.product)) void this.score(product);
+		if (!this.distances.has(product.product) && !this.pending.has(product.product)) {
+			this.pending.add(product.product);
+			this.queue.push(product);
+			if (!this.draining) {
+				this.draining = true;
+				setTimeout(() => void this.drain());
+			}
+		}
 		return this.distances.get(product.product);
 	}
 
+	/** Scores what's queued a slice at a time, letting the page draw and take input between. */
+	private async drain(): Promise<void> {
+		while (this.queue.length > 0) {
+			const sliceEnd = performance.now() + SCORING_SLICE_MS;
+			while (this.queue.length > 0 && performance.now() < sliceEnd) await this.score(this.queue.shift()!);
+			await new Promise((resolve) => setTimeout(resolve));
+		}
+		this.draining = false;
+	}
+
 	private async score(product: ProductDetail): Promise<void> {
-		if (this.pending.has(product.product)) return;
-		this.pending.add(product.product);
 		try {
 			const average = await this.averages.compensatedAverage(product.measurement_list);
 			this.distances.set(product.product, average ? this.distanceOf(average, KIND_OF_CATEGORY[product.category]) : null);

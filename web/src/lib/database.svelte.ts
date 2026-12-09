@@ -260,6 +260,10 @@ export class MeasurementDb {
 	error = $state('');
 	private database: MeasurementDatabase | null = null;
 	private brandsByKind = new Map<DeviceKind, BrandSummary[]>();
+	/** Products and brand lists, kept as they're asked for. They never change, and every row,
+	 *  ranking and keystroke asks again, which cost a trip through JSON each time. */
+	private details = new Map<number, ProductDetail | null>();
+	private productsByBrand = new Map<string, ProductSummary[]>();
 	private curvesLoading: Promise<void> | null = null;
 
 	/** Call once the wasm core is loaded. A missing database leaves search to the other entries. */
@@ -306,11 +310,23 @@ export class MeasurementDb {
 	/** Every product of one brand and `kind`, A to Z. */
 	brandProducts(brand: string, kind: DeviceKind): ProductSummary[] {
 		if (!this.database) return [];
-		return JSON.parse(this.database.brand_products(brand, kind));
+		const key = `${kind} ${brand}`;
+		let products = this.productsByBrand.get(key);
+		if (!products) {
+			products = JSON.parse(this.database.brand_products(brand, kind)) as ProductSummary[];
+			this.productsByBrand.set(key, products);
+		}
+		return products;
 	}
 
 	product(product: number): ProductDetail | null {
-		return this.database ? JSON.parse(this.database.product(product)) : null;
+		if (!this.database) return null;
+		let detail = this.details.get(product);
+		if (detail === undefined) {
+			detail = JSON.parse(this.database.product(product)) as ProductDetail | null;
+			this.details.set(product, detail);
+		}
+		return detail;
 	}
 
 	similar(product: number, count: number): SimilarProduct[] {

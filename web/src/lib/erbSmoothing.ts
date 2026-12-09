@@ -13,27 +13,63 @@ export function erbNumber(frequency: number): number {
 	return 21.4 * Math.log10((4.37 * frequency) / 1000 + 1);
 }
 
-/** `values` at `frequencies`, sorted, smoothed by 1 ERB. Empty points stay empty and don't count. */
-export function erbSmoothed(values: number[], frequencies: number[]): number[] {
+/** Each point's weights over its neighbors, packed: point `i` reads `weights` from
+ *  `offsets[i]`, for the points from `firsts[i]` on. */
+interface Kernel {
+	firsts: Int32Array;
+	offsets: Int32Array;
+	weights: Float64Array;
+}
+
+/** Kernels by grid. Every curve on a grid shares one, and hundreds get smoothed at once. */
+const kernels = new WeakMap<readonly number[], Kernel>();
+
+function kernelFor(frequencies: readonly number[]): Kernel {
+	const kept = kernels.get(frequencies);
+	if (kept) return kept;
 	const axis = frequencies.map(erbNumber);
+	const last = axis.length - 1;
 	const sigma = ERB_WIDTH / FWHM_PER_SIGMA;
-	const power = values.map((value) => 10 ** (value / DB_PER_POWER_DECADE));
 	// Each point stands for the stretch of ERB axis around it, so an uneven grid still averages fairly.
 	const spacing = axis.map((_, index) => {
 		const before = axis[Math.max(index, 1)] - axis[Math.max(index, 1) - 1];
-		const after = axis[Math.min(index + 1, axis.length - 1)] - axis[Math.min(index + 1, axis.length - 1) - 1];
+		const after = axis[Math.min(index + 1, last)] - axis[Math.min(index + 1, last) - 1];
 		return (before + after) / 2;
 	});
+	const firsts = new Int32Array(axis.length);
+	const offsets = new Int32Array(axis.length + 1);
+	const weights: number[] = [];
+	for (let index = 0; index <= last; index++) {
+		let first = index;
+		while (first > 0 && (axis[index] - axis[first - 1]) / sigma <= CUTOFF_SIGMA) first--;
+		firsts[index] = first;
+		offsets[index] = weights.length;
+		for (let other = first; other <= last; other++) {
+			const distance = (axis[other] - axis[index]) / sigma;
+			if (distance > CUTOFF_SIGMA) break;
+			weights.push(Math.exp(-0.5 * distance * distance) * spacing[other]);
+		}
+	}
+	offsets[axis.length] = weights.length;
+	const kernel = { firsts, offsets, weights: Float64Array.from(weights) };
+	kernels.set(frequencies, kernel);
+	return kernel;
+}
+
+/** `values` at `frequencies`, sorted, smoothed by 1 ERB. Empty points stay empty and don't count. */
+export function erbSmoothed(values: number[], frequencies: number[]): number[] {
+	const { firsts, offsets, weights } = kernelFor(frequencies);
+	const power = Float64Array.from(values, (value) => 10 ** (value / DB_PER_POWER_DECADE));
 	return values.map((value, index) => {
 		if (!Number.isFinite(value)) return value;
 		let weighted = 0;
 		let total = 0;
-		for (let other = 0; other < values.length; other++) {
-			const distance = (axis[other] - axis[index]) / sigma;
-			if (Math.abs(distance) > CUTOFF_SIGMA || !Number.isFinite(power[other])) continue;
-			const weight = Math.exp(-0.5 * distance * distance) * spacing[other];
-			weighted += weight * power[other];
-			total += weight;
+		const first = firsts[index];
+		for (let tap = offsets[index]; tap < offsets[index + 1]; tap++) {
+			const other = power[first + tap - offsets[index]];
+			if (!Number.isFinite(other)) continue;
+			weighted += weights[tap] * other;
+			total += weights[tap];
 		}
 		return DB_PER_POWER_DECADE * Math.log10(weighted / total);
 	});

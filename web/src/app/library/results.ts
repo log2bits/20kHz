@@ -66,7 +66,7 @@ export function productGroups(database: MeasurementDb, text: string, kind: Devic
 		.sort((a, b) => b.match - a.match || a.brand.brand.length - b.brand.brand.length)
 		.slice(0, MAX_NAMED_BRANDS)
 		.map(({ brand }) => brand);
-	const groups: BrandGroup[] = named.map((brand) => ({ brand: brand.brand, products: database.brandProducts(brand.brand, kind), total: brand.products }));
+	const groups: BrandGroup[] = named.map((brand) => ({ brand: brand.brand, products: [...database.brandProducts(brand.brand, kind)], total: brand.products }));
 	const totals = new Map(brands.map((brand) => [brand.brand, brand.products]));
 	for (const product of database.search(text, PRODUCT_LIMIT, kind)) {
 		if (named.some((brand) => brand.brand === product.brand)) continue;

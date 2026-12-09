@@ -22,19 +22,34 @@ const SMALLEST_SHIFT_STEPS = 0.5;
  *  along its slope over its last `edgeFitSteps` points instead. */
 export function averagedOverShifts(values: readonly number[], shiftSdSteps: readonly number[], edgeFitSteps: number): number[] {
 	const valueAt = extended(values, edgeFitSteps);
+	const kernels = kernelsFor(shiftSdSteps);
 	return values.map((value, point) => {
-		const sd = shiftSdSteps[point];
-		if (sd < SMALLEST_SHIFT_STEPS) return value;
-		const reach = Math.ceil(SDS_COVERED * sd);
+		const kernel = kernels[point];
+		if (!kernel) return value;
+		const reach = (kernel.length - 1) / 2;
 		let sum = 0;
-		let weights = 0;
-		for (let step = -reach; step <= reach; step++) {
-			const weight = Math.exp(-0.5 * (step / sd) ** 2);
-			sum += weight * valueAt(point + step);
-			weights += weight;
-		}
-		return sum / weights;
+		for (let step = -reach; step <= reach; step++) sum += kernel[step + reach] * valueAt(point + step);
+		return sum;
 	});
+}
+
+/** Each point's shift weights, summing to 1, or null where the shift is too small to matter.
+ *  Kept by table, since every curve drawn uses the same one. */
+const kernelsByTable = new WeakMap<readonly number[], (Float64Array | null)[]>();
+
+function kernelsFor(shiftSdSteps: readonly number[]): (Float64Array | null)[] {
+	let kernels = kernelsByTable.get(shiftSdSteps);
+	if (!kernels) {
+		kernels = shiftSdSteps.map((sd) => {
+			if (sd < SMALLEST_SHIFT_STEPS) return null;
+			const reach = Math.ceil(SDS_COVERED * sd);
+			const weights = Float64Array.from({ length: 2 * reach + 1 }, (_, index) => Math.exp(-0.5 * ((index - reach) / sd) ** 2));
+			const total = weights.reduce((sum, weight) => sum + weight, 0);
+			return weights.map((weight) => weight / total);
+		});
+		kernelsByTable.set(shiftSdSteps, kernels);
+	}
+	return kernels;
 }
 
 /** Reads `values` at any index, going on past each end along the least squares slope of the
