@@ -5,18 +5,18 @@
 // the middle about like its square, but far outside each doubling only adds about 1.4. So a curve
 // that's already way outside somewhere loses a little more for going farther, not four times as
 // much, and one wild region doesn't drown out everything else. A wide region off by a lot still
-// costs a lot, since every ERB of it counts. Frequencies are weighted by ERB, the width of the
-// ear's own filters, so each filter counts once and the bass doesn't outweigh the mids. The curve is shifted to the volume that fits best,
+// costs a lot, since every octave of it counts. Each octave from 20 Hz to 20 kHz counts the same,
+// as in Harman's preference model. The bounds widen a lot in the top octaves, where measurements
+// get unreliable, so misses there cost little. The curve is shifted to the volume that fits best,
 // since anyone can turn it up or down. A percentile of 90 means it sits closer to the middle than
 // 90% of its kind.
 
-import { erbNumber } from './erbSmoothing.ts';
 import { SCORE_CUTOFFS } from './scoreCutoffs.ts';
 import type { DeviceKind } from './types';
 
-/** Past these, measurements are too unreliable to judge by. */
+/** The whole range people hear. */
 const LOWEST_HZ = 20;
-const HIGHEST_HZ = 16000;
+const HIGHEST_HZ = 20000;
 /** About the smallest level change a listener can hear over a broad band. Where the bounds pinch
  *  tighter than this, a miss smaller than anyone could hear would swamp the score. */
 const JUST_NOTICEABLE_DB = 1;
@@ -52,7 +52,7 @@ interface FitPoint {
 	/** The middle of the bounds minus the curve, in dB. */
 	gap: number;
 	halfWidth: number;
-	/** How many ERBs the point covers. */
+	/** How many octaves the point covers. */
 	weight: number;
 }
 
@@ -62,7 +62,7 @@ function missCost(z: number): number {
 }
 
 /** The curve against the middle of the bounds at each usable frequency, and the volume shift
- *  that brings it closest. It starts from least squares, weighted by ERBs and the bounds' width,
+ *  that brings it closest. It starts from least squares, weighted by octaves and the bounds' width,
  *  then reweights each point by how close it sits until the shift settles. Each step can only
  *  lower the total missCost, and far-off points end up with little say, so a wild region can't
  *  pull the volume off the rest. */
@@ -74,8 +74,7 @@ function fitToMiddle(values: readonly number[], upper: readonly number[], lower:
 		return [{ octave: Math.log2(frequency), gap: (upper[index] + lower[index]) / 2 - values[index], halfWidth }];
 	});
 	if (usable.length < 2) return null;
-	const erbs = usable.map(({ octave }) => erbNumber(2 ** octave));
-	const points = usable.map((point, index) => ({ ...point, weight: (erbs[Math.min(usable.length - 1, index + 1)] - erbs[Math.max(0, index - 1)]) / 2 }));
+	const points = usable.map((point, index) => ({ ...point, weight: (usable[Math.min(usable.length - 1, index + 1)].octave - usable[Math.max(0, index - 1)].octave) / 2 }));
 	let shift = weightedShift(points, () => 1);
 	for (let step = 0; step < MOST_VOLUME_STEPS; step++) {
 		const next = weightedShift(points, ({ gap, halfWidth }) => 1 / (1 + ((gap - shift) / halfWidth) ** 2 / 2));
@@ -86,7 +85,7 @@ function fitToMiddle(values: readonly number[], upper: readonly number[], lower:
 	return { points, shift };
 }
 
-/** The shift that zeroes the points' gaps on average, each weighted by its ERBs, the bounds'
+/** The shift that zeroes the points' gaps on average, each weighted by its octaves, the bounds'
  *  width and `closeness`. */
 function weightedShift(points: FitPoint[], closeness: (point: FitPoint) => number): number {
 	let gapSum = 0;
@@ -99,7 +98,7 @@ function weightedShift(points: FitPoint[], closeness: (point: FitPoint) => numbe
 	return precisionSum > 0 ? gapSum / precisionSum : 0;
 }
 
-/** How far `values` sits from the middle of the bounds, as the average missCost over ERBs, at the
+/** How far `values` sits from the middle of the bounds, as the average missCost over octaves, at the
  *  volume that brings it closest. 0 is on the middle everywhere. Null with nothing to judge. */
 export function distanceFromMiddle(values: readonly number[], upper: readonly number[], lower: readonly number[], frequencies: readonly number[]): number | null {
 	const fit = fitToMiddle(values, upper, lower, frequencies);

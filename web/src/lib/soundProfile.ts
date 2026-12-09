@@ -17,8 +17,8 @@ export interface Band {
 	belowLines: [string, string];
 }
 
-/** Band edges vary from source to source. These follow the common splits, ending at 16 kHz,
- *  past which measurements are too unreliable to judge by. */
+/** Band edges vary from source to source. These follow the common splits, ending at 20 kHz,
+ *  the top of what people hear. */
 export const BANDS: Band[] = [
 	{ name: 'Sub bass', from: 20, to: 60, above: 'rumbly', below: 'rolled off', aboveLines: ['A bit more deep rumble than most.', 'Lots of deep rumble.'], belowLines: ['A little less deep rumble than most.', 'Not much deep rumble.'] },
 	{ name: 'Bass', from: 60, to: 250, above: 'bassy', below: 'thin', aboveLines: ['A bit more bass than most people like.', 'Bassy, with a lot of punch.'], belowLines: ['Bass is a little light.', 'Thin bass without much punch.'] },
@@ -26,7 +26,7 @@ export const BANDS: Band[] = [
 	{ name: 'Mids', from: 500, to: 2000, above: 'forward', below: 'recessed', aboveLines: ['Vocals sit a little forward.', 'Vocals are right up front.'], belowLines: ['Vocals sit a little back.', 'Vocals sound pushed back.'] },
 	{ name: 'Upper mids', from: 2000, to: 5000, above: 'shouty', below: 'veiled', aboveLines: ['A little forward in the upper mids.', 'Can sound shouty or harsh.'], belowLines: ['Vocals sound a touch distant.', 'Vocals sound distant and veiled.'] },
 	{ name: 'Treble', from: 5000, to: 10000, above: 'sharp', below: 'smooth', aboveLines: ['Treble is a little sharp.', "Sharp treble, so S sounds can hiss."], belowLines: ['Smooth treble.', 'Dark, soft treble.'] },
-	{ name: 'Air', from: 10000, to: 16000, above: 'airy', below: 'rolled off', aboveLines: ['A little extra sparkle up top.', 'Lots of air and sparkle up top.'], belowLines: ['The top end rolls off a little.', 'Not much air up top.'] },
+	{ name: 'Air', from: 10000, to: 20000, above: 'airy', below: 'rolled off', aboveLines: ['A little extra sparkle up top.', 'Lots of air and sparkle up top.'], belowLines: ['The top end rolls off a little.', 'Not much air up top.'] },
 ];
 
 /** Off by this much, in dB, a band is worth mentioning. */
@@ -37,10 +37,10 @@ const STRONG_DB = 3.5;
 const MOST_LINES = 3;
 const CLOSE_LINE = 'Close to what most people like.';
 
-/** The overall shape, from the bass (20 to 250 Hz) and treble (2 to 16 kHz) against the mids. */
+/** The overall shape, from the bass (20 to 250 Hz) and treble (2 to 20 kHz) against the mids. */
 const SHAPE_BASS: [number, number] = [20, 250];
 const SHAPE_MIDS: [number, number] = [250, 2000];
-const SHAPE_TREBLE: [number, number] = [2000, 16000];
+const SHAPE_TREBLE: [number, number] = [2000, 20000];
 /** Bass and treble both up this much is V-shaped, less is U-shaped. */
 const V_SHAPE_DB = 3;
 /** A tilt from bass to treble this steep is warm or bright, not just leaning that way. */

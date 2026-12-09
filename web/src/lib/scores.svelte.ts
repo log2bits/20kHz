@@ -4,7 +4,8 @@
 // dips first, so a sharp treble peak that lands somewhere else in most ears isn't overcounted.
 
 import { SvelteMap } from 'svelte/reactivity';
-import { DISPLAY_GRID, resample } from './curveMath';
+import { averageOf, DISPLAY_GRID, resample } from './curveMath';
+import { bestQuarter } from './brandScore';
 import { averagedOverShifts } from './earShifts';
 import { EAR_SHIFT_SD_STEPS, EDGE_FIT_STEPS } from './earShiftTable';
 import { distanceFromMiddle, levelsAgainstMiddle, soundPercentile, toneAgainstMiddle, type ToneCurve } from './soundPercentile';
@@ -99,11 +100,18 @@ export class Scores {
 		});
 	}
 
-	/** A brand's tone, from the same average its percentile comes from. */
+	/** A brand's tone, from the average of its best quarter of products, the same ones its
+	 *  percentile comes from. */
 	brandTone(brand: string, kind: DeviceKind): Promise<ToneCurve | null> {
 		return this.keptTone(`brand-${kind}-${brand}`, async () => {
-			const average = await this.averages.brandCompensatedAverage(brand, kind);
-			return average && this.toneOf(average, kind);
+			const scored = (await this.averages.brandCompensatedAverages(brand, kind)).flatMap((average) => {
+				const distance = this.distanceOf(average, kind);
+				return distance === null ? [] : [{ average, distance }];
+			});
+			if (scored.length === 0) return null;
+			// Closer is better, so the best have the smallest distance.
+			const best = bestQuarter(scored, ({ distance }) => -distance);
+			return this.toneOf(averageOf(best.map(({ average }) => average)), kind);
 		});
 	}
 

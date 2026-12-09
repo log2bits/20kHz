@@ -12,7 +12,7 @@
 	 *  that, the curve is clipped. */
 	const ROOM_PAST_BOUNDS = 0.5;
 	const LOWEST_HZ = 20;
-	const HIGHEST_HZ = 16000;
+	const HIGHEST_HZ = 20000;
 	const AXIS_BANDS = ['Bass', 'Mids', 'Treble'];
 
 	let hovered = $state.raw<BandLevel | null>(null);

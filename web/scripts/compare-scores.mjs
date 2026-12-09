@@ -28,7 +28,6 @@ const scored = await page.evaluate(async () => {
 	const { averagedOverShifts } = await import('/src/lib/earShifts.ts');
 	const { EAR_SHIFT_SD_STEPS, EDGE_FIT_STEPS } = await import('/src/lib/earShiftTable.ts');
 	const { distanceFromMiddle, toneAgainstMiddle } = await import('/src/lib/soundPercentile.ts');
-	const { erbNumber } = await import('/src/lib/erbSmoothing.ts');
 	await loadCore();
 	const studio = new Studio();
 	const setup = new Setup(studio);
@@ -40,13 +39,13 @@ const scored = await page.evaluate(async () => {
 	const database = sources.database;
 
 	const LOWEST_HZ = 20;
-	const HIGHEST_HZ = 16000;
+	const HIGHEST_HZ = 20000;
 	const JUST_NOTICEABLE_DB = 1;
-	/** The score as a plain RMS of the misses, weighted by ERB, at the least squares volume. */
+	/** The score as a plain RMS of the misses, weighted by octave, at the least squares volume. */
 	function rmsDistance(values, upper, lower) {
 		const points = DISPLAY_GRID.flatMap((frequency, index) => {
 			if (frequency < LOWEST_HZ || frequency > HIGHEST_HZ || ![values[index], upper[index], lower[index]].every(Number.isFinite)) return [];
-			return [{ octave: erbNumber(frequency), gap: (upper[index] + lower[index]) / 2 - values[index], halfWidth: Math.max(JUST_NOTICEABLE_DB, Math.abs(upper[index] - lower[index]) / 2) }];
+			return [{ octave: Math.log2(frequency), gap: (upper[index] + lower[index]) / 2 - values[index], halfWidth: Math.max(JUST_NOTICEABLE_DB, Math.abs(upper[index] - lower[index]) / 2) }];
 		});
 		const weighted = points.map((point, index) => ({ ...point, weight: (points[Math.min(points.length - 1, index + 1)].octave - points[Math.max(0, index - 1)].octave) / 2 }));
 		let gapSum = 0;
@@ -90,11 +89,11 @@ const scored = await page.evaluate(async () => {
 	/** The share of our score's squared misses that fall outside Harman's 50 Hz to 10 kHz. */
 	function shareOutsideHarman(values, upper, lower) {
 		const { levels, halfWidths, frequencies } = toneAgainstMiddle(values, upper, lower, DISPLAY_GRID);
-		const erbs = frequencies.map(erbNumber);
+		const octaves = frequencies.map(Math.log2);
 		let outside = 0;
 		let total = 0;
 		for (let index = 0; index < frequencies.length; index++) {
-			const weight = (erbs[Math.min(erbs.length - 1, index + 1)] - erbs[Math.max(0, index - 1)]) / 2;
+			const weight = (octaves[Math.min(octaves.length - 1, index + 1)] - octaves[Math.max(0, index - 1)]) / 2;
 			const miss = weight * (levels[index] / halfWidths[index]) ** 2;
 			total += miss;
 			if (frequencies[index] < HARMAN_LOWEST_HZ || frequencies[index] > HARMAN_HIGHEST_HZ) outside += miss;
@@ -112,9 +111,9 @@ const scored = await page.evaluate(async () => {
 				const average = product && (await sources.averages.compensatedAverage(product.measurement_list).catch(() => null));
 				if (!average) continue;
 				const heard = averagedOverShifts(average, EAR_SHIFT_SD_STEPS[kind], EDGE_FIT_STEPS);
-				const erb = distanceFromMiddle(heard, upper, lower, DISPLAY_GRID);
-				if (erb === null) continue;
-				rows.push({ name: productName(product), erb, rms: rmsDistance(heard, upper, lower), harman: harmanPreference(average, upper, lower), outside: shareOutsideHarman(heard, upper, lower) });
+				const ours = distanceFromMiddle(heard, upper, lower, DISPLAY_GRID);
+				if (ours === null) continue;
+				rows.push({ name: productName(product), ours, rms: rmsDistance(heard, upper, lower), harman: harmanPreference(average, upper, lower), outside: shareOutsideHarman(heard, upper, lower) });
 			}
 		}
 		byKind[kind] = rows;
@@ -154,15 +153,15 @@ const percentile = (rank, count) => Math.round(100 * (1 - rank / count));
 
 for (const [kind, rows] of Object.entries(scored)) {
 	// Distances are better when smaller, Harman's preference when bigger.
-	const erbRanks = ranks(rows.map(({ erb }) => erb), true);
+	const oursRanks = ranks(rows.map(({ ours }) => ours), true);
 	const rmsRanks = ranks(rows.map(({ rms }) => rms), true);
 	const harmanRanks = ranks(rows.map(({ harman }) => harman), false);
 	console.log(`\n${kind}: ${rows.length} products. Rank agreement (Spearman):`);
-	console.log(`  ours vs RMS      ${pearson(erbRanks, rmsRanks).toFixed(3)}`);
-	console.log(`  ours vs Harman   ${pearson(erbRanks, harmanRanks).toFixed(3)}`);
+	console.log(`  ours vs RMS      ${pearson(oursRanks, rmsRanks).toFixed(3)}`);
+	console.log(`  ours vs Harman   ${pearson(oursRanks, harmanRanks).toFixed(3)}`);
 	console.log(`  RMS vs Harman    ${pearson(rmsRanks, harmanRanks).toFixed(3)}`);
 	const count = rows.length;
-	const gaps = rows.map((row, index) => ({ ...row, ours: percentile(erbRanks[index], count), theirs: percentile(harmanRanks[index], count) })).sort((a, b) => Math.abs(b.ours - b.theirs) - Math.abs(a.ours - a.theirs));
+	const gaps = rows.map((row, index) => ({ ...row, ours: percentile(oursRanks[index], count), theirs: percentile(harmanRanks[index], count) })).sort((a, b) => Math.abs(b.ours - b.theirs) - Math.abs(a.ours - a.theirs));
 	const typicalOutside = rows.map(({ outside }) => outside).sort((a, b) => a - b)[Math.floor(count / 2)];
 	console.log(`  Most disagreement, percentile ours vs Harman, and the share of our misses outside 50 Hz to 10 kHz (typical ${Math.round(100 * typicalOutside)}%):`);
 	const moca = gaps.find(({ name }) => name.includes('MOCA TWS'));
