@@ -1,0 +1,59 @@
+# Updates the measurement database every day: scrapes what's new, packs it, and uploads it to
+# R2, where the site loads it from. See docs/server-update.md.
+#
+# A runner starts empty, and the scrape only fetches what's new because it keeps what it has,
+# so scraper/out goes back and forth as a tarball in a private bucket. A first run from
+# nothing takes hours, so seed that bucket from a machine that has scraper/out first.
+#
+# It's off until the DATABASE_UPDATES repo variable is "on", and it needs these secrets:
+#   R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY  an R2 API token that can read and write both buckets
+#   R2_ENDPOINT                             https://<account id>.r2.cloudflarestorage.com
+# and the repo variables DB_BUCKET (the public database, like 20khz-db) and STATE_BUCKET (a
+# private bucket for the scrape, like 20khz-scrape).
+
+name: Update database
+
+on:
+  schedule:
+    - cron: '17 9 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: database-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: vars.DATABASE_UPDATES == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    env:
+      RCLONE_CONFIG_R2_TYPE: s3
+      RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+      RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      RCLONE_CONFIG_R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+      STATE: r2:${{ vars.STATE_BUCKET }}/scraper-out.tar.zst
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: sudo apt-get update && sudo apt-get install -y rclone zstd
+      - name: Bring back what earlier runs scraped
+        run: |
+          rclone copyto "$STATE" scraper-out.tar.zst
+          tar --zstd -xf scraper-out.tar.zst -C scraper
+          rm scraper-out.tar.zst
+      - name: Get the live database to compare against
+        run: rclone copy "r2:${{ vars.DB_BUCKET }}" live-db
+      - name: Scrape and pack
+        run: DB_DEST="$PWD/new-db" scripts/update-database.sh
+      - name: Keep what this run scraped
+        if: always()
+        run: |
+          tar --zstd -cf scraper-out.tar.zst -C scraper out
+          rclone copyto scraper-out.tar.zst "$STATE"
+      - run: scripts/check-database-size.sh live-db new-db
+      - run: DB_REMOTE="r2:${{ vars.DB_BUCKET }}" DB_DIR="$PWD/new-db" scripts/publish-database.sh

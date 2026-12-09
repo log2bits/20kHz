@@ -42,6 +42,21 @@ DB_REMOTE=r2:20khz-db scripts/publish-database.sh
 
 Someone loading the page during the few seconds of an upload could get a new catalog with old curves. That's rare enough to ignore at this pace.
 
+## Daily with GitHub Actions
+
+`.github/workflows/update-database.yml` runs the same update every day on GitHub's runners, then uploads it. It's off until it's set up:
+
+1. Make a private R2 bucket for the scrape, like `20khz-scrape`, and upload `scraper/out` to it from a machine that has it, so the first run doesn't start from nothing:
+
+```bash
+tar --zstd -cf scraper-out.tar.zst -C scraper out && rclone copyto scraper-out.tar.zst r2:20khz-scrape/scraper-out.tar.zst
+```
+
+2. Make an R2 API token that can read and write both buckets, and add the repo secrets `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_ENDPOINT` (`https://<account id>.r2.cloudflarestorage.com`).
+3. Add the repo variables `DB_BUCKET` (the public one, like `20khz-db`), `STATE_BUCKET` (`20khz-scrape`) and `DATABASE_UPDATES` set to `on`.
+
+Each run downloads the scrape, updates it, packs, and uploads the scrape again even if packing failed, so what it fetched isn't lost. `scripts/check-database-size.sh` then refuses a database whose curves file is over 3% smaller than the live one, so a run where every site failed can't replace the live database. Run it by hand from the Actions tab to try it. The scrape is the same either way, with the same rate limits, but it comes from GitHub's servers, which some sites may block.
+
 The sections below are for when this moves to a server.
 
 ## Daily with systemd
