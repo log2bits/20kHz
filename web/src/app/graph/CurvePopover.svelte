@@ -129,14 +129,14 @@
 		{#if guess}
 			<div class="guess">
 				{#if guess.hasDf && guess.bestDf}
-					<p class="note">The guesser thinks it's {VERDICTS[guess.looks]} with the {guess.bestDf.df.name}, {guess.bestDf.sureness}% sure.</p>
+					<p class="note">The guesser thinks it's {VERDICTS[guess.looks]} with the {guess.bestDf.df.name} DF, {guess.bestDf.sureness}% sure.</p>
 				{:else if !guess.hasDf}
 					<p class="note">
-						The guesser thinks it's {VERDICTS[guess.looks]}, {guess.sureness}% sure.{#if guess.bestDf}{' '}Its best DF pick is the {guess.bestDf.df.name}, {guess.bestDf.sureness}% sure.{/if}
+						The guesser thinks it's {VERDICTS[guess.looks]}, {guess.sureness}% sure.{#if guess.bestDf}{' '}Its best DF pick is {guess.bestDf.df.name}, {guess.bestDf.sureness}% sure.{/if}
 					</p>
 				{/if}
 				{#if guess.bestDf}
-					<button class="text-button" onclick={() => library.chooseDf(item.id, guess.bestDf!.df.id)}>Use the {guess.bestDf.df.name} anyway</button>
+					<button class="text-button" onclick={() => library.chooseDf(item.id, guess.bestDf!.df.id)}>Use {guess.bestDf.df.name} anyway</button>
 				{/if}
 			</div>
 		{/if}

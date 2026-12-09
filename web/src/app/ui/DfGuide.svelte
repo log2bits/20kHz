@@ -31,7 +31,7 @@
 		const words = query.trim().toLowerCase();
 		return fields
 			.map((field) => ({ field, groups: groupsOf(field) }))
-			.filter(({ field, groups }) => !words || field.name.toLowerCase().includes(words) || field.based_on.toLowerCase().includes(words) || groups.some((group) => group.rigs.some((rig) => matches(rig, words))));
+			.filter(({ field, groups }) => !words || field.name.toLowerCase().includes(words) || groups.some((group) => group.rigs.some((rig) => matches(rig, words))));
 	});
 </script>
 
@@ -44,7 +44,6 @@
 	{#each shown as { field, groups } (field.id)}
 		<section class:current={field.id === current}>
 			<div class="name">{field.name}</div>
-			<div class="based-on">Based on the {field.based_on}</div>
 			{#each groups as group (group.label)}
 				<div class="group-label">{group.label}</div>
 				<ul>
@@ -95,11 +94,6 @@
 		color: var(--text-quiet);
 		font-size: var(--size-small);
 		line-height: 1.4;
-	}
-	.based-on {
-		margin-bottom: 4px;
-		color: var(--text-quiet);
-		font-size: var(--size-small);
 	}
 	.group-label {
 		margin-top: 4px;

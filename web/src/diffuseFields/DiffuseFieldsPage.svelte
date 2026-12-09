@@ -48,7 +48,7 @@
 		<ol class="fields">
 			{#each fields as field, index (field.id)}
 				<li>
-					<h3><span class="swatch" style:background={colors[index]}></span>{field.name} <span class="muted">({field.based_on})</span></h3>
+					<h3><span class="swatch" style:background={colors[index]}></span>{field.name}</h3>
 					{#each [{ label: 'IEMs and earbuds on', rigs: field.iem_rigs }, { label: 'Headphones on', rigs: field.headphone_rigs }, { label: 'Stands in for headphones on', rigs: field.headphone_stand_ins.map((stand_in) => stand_in.rig) }] as use (use.label)}
 						{#if use.rigs.length}
 							<p class="rigs">

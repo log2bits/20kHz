@@ -46,7 +46,6 @@ pub fn builtin_profiles() -> String {
 struct NamedCurve {
 	id: &'static str,
 	name: &'static str,
-	based_on: &'static str,
 	note: &'static str,
 	iem_rigs: &'static [&'static str],
 	headphone_rigs: &'static [&'static str],
@@ -54,7 +53,7 @@ struct NamedCurve {
 	curve: Curve,
 }
 
-/// `[{id, name, based_on, note, iem_rigs, headphone_rigs, headphone_stand_ins, curve}]`, the DF curves that ship with the app.
+/// `[{id, name, note, iem_rigs, headphone_rigs, headphone_stand_ins, curve}]`, the DF curves that ship with the app.
 #[wasm_bindgen]
 pub fn builtin_compensations() -> String {
 	let all: Vec<NamedCurve> = BUILTIN_COMPENSATIONS
@@ -62,7 +61,6 @@ pub fn builtin_compensations() -> String {
 		.map(|c| NamedCurve {
 			id: c.id,
 			name: c.name,
-			based_on: c.based_on,
 			note: c.note,
 			iem_rigs: c.iem_rigs,
 			headphone_rigs: c.headphone_rigs,

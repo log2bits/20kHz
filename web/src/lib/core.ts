@@ -41,8 +41,6 @@ export function builtinCompensations(): NamedCurve[] {
 
 /** A built-in DF with the rigs it's taken off for, as scraper rig ids. */
 export type BuiltinDiffuseField = NamedCurve & {
-	/** The curve it is, as people who know DFs call it. */
-	based_on: string;
 	iem_rigs: string[];
 	headphone_rigs: string[];
 	headphone_stand_ins: { rig: string; teaches_guesser: boolean }[];
