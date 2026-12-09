@@ -30,7 +30,13 @@
 <HoverCard {anchor} {open} width={CARD_WIDTH} label="{name}'s stats">
 	<div class="title">{name}</div>
 	<p class="summary">
-		{percentile === null ? 'No sound percentile, since none of its measurements has a DF.' : percentile === undefined ? 'Still ranking it.' : `This ${words.one} sounds better than ${percentile}% of ${words.products}.`}
+		{#if percentile === null}
+			No sound percentile, since none of its measurements has a DF.
+		{:else if percentile === undefined}
+			Still ranking it.
+		{:else}
+			This {words.one} sounds better than <span style:color={percentileColor(percentile)}>{percentile}%</span> of {words.products}.
+		{/if}
 	</p>
 	<dl>
 		<dt>Measurements</dt>

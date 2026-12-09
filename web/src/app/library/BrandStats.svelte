@@ -21,16 +21,17 @@
 	const median = $derived(BRAND_MEDIANS[kind][brand]);
 	const middleHalf = $derived(BRAND_MIDDLE_HALVES[kind][brand]);
 	const words = $derived(MODE_WORDS[MODE_OF_KIND[kind]]);
-	const summary = $derived(
-		percentile === undefined
-			? 'No sound percentile, since none of its products could be ranked.'
-			: [`${brand}'s average ${words.one} sounds better than ${percentile}% of ${words.products}.`, median === undefined ? '' : `Its middle ${words.one} sounds better than ${median}%.`].filter(Boolean).join(' '),
-	);
 </script>
 
 <HoverCard {anchor} {open} width={CARD_WIDTH} label="{brand}'s stats">
 	<div class="title">{brand}</div>
-	<p class="summary">{summary}</p>
+	<p class="summary">
+		{#if percentile === undefined}
+			No sound percentile, since none of its products could be ranked.
+		{:else}
+			{brand} sounds better than <span style:color={percentileColor(percentile)}>{percentile}%</span> of {words.one} brands.
+		{/if}
+	</p>
 	{#if spread && median !== undefined}
 		<div class="graph">
 			<BrandSpread {spread} {median} width={CARD_WIDTH - 2 * CARD_PADDING_PX} height={SPREAD_HEIGHT} />
@@ -44,16 +45,12 @@
 			<dt>Sound percentile</dt>
 			<dd class="numbers" style:color={percentileColor(percentile)}>{percentile}</dd>
 		{/if}
-		{#if median !== undefined}
-			<dt>Middle {words.one}</dt>
-			<dd class="numbers" style:color={percentileColor(median)}>{median}</dd>
-		{/if}
 		{#if middleHalf}
 			<dt>Middle half</dt>
 			<dd class="numbers">{middleHalf[0]} to {middleHalf[1]}</dd>
 		{/if}
 	</dl>
-	{#if percentile !== undefined}<p>Ranked by how close its curve sits to the middle of the preference bounds, as most people hear it.</p>{/if}
+	{#if percentile !== undefined}<p>Each brand is scored by the average of its products' curves, ranked by how close it sits to the middle of the preference bounds, as most people hear it.</p>{/if}
 </HoverCard>
 
 <style>

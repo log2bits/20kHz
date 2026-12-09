@@ -1,9 +1,8 @@
 // Scores every product in the database against its kind's preference bounds, the way the app
 // does. Writes the distance at each percentile to src/lib/scoreCutoffs.ts, and each brand's
-// percentile, from the average of its products' curves, with its median product, the middle
-// half of its products and their spread, to src/lib/brandPercentiles.ts. Run
-// it with the
-// dev server up whenever the database changes:
+// percentile among brands, from the average of its products' curves, with its median product,
+// the middle half of its products and their spread, to src/lib/brandPercentiles.ts. Run it with
+// the dev server up whenever the database changes:
 //   node scripts/score-cutoffs.mjs [http://127.0.0.1:5173]
 // It drives a headless Chromium through the module that BROWSER_TOOLS points at, which must
 // export openPage(url, viewport) returning { browser, page } as Puppeteer does.
@@ -134,8 +133,10 @@ ${lines.join('\n')}
 `,
 );
 const byBrand = Object.fromEntries(Object.entries(scored).map(([kind, { products }]) => [kind, brandPercentiles(products, cutoffsByKind[kind])]));
+/** Brands rank against each other, each by its average curve. */
+const brandCutoffsByKind = Object.fromEntries(Object.entries(scored).map(([kind, { brands }]) => [kind, cutoffs(Object.values(brands))]));
 const brandLines = Object.entries(scored).map(
-	([kind, { brands }]) => `\t${kind}: ${JSON.stringify(Object.fromEntries(Object.entries(brands).map(([brand, distance]) => [brand, percentileAmong(distance, cutoffsByKind[kind])])))},`,
+	([kind, { brands }]) => `\t${kind}: ${JSON.stringify(Object.fromEntries(Object.entries(brands).map(([brand, distance]) => [brand, percentileAmong(distance, brandCutoffsByKind[kind])])))},`,
 );
 /** Each kind's line of a per brand table, for brands with enough products to spread. */
 function spreadTable(describe) {
@@ -154,7 +155,7 @@ writeFileSync(
 
 import type { DeviceKind } from './types';
 
-/** The sound percentile of the average of each brand's products' curves, among all products. */
+/** Each brand's sound percentile among the other brands, each scored by the average of its products' curves. */
 export const BRAND_PERCENTILES: Record<DeviceKind, Readonly<Record<string, number>>> = {
 ${brandLines.join('\n')}
 };
