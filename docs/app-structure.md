@@ -11,7 +11,7 @@ Clean and easy for someone who has never used an EQ, the way Apple makes things.
 ## Every feature, planned or built
 
 **Built**
-- A measurement database of headphones and in-ears, with search, brands, spreads and sound percentiles. Opening a brand drills in, so the list shows just its products under a way back. An open product lists its measurements under "Measured by". Counts and percentiles show on the row under the pointer and on whatever's open.
+- A measurement database of headphones and in-ears, with search, brands, spreads and sound percentiles. The rows show names only. Resting on a brand or product opens a card beside the panel with its counts and sound percentile, and for a brand how its products spread. An open product lists its measurements under "Measured by".
 - Comparing curves on one graph, with DF compensation, conversion to read like a B&K 5128, smoothing, leveling, target adjustments, expressions and a flat reference.
 - Preference bounds and scores (sound percentile, bass, mids and treble against the bounds middle).
 - Ear-shift smoothing (defined below).
