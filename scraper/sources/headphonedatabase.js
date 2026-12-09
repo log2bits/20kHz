@@ -11,11 +11,20 @@ import { curveToText } from "../lib/parse.js";
 // Its owner, GadgetryTech, measured on a clone KB006x pinna and IEC 711 coupler for years and
 // on a B&K 5128 lately. A variant with a rig the list doesn't name stays unknown, for the
 // packer to guess.
+// Each rig's curves go in a folder of their own, the way squig.link sites keep a folder per
+// rig, so the same pads measured on both rigs are two measurements of one variant.
 const UNKNOWN_RIG = { rig: "unknown", rigLabel: "Unknown" };
+const UNKNOWN_FOLDER = "/";
 const RIGS = {
   "5128": { rig: "bk-5128", rigLabel: "B&K 5128", rigConfidence: "stated" },
   "KB006x+IEC711": { rig: "kemar-kb006x", rigLabel: "KB006x clone on an IEC 711", rigConfidence: "stated" },
 };
+const RIG_FOLDERS = { "5128": "/5128", "KB006x+IEC711": "/kb006x" };
+
+/** The folder a variant's curves go in, by its rig. */
+export function folderOfRig(rig) {
+  return RIG_FOLDERS[rig] ?? UNKNOWN_FOLDER;
+}
 
 const API = "https://headphonedatabase.com/api/measurements.php";
 const LIST_URL = `${API}?action=list`;
@@ -48,12 +57,23 @@ export function rigOfVariant(rigs, vid) {
   return rigs.get(String(vid)) ?? UNKNOWN_RIG;
 }
 
-/** A variant's name. A headphone with one variant is just its name, and one with several gives
- *  each its label in brackets, which the packer reads as the variant. */
+/** A variant's name. A headphone whose variants all have one label is just its name, and one
+ *  with several gives each its label in brackets, which the packer reads as the variant. The
+ *  same label on both rigs is one variant, told apart by its folder. */
 export function variantName(headphone, variant) {
   const name = `${headphone.brand} ${headphone.model}`;
-  if (headphone.variants.length === 1) return name;
-  return `${name} (${variant.label?.trim() || `v${variant.vid}`})`;
+  const labelOf = (each) => each.label?.trim() || `v${each.vid}`;
+  if (new Set(headphone.variants.map(labelOf)).size === 1) return name;
+  return `${name} (${labelOf(variant)})`;
+}
+
+/** Each variant id's folder, for moving curves saved before rigs had folders. */
+export async function headphoneDatabaseFolders(gapMs = DEFAULT_GAP_MS) {
+  const folders = new Map();
+  for (const headphone of await fetchList(gapMs)) {
+    for (const variant of headphone.variants ?? []) folders.set(String(variant.vid), folderOfRig(variant.rig));
+  }
+  return folders;
 }
 
 /** Each variant id's name, for renaming curves saved under an older rule. */
@@ -90,7 +110,8 @@ export async function scrapeHeadphoneDatabase(manifest, { limitPhones, progress,
     for (const variant of headphone.variants ?? []) {
       const vid = String(variant.vid);
       const model = variantName(headphone, variant);
-      if (manifest.has({ source: "headphonedatabase", folder: "/", model })) {
+      const folder = folderOfRig(variant.rig);
+      if (manifest.has({ source: "headphonedatabase", folder, model })) {
         progress.skip();
         continue;
       }
@@ -100,7 +121,7 @@ export async function scrapeHeadphoneDatabase(manifest, { limitPhones, progress,
           if (variant[`has_${channel.toLowerCase()}`] === false) continue;
           const points = await fetchChannel(vid, channel, gapMs);
           if (points) {
-            writeCurve("headphonedatabase", model, channel, curveToText(points));
+            writeCurve("headphonedatabase", model, channel, curveToText(points), folder);
             got[channel] = points.length;
           }
         }
@@ -109,7 +130,7 @@ export async function scrapeHeadphoneDatabase(manifest, { limitPhones, progress,
           manifest.add({
             source: "headphonedatabase",
             measurer: "Headphone Database",
-            folder: "/",
+            folder,
             ...(RIGS[variant.rig] ?? UNKNOWN_RIG),
             model,
             brand: headphone.brand,
