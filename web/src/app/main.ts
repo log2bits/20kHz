@@ -8,6 +8,7 @@ import { mount } from 'svelte';
 import App from './App.svelte';
 import DesktopOnly from './DesktopOnly.svelte';
 import { THEME_STORAGE_KEY } from '../lib/theme.svelte';
+import { keepErrors } from '../lib/debugReport';
 
 /** Every key the app has saved under. The theme is the only thing kept between visits now. */
 const OWN_KEY_PREFIX = '20khz-';
@@ -23,6 +24,7 @@ function forgetOldSaves(): void {
 }
 
 forgetOldSaves();
+keepErrors();
 
 /** Phones and tablets, which have only touch. */
 const TOUCH_ONLY = '(pointer: coarse) and (hover: none)';

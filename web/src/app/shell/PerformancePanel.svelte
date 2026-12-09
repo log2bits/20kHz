@@ -5,6 +5,8 @@
 	import type { Player } from '../../lib/audio/player.svelte';
 	import type { Studio } from '../../lib/studio.svelte';
 	import { coreMemoryBytes } from '../../lib/core';
+	import { debugReport } from '../../lib/debugReport';
+	import type { Library } from '../../lib/library.svelte';
 	import {
 		FRAME_HISTORY,
 		FrameMeter,
@@ -19,7 +21,16 @@
 		type StorageStats,
 	} from '../../lib/performanceStats';
 
-	let { player, studio, onclose }: { player: Player; studio: Studio; onclose: () => void } = $props();
+	let { player, studio, library, workspace, onclose }: { player: Player; studio: Studio; library: Library; workspace: string; onclose: () => void } = $props();
+
+	/** How long the button says it copied. */
+	const COPIED_MS = 1500;
+	let copied = $state(false);
+	async function copyReport() {
+		await navigator.clipboard.writeText(debugReport(library, studio, workspace, gpu));
+		copied = true;
+		setTimeout(() => (copied = false), COPIED_MS);
+	}
 
 	const REFRESH_MS = 250;
 	const STORAGE_REFRESH_MS = 2000;
@@ -143,6 +154,7 @@
 <div class="panel" role="dialog" aria-label="Performance">
 	<div class="head">
 		<span class="title">Performance</span>
+		<button class="text-button" title="Copy the app's state as JSON, for a bug report. It names curves but leaves their points out." onclick={() => void copyReport()}>{copied ? 'Copied' : 'Copy debug info'}</button>
 		<button class="bare-icon" aria-label="Close" title="Close, or press Ctrl+Shift+D" onclick={onclose}><Icon name="close" size={13} /></button>
 	</div>
 	<svg class="frame-graph" viewBox="0 0 {GRAPH_WIDTH} {GRAPH_HEIGHT}" preserveAspectRatio="none" aria-label="Frame times, last {FRAME_HISTORY} frames">

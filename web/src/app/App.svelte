@@ -198,7 +198,7 @@
 <svelte:window onkeydown={shortcuts} oncontextmenu={blockBrowserMenu} />
 
 {#if showingPerformance}
-	<PerformancePanel {player} {studio} onclose={() => (showingPerformance = false)} />
+	<PerformancePanel {player} {studio} {library} {workspace} onclose={() => (showingPerformance = false)} />
 {/if}
 
 {#if blindComparing}
