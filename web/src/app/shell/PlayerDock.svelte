@@ -2,7 +2,8 @@
 	// What's playing, at the bottom of the left panel: its cover, name, a scrubber, the play
 	// controls and where the sound goes. The name opens the list of everything that can play.
 	// Previous and next step through the playing sound's own group, so tracks go to tracks and
-	// test sounds to test sounds. Space plays and pauses.
+	// test sounds to test sounds. Space plays and pauses, and the left and right arrows skip 5 seconds.
+	import { untrack } from 'svelte';
 	import Icon from '../ui/Icon.svelte';
 	import NumberInput from '../ui/NumberInput.svelte';
 	import Slider from '../ui/Slider.svelte';
@@ -13,6 +14,7 @@
 	import { frequencyText } from '../../lib/numberText';
 	import type { Player } from '../../lib/audio/player.svelte';
 	import { clock } from './clock';
+	import { playbackPosition, SKIP_SECONDS } from './playbackPosition.svelte';
 
 	let { player }: { player: Player } = $props();
 
@@ -25,29 +27,14 @@
 	let dock = $state<HTMLElement | null>(null);
 	let fileInput = $state<HTMLInputElement | null>(null);
 	let pickerOpen = $state(false);
-	/** Redrawn every frame while playing. */
-	let now = $state(0);
-	let length = $state<number | null>(null);
+	const position = untrack(() => playbackPosition(player));
+	const now = $derived(position.now);
+	const length = $derived(position.length);
 
 	const sounds = $derived(soundsOf(player));
 	const sound = $derived(sounds.find((each) => each.key === keyOf(player.source)) ?? null);
 	const isTone = $derived(player.source.kind === 'sample' && player.source.id === 'tone');
 	const isSweep = $derived(player.source.kind === 'sample' && player.source.id === 'sweep');
-
-	$effect(() => {
-		void player.source;
-		const tick = () => {
-			now = player.elapsed();
-			length = player.length();
-		};
-		tick();
-		if (!player.playing) return;
-		let frame = requestAnimationFrame(function draw() {
-			tick();
-			frame = requestAnimationFrame(draw);
-		});
-		return () => cancelAnimationFrame(frame);
-	});
 
 	$effect(() => {
 		void player.loadTracks();
@@ -56,9 +43,12 @@
 	function keyDown(event: KeyboardEvent) {
 		const target = event.target;
 		const typing = target instanceof HTMLElement && (target.isContentEditable || TYPING_TAGS.includes(target.tagName));
-		if (event.key !== ' ' || typing || event.repeat) return;
+		if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
+		if (event.key === ' ' && !event.repeat) player.toggle();
+		else if (event.key === 'ArrowLeft') player.skip(-SKIP_SECONDS);
+		else if (event.key === 'ArrowRight') player.skip(SKIP_SECONDS);
+		else return;
 		event.preventDefault();
-		player.toggle();
 	}
 
 	function step(steps: number) {
@@ -68,7 +58,7 @@
 </script>
 
 <div class="player-dock" bind:this={dock} role="region" aria-label="Player">
-	<button class="now" class:open={pickerOpen} title="Pick what plays" onclick={() => (pickerOpen = !pickerOpen)}>
+	<button class="now" class:open={pickerOpen} onclick={() => (pickerOpen = !pickerOpen)}>
 		{#if sound?.cover}
 			<img class="art" src={sound.cover} alt="" />
 		{:else}
@@ -91,11 +81,13 @@
 
 	<div class="controls">
 		<span class="numbers quiet time">{length ? clock(now) : ''}</span>
-		<button class="bare-icon" aria-label="Previous" title="Previous" onclick={() => step(-1)}><Icon name="previous" size={14} /></button>
-		<button class="play" aria-label={player.playing ? 'Pause' : 'Play'} title={player.playing ? 'Pause (Space)' : 'Play (Space)'} onclick={() => player.toggle()}>
+		<button class="bare-icon" aria-label="Previous" onclick={() => step(-1)}><Icon name="previous" size={14} /></button>
+		<button class="bare-icon" aria-label="Back {SKIP_SECONDS} seconds" title="Back {SKIP_SECONDS} s (Left arrow)" disabled={!length} onclick={() => player.skip(-SKIP_SECONDS)}><Icon name="back" size={14} /></button>
+		<button class="play" aria-label={player.playing ? 'Pause' : 'Play'} onclick={() => player.toggle()}>
 			<Icon name={player.playing ? 'pause' : 'play'} size={14} />
 		</button>
-		<button class="bare-icon" aria-label="Next" title="Next" onclick={() => step(1)}><Icon name="next" size={14} /></button>
+		<button class="bare-icon" aria-label="Forward {SKIP_SECONDS} seconds" title="Forward {SKIP_SECONDS} s (Right arrow)" disabled={!length} onclick={() => player.skip(SKIP_SECONDS)}><Icon name="forward" size={14} /></button>
+		<button class="bare-icon" aria-label="Next" onclick={() => step(1)}><Icon name="next" size={14} /></button>
 		<span class="numbers quiet time end">{length ? clock(length) : ''}</span>
 		<OutputPicker {player} />
 	</div>

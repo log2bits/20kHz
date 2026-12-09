@@ -103,8 +103,9 @@ export class Player {
 	lossless = $state(false);
 	/** Streams test tracks. One for good, since an element can only feed one source node. */
 	private trackAudio: { element: HTMLAudioElement; node: MediaElementAudioSourceNode } | null = null;
-	/** Where in the sound play stopped, so it picks up from there. */
-	private offsetSeconds = 0;
+	/** Where in the sound play stopped, so it picks up from there. Reactive, so a seek while
+	 *  paused shows on the scrubber. */
+	private offsetSeconds = $state(0);
 	private startedAt = 0;
 
 	async play(): Promise<void> {
@@ -133,8 +134,8 @@ export class Player {
 
 	/** Seconds into the sound, wrapped to its length. */
 	elapsed(): number {
-		if (this.source.kind === 'track' && this.trackAudio) return this.trackAudio.element.currentTime;
 		if (!this.ready || !this.playing) return this.offsetSeconds;
+		if (this.source.kind === 'track' && this.trackAudio) return this.trackAudio.element.currentTime;
 		const length = this.bufferLength();
 		const seconds = this.offsetSeconds + this.ready.context.currentTime - this.startedAt;
 		return length ? seconds % length : seconds;
@@ -149,22 +150,27 @@ export class Player {
 		return this.samples.get(source.id)?.duration ?? null;
 	}
 
-	/** Jumps to `seconds` into the sound. */
+	/** Jumps to `seconds` into the sound. Paused, it's where play picks up. */
 	seek(seconds: number): void {
-		if (this.source.kind === 'track' && this.trackAudio) {
-			this.trackAudio.element.currentTime = seconds;
-			return;
-		}
 		this.offsetSeconds = seconds;
-		if (this.playing && this.ready) void this.connectSource(this.ready);
+		if (!this.playing || !this.ready) return;
+		if (this.source.kind === 'track' && this.trackAudio) this.trackAudio.element.currentTime = seconds;
+		else void this.connectSource(this.ready);
+	}
+
+	/** Moves `seconds` forward, or back when negative, staying inside the sound. */
+	skip(seconds: number): void {
+		const length = this.length();
+		if (length === null) return;
+		this.seek(Math.min(Math.max(0, this.elapsed() + seconds), length));
 	}
 
 	/** Switches tracks between FLAC and AAC, carrying on from the same spot. */
 	setLossless(on: boolean): void {
 		this.lossless = on;
 		if (this.source.kind !== 'track' || !this.trackAudio) return;
-		this.offsetSeconds = this.trackAudio.element.currentTime;
 		if (this.playing && this.ready) {
+			this.offsetSeconds = this.trackAudio.element.currentTime;
 			this.connectSource(this.ready).catch((error: unknown) => {
 				this.error = `Couldn't play: ${error instanceof Error ? error.message : String(error)}`;
 			});
