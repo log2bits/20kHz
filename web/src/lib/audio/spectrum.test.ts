@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SpectrumReader, spectrumPlan } from './spectrum.ts';
+import { blendBass, SpectrumReader, spectrumPlan } from './spectrum.ts';
 
 const SAMPLE_RATE = 48000;
 const BINS = 8192;
@@ -43,4 +43,13 @@ test('the low end eases between bins instead of stepping', () => {
 
 test('silence reads as -Infinity', () => {
 	assert.ok([...levelsOf(new Float32Array(BINS).fill(-Infinity))].every((level) => level === -Infinity));
+});
+
+test('the long FFT draws under the crossover and the short one over it, blended between', () => {
+	const frequencies = [50, 250, 2000];
+	const levels = Float32Array.from([-10, -10, -10]);
+	blendBass(frequencies, levels, Float32Array.from([-30, -30, -30]), 250, 1);
+	assert.ok(Math.abs(levels[0] + 30) < 1e-6, String(levels[0]));
+	assert.ok(levels[1] < -10 && levels[1] > -30, String(levels[1]));
+	assert.ok(Math.abs(levels[2] + 10) < 1e-6, String(levels[2]));
 });

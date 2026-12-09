@@ -22,6 +22,16 @@
 			switches: [{ key: 'devicePixels', label: 'A point per device pixel' }],
 		},
 		{
+			title: 'Bass',
+			sliders: [
+				{ key: 'crossoverHz', label: 'Long FFT under, Hz (0 is off)', min: 0, max: 1000, step: 10 },
+				{ key: 'crossoverOctaves', label: 'Blend width, octaves', min: 0.1, max: 3, step: 0.1 },
+				{ key: 'bassAnalyserSmoothing', label: 'Long FFT analyser smoothing', min: 0, max: 0.95, step: 0.01 },
+				{ key: 'timeCycles', label: 'Average over N cycles (0 is off)', min: 0, max: 40, step: 0.5 },
+			],
+			switches: [{ key: 'smoothBins', label: 'Smooth curve between bins' }],
+		},
+		{
 			title: 'Smoothing',
 			sliders: [{ key: 'smoothingOctaves', label: 'Gaussian width, octaves', min: 0, max: 1, step: 0.01 }],
 			switches: [{ key: 'smoothPower', label: 'Smooth power, not dB' }],
@@ -87,6 +97,10 @@
 		<label class="row">
 			<span class="name" class:changed={changed('fftSize')}>FFT size</span>
 			<Select ariaLabel="FFT size" value={String(settings.fftSize)} choices={FFT_SIZES.map((size) => ({ value: String(size), label: String(size) }))} onchange={(value) => set('fftSize', Number(value))} />
+		</label>
+		<label class="row">
+			<span class="name" class:changed={changed('bassFftSize')}>Long FFT size</span>
+			<Select ariaLabel="Long FFT size" value={String(settings.bassFftSize)} choices={FFT_SIZES.map((size) => ({ value: String(size), label: String(size) }))} onchange={(value) => set('bassFftSize', Number(value))} />
 		</label>
 		{#each GROUPS as group (group.title)}
 			<div class="group">{group.title}</div>

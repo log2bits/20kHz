@@ -69,8 +69,10 @@ export class SpectrumReader {
 	}
 
 	/** Writes each point's level into `levels`, in dBFS per sixth of an octave, -Infinity where
-	 *  it's silent. `binsDb` is an AnalyserNode's getFloatFrequencyData. */
-	read(binsDb: Float32Array, levels: Float32Array): void {
+	 *  it's silent. `binsDb` is an AnalyserNode's getFloatFrequencyData. With `smoothBins`, a
+	 *  point between bins follows a smooth curve through the four nearest, in dB, rather than a
+	 *  straight line between two. */
+	read(binsDb: Float32Array, levels: Float32Array, smoothBins = false): void {
 		const { starts, ends, offsetsDb } = this.plan;
 		const sums = this.powerSums;
 		for (let bin = 0; bin < binsDb.length; bin++) sums[bin + 1] = sums[bin] + 10 ** (binsDb[bin] / 10);
@@ -86,11 +88,65 @@ export class SpectrumReader {
 				const position = starts[point];
 				const below = Math.floor(position);
 				const toward = position - below;
+				if (smoothBins) {
+					levels[point] = catmullRom(binsDb, below, toward) + offsetsDb[point];
+					continue;
+				}
 				power = powerOf(below) * (1 - toward) + powerOf(Math.min(below + 1, binsDb.length - 1)) * toward;
 			} else {
 				power = (sumTo(ends[point]) - sumTo(starts[point])) / (ends[point] - starts[point]);
 			}
 			levels[point] = 10 * Math.log10(power) + offsetsDb[point];
 		}
+	}
+}
+
+/** A Catmull-Rom curve through `values` around `index`, `toward` of the way to the next. It passes
+ *  through every value and bends smoothly between them. */
+function catmullRom(values: Float32Array, index: number, toward: number): number {
+	const at = (offset: number) => {
+		const value = values[Math.min(values.length - 1, Math.max(0, index + offset))];
+		return Number.isFinite(value) ? value : -200;
+	};
+	const [before, from, to, after] = [at(-1), at(0), at(1), at(2)];
+	const squared = toward * toward;
+	return 0.5 * (2 * from + (to - before) * toward + (2 * before - 5 * from + 4 * to - after) * squared + (3 * from - before - 3 * to + after) * squared * toward);
+}
+
+/** One analyser and what reading it needs: its bins, and a reader per graph width. */
+export class SpectrumTap {
+	readonly analyser: AnalyserNode;
+	private bins = new Float32Array(0);
+	private readers = new WeakMap<ArrayLike<number>, SpectrumReader>();
+
+	constructor(analyser: AnalyserNode) {
+		this.analyser = analyser;
+	}
+
+	/** Sets the analyser up, then writes its levels at `frequencies` into `levels`. */
+	read(frequencies: Float64Array, levels: Float32Array, setup: { fftSize: number; smoothing: number; minAverageOctaves: number; smoothBins: boolean }): void {
+		const { analyser } = this;
+		if (analyser.fftSize !== setup.fftSize) analyser.fftSize = setup.fftSize;
+		if (analyser.smoothingTimeConstant !== setup.smoothing) analyser.smoothingTimeConstant = setup.smoothing;
+		if (this.bins.length !== analyser.frequencyBinCount) this.bins = new Float32Array(analyser.frequencyBinCount);
+		analyser.getFloatFrequencyData(this.bins);
+		let reader = this.readers.get(frequencies);
+		if (!reader || reader.plan.binCount !== analyser.frequencyBinCount || reader.plan.minAverageOctaves !== setup.minAverageOctaves) {
+			reader = new SpectrumReader(spectrumPlan(frequencies, analyser.frequencyBinCount, analyser.context.sampleRate, setup.minAverageOctaves));
+			this.readers.set(frequencies, reader);
+		}
+		reader.read(this.bins, levels, setup.smoothBins);
+	}
+}
+
+/** Puts the long FFT's `bass` under `crossoverHz` into `levels`, blending in power over
+ *  `crossoverOctaves` around it, so there's no seam. */
+export function blendBass(frequencies: ArrayLike<number>, levels: Float32Array, bass: Float32Array, crossoverHz: number, crossoverOctaves: number): void {
+	const halfWidth = Math.max(1e-6, crossoverOctaves / 2);
+	for (let point = 0; point < levels.length; point++) {
+		const along = Math.min(1, Math.max(0, (Math.log2(frequencies[point] / crossoverHz) + halfWidth) / (2 * halfWidth)));
+		const shortShare = along * along * (3 - 2 * along);
+		if (shortShare >= 1) continue;
+		levels[point] = 10 * Math.log10(shortShare * 10 ** (levels[point] / 10) + (1 - shortShare) * 10 ** (bass[point] / 10));
 	}
 }

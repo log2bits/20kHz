@@ -29,6 +29,8 @@
 	/** Levels ease toward silence from far under any bottom, so a fade drops smoothly to the edge. */
 	const FLOOR_DBFS = -140;
 	const TILT_PIVOT_HZ = 1000;
+	/** A long gap between frames, like a hidden tab, counts as this long, so levels don't jump. */
+	const MAX_FRAME_SECONDS = 0.1;
 	/** A Gaussian's full width at half height is this many standard deviations. */
 	const FWHM_PER_SIGMA = 2 * Math.sqrt(2 * Math.LN2);
 	/** The smoothing kernel reaches this many standard deviations each way. */
@@ -56,13 +58,16 @@
 		const style = getComputedStyle(canvas!);
 		const colors = { main: resolvedColor('var(--text-main)', style), accent: resolvedColor('var(--accent)', style) };
 		const font = `${CAPTION_SIZE}px ${style.fontFamily}`;
-		let frame = requestAnimationFrame(function draw() {
+		let lastFrameAt = performance.now();
+		let frame = requestAnimationFrame(function draw(now) {
 			const tuning = spectrumTuning.settings;
+			const frameSeconds = Math.min(MAX_FRAME_SECONDS, (now - lastFrameAt) / 1000);
+			lastFrameAt = now;
 			context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
 			context.clearRect(0, 0, width, height);
 			if (read(points, levels)) {
 				for (let point = 0; point < levels.length; point++) levels[point] += tuning.tiltDbPerOctave * tilts[point];
-				ease(shown, levels, tuning);
+				ease(shown, levels, tuning, points, frameSeconds);
 				const drawn = tuning.smoothingOctaves > 0 ? smooth(shown, smoothed, tuning, octavesPerPoint) : shown;
 				followPeak(drawn, tuning);
 				paint(context, drawn, step, tuning, tuning.accentColor ? colors.accent : colors.main, font);
@@ -78,11 +83,14 @@
 		return `rgba(${red}, ${green}, ${blue}, ${opacity})`;
 	}
 
-	/** Moves each shown level toward its new one, keeping a share of the last frame's. */
-	function ease(shown: Float32Array, levels: Float32Array, tuning: SpectrumSettings) {
+	/** Moves each shown level toward its new one, keeping a share of the last frame's. With time
+	 *  cycles set, a point also averages over that many of its own cycles, so the bass, whose
+	 *  cycles are long and whose levels wobble most, settles more than the treble. */
+	function ease(shown: Float32Array, levels: Float32Array, tuning: SpectrumSettings, frequencies: Float64Array, frameSeconds: number) {
 		for (let point = 0; point < shown.length; point++) {
 			const level = Math.max(FLOOR_DBFS, levels[point]);
-			const hold = level > shown[point] ? tuning.riseHold : tuning.fallHold;
+			const cycleHold = tuning.timeCycles > 0 ? Math.exp((-frameSeconds * frequencies[point]) / tuning.timeCycles) : 0;
+			const hold = Math.max(cycleHold, level > shown[point] ? tuning.riseHold : tuning.fallHold);
 			shown[point] += (level - shown[point]) * (1 - hold);
 		}
 	}
