@@ -83,7 +83,7 @@
 		column-gap: 10px;
 		height: var(--row-height);
 		margin: 0 6px;
-		padding: 0 16px 0 30px;
+		padding: 0 16px 0 4px;
 		border-radius: var(--radius-control);
 		font-size: var(--size-body);
 	}

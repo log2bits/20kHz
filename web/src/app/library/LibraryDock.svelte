@@ -20,6 +20,7 @@
 	import type { Workspaces } from '../../lib/workspaces.svelte';
 	import type { Player } from '../../lib/audio/player.svelte';
 	import PlayerDock from '../shell/PlayerDock.svelte';
+	import { tick } from 'svelte';
 
 
 	let { library, sources, preview, workspaces, player, query = $bindable('') }: { library: Library; sources: Sources; preview: Preview; workspaces: Workspaces; player: Player; query?: string } = $props();
@@ -38,9 +39,29 @@
 	const others = $derived(ready && !browsing ? otherMatches(database, text, deviceKind) : []);
 	const prompt = $derived(groups.length === 0 && others.length > 0 && stayedFor !== text ? others[0] : null);
 	const alsoFound = $derived(groups.length > 0 ? others[0] : undefined);
-	const percentileTitle = $derived(
-		`How many ${MODE_WORDS[deviceMode.current].products} it sounds better than, in percent. Its average is ranked by how close it sits to the middle of the preference bounds, as most people hear it.`,
-	);
+	/** The brand drilled into while browsing. A search shows every match, and clearing it comes
+	 *  back here. */
+	let drilledBrand = $state<string | null>(null);
+	const drilled = $derived(browsing && drilledBrand !== null ? groups.find((group) => group.brand === drilledBrand) : undefined);
+	// A brand that isn't in this mode's list can't stay drilled into.
+	$effect(() => {
+		if (ready && drilledBrand !== null && !groups.some((group) => group.brand === drilledBrand) && browsing) drilledBrand = null;
+	});
+	let results = $state<HTMLDivElement | null>(null);
+	/** Where the brand list was scrolled to, so going back lands on the brand just left. */
+	let listScroll = 0;
+
+	function drillInto(brand: string) {
+		listScroll = results?.scrollTop ?? 0;
+		drilledBrand = brand;
+		results?.scrollTo({ top: 0 });
+	}
+
+	async function drillOut() {
+		drilledBrand = null;
+		await tick();
+		results?.scrollTo({ top: listScroll });
+	}
 	const nothing = $derived(!browsing && groups.length === 0 && sections.length === 0 && !prompt);
 
 	/** As .brand-row sets it in BrandGroup. */
@@ -55,24 +76,24 @@
 <aside class="dock" aria-label="Library">
 	<ModeSwitch onswitch={(mode) => workspaces.switchTo(mode)} />
 	<div class="search"><SearchField bind:query placeholder={MODE_WORDS[deviceMode.current].search} /></div>
-	<div class="results" role="list" onpointerleave={() => preview.clear()}>
-		{#if builtGroups.items.length > 0}
-			<div class="columns" aria-hidden="true">
-				<span class="percentile" title={percentileTitle}>Sound percentile</span>
-				<span title="How many measurements a product has, or products a brand has">Count</span>
-			</div>
-		{/if}
+	<div bind:this={results} class="results" role="list" onpointerleave={() => preview.clear()}>
 		{#if prompt}
 			<SwitchPrompt match={prompt} query={query.trim()} onswitch={(mode) => workspaces.switchTo(mode)} onstay={() => (stayedFor = text)} />
 		{/if}
 		{#if !ready && deviceKind}
 			<p class="note">{database.status === 'loading' ? 'Loading the database...' : "The measurement database didn't load."}</p>
 		{/if}
-		{#each builtGroups.items as group (group.brand)}
-			<BrandGroupView {group} {browsing} deviceKind={deviceKind!} {database} {library} {sources} {preview} />
-		{/each}
+		{#if drilled}
+			<BrandGroupView group={drilled} {browsing} drilled onback={drillOut} deviceKind={deviceKind!} {database} {library} {sources} {preview} />
+		{:else}
+			{#each builtGroups.items as group (group.brand)}
+				<BrandGroupView {group} {browsing} onopen={() => drillInto(group.brand)} deviceKind={deviceKind!} {database} {library} {sources} {preview} />
+			{/each}
+		{/if}
 		<!-- Under every brand once they're all built, so they don't slide down as brands come in. -->
-		{#if browsing && speakers}
+		{#if drilled}
+			<!-- Drilled into a brand, nothing else is listed. -->
+		{:else if browsing && speakers}
 			<h3 class="section-title">Room targets</h3>
 			{#each entries as entry (entry.id)}
 				<EntryRow {entry} {library} {sources} />
@@ -122,26 +143,6 @@
 		min-height: 0;
 		overflow-y: auto;
 		padding-bottom: 16px;
-	}
-	/* Lined up with the numbers in ProductRow. */
-	.columns {
-		position: sticky;
-		top: 0;
-		z-index: 1;
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) var(--number-column) var(--number-column) 16px;
-		column-gap: 8px;
-		align-items: center;
-		height: 24px;
-		padding: 0 22px 0 16px;
-		background: var(--surface-1);
-		color: var(--text-quiet);
-		font-size: var(--size-small);
-		text-align: right;
-		white-space: nowrap;
-	}
-	.columns .percentile {
-		grid-column: 1 / 3;
 	}
 	h3 {
 		padding: 18px 16px 6px;

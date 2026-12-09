@@ -1,12 +1,14 @@
 <script lang="ts">
-	// A brand and its products. Found by a query, it lists what matched under a heading. Browsing
-	// with nothing typed, it's one row that opens to list all its products. Products list best sound
-	// percentile first, once every one is ranked. Hovering the brand
-	// previews all its products as one average, and + adds that.
+	// A brand and its products. Browsing with nothing typed, it's one row, and opening it drills
+	// in: the list shows only this brand, under a header with a way back. Found by a query, it
+	// lists what matched under a heading. Products list best sound percentile first, once every
+	// one is ranked. Hovering the brand previews all its products as one average, and + adds that.
 	import Icon from '../ui/Icon.svelte';
 	import { contextMenu } from '../ui/contextMenu.svelte';
 	import ProductRow from './ProductRow.svelte';
 	import BrandPercentile from './BrandPercentile.svelte';
+	import { MODE_WORDS } from './modeWords';
+	import { MODE_OF_KIND } from './results';
 	import { plural } from '../../lib/numberText';
 	import type { MeasurementDb } from '../../lib/database.svelte';
 	import type { Library } from '../../lib/library.svelte';
@@ -18,68 +20,96 @@
 	let {
 		group,
 		browsing,
+		drilled = false,
+		onopen,
+		onback,
 		deviceKind,
 		database,
 		library,
 		sources,
 		preview,
-	}: { group: BrandGroup; browsing: boolean; deviceKind: DeviceKind; database: MeasurementDb; library: Library; sources: Sources; preview: Preview } = $props();
+	}: {
+		group: BrandGroup;
+		browsing: boolean;
+		/** Browsing, this brand is the only one listed, with its products. */
+		drilled?: boolean;
+		onopen?: () => void;
+		onback?: () => void;
+		deviceKind: DeviceKind;
+		database: MeasurementDb;
+		library: Library;
+		sources: Sources;
+		preview: Preview;
+	} = $props();
 
-	let open = $state(false);
-	const listed = $derived(browsing ? (open ? database.brandProducts(group.brand, deviceKind) : []) : group.products);
+	const listed = $derived(browsing ? (drilled ? database.brandProducts(group.brand, deviceKind) : []) : group.products);
 	const products = $derived(sources.scores.ranked(listed));
 	const entryId = $derived(brandEntryId(group.brand, deviceKind));
 	const added = $derived(library.isAdded(entryId));
 	const loading = $derived(sources.loading.includes(entryId));
 	const addLabel = $derived(`Add the average of every ${group.brand} product`);
-	// An opened brand stays on the graph until it's closed or leaves the list. A search shows
-	// brands as headings that don't open, so none is open then.
+	const allProducts = $derived(MODE_WORDS[MODE_OF_KIND[deviceKind]].products);
+	// A drilled-in brand stays on the graph until it's left.
 	$effect(() => {
-		if (browsing && open) return preview.pinBrand(group.brand, deviceKind);
+		if (browsing && drilled) return preview.pinBrand(group.brand, deviceKind);
 	});
 	const previewing = $derived(preview.shown?.target.key === brandKey(group.brand));
+
+	function addBrand() {
+		preview.dismiss();
+		sources.addBrand(group.brand, deviceKind);
+	}
+
+	function openMenu(event: MouseEvent) {
+		contextMenu.open(event, [
+			[{ label: 'Add the average of every product', disabled: loading || added, run: addBrand }],
+			[drilled ? { label: `Back to all ${allProducts}`, run: () => onback?.() } : { label: 'Show products', run: () => onopen?.() }],
+		]);
+	}
 </script>
 
-{#snippet addBrand()}
+{#snippet addButton()}
 	{#if added}
 		<span class="add-space"></span>
 	{:else}
-		<button class="bare-icon add" disabled={loading} aria-label={addLabel} onclick={() => { preview.dismiss(); sources.addBrand(group.brand, deviceKind); }}><Icon name="plus" size={14} /></button>
+		<button class="bare-icon add" disabled={loading} aria-label={addLabel} onclick={addBrand}><Icon name="plus" size={14} /></button>
 	{/if}
 {/snippet}
 
-{#if browsing}
-	<div
-		class="brand-row"
-		class:previewing
-		role="listitem"
-		onpointerenter={() => preview.hoverBrand(group.brand, deviceKind)}
-		oncontextmenu={(event) =>
-			contextMenu.open(event, [
-				[{ label: 'Add the average of every product', disabled: loading || added, run: () => { preview.dismiss(); sources.addBrand(group.brand, deviceKind); } }],
-				[{ label: open ? 'Close' : 'Show products', run: () => (open = !open) }],
-			])}
-	>
-		<button class="toggle" aria-expanded={open} onclick={() => (open = !open)}>
-			<span class="chevron"><Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} /></span>
-			<span class="brand" class:open>{group.brand}</span>
+{#if browsing && drilled}
+	<div class="drilled-head">
+		<button class="back" onclick={() => onback?.()}><Icon name="chevronLeft" size={12} />All {allProducts}</button>
+		<div class="brand-row open" class:previewing role="listitem" onpointerenter={() => preview.hoverBrand(group.brand, deviceKind)} oncontextmenu={openMenu}>
+			<h3 class="brand-title">{group.brand}</h3>
+			<span class="stat count">{plural(group.total, 'product')}</span>
+			<span class="stat"><BrandPercentile brand={group.brand} kind={deviceKind} /></span>
+			{@render addButton()}
+		</div>
+	</div>
+{:else if browsing}
+	<div class="brand-row" class:previewing role="listitem" onpointerenter={() => preview.hoverBrand(group.brand, deviceKind)} oncontextmenu={openMenu}>
+		<button class="toggle" onclick={() => onopen?.()}>
+			<span class="chevron"><Icon name="chevronRight" size={12} /></span>
+			<span class="brand">{group.brand}</span>
 		</button>
-		<BrandPercentile brand={group.brand} kind={deviceKind} />
-		<span class="numbers count">{group.total}</span>
-		{@render addBrand()}
+		<span class="stat count">{plural(group.total, 'product')}</span>
+		<span class="stat"><BrandPercentile brand={group.brand} kind={deviceKind} /></span>
+		{@render addButton()}
 	</div>
 {:else}
-	<div class="heading" class:previewing role="listitem" onpointerenter={() => preview.hoverBrand(group.brand, deviceKind)}>
+	<div class="brand-row heading" class:previewing role="listitem" onpointerenter={() => preview.hoverBrand(group.brand, deviceKind)}>
 		<h3 class="section-title">{group.brand}</h3>
-		<BrandPercentile brand={group.brand} kind={deviceKind} />
-		<span class="count-space"></span>
-		{@render addBrand()}
+		<span></span>
+		<span class="stat"><BrandPercentile brand={group.brand} kind={deviceKind} /></span>
+		{@render addButton()}
 	</div>
 {/if}
-{#if !products}
-	<p class="ranking" class:indented={browsing}>Ranking {plural(listed.length, 'product')}...</p>
+{#if browsing && !drilled}
+	<!-- Closed, a brand lists nothing under it. -->
+{:else if !products}
+	<p class="ranking">Ranking {plural(listed.length, 'product')}...</p>
 {:else if products.length > 0}
-	<div role="list" class:indented={browsing}>
+	<div role="list">
 		{#each products as product (product.product)}
 			<ProductRow {product} {database} {library} {sources} {preview} />
 		{/each}
@@ -87,19 +117,10 @@
 {/if}
 
 <style>
-	/* Its columns match .brand-row's, so the percentile lines up with the ones below. */
-	.heading {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) var(--number-column) var(--number-column) 16px;
-		align-items: end;
-		column-gap: 8px;
-		margin: 0 6px;
-		padding: 18px 16px 6px 10px;
-	}
-	/* Its numbers line up with ProductRow's. */
+	/* Its columns match ProductRow's, so the percentiles line up. */
 	.brand-row {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) var(--number-column) var(--number-column) 16px;
+		grid-template-columns: minmax(0, 1fr) auto auto 16px;
 		align-items: center;
 		column-gap: 8px;
 		height: 34px;
@@ -110,6 +131,58 @@
 	}
 	.brand-row:hover {
 		background: var(--surface-hover);
+	}
+	.heading {
+		height: auto;
+		align-items: end;
+		padding-top: 18px;
+		padding-bottom: 6px;
+		font-size: var(--size-body);
+	}
+	.heading:hover {
+		background: none;
+	}
+	/* Numbers only where you're looking: the row under the pointer, or the open brand. */
+	.brand-row:not(:hover, :focus-within, .open, .previewing) .stat {
+		display: none;
+	}
+	.stat:not(.count) {
+		min-width: var(--number-column);
+		text-align: right;
+	}
+	.count {
+		color: var(--text-quiet);
+		font-size: var(--size-small);
+		white-space: nowrap;
+	}
+	.drilled-head {
+		position: sticky;
+		top: 0;
+		z-index: 1;
+		padding-bottom: 4px;
+		background: var(--surface-1);
+	}
+	.back {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		height: 28px;
+		margin: 0 6px;
+		padding: 0 10px;
+		border: 0;
+		background: none;
+		color: var(--text-quiet);
+	}
+	.back:hover {
+		color: var(--text-main);
+	}
+	.brand-title {
+		margin: 0;
+		font-size: var(--size-heading);
+		font-weight: 600;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 	.toggle {
 		min-width: 0;
@@ -123,40 +196,35 @@
 		font: inherit;
 		text-align: left;
 	}
+	.brand {
+		font-weight: 500;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.chevron {
+		display: flex;
+		color: var(--text-quiet);
+	}
 	.add,
 	.add-space {
+		/* The last column, even with the numbers left out. */
+		grid-column: 4;
 		width: 16px;
-		flex: none;
 	}
 	.add {
 		color: var(--text-off);
 	}
-	.brand-row:hover .add:enabled,
-	.heading:hover .add:enabled {
+	.brand-row:hover .add:enabled {
 		color: var(--text-main);
 	}
 	/* + puts the accent curve on the graph, so it turns the accent under the pointer. */
 	.add:enabled:hover {
 		color: var(--accent);
 	}
-	.chevron {
-		color: var(--text-quiet);
-	}
-	.brand {
-		font-weight: 500;
-	}
-	.brand.open {
-		font-weight: 600;
-		color: var(--accent);
-	}
 	/* The brand whose products are on the graph, tinted like them. */
-	.brand-row.previewing,
-	.heading.previewing {
+	.brand-row.previewing:not(.heading, .open) {
 		background: var(--accent-soft);
-	}
-	.count {
-		text-align: right;
-		color: var(--text-quiet);
 	}
 	.ranking {
 		height: var(--row-height);
@@ -165,11 +233,5 @@
 		color: var(--text-quiet);
 		font-size: var(--size-small);
 		line-height: var(--row-height);
-	}
-	.ranking.indented {
-		padding-left: 50px;
-	}
-	.indented :global(.product) {
-		padding-left: 20px;
 	}
 </style>

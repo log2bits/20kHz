@@ -5,6 +5,7 @@ export const ICONS = {
 	filter: 'M2.5 4h11M4.5 8h7M6.5 12h3',
 	plus: 'M8 2.5v11M2.5 8h11',
 	close: 'M4 4l8 8M12 4l-8 8',
+	chevronLeft: 'M9.5 4 6 8l3.5 4',
 	chevronRight: 'M6.5 4 10 8l-3.5 4',
 	chevronDown: 'M4 6.5 8 10l4-3.5',
 	check: 'M3.5 8.5l3 3 6-7',
