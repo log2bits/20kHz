@@ -1,18 +1,20 @@
 <script lang="ts" generics="Value extends string">
-	// A row of choices where one is on. A choice's note follows its label, quieter, like a chance.
+	// A row of choices where one is on. A hint marks the choice a curve's fingerprint picks, and
+	// says how sure on hover.
 	import { slidingHighlight } from './slidingHighlight';
+	import Icon from './Icon.svelte';
 	let {
 		value,
 		choices,
 		label,
 		onchange,
 		disabled = false,
-	}: { value: Value; choices: { value: Value; label: string; note?: string }[]; label: string; onchange: (value: Value) => void; disabled?: boolean } = $props();
+	}: { value: Value; choices: { value: Value; label: string; hint?: string }[]; label: string; onchange: (value: Value) => void; disabled?: boolean } = $props();
 </script>
 
 <div class="segmented" role="radiogroup" aria-label={label} use:slidingHighlight>
 	{#each choices as choice (choice.value)}
-		<button role="radio" {disabled} aria-checked={choice.value === value} class:on={choice.value === value} onclick={() => onchange(choice.value)}>{choice.label}{#if choice.note}<span class="note numbers">{choice.note}</span>{/if}</button>
+		<button role="radio" {disabled} aria-checked={choice.value === value} class:on={choice.value === value} onclick={() => onchange(choice.value)}>{choice.label}{#if choice.hint}<span class="hint" title={choice.hint}><Icon name="fingerprint" size={13} /></span>{/if}</button>
 	{/each}
 </div>
 
@@ -42,9 +44,10 @@
 	.on {
 		color: var(--text-main);
 	}
-	.note {
+	.hint {
+		display: inline-flex;
 		margin-left: 0.35em;
-		color: var(--text-quiet);
-		font-size: var(--size-small);
+		vertical-align: -2px;
+		color: var(--accent);
 	}
 </style>

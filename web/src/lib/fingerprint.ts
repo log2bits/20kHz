@@ -47,7 +47,8 @@ function rigsTakingOff(df: string, category: ProductCategory, fields: BuiltinDif
 	return [...new Set([...own, ...lookAlikes].flatMap((field) => ownRigs(field, category)))];
 }
 
-function ownRigs(field: BuiltinDiffuseField, category: ProductCategory): string[] {
+/** The rigs whose `category` curves take a built-in DF off. */
+export function ownRigs(field: BuiltinDiffuseField, category: ProductCategory): string[] {
 	return category === 'iem' ? field.iem_rigs : [...field.headphone_rigs, ...field.headphone_stand_ins.map((standIn) => standIn.rig)];
 }
 
@@ -80,12 +81,6 @@ export function dfChances(rows: FingerprintRow[], category: ProductCategory): Ma
 	const chances = new Map<string, number>();
 	for (const row of raw) chances.set(row.df!, (chances.get(row.df!) ?? 0) + (total > 0 ? row.probability / total : 0));
 	return chances;
-}
-
-/** The rigs whose `category` curves take each built-in DF off, by DF, in the DF list's order.
- *  DFs no rig of that kind takes are left out. */
-export function rigGroups(category: ProductCategory, fields: BuiltinDiffuseField[]): { df: string; rigs: string[] }[] {
-	return fields.map((field) => ({ df: field.id, rigs: ownRigs(field, category) })).filter((group) => group.rigs.length > 0);
 }
 
 /** The key of the row a curve's DF is, the likeliest when a measurement and a target share it.

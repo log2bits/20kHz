@@ -47,8 +47,6 @@ interface ItemCommon {
 	dashed: boolean;
 	/** NO_COMPENSATION, a DF's id in the list, or CUSTOM_COMPENSATION. */
 	df: string;
-	/** The rig picked for `df`, when one was. Several rigs share a DF, so this is which one. */
-	rig?: string | null;
 	customDf: LoadedCurve | null;
 	/** Converted to read like a B&K 5128 when its DF has a conversion, so curves from every rig
 	 *  compare and EQ toward each other. */
@@ -580,11 +578,10 @@ export class Library {
 		this.change(id, { display: nextDisplay(item.display) });
 	}
 
-	chooseDf(id: string, df: string, rig: string | null = null): void {
+	chooseDf(id: string, df: string): void {
 		const item = this.find(id);
 		if (!item) return;
 		item.df = df;
-		item.rig = rig;
 		if (df !== CUSTOM_COMPENSATION) item.customDf = null;
 		this.sync();
 	}

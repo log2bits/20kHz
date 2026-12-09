@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chanceText, compensatedChance, dfChances, fingerprintRows, productChances, rigGroups } from './fingerprint.ts';
+import { chanceText, compensatedChance, dfChances, fingerprintRows, productChances, ownRigs } from './fingerprint.ts';
 import type { BuiltinDiffuseField, RigName } from './core';
 
 const field = (id: string, rigs: Partial<BuiltinDiffuseField>) =>
@@ -86,5 +86,5 @@ test("a DF's chance adds its measurement and target rows within one kind", () =>
 	);
 	const chances = dfChances(rows, 'iem');
 	assert.ok(Math.abs(chances.get('iem')! - 0.875) < 1e-9 && !chances.has('5128'));
-	assert.deepEqual(rigGroups('headphones', FIELDS), [{ df: 'iem', rigs: ['pinna'] }, { df: '5128', rigs: ['head'] }]);
+	assert.deepEqual(ownRigs(FIELDS[0], 'headphones'), ['pinna']);
 });
