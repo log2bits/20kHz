@@ -144,11 +144,13 @@
 {/if}
 
 <div class="actions">
-	{#if item.link}<a href={item.link.url} target="_blank" rel="noreferrer">Open on {item.link.label}</a>{/if}
+	{#if item.link}
+		<a class="bare-icon" href={item.link.url} target="_blank" rel="noreferrer" aria-label="Open on {item.link.label}" title="Open on {item.link.label}"><Icon name="link" size={15} /></a>
+	{/if}
+	<button bind:this={similarButton} class="bare-icon" class:open={showSimilar} disabled={!drawn || !!drawn.error || item.kind === 'bounds'} aria-label="Similar products" title="Products in the database that sound closest to this" onclick={() => (showSimilar = !showSimilar)}><Icon name="similar" size={15} /></button>
+	<button class="bare-icon" disabled={!drawn || !!drawn.error} aria-label="Download as .txt" title="Download the curve as drawn, as a .txt file" onclick={download}><Icon name="download" size={15} /></button>
 	<span class="spacer"></span>
-	<button bind:this={similarButton} class="text-button" disabled={!drawn || !!drawn.error || item.kind === 'bounds'} title="Products in the database that sound closest to this" onclick={() => (showSimilar = !showSimilar)}>Similar</button>
-	<button class="text-button" disabled={!drawn || !!drawn.error} title="Save the curve as drawn, as a text file" onclick={download}><Icon name="download" size={14} />Download .txt</button>
-	<button class="text-button" onclick={() => library.remove(item.id)}>Remove</button>
+	<button class="bare-icon remove" aria-label="Remove" title="Remove from the graph" onclick={() => library.remove(item.id)}><Icon name="trash" size={15} /></button>
 </div>
 
 <SimilarPopover {library} {sources} {item} anchor={similarButton} bind:open={showSimilar} />
@@ -200,12 +202,25 @@
 	.actions {
 		display: flex;
 		align-items: center;
+		gap: 2px;
 		margin-top: 12px;
 	}
-	.actions .text-button {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
+	/* Icons line up with the text above, their hover boxes reaching past it. */
+	.actions .bare-icon {
+		width: 28px;
+		height: 28px;
+		border-radius: var(--radius-control);
+	}
+	.actions .bare-icon:first-child {
+		margin-left: -7px;
+	}
+	.actions .bare-icon:last-child {
+		margin-right: -7px;
+	}
+	.actions .bare-icon:hover:not(:disabled),
+	.actions .open {
+		background: var(--surface-hover);
+		color: var(--text-main);
 	}
 	.spacer {
 		flex: 1;

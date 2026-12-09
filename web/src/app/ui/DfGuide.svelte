@@ -35,12 +35,12 @@
 	});
 </script>
 
-<div class="guide">
-	<p class="intro">
+<p class="intro">
 		Every measurement rig has an ear and head that shape the sound before its microphone hears it. A DF is that shaping on its own. Taking off the rig's DF leaves the headphone. Pick
 		the one for the rig the curve was measured on.
 	</p>
-	<input class="find field-box" type="search" placeholder="Find your rig, like 711 or 5128" bind:value={query} aria-label="Find a rig" />
+<input class="find field-box" type="search" placeholder="Find your rig, like 711 or 5128" bind:value={query} aria-label="Find a rig" />
+<div class="list">
 	{#each shown as { field, groups } (field.id)}
 		<section class:current={field.id === current}>
 			<div class="name">{field.name}</div>
@@ -61,17 +61,20 @@
 </div>
 
 <style>
-	.guide {
-		max-height: min(70vh, 560px);
+	/* Only the list scrolls, out to the panel's right edge. The intro wraps around the close
+	   button. A scrolling box can't, so one beside it would lose that width all the way down. */
+	.list {
+		max-height: min(60vh, 480px);
 		overflow-y: auto;
-		margin: -2px -4px;
-		padding: 2px 4px;
+		margin-right: -14px;
+		padding-right: 14px;
 	}
 	.intro,
 	.note {
 		margin: 0 0 8px;
 	}
 	.find {
+		clear: both;
 		width: 100%;
 		box-sizing: border-box;
 		margin-bottom: 10px;

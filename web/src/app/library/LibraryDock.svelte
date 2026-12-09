@@ -7,6 +7,7 @@
 	import EntryRow from './EntryRow.svelte';
 	import { MODE_WORDS } from './modeWords';
 	import ModeSwitch from './ModeSwitch.svelte';
+	import AddFileButton from './AddFileButton.svelte';
 	import SearchField from './SearchField.svelte';
 	import SwitchPrompt from './SwitchPrompt.svelte';
 	import UploadKindPrompt from './UploadKindPrompt.svelte';
@@ -51,7 +52,10 @@
 
 <aside class="dock" aria-label="Library">
 	<ModeSwitch onswitch={(mode) => workspaces.switchTo(mode)} />
-	<div class="search"><SearchField bind:query placeholder={MODE_WORDS[deviceMode.current].search} /></div>
+	<div class="search">
+		<div class="field"><SearchField bind:query placeholder={MODE_WORDS[deviceMode.current].search} /></div>
+		<AddFileButton {sources} />
+	</div>
 	<div class="results" role="list" onpointerleave={() => preview.clear()}>
 		{#if prompt}
 			<SwitchPrompt match={prompt} query={query.trim()} onswitch={(mode) => workspaces.switchTo(mode)} onstay={() => (stayedFor = text)} />
@@ -66,7 +70,7 @@
 		{#if browsing && speakers}
 			<h3 class="section-title">Room targets</h3>
 			{#each entries as entry (entry.id)}
-				<EntryRow {entry} {library} {sources} />
+				<EntryRow {entry} {library} {sources} onhover={() => preview.hoverEntry(entry)} />
 			{/each}
 			<p class="note">Drop a mic measurement on the graph to EQ it toward a room target. REW exports work, as does any text file of frequency and dB.</p>
 		{:else if browsing && builtGroups.items.length === groups.length}
@@ -82,7 +86,7 @@
 		{#each sections as section (section.kind)}
 			<h3 class="section-title">{section.label}</h3>
 			{#each section.entries as entry (entry.id)}
-				<EntryRow {entry} {library} {sources} />
+				<EntryRow {entry} {library} {sources} onhover={() => preview.hoverEntry(entry)} />
 			{/each}
 		{/each}
 		{#if nothing}
@@ -106,7 +110,13 @@
 	}
 	.search {
 		flex: none;
+		display: flex;
+		gap: 6px;
 		padding: 8px;
+	}
+	.field {
+		flex: 1;
+		min-width: 0;
 	}
 	.results {
 		flex: 1;

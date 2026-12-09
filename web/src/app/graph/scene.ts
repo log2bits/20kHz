@@ -147,7 +147,7 @@ function previewSeries({ name, curves, solid, appear, highlighted }: ShownPrevie
 	const picked = curves.curves.find(({ measurement }) => measurement !== null && measurement === highlighted);
 	const middle = picked
 		? { id: `preview-${picked.measurement}`, label: labelOf(picked), values: relative(solid), ...solidStyle }
-		: { id: 'preview-average', label: `${name} average`, values: relative(solid), ...solidStyle };
+		: { id: 'preview-average', label: `${name} ${curves.middle ?? 'average'}`, values: relative(solid), ...solidStyle };
 	return [...each, middle];
 }
 

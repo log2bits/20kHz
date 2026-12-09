@@ -44,6 +44,8 @@ export interface AveragePreview {
 	average: number[];
 	/** How many curves there are, like "28 measurements" or "140 products". */
 	of: string;
+	/** What the solid line is when it isn't their average, like bounds' middle. */
+	middle?: string;
 }
 
 /** Previews kept for hovering back over. A big brand's is hundreds of curves, so only the most

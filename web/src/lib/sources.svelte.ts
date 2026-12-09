@@ -3,7 +3,7 @@
 
 import { roomTargetCurve, roomTargetEntries } from './roomTargets';
 import { flatCurve, flatTargetEntries, FLAT_TARGET_NOTE } from './flatTarget';
-import { Averages } from './averages';
+import { Averages, type AveragePreview } from './averages';
 import { Scores } from './scores.svelte';
 import { compensationEntries, databaseTargetEntries, type CatalogEntry } from './catalog';
 import { deviceMode } from './deviceMode.svelte';
@@ -269,48 +269,60 @@ export class Sources {
 
 	/** Adds a search result, with its DF picked and its source credited. */
 	async addEntry(entry: CatalogEntry): Promise<void> {
-		await this.fetching(entry.id, entry.name, async (add) => {
-			const credited = (loaded: LoadedCurve): LoadedCurve => {
-				const meta = loaded.curve.meta;
-				Object.assign(meta, { name: entry.name, source: entry.source ?? meta.source, measurer: entry.measurer ?? meta.measurer });
-				if (entry.rig) meta.rig = entry.rig;
-				if (entry.deviceKind) meta.kind = entry.deviceKind;
-				return loaded;
-			};
-			const link = entry.url ? { label: entry.source ?? entry.name, url: entry.url } : null;
-			// Raw draws it with no DF, but the DF stays for the other modes.
-			const df = entry.df ?? NO_COMPENSATION;
-			const fromEntry = { name: entry.name, catalogId: entry.id, df, link };
-			if (entry.databaseTarget !== undefined) {
-				const { curves, df } = this.database.targetCurves(entry.databaseTarget);
-				const loaded = curves.map((curve) => credited({ curve, note: entry.source ?? '', warnings: [] }));
-				const target = this.database.targets.find((target) => target.target === entry.databaseTarget);
-				const dfOrNone = df ?? NO_COMPENSATION;
-				const fromDatabase = { ...fromEntry, df: dfOrNone, dfStatus: target ? { ...targetDfStatus(target), df: dfOrNone } : null };
-				if (entry.boundsMiddle) add({ ...fromDatabase, ...middleOf(this.boundsOnRig(loaded, df), entry.name) });
-				else if (entry.kind === 'bounds') add({ ...fromDatabase, kind: 'bounds', ...this.boundsOnRig(loaded, df) });
-				else add({ ...fromDatabase, kind: 'curve', source: loaded[0] });
-			} else if (entry.kind === 'bounds') {
-				const [upper, lower] = await Promise.all([fetchCurve([entry.upper!]), fetchCurve([entry.lower!])]);
-				add({ ...fromEntry, kind: 'bounds', upper: credited(upper), lower: credited(lower) });
-			} else if (entry.flatTarget && entry.deviceKind) {
-				const df = this.library.referenceDfOf(entry.deviceKind);
-				if (!df) throw new Error("The 5128's DF hasn't loaded yet");
-				const source = { curve: this.library.withDfOn(flatCurve(entry.deviceKind), df, false), note: FLAT_TARGET_NOTE, warnings: [] };
-				add({ ...fromEntry, df, kind: 'curve', source, dfStatus: { kind: 'verified', df, text: FLAT_TARGET_NOTE } });
-			} else if (entry.roomTarget !== undefined) {
-				add({ ...fromEntry, kind: 'curve', source: { ...roomTargetCurve(entry.roomTarget), warnings: [] } });
-			} else if (entry.kind === 'compensation') {
-				const compensation = this.setup.compensations.find((compensation) => compensation.id === entry.compensationId);
-				if (!compensation) throw new Error(`${entry.name} isn't in the DF list`);
-				const source = { curve: structuredClone($state.snapshot(compensation.curve)) as Curve, note: compensation.note ?? '', warnings: [] };
-				add({ name: entry.name, catalogId: entry.id, kind: 'curve', source: credited(source) });
-			} else if (entry.earPack) {
-				add({ ...fromEntry, kind: 'curve', source: credited(await earCurve(entry)), leveled: false });
-			} else {
-				add({ ...fromEntry, kind: 'curve', source: credited(await fetchCurve(entry.files ?? [])) });
-			}
-		});
+		await this.fetching(entry.id, entry.name, async (add) => add(await this.entryItem(entry)));
+	}
+
+	/** A target, bounds, DF curve, room target or ear response as hovering its row draws it. */
+	async entryPreview(entry: CatalogEntry): Promise<AveragePreview> {
+		const drawn = this.library.previewOf(await this.entryItem(entry));
+		if (!drawn) throw new Error(`${entry.name} needs a DF to draw`);
+		const line = (values: number[], label: string) => ({ values, label, measurement: null, product: null });
+		if (drawn.upper && drawn.lower) return { curves: [line(drawn.upper, 'upper edge'), line(drawn.lower, 'lower edge')], average: drawn.values, of: 'Its edges', middle: 'middle' };
+		return { curves: [line(drawn.values, entry.name)], average: drawn.values, of: entry.name };
+	}
+
+	/** A catalog entry loaded as the item adding it makes. */
+	private async entryItem(entry: CatalogEntry): Promise<NewItem> {
+		const credited = (loaded: LoadedCurve): LoadedCurve => {
+			const meta = loaded.curve.meta;
+			Object.assign(meta, { name: entry.name, source: entry.source ?? meta.source, measurer: entry.measurer ?? meta.measurer });
+			if (entry.rig) meta.rig = entry.rig;
+			if (entry.deviceKind) meta.kind = entry.deviceKind;
+			return loaded;
+		};
+		const link = entry.url ? { label: entry.source ?? entry.name, url: entry.url } : null;
+		// Raw draws it with no DF, but the DF stays for the other modes.
+		const df = entry.df ?? NO_COMPENSATION;
+		const fromEntry = { name: entry.name, catalogId: entry.id, df, link };
+		if (entry.databaseTarget !== undefined) {
+			const { curves, df } = this.database.targetCurves(entry.databaseTarget);
+			const loaded = curves.map((curve) => credited({ curve, note: entry.source ?? '', warnings: [] }));
+			const target = this.database.targets.find((target) => target.target === entry.databaseTarget);
+			const dfOrNone = df ?? NO_COMPENSATION;
+			const fromDatabase = { ...fromEntry, df: dfOrNone, dfStatus: target ? { ...targetDfStatus(target), df: dfOrNone } : null };
+			if (entry.boundsMiddle) return { ...fromDatabase, ...middleOf(this.boundsOnRig(loaded, df), entry.name) };
+			if (entry.kind === 'bounds') return { ...fromDatabase, kind: 'bounds', ...this.boundsOnRig(loaded, df) };
+			return { ...fromDatabase, kind: 'curve', source: loaded[0] };
+		} else if (entry.kind === 'bounds') {
+			const [upper, lower] = await Promise.all([fetchCurve([entry.upper!]), fetchCurve([entry.lower!])]);
+			return { ...fromEntry, kind: 'bounds', upper: credited(upper), lower: credited(lower) };
+		} else if (entry.flatTarget && entry.deviceKind) {
+			const df = this.library.referenceDfOf(entry.deviceKind);
+			if (!df) throw new Error("The 5128's DF hasn't loaded yet");
+			const source = { curve: this.library.withDfOn(flatCurve(entry.deviceKind), df, false), note: FLAT_TARGET_NOTE, warnings: [] };
+			return { ...fromEntry, df, kind: 'curve', source, dfStatus: { kind: 'verified', df, text: FLAT_TARGET_NOTE } };
+		} else if (entry.roomTarget !== undefined) {
+			return { ...fromEntry, kind: 'curve', source: { ...roomTargetCurve(entry.roomTarget), warnings: [] } };
+		} else if (entry.kind === 'compensation') {
+			const compensation = this.setup.compensations.find((compensation) => compensation.id === entry.compensationId);
+			if (!compensation) throw new Error(`${entry.name} isn't in the DF list`);
+			const source = { curve: structuredClone($state.snapshot(compensation.curve)) as Curve, note: compensation.note ?? '', warnings: [] };
+			return { name: entry.name, catalogId: entry.id, kind: 'curve', source: credited(source) };
+		} else if (entry.earPack) {
+			return { ...fromEntry, kind: 'curve', source: credited(await earCurve(entry)), leveled: false };
+		} else {
+			return { ...fromEntry, kind: 'curve', source: credited(await fetchCurve(entry.files ?? [])) };
+		}
 	}
 
 	/** One measurement from the database, left and right averaged, credited to who made it. */

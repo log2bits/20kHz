@@ -7,6 +7,7 @@ import { productName, type ProductDetail } from '../../lib/database.svelte';
 import type { AveragePreview } from '../../lib/averages';
 import { earsPreview, type EarGroup } from '../../lib/ears';
 import type { Sources } from '../../lib/sources.svelte';
+import type { CatalogEntry } from '../../lib/catalog';
 import type { DeviceKind } from '../../lib/types';
 
 export type PreviewBackdrop = 'dim' | 'hide';
@@ -61,6 +62,11 @@ export class Preview {
 
 	hoverBrand(brand: string, kind: DeviceKind): void {
 		this.hover(this.brandTarget(brand, kind));
+	}
+
+	/** A target, bounds or DF curve from the results. */
+	hoverEntry(entry: CatalogEntry): void {
+		this.hover({ key: `entry-${entry.id}`, name: entry.name, load: () => this.sources.entryPreview(entry) });
 	}
 
 	/** Every ear in a group, with `ear` picked out when the pointer is on its row. */

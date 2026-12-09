@@ -450,9 +450,24 @@ export class Library {
 
 	/** Adds an item with defaults for what it leaves out, and returns it. */
 	add(fields: NewItem): LibraryItem {
-		const tag = this.nextTag++;
+		const item = this.itemFrom(fields, this.nextTag++);
+		this.items.push(item);
+		if (this.needsDf(item)) this.settingsRequest = item.id;
+		this.sync();
+		return this.items[this.items.length - 1];
+	}
+
+	/** A file or database curve, or bounds, as the graph would draw it once added. Null for an
+	 *  expression, or one that still needs a DF. */
+	previewOf(fields: NewItem): DrawnItem | null {
+		if (fields.kind === 'expression') return null;
+		const item = this.itemFrom(fields, -1) as CurveItem | BoundsItem;
+		return this.needsDf(item) ? null : this.drawSource(item);
+	}
+
+	private itemFrom(fields: NewItem, tag: number): LibraryItem {
 		const isBounds = fields.kind === 'bounds';
-		const item = {
+		return {
 			display: isBounds ? 'faint' : 'solid',
 			dashed: isBounds,
 			df: NO_COMPENSATION,
@@ -470,10 +485,6 @@ export class Library {
 			id: `curve-${tag}`,
 			tag,
 		} as LibraryItem;
-		this.items.push(item);
-		if (this.needsDf(item)) this.settingsRequest = item.id;
-		this.sync();
-		return this.items[this.items.length - 1];
 	}
 
 	isAdded(catalogId: string): boolean {

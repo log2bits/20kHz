@@ -158,7 +158,7 @@
 			return [{ id: 'key-preview', name: previewing.name, note: curve.measurement === null ? '' : curve.label, ...solid }];
 		}
 		const highlighted = previewing.highlighted === null ? undefined : curves.curves.find(({ measurement }) => measurement === previewing.highlighted);
-		const middle = highlighted ? { name: highlighted.label, note: 'measurement' } : { name: previewing.name, note: 'average' };
+		const middle = highlighted ? { name: highlighted.label, note: 'measurement' } : { name: previewing.name, note: curves.middle ?? 'average' };
 		return [
 			{ id: 'key-preview', ...middle, ...solid },
 			{ id: 'key-preview-each', name: curves.of, color: 'var(--preview)', swatchOpacity: DIMMED_PREVIEW_OPACITY, passing: true },
