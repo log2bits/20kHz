@@ -101,6 +101,9 @@
 		onSelect?: (slot: number | null) => void;
 		/** A double-click on a handle, which pins or unpins its filter. */
 		onHandleDoubleClick?: (slot: number) => void;
+		/** A click on open plot while no handle is picked, like adding a filter there. Returns the
+		 *  slot it made, whose panel then opens. */
+		onPlotClick?: (frequency: number, gain: number) => number | null;
 		/** Holds every layer of the graph, to save it as an image. */
 		plotElement?: HTMLDivElement | null;
 		/** The series drawn bolder, like the curve picked in the list. */
@@ -140,6 +143,7 @@
 		yDomain,
 		regionNames = null,
 		handlePopover,
+		onPlotClick,
 		onHandleDrag,
 		onHandleWheel,
 		onSelect,
@@ -242,6 +246,9 @@
 	let dragMoved = $state(false);
 	/** The handle whose panel is open. Only a click opens it, never a drag. */
 	let popoverSlot = $state<number | null>(null);
+	/** Where a press on the plot began, and whether a handle was picked then. A click that only
+	 *  closes a handle's panel doesn't add anything. */
+	let plotPress: { clientX: number; clientY: number; hadPick: boolean } | null = null;
 	let grabStart: { clientX: number; clientY: number; frequency: number; gain: number } = { clientX: 0, clientY: 0, frequency: 0, gain: 0 };
 	let hoverText = $state<SVGGElement | null>(null);
 	/** The hover box fits its longest line, measured once it's drawn. */
@@ -606,10 +613,25 @@
 		return nearest;
 	}
 
-	function pointerDown() {
+	function pointerDown(event: PointerEvent) {
+		plotPress = { clientX: event.clientX, clientY: event.clientY, hadPick: selectedSlot !== null || popoverSlot !== null };
 		popoverSlot = null;
 		onSelect?.(null);
 		onPick?.(nearId);
+	}
+
+	function plotClick(event: PointerEvent) {
+		const press = plotPress;
+		plotPress = null;
+		if (!onPlotClick || !press || press.hadPick || (event.target as Element).closest('.key, .handle')) return;
+		if (Math.hypot(event.clientX - press.clientX, event.clientY - press.clientY) >= DRAG_THRESHOLD_PX) return;
+		const box = (event.currentTarget as Element).getBoundingClientRect();
+		const [px, py] = [event.clientX - box.left, event.clientY - box.top - plotTop];
+		if (px < 0 || px > plotWidth || py < 0 || py > plotHeight) return;
+		const slot = onPlotClick(x.invert(px), y.invert(py));
+		if (slot === null) return;
+		onSelect?.(slot);
+		popoverSlot = slot;
 	}
 
 	function startDrag(event: PointerEvent, handle: Handle) {
@@ -749,6 +771,7 @@
 			nearId = null;
 		}}
 		onpointerdown={pointerDown}
+		onpointerup={plotClick}
 		style:font-family="var(--font-ui)"
 	>
 		<defs>

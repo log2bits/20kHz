@@ -13,6 +13,7 @@
 	import { DISPLAY_GRID } from '../../lib/curveMath';
 	import type { Library } from '../../lib/library.svelte';
 	import type { Studio } from '../../lib/studio.svelte';
+	import type { Setup } from '../../lib/setup.svelte';
 	import type { Player } from '../../lib/audio/player.svelte';
 	import type { PresetEditor } from '../../lib/presetEditor.svelte';
 	import { Tween } from 'svelte/motion';
@@ -20,7 +21,24 @@
 
 	const RANGE_EASE_MS = 300;
 
-	let { library, studio, player, editor, shown = $bindable() }: { library: Library; studio: Studio; player: Player; editor: PresetEditor; shown: ShownLines } = $props();
+	let { library, studio, setup, player, editor, shown = $bindable() }: { library: Library; studio: Studio; setup: Setup; player: Player; editor: PresetEditor; shown: ShownLines } = $props();
+
+	const TYPING_TAGS = ['INPUT', 'TEXTAREA', 'SELECT'];
+
+	/** Delete or Backspace removes the picked filter, unless a box is being typed in. */
+	function keyDown(event: KeyboardEvent) {
+		const slot = studio.selectedSlot;
+		if (slot === null || (event.key !== 'Delete' && event.key !== 'Backspace')) return;
+		const target = event.target;
+		if (target instanceof HTMLElement && (target.isContentEditable || TYPING_TAGS.includes(target.tagName))) return;
+		event.preventDefault();
+		removeFilter(slot);
+	}
+
+	function removeFilter(slot: number) {
+		studio.selectedSlot = null;
+		setup.removeFilter(slot);
+	}
 
 	/** The ears are the EQ'd headphone's, as for what the EQ fits. */
 	const hear = $derived.by((): Hearing => {
@@ -66,8 +84,10 @@
 </script>
 
 {#snippet filterPopover(slot: number)}
-	<FilterPopover {studio} filterSlot={slot} />
+	<FilterPopover {studio} filterSlot={slot} onremove={() => removeFilter(slot)} />
 {/snippet}
+
+<svelte:window onkeydown={keyDown} />
 
 <div class="eq-graph">
 	{#snippet corner()}<GraphCorner {plot} {player} filename={library.measurement ? `${library.measurement.name} EQ` : '20kHz EQ'} />{/snippet}
@@ -86,6 +106,7 @@
 		onHandleWheel={(slot, factor) => studio.wheelQ(slot, factor)}
 		onSelect={(slot) => (studio.selectedSlot = slot)}
 		onHandleDoubleClick={(slot) => studio.togglePin(slot)}
+		onPlotClick={(frequency, gain) => setup.addFilter({ frequency, gain })}
 		{keyRows}
 		onKeyName={toggleLine}
 		{notes}

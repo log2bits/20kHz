@@ -3,7 +3,7 @@
 
 import { checkProfile } from './core';
 import type { Studio } from './studio.svelte';
-import { blankProfile, editableProfile, filterForNewSlot, moveItem, presetTypeLimits, slotLike, slotsOf, withSlots } from './profileEdit';
+import { blankProfile, clampTo, editableProfile, filterForNewSlot, moveItem, presetTypeLimits, slotLike, slotsOf, withSlots } from './profileEdit';
 import { DEFAULT_VOLUME, type AppVolume } from './request';
 import type { DeviceProfile, Filter, NamedCurve, RigConversion, Slot, ValueRange } from './types';
 
@@ -116,23 +116,28 @@ export class Setup {
 		this.studio.editProfile({ ...withSlots(this.profile, this.slots), name }, this.unchangedSlots(), 'full');
 	}
 
-	/** Adds a peak by hand, pinned in the widest gap between the filters in use. It takes an
-	 *  unused slot when the solver left one, so the most filters only grows when it has to. */
-	addFilter(): void {
+	/** Adds a peak by hand, pinned at `at` or else in the widest gap between the filters in use.
+	 *  It takes an unused slot when the solver left one, so the most filters only grows when it
+	 *  has to. Returns the slot it went in. */
+	addFilter(at?: { frequency: number; gain: number }): number | null {
 		const profile = this.profile;
-		if (!profile) return;
+		if (!profile) return null;
 		const filters = this.studio.shown?.filters ?? [];
 		const inUse = filters.filter((filter, slot) => !this.studio.isSpare(slot, filter));
 		const spare = filters.findIndex((filter, slot) => this.studio.isSpare(slot, filter));
 		const typeFor = (slot: Slot) => (profile.type_choices?.includes('peak') ? 'peak' : slot.type);
+		const newFilter = (slot: Slot): Filter => {
+			const filter = filterForNewSlot(slot, inUse, typeFor(slot));
+			return at ? { ...filter, frequency: clampTo(slot.fc, at.frequency), gain: clampTo(slot.gain, at.gain) } : filter;
+		};
 		if (spare >= 0) {
-			const slot = this.slots[spare];
-			this.studio.pinAt(spare, filterForNewSlot(slot, inUse, typeFor(slot)));
-			return;
+			this.studio.pinAt(spare, newFilter(this.slots[spare]));
+			return spare;
 		}
 		const slots = this.slots;
 		const slot = slotLike(slots[slots.length - 1]);
-		this.edit(withSlots(profile, [...slots, slot]), [...slots.map((_, index) => index), null], 'full', filterForNewSlot(slot, inUse, typeFor(slot)));
+		this.edit(withSlots(profile, [...slots, slot]), [...slots.map((_, index) => index), null], 'full', newFilter(slot));
+		return slots.length;
 	}
 
 	/** Takes a filter out, along with any the solver left unused, so the list loses exactly

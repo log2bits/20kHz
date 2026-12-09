@@ -70,7 +70,7 @@ const SHELF_Q = 0.71;
 /** One octave wide. */
 const PEAK_Q = 1.41;
 
-function clampTo(range: ValueRange, value: number): number {
+export function clampTo(range: ValueRange, value: number): number {
 	return Math.min(Math.max(value, rangeMin(range)), rangeMax(range));
 }
 

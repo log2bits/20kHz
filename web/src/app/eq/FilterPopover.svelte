@@ -11,7 +11,7 @@
 	import type { SlotType } from '../../lib/types';
 	import { PIN_TITLES } from './pinTitles';
 
-	let { studio, filterSlot }: { studio: Studio; filterSlot: number } = $props();
+	let { studio, filterSlot, onremove }: { studio: Studio; filterSlot: number; onremove: () => void } = $props();
 	const slot = $derived(filterSlot);
 
 	const filter = $derived(studio.shown?.filters[slot]);
@@ -35,6 +35,7 @@
 					<Icon name="pin" size={14} />
 				</button>
 			{/if}
+			<button class="bare-icon" aria-label="Remove filter {slot + 1}" title="Remove (Delete)" onclick={onremove}><Icon name="trash" size={14} /></button>
 			<button class="bare-icon" aria-label="Close" onclick={() => (studio.selectedSlot = null)}><Icon name="close" size={13} /></button>
 		</div>
 		{#if typeChoices.length > 1}
@@ -55,7 +56,7 @@
 		<Field label="Q">
 			<NumberInput label="Filter {slot + 1} Q" value={qText(filter.q)} onchange={(text) => editFilter(studio, slot, 'q', text)} />
 		</Field>
-		<p class="note">Drag the handle to move it, and scroll on it to change its Q.</p>
+		<p class="note">Drag the handle to move it, and scroll on it to change its Q. Click an empty spot on the graph to add a filter.</p>
 	</div>
 {/if}
 

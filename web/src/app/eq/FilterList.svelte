@@ -1,12 +1,11 @@
 <script lang="ts">
 	// The filters in use as a strip under the graph, one column each, the way a hardware EQ
 	// lays out its bands. Numbers are typed in place, and clicking a column picks its handle on
-	// the graph. Every filter, with its type, knockout and its own limits, is in the details popup.
+	// the graph.
 	import Section from '../ui/Section.svelte';
 	import FilterTypeIcon from '../ui/FilterTypeIcon.svelte';
 	import Icon from '../ui/Icon.svelte';
 	import NumberInput from '../ui/NumberInput.svelte';
-	import FilterDetails from './FilterDetails.svelte';
 	import { editFilter, frequencyText, gainText, qText, TYPE_LABELS } from '../../lib/filterKnobs';
 	import type { Setup } from '../../lib/setup.svelte';
 	import { isIdle, type Studio } from '../../lib/studio.svelte';
@@ -27,17 +26,12 @@
 		{ key: 'q', label: 'Q', unit: '', text: (filter: Filter) => qText(filter.q) },
 	] as const;
 
-	let detailsButton = $state<HTMLButtonElement | null>(null);
-	let showDetails = $state(false);
 </script>
 
 <Section title="Filters" aside={slots.length > 0 ? `${inUse} of ${slots.length}` : undefined}>
 	{#snippet actions()}
 		<button class="text-button" disabled={inUse === 0} title="Put every filter back at 0 dB, with Auto EQ off" onclick={() => studio.resetFilters()}>Reset</button>
 		<button class="text-button" disabled={!setup.profile} title="Add a peak by hand. It's pinned, so drag it where you want it." onclick={() => setup.addFilter()}>Add</button>
-		<button bind:this={detailsButton} class="bare-icon details" class:open={showDetails} disabled={!setup.profile} aria-label="Filter details" title="Every filter's type, knockout and own limits" onclick={() => (showDetails = !showDetails)}>
-			<Icon name="sliders" size={15} />
-		</button>
 	{/snippet}
 	{#if !setup.profile}
 		<p class="note">Choose your EQ software to see its filters.</p>
@@ -71,16 +65,8 @@
 	{/if}
 </Section>
 
-<FilterDetails {studio} {setup} anchor={detailsButton} bind:open={showDetails} />
 
 <style>
-	.details.open {
-		color: var(--text-main);
-	}
-	.details {
-		width: 24px;
-		height: 24px;
-	}
 	.note {
 		margin: 0;
 	}

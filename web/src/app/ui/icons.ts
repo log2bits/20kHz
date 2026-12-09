@@ -16,6 +16,7 @@ export const ICONS = {
 	pin: 'M5.5 2.5h5M6.5 2.5v4l-2 2.5h7l-2-2.5v-4M8 9v4.5',
 	download: 'M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10',
 	upload: 'M8 13.5v-8M4.5 9 8 5.5 11.5 9M3 2.5h10',
+	trash: 'M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 9h5.6l.7-9M6.8 7v4M9.2 7v4',
 	reset: 'M2.5 8a5.5 5.5 0 1 0 1.6-3.9M3.5 1.8v2.7h2.7',
 	copy: 'M5.5 5.5h7v8h-7zM3.5 10.5v-8h7',
 	/** An eye struck through, for hearing presets blind. */
