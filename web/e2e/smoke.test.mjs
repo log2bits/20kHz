@@ -91,3 +91,36 @@ test('Nodes opens, and the theme switches', async () => {
 		assert.notEqual(before, after);
 	});
 });
+
+test('Digitize traces a review graph to within a fraction of a dB', async () => {
+	// The fixture is docs/mockups/digitizer's made-up graph: 20 Hz at x 70 and 20 kHz at x 960
+	// on a log scale, 20 dB at y 40 and -20 dB at y 540, with its line 0.70 dB at 1 kHz.
+	const xOf = (hertz) => 70 + (890 * Math.log10(hertz / 20)) / 3;
+	const yOf = (db) => 540 - (500 * (db + 20)) / 40;
+	await withApp(async (page) => {
+		await page.click('.rail button:has-text("Digitize")');
+		await page.setInputFiles('input[type="file"][accept="image/*"]', new URL('fixtures/review-graph.png', import.meta.url).pathname);
+		await page.waitForSelector('.digitize-canvas svg image');
+		const box = await page.locator('.digitize-canvas svg').boundingBox();
+		const scale = box.width / 1000;
+		const onScreen = (x, y) => [box.x + x * scale, box.y + y * scale];
+		const drag = async (from, to) => {
+			await page.mouse.move(...onScreen(...from));
+			await page.mouse.down();
+			await page.mouse.move(...onScreen(...to), { steps: 5 });
+			await page.mouse.up();
+		};
+		// The marks start a quarter of the way in, at 100 Hz, 10 kHz, 10 dB and -10 dB.
+		await drag([250, 300], [xOf(100), 300]);
+		await drag([750, 300], [xOf(10000), 300]);
+		await drag([500, 150], [500, yOf(10)]);
+		await drag([500, 450], [500, yOf(-10)]);
+		await page.mouse.click(...onScreen(xOf(1000), yOf(0.7)));
+		const path = await page.locator('path.traced').getAttribute('d');
+		const columns = new Map([...path.matchAll(/[ML](\d+),([\d.]+)/g)].map((match) => [Number(match[1]), Number(match[2])]));
+		const traced = -20 + ((540 - columns.get(Math.round(xOf(1000)))) * 40) / 500;
+		assert.ok(Math.abs(traced - 0.7) < 0.2, `traced ${traced} dB at 1 kHz`);
+		await page.click('button:has-text("Add to library")');
+		await page.waitForSelector('tr[data-item]:has-text("review-graph")');
+	});
+});
