@@ -26,11 +26,15 @@ const DUPLICATE_RMS_DB: f32 = 0.5;
 const UNKNOWN_RIG: &str = "unknown";
 
 /// Model keys that name the same thing, as `brand/model` to `brand/model`. Hand-kept, since
-/// names alone can't tell "HD 650/HD 6XX" is the HD 650.
+/// names alone can't tell "HD 650/HD 6XX" is the HD 650. Brands map a brand's key to how
+/// the brand it's another name for is written, for typos like "Letshouer" and renames like
+/// Shuoer to Letshuoer.
 #[derive(Debug, Default, Deserialize)]
 pub struct Aliases {
 	#[serde(default)]
 	models: HashMap<String, String>,
+	#[serde(default)]
+	brands: HashMap<String, String>,
 }
 
 impl Aliases {
@@ -41,6 +45,12 @@ impl Aliases {
 
 	fn resolve(&self, key: String) -> String {
 		self.models.get(&key).cloned().unwrap_or(key)
+	}
+
+	fn resolve_brand(&self, name: &mut ParsedName) {
+		if let Some(brand) = self.brands.get(&name.brand_key()) {
+			name.brand = brand.clone();
+		}
 	}
 }
 
@@ -96,7 +106,9 @@ pub fn identify(records: &[Record], curves: &[[Option<Vec<f32>>; 3]], sites: &[S
 		.iter()
 		.map(|record| {
 			let (name, extra) = source_name(record);
-			naming::parse(&name, &extra, &brands)
+			let mut parsed = naming::parse(&name, &extra, &brands);
+			aliases.resolve_brand(&mut parsed);
+			parsed
 		})
 		.collect();
 	naming::resolve_collaborations(&mut names);
@@ -462,6 +474,25 @@ mod tests {
 	fn peqdb_share_links_split_model_and_variant() {
 		let url = "https://peqdb.com/studio/?phones=PEQdB%7CAKG+EO-IG955%7C%28Spinfit+W1+-+v2%29";
 		assert_eq!(query_value(url, "phones").unwrap(), "PEQdB|AKG EO-IG955|(Spinfit W1 - v2)");
+	}
+
+	#[test]
+	fn a_brand_alias_rewrites_the_brand_and_leaves_others() {
+		let aliases = Aliases { models: HashMap::new(), brands: [("letshouer".to_string(), "Letshuoer".to_string())].into() };
+		let name = |brand: &str| ParsedName {
+			brand: brand.into(),
+			model: "S12".into(),
+			variant: String::new(),
+			sample: String::new(),
+			sample_suffix: None,
+			kind_tag: None,
+		};
+		let mut misspelled = name("LETSHOUER");
+		aliases.resolve_brand(&mut misspelled);
+		assert_eq!(misspelled.brand, "Letshuoer");
+		let mut other = name("Moondrop");
+		aliases.resolve_brand(&mut other);
+		assert_eq!(other.brand, "Moondrop");
 	}
 
 	#[test]

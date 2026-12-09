@@ -30,6 +30,7 @@ mod population;
 mod review;
 mod rig_conversion;
 mod segments;
+mod site_rigs;
 mod site_targets;
 mod spread;
 mod target_registry;
@@ -74,6 +75,8 @@ struct Options {
 	kinds: PathBuf,
 	/// Models whose kind was checked outside the measurement sites, for the kind model.
 	kind_seed: PathBuf,
+	/// Rigs looked up for sites that don't state one.
+	site_rigs: PathBuf,
 	review: Option<PathBuf>,
 	targets: PathBuf,
 	/// Well-known targets with their rigs, listed by hand.
@@ -94,6 +97,7 @@ fn options() -> Result<Options, String> {
 		aliases: Some(PathBuf::from("crates/eq-db-pack/aliases.json")),
 		kinds: PathBuf::from("crates/eq-db-pack/kinds.json"),
 		kind_seed: PathBuf::from("crates/eq-db-pack/kind_seed.json"),
+		site_rigs: PathBuf::from("crates/eq-db-pack/site_rigs.json"),
 		review: None,
 		targets: PathBuf::from("crates/eq-db-pack/targets.json"),
 		registry: PathBuf::from("crates/eq-db-pack/target_registry.json"),
@@ -112,6 +116,7 @@ fn options() -> Result<Options, String> {
 			"--aliases" => options.aliases = Some(value()?.into()),
 			"--kinds" => options.kinds = value()?.into(),
 			"--kind-seed" => options.kind_seed = value()?.into(),
+			"--site-rigs" => options.site_rigs = value()?.into(),
 			"--review" => options.review = Some(value()?.into()),
 			"--targets" => options.targets = value()?.into(),
 			"--registry" => options.registry = value()?.into(),
@@ -145,10 +150,12 @@ fn run() -> Result<(), String> {
 	}
 	let started = Instant::now();
 	let scrape = Scrape::new(&options.scrape);
-	let records = scrape.records()?;
+	let mut records = scrape.records()?;
+	let looked_up = site_rigs::SiteRigs::load(&options.site_rigs)?.apply(&mut records);
 	let sites = scrape.sites()?;
 	let targets = scrape.targets()?;
 	summary!("read {} records, {} sites, {} site targets", records.len(), sites.len(), targets.len());
+	detail!("  {looked_up} records take a rig looked up for their site");
 
 	let curves: Vec<[Option<Vec<f32>>; 3]> = records
 		.par_iter()

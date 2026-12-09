@@ -40,7 +40,7 @@ A product is a brand, a model and a variant like tips or pads. Variants of one m
 - A lone digit in brackets stays in the model, since Nothing names generations that way: Ear (1), Ear (2) and Ear (3) are three products. A one-word bracket on a model that has those, like Ear (a) or Ear (open), is a product too. Two digits like "(02)" are switch settings, and letters like QDC 8Pro's "(H)" are filters, so both stay variants.
 - "sample 2", "unit 2" and a bracketed "S2" mark a second unit of the same product. A last "S2" in the model only counts when the same site also has the plain model or another S number, so "Dunu Titan S2" stays a model.
 - A collaborator comes off the front of the model when the brand also has the model without it. "Truthear x Crinacle Zero: Red" and "Truthear Zero Red" both become Zero Red, which now has 85 measurements, or 107 with its variants.
-- `crates/eq-db-pack/aliases.json` merges models names can't, like "Z1R" and "IER-Z1R".
+- `crates/eq-db-pack/aliases.json` merges models names can't, like "Z1R" and "IER-Z1R", and brands, like the typo "Letshouer" and the old name Shuoer into Letshuoer.
 
 `--review` writes pairs of models from one brand with near names and shapes within 0.6 dB, for adding to the alias list by hand. Most of the 499 are real variants like colors and switch settings.
 
@@ -59,7 +59,7 @@ Sites publish DF files, but a site's file doesn't decide anything. 65 sites ship
 | ISO 11904-1 DF (IE) | IEC 711, 43AG, 43AC, 45BC, KEMAR, HMS II.3 | KB006x pinna and HMS II.3, as a stand-in | The ISO 11904-1 eardrum average. squig.link's stock DF and AutoEQ's "Diffuse field ISO 11904-1" to 0.16 dB. |
 | B&K 5128 DF (OE) | none | 5128 | The 5128 community's DF, AutoEQ's "Diffuse field 5128" to 0.28 dB. |
 | JM-1 5128 DF (IE) | 5128 | none | Crinacle's population-average DF for IEMs on a 5128, by Joel Merrifield. Fox Told Me So's copy matches to 0.16 dB. |
-| KEMAR KB50xx DF (OE) | none | KB50xx pinna, 43AG | Headphones.com's calculation from oratory1990's free-field measurements. |
+| KEMAR KB50xx DF (OE) | none | KB50xx pinna, 43AG, oratory1990's 45BC KEMAR | Headphones.com's calculation from oratory1990's free-field measurements. |
 | KEMAR KB006x DF (OE) | none | none | As Gadgetry Tech, listener, JaRaBa and Filk publish it, all within 0.05 dB. None of them says who calculated it. Kept for picking by hand. |
 
 **Stand-ins.** Two rigs have no published DF that fits. For each site that states a rig, I compared how close each DF on the list brings its curves to other sites' measurements of the same products. On every site that names a KB006x pinna, the KB006x DF lost. ISO 11904-1 won on Gadgetry Tech (2.13 dB against 2.25), Filk and Super Review, and KB50xx won on listener and Kuulokenurkka. Most of those rigs are a 711 clone behind a KB006x-style pinna with no head, so ISO 11904-1 stands in. RTINGS' old HMS II.3 head has no DF on the list either. The guesser used to split its curves across four DFs, with 174 headphones left raw, and ISO 11904-1 beat that on every group of them. A learned HMS DF did 0.2 to 0.3 dB better again, but it would be learned from RTINGS alone and take on how they seat headphones, so I left it out. jaraba's "HMSii.3 DF (RTINGS)" has no known source and did worse than ISO 11904-1, at 2.71 dB against 2.54 for headphones.
@@ -72,7 +72,7 @@ In the app the guesser is called the rig fingerprint. Its calibrated chances sho
 
 ## Checking stated rigs
 
-The guesser has to work on graphs people upload, so it only learns from labels I'm confident in. A label is a stated rig: AutoEQ's rig for each curve, a squig.link site's rig description, RTINGS, or a site I looked up. peqDB never says, so it never teaches the guesser.
+The guesser has to work on graphs people upload, so it only learns from labels I'm confident in. A label is a stated rig: AutoEQ's rig for each curve, a squig.link site's rig description, RTINGS, or a site I looked up. Looked-up rigs live in `crates/eq-db-pack/site_rigs.json`, each with its source, and only fill in curves the scrape left on an unknown rig. Innerfidelity's AutoEQ folders are the first, on a HEAD acoustics HMS II.3. peqDB never says, so it never teaches the guesser.
 
 A stated rig can still be wrong. Gadgetry Tech's headsets folder says "clone IEC 711 + KB006x ear", and Headphone Database moved from that rig to a 5128 partway through. So before training, each site's curves with one stated DF are put in the order they were measured and cut into runs where what the guesser makes of them shifts. The order comes from the date REW writes in a curve's header, which 47% of curves have, or from Headphone Database's ids. A cut needs 20 curves on each side and the average guess moving by 0.4. Each run then has to pass two checks.
 
