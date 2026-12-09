@@ -79,13 +79,10 @@
 	import { FREQUENCY_GRID, FREQUENCY_RANGE, FREQUENCY_REGIONS, FREQUENCY_TICKS, COLORS, formatFrequency, frequencyScale, levelScale, nearestIndex } from '../../lib/plot';
 	import { frequencyText } from '../../lib/numberText';
 	import LiveSpectrum from './LiveSpectrum.svelte';
-	import type { Hearing } from './scene';
 
 	interface Props {
 		/** What's playing, read each frame, or null when there's nothing to draw. */
 		liveSpectrum?: ((frequencies: Float64Array, levels: Float32Array) => boolean) | null;
-		/** Ear-shift smoothing for the live spectrum, when it's on. */
-		spectrumHearing?: Hearing | null;
 		/** Read out by screen readers. The card around the graph shows the visible title. */
 		title: string;
 		frequencies: number[];
@@ -160,7 +157,6 @@
 		notes = [],
 		corner,
 		liveSpectrum = null,
-		spectrumHearing = null,
 	}: Props = $props();
 
 	const uid = $props.id();
@@ -734,7 +730,7 @@
 		</g>
 	</svg>
 	<div class="canvases" style:left="0" style:top="{plotTop}px" style:width="{plotWidth}px" style:height="{plotHeight}px">
-		{#if liveSpectrum}<LiveSpectrum read={liveSpectrum} hear={spectrumHearing} {x} width={plotWidth} height={plotHeight} />{/if}
+		{#if liveSpectrum}<LiveSpectrum read={liveSpectrum} {x} width={plotWidth} height={plotHeight} />{/if}
 		<canvas bind:this={plotCanvas} width={Math.round(plotWidth * pixelRatio)} height={Math.round(plotHeight * pixelRatio)}></canvas>
 		{#if plotCanvas && !renderer}
 			<p class="no-gpu">This graph needs WebGL 2, which this browser has turned off.</p>

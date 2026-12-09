@@ -10,7 +10,7 @@ const FREQUENCIES = Array.from({ length: 1000 }, (_, pixel) => 20 * 1000 ** (pix
 
 function levelsOf(bins: Float32Array): Float32Array {
 	const levels = new Float32Array(FREQUENCIES.length);
-	new SpectrumReader(spectrumPlan(FREQUENCIES, BINS, SAMPLE_RATE)).read(bins, levels);
+	new SpectrumReader(spectrumPlan(FREQUENCIES, BINS, SAMPLE_RATE, 1 / 24)).read(bins, levels);
 	return levels;
 }
 

@@ -8,6 +8,7 @@ import eqProcessorUrl from '../../workers/eqProcessor.ts?worker&url';
 import { coefficientsOf } from '../biquad.ts';
 import { loudnessChangeDb } from '../loudness.ts';
 import type { Filter } from '../types';
+import { spectrumTuning } from './spectrumTuning.svelte.ts';
 import { pinkNoise, sineSweep, type SampleId } from './samples.ts';
 import { TRACKS, loadTrackFiles, trackUrl, type TrackFiles } from './tracks.ts';
 import { SpectrumReader, spectrumPlan } from './spectrum.ts';
@@ -30,11 +31,6 @@ export interface Output {
 const CROSSFADE_SECONDS = 0.01;
 /** Gain changes ramp over this, so they don't zipper. */
 const SMOOTHING_SECONDS = 0.02;
-/** 8192 samples is a sixth of a second at 48 kHz, short enough that notes don't run together,
- *  with bins 5.9 Hz apart. */
-const FFT_SIZE = 8192;
-/** Light, so each note shows as it plays. The spectrum's drawing eases the falls itself. */
-const ANALYSER_SMOOTHING = 0.5;
 const DEFAULT_TONE_HZ = 1000;
 const TONE_LEVEL = 0.25;
 const OFF_KEY = 'off';
@@ -260,11 +256,15 @@ export class Player {
 			return true;
 		}
 		const { analyser, context } = this.ready;
+		const tuning = spectrumTuning.settings;
+		if (analyser.fftSize !== tuning.fftSize) analyser.fftSize = tuning.fftSize;
+		if (analyser.smoothingTimeConstant !== tuning.analyserSmoothing) analyser.smoothingTimeConstant = tuning.analyserSmoothing;
 		if (this.bins.length !== analyser.frequencyBinCount) this.bins = new Float32Array(analyser.frequencyBinCount);
 		analyser.getFloatFrequencyData(this.bins);
+		const minAverageOctaves = 1 / tuning.averageFraction;
 		let reader = this.spectrumReaders.get(frequencies);
-		if (!reader) {
-			reader = new SpectrumReader(spectrumPlan(frequencies, analyser.frequencyBinCount, context.sampleRate));
+		if (!reader || reader.plan.binCount !== analyser.frequencyBinCount || reader.plan.minAverageOctaves !== minAverageOctaves) {
+			reader = new SpectrumReader(spectrumPlan(frequencies, analyser.frequencyBinCount, context.sampleRate, minAverageOctaves));
 			this.spectrumReaders.set(frequencies, reader);
 		}
 		reader.read(this.bins, levels);
@@ -302,8 +302,8 @@ export class Player {
 		const master = context.createGain();
 		master.gain.value = this.masterGain();
 		const analyser = context.createAnalyser();
-		analyser.fftSize = FFT_SIZE;
-		analyser.smoothingTimeConstant = ANALYSER_SMOOTHING;
+		analyser.fftSize = spectrumTuning.settings.fftSize;
+		analyser.smoothingTimeConstant = spectrumTuning.settings.analyserSmoothing;
 		const chain = (): Chain => {
 			const eq = new AudioWorkletNode(context, 'eq', { outputChannelCount: [2] });
 			const gain = context.createGain();
