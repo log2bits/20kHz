@@ -8,14 +8,19 @@
 	import { glColor, resolvedColor } from '../../lib/canvasColor';
 	import { theme } from '../../lib/theme.svelte';
 	import type { ScaleLogarithmic } from 'd3-scale';
+	import { DISPLAY_GRID } from '../../lib/curveMath';
+	import type { Hearing } from './scene';
 
 	let {
 		read,
+		hear = null,
 		x,
 		width,
 		height,
 	}: {
 		read: (frequencies: Float64Array, levels: Float32Array) => boolean;
+		/** The graphs' ear-shift smoothing, on the display grid, when it's on. */
+		hear?: Hearing | null;
 		x: ScaleLogarithmic<number, number>;
 		width: number;
 		height: number;
@@ -52,6 +57,35 @@
 	/** A point at the middle of each pixel. A new array when the width changes, which gets its own plan. */
 	const frequencies = $derived(Float64Array.from({ length: Math.max(1, Math.round(width)) }, (_, pixel) => x.invert(pixel + 0.5)));
 
+	/** Where each of `targets` falls among `sources`, both rising, as an index and the share of
+	 *  the way to the next, on a log frequency axis. Off either end, it holds the end value. */
+	function placements(sources: ArrayLike<number>, targets: ArrayLike<number>): { below: Int32Array; share: Float32Array } {
+		const below = new Int32Array(targets.length);
+		const share = new Float32Array(targets.length);
+		let index = 0;
+		for (let point = 0; point < targets.length; point++) {
+			const target = targets[point];
+			while (index < sources.length - 2 && sources[index + 1] < target) index++;
+			const low = Math.log(sources[index]);
+			const high = Math.log(sources[Math.min(index + 1, sources.length - 1)]);
+			below[point] = index;
+			share[point] = high > low ? Math.min(1, Math.max(0, (Math.log(target) - low) / (high - low))) : 0;
+		}
+		return { below, share };
+	}
+
+	function placed(values: ArrayLike<number>, { below, share }: { below: Int32Array; share: Float32Array }, out: { [index: number]: number }) {
+		const last = values.length - 1;
+		for (let point = 0; point < below.length; point++) {
+			const index = below[point];
+			out[point] = values[index] + (values[Math.min(index + 1, last)] - values[index]) * share[point];
+		}
+	}
+
+	/** Ear-shift smoothing works on the display grid, so the pixels go there and back. */
+	const toGrid = $derived(placements(frequencies, DISPLAY_GRID));
+	const toPixels = $derived(placements(DISPLAY_GRID, frequencies));
+
 	let canvas = $state<HTMLCanvasElement | null>(null);
 	const pixelRatio = typeof window === 'undefined' ? 1 : window.devicePixelRatio;
 
@@ -62,6 +96,9 @@
 		const points = frequencies;
 		const levels = new Float32Array(points.length);
 		const shown = new Float32Array(points.length).fill(FLOOR_DBFS);
+		const heard = new Float32Array(points.length);
+		const hearing = hear;
+		const [gridPlaces, pixelPlaces] = [toGrid, toPixels];
 		const style = getComputedStyle(canvas!);
 		const color = resolvedColor('var(--text-main)', style);
 		const font = `${CAPTION_SIZE}px ${style.fontFamily}`;
@@ -73,8 +110,16 @@
 			context.clearRect(0, 0, width, height);
 			if (read(points, levels)) {
 				ease(shown, levels);
-				followPeak(shown);
-				paint(context, shown, color, fill, font);
+				let drawn = shown;
+				if (hearing) {
+					// A new array each frame, since ear-shift smoothing keeps its answer per array.
+					const onGrid: number[] = new Array(DISPLAY_GRID.length);
+					placed(shown, gridPlaces, onGrid);
+					placed(hearing(onGrid), pixelPlaces, heard);
+					drawn = heard;
+				}
+				followPeak(drawn);
+				paint(context, drawn, color, fill, font);
 			}
 			frame = requestAnimationFrame(draw);
 		});

@@ -9,8 +9,9 @@
 /** Each level is scaled to this wide a band, in octaves, so the scale reads the same however
  *  many bins a point averages. */
 const LEVEL_BAND_OCTAVES = 1 / 6;
-/** Each point averages at least this wide a band, in octaves, so the mids don't flicker bin by bin. */
-const MIN_AVERAGE_OCTAVES = 1 / 24;
+/** Each point averages at least this wide a band, in octaves, so the mids and treble read as
+ *  a smooth line rather than every bin's flicker. */
+const MIN_AVERAGE_OCTAVES = 1 / 12;
 /** Under this many bins wide, a point eases between the two nearest bins instead of averaging. */
 const EASED_BELOW_BINS = 2;
 /** An AnalyserNode scales its FFT by 1 / size and applies a Blackman window, whose mean

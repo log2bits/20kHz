@@ -23,10 +23,12 @@
 	let { library, studio, player, editor, shown = $bindable() }: { library: Library; studio: Studio; player: Player; editor: PresetEditor; shown: ShownLines } = $props();
 
 	/** The ears are the EQ'd headphone's, as for what the EQ fits. */
-	const hear = $derived.by((): Hearing => {
-		const kind = library.earKind();
-		return earShiftSmoothing.on && deviceMode.deviceKind && kind ? (values) => earShiftSmoothed(values, kind) : (values) => values;
+	const heardKind = $derived(earShiftSmoothing.on && deviceMode.deviceKind ? library.earKind() : null);
+	const spectrumHearing = $derived.by((): Hearing | null => {
+		const kind = heardKind;
+		return kind ? (values) => earShiftSmoothed(values, kind) : null;
 	});
+	const hear = $derived(spectrumHearing ?? ((values: number[]) => values));
 	const lines = $derived(eqLines(library, studio, shown, hear, !player.eqOn));
 	const notes = $derived(
 		drawingNotes(
@@ -91,6 +93,7 @@
 		{notes}
 		{corner}
 		liveSpectrum={player.liveSpectrum}
+		{spectrumHearing}
 		bind:plotElement={plot}
 	/>
 </div>

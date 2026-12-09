@@ -38,10 +38,11 @@
 	let { library, sources, preview, compensations, player }: { library: Library; sources: Sources; preview: Preview; compensations: NamedCurve[]; player: Player } = $props();
 
 	/** Lines as most listeners hear them when that's on. Raw has no ears to hear them with. */
-	const hear = $derived.by((): Hearing => {
+	const spectrumHearing = $derived.by((): Hearing | null => {
 		const kind = deviceMode.deviceKind;
-		return earShiftSmoothing.on && kind ? (values) => earShiftSmoothed(values, kind) : (values) => values;
+		return earShiftSmoothing.on && kind ? (values) => earShiftSmoothed(values, kind) : null;
 	});
+	const hear = $derived(spectrumHearing ?? ((values: number[]) => values));
 
 	const notes = $derived(
 		drawingNotes(
@@ -213,6 +214,7 @@
 		{notes}
 		{corner}
 		liveSpectrum={player.liveSpectrum}
+		{spectrumHearing}
 		bind:plotElement={plot}
 	/>
 	<CurveTable {library} {sources} bind:hoveredId openId={settingsOpen ? settingsId : null} onOpenSettings={toggleSettings} />
