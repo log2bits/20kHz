@@ -46,7 +46,7 @@
 	const keyRows = $derived(
 		lines.rows.map((row): KeyRow => {
 			const on = shown.lines[row.key];
-			return { id: eqSeriesId(row.key), name: row.name, note: row.note, color: row.color, dashed: row.dashed, thick: row.thick, off: !on, title: `${row.title}. ${on ? 'Shown, click to hide' : 'Hidden, click to show'}` };
+			return { id: eqSeriesId(row.key), name: row.name, note: row.note, color: row.color, dashed: row.dashed, thick: row.thick, band: row.band, off: !on, title: `${row.title}. ${on ? 'Shown, click to hide' : 'Hidden, click to show'}` };
 		}),
 	);
 
@@ -75,6 +75,7 @@
 		{title}
 		frequencies={DISPLAY_GRID}
 		series={lines.series}
+		bands={lines.bands}
 		thinLines={lines.thinLines}
 		handles={lines.handles}
 		selectedSlot={studio.selectedSlot}

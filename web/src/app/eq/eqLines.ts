@@ -3,14 +3,14 @@
 // them when the graphs' switch says so, like every other graph. Each line turns on and off
 // from the graph's key.
 
-import type { Handle, Series, ThinLine } from '../graph/Graph.svelte';
+import type { Band, Handle, Series, ThinLine } from '../graph/Graph.svelte';
 import { DISPLAY_GRID, fillGaps, levelOf, resample, shift } from '../../lib/curveMath';
 import type { Library } from '../../lib/library.svelte';
 import type { Hearing } from '../graph/scene';
 import { COLORS } from '../../lib/plot';
 import { isIdle, type Studio } from '../../lib/studio.svelte';
 
-export type EqLineKey = 'target' | 'after' | 'before' | 'eqCurve' | 'filters';
+export type EqLineKey = 'bounds' | 'target' | 'after' | 'before' | 'eqCurve' | 'filters';
 export interface ShownLines {
 	lines: Record<EqLineKey, boolean>;
 }
@@ -21,7 +21,7 @@ export function eqSeriesId(key: EqLineKey): string {
 }
 
 export const DEFAULT_SHOWN: ShownLines = {
-	lines: { target: true, after: true, before: false, eqCurve: false, filters: true },
+	lines: { bounds: true, target: true, after: true, before: false, eqCurve: false, filters: true },
 };
 
 /** A line's row in the graph's key. */
@@ -34,6 +34,8 @@ export interface EqKeyRow {
 	color: string;
 	dashed: boolean;
 	thick: boolean;
+	/** Drawn as a shaded band rather than a line. */
+	band?: boolean;
 }
 
 const AFTER_WIDTH = 3;
@@ -49,6 +51,7 @@ const NOTHING = DISPLAY_GRID.map(() => NaN);
 
 export interface EqLines {
 	series: Series[];
+	bands: Band[];
 	thinLines: ThinLine[];
 	handles: Handle[];
 	rows: EqKeyRow[];
@@ -87,6 +90,17 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines, hea
 		series.push({ id: eqSeriesId(row.key), label: `${row.name}, ${row.note}`, color: row.color, values, width, dash: row.dashed ? 1 : 0 });
 	};
 
+	// The preference bounds the Library shows in this mode, as it draws them, which is the
+	// frame every line here is placed in.
+	const bands: Band[] = [];
+	const bounds = library.items.find((item) => item.kind === 'bounds' && library.shownAs(item) !== 'hidden');
+	const drawnBounds = bounds && library.drawn.get(bounds.id);
+	if (bounds && drawnBounds?.upper && drawnBounds.lower) {
+		const color = library.colorOf(bounds);
+		rows.push({ key: 'bounds', name: bounds.name, note: '', title: 'The range most listeners prefer', color, dashed: false, thick: false, band: true });
+		if (shown.lines.bounds) bands.push({ id: eqSeriesId('bounds'), label: bounds.name, upper: hear(fillGaps(drawnBounds.upper)), lower: hear(fillGaps(drawnBounds.lower)), color, hatch: bounds.dashed ? 1 : 0 });
+	}
+
 	if (target && drawnTarget) {
 		const values = report && fullTarget ? shift(fullTarget, levelShift) : drawnTarget;
 		line({ key: 'target', name: target.name, note: 'target', title: 'The target', color: library.colorOf(target), dashed: true, thick: false }, hear(values), TARGET_WIDTH);
@@ -122,7 +136,7 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines, hea
 
 	// Dashed targets go over the solid lines, so a close fit doesn't hide them.
 	series.sort((a, b) => (a.dash ?? 0) - (b.dash ?? 0));
-	return { series, thinLines, handles, rows };
+	return { series, bands, thinLines, handles, rows };
 }
 
 /** How far `target` sits above `curve` on average, over the display grid points inside `range`. */
@@ -139,14 +153,14 @@ function meanGap(target: number[], curve: number[], range: readonly [number, num
 }
 
 /** The base range, grown in whole steps to fit every line, band and handle drawn. */
-export function fittedDomain({ series, thinLines, handles }: EqLines): [number, number] {
+export function fittedDomain({ series, bands, thinLines, handles }: EqLines): [number, number] {
 	let [low, high] = BASE_DOMAIN_DB;
 	const include = (value: number) => {
 		if (!Number.isFinite(value)) return;
 		low = Math.min(low, Math.floor(value / DOMAIN_STEP_DB) * DOMAIN_STEP_DB);
 		high = Math.max(high, Math.ceil(value / DOMAIN_STEP_DB) * DOMAIN_STEP_DB);
 	};
-	for (const line of [...series.map((each) => each.values), ...thinLines.map((thin) => thin.values)]) line.forEach(include);
+	for (const line of [...series.map((each) => each.values), ...bands.flatMap((band) => [band.upper, band.lower]), ...thinLines.map((thin) => thin.values)]) line.forEach(include);
 	handles.forEach((handle) => include(handle.gain));
 	return [Math.max(low, high - MOST_DOMAIN_SPAN_DB), high];
 }

@@ -165,7 +165,7 @@ Routing stays in Nodes: which virtual devices there are, what they go through an
 ```
 
 - **Left:** every control. The headphone and what it should sound like, the presets with No EQ as row 0 and Level matched under them (the "..." holds Rename, Duplicate, Delete and adding the result as a curve), Auto EQ with its error, Re-solve and Approximate, the EQ software with the preamp and Export under it, and the player dock at the bottom.
-- **Middle:** only the graph, with the filters as handles, and the filter strip right under it. The strip moves up against the graph when the graph can't use the height.
+- **Middle:** only the graph, with the mode's preference bounds shaded behind the lines as the Library draws them (a key row hides them), the filters as handles, and the filter strip right under it. The strip moves up against the graph when the graph can't use the height.
 - **No headphone needed.** With none picked, the graph draws the EQ's own curve and you shape it by hand. Its presets are for any headphone. Auto EQ needs a headphone and a target.
 - **Auto EQ** is off by default. Off, filters move only by hand, and there are no pins. A quick click on a handle opens its panel without moving it, and a drag never opens it. Filters at 0 dB are drawn dim on the graph and in the strip. Reset in the strip's header puts every filter back at 0 dB, with Auto EQ off. On, every filter that isn't pinned is fit to the target. A pinned filter is taste added on purpose, so its curve is added to the target, and the rest refit around it instead of undoing it. Re-solve searches again with a new seed.
 - A preset keeps its filters, its pins and whether Auto EQ is on. Loading one never solves, so it plays as saved.
