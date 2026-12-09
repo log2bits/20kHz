@@ -20,7 +20,7 @@ Clean and easy for someone who has never used an EQ, the way Apple makes things.
 - A node view of the whole project. Its top level is the audio path, with EQ and Library as groups that open.
 - A player in the browser: full music tracks, starting on September, pink noise, a sine sweep, a tone and your own files, through the EQ in real time. The tracks aren't in the repo. Name each FLAC by its id in `web/src/lib/audio/tracks.ts`, put them in `tools/music/source`, run `tools/music/build.py` to make an AAC file, a lossless FLAC and a cover for each, and `MUSIC_REMOTE=r2:20khz-db/music scripts/publish-music.sh` to put them live at db.20khz.app/music/. They stream, and the next one plays when one ends. Level matching and output picking where the browser allows it.
 - Presets as the saved unit of EQ, with many per headphone. Keys 1 to 9 play one, 0 turns the EQ off and Tab goes back.
-- Blind compare: presets play as X and Y, level matched, and pairwise picks rank them.
+- Blind compare: you switch on the presets to compare, No EQ among them. They play as X and Y, level matched, and pairwise picks rank them. It has its own scrubber and 5 second skips.
 - The EQ screen built around presets, with Auto EQ as one button that opens a floating panel.
 - A live spectrum (realtime FFT) of what's playing, drawn under the graph's lines.
 - Speakers mode with room targets (flat, tilted and warm).
