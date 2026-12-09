@@ -1,7 +1,11 @@
 // How well a curve fits preference bounds, as a percentile among every product of its kind in
 // the database. At each frequency, how far the curve sits from the middle of the bounds is
 // counted in half-widths of the bounds there: 0 on the middle, 1 on an edge. So the narrow parts,
-// where listeners agree most, count for more. Frequencies are weighted by ERB, the width of the
+// where listeners agree most, count for more. A miss of z half-widths costs ln(1 + z^2 / 2): near
+// the middle about like its square, but far outside each doubling only adds about 1.4. So a curve
+// that's already way outside somewhere loses a little more for going farther, not four times as
+// much, and one wild region doesn't drown out everything else. A wide region off by a lot still
+// costs a lot, since every ERB of it counts. Frequencies are weighted by ERB, the width of the
 // ear's own filters, so each filter counts once and the bass doesn't outweigh the mids. The curve is shifted to the volume that fits best,
 // since anyone can turn it up or down. A percentile of 90 means it sits closer to the middle than
 // 90% of its kind.
@@ -18,6 +22,10 @@ const HIGHEST_HZ = 16000;
 const JUST_NOTICEABLE_DB = 1;
 /** Closer than every product still only beats all the others, so it tops out here. */
 const TOP_PERCENTILE = 99;
+/** The best volume is found a step at a time. It settles well inside this many steps. */
+const MOST_VOLUME_STEPS = 50;
+/** A step smaller than this, in dB, means it has settled. */
+const SETTLED_DB = 1e-6;
 
 /** The share of `kind`'s products in the database that sit farther from the middle than this
  *  `distance`, as a whole percentile from 0 to 99. */
@@ -48,8 +56,16 @@ interface FitPoint {
 	weight: number;
 }
 
+/** What a miss of `z` half-widths costs: 0 on the middle, about 0.4 on an edge, growing slowly past it. */
+function missCost(z: number): number {
+	return Math.log(1 + z ** 2 / 2);
+}
+
 /** The curve against the middle of the bounds at each usable frequency, and the volume shift
- *  that brings it closest, by least squares weighted by ERBs and the bounds' width. */
+ *  that brings it closest. It starts from least squares, weighted by ERBs and the bounds' width,
+ *  then reweights each point by how close it sits until the shift settles. Each step can only
+ *  lower the total missCost, and far-off points end up with little say, so a wild region can't
+ *  pull the volume off the rest. */
 function fitToMiddle(values: readonly number[], upper: readonly number[], lower: readonly number[], frequencies: readonly number[]): { points: FitPoint[]; shift: number } | null {
 	const usable = frequencies.flatMap((frequency, index) => {
 		const inRange = frequency >= LOWEST_HZ && frequency <= HIGHEST_HZ && [values[index], upper[index], lower[index]].every(Number.isFinite);
@@ -60,27 +76,41 @@ function fitToMiddle(values: readonly number[], upper: readonly number[], lower:
 	if (usable.length < 2) return null;
 	const erbs = usable.map(({ octave }) => erbNumber(2 ** octave));
 	const points = usable.map((point, index) => ({ ...point, weight: (erbs[Math.min(usable.length - 1, index + 1)] - erbs[Math.max(0, index - 1)]) / 2 }));
-	let gapSum = 0;
-	let precisionSum = 0;
-	for (const { gap, halfWidth, weight } of points) {
-		gapSum += (weight * gap) / halfWidth ** 2;
-		precisionSum += weight / halfWidth ** 2;
+	let shift = weightedShift(points, () => 1);
+	for (let step = 0; step < MOST_VOLUME_STEPS; step++) {
+		const next = weightedShift(points, ({ gap, halfWidth }) => 1 / (1 + ((gap - shift) / halfWidth) ** 2 / 2));
+		const settled = Math.abs(next - shift) < SETTLED_DB;
+		shift = next;
+		if (settled) break;
 	}
-	return { points, shift: gapSum / precisionSum };
+	return { points, shift };
 }
 
-/** How far `values` sits from the middle of the bounds, as an RMS over ERBs in half-widths of
- *  the bounds, at the volume that brings it closest. Null with nothing to judge. */
+/** The shift that zeroes the points' gaps on average, each weighted by its ERBs, the bounds'
+ *  width and `closeness`. */
+function weightedShift(points: FitPoint[], closeness: (point: FitPoint) => number): number {
+	let gapSum = 0;
+	let precisionSum = 0;
+	for (const point of points) {
+		const precision = (point.weight * closeness(point)) / point.halfWidth ** 2;
+		gapSum += precision * point.gap;
+		precisionSum += precision;
+	}
+	return precisionSum > 0 ? gapSum / precisionSum : 0;
+}
+
+/** How far `values` sits from the middle of the bounds, as the average missCost over ERBs, at the
+ *  volume that brings it closest. 0 is on the middle everywhere. Null with nothing to judge. */
 export function distanceFromMiddle(values: readonly number[], upper: readonly number[], lower: readonly number[], frequencies: readonly number[]): number | null {
 	const fit = fitToMiddle(values, upper, lower, frequencies);
 	if (!fit) return null;
-	let squares = 0;
+	let costSum = 0;
 	let weightSum = 0;
 	for (const { gap, halfWidth, weight } of fit.points) {
-		squares += weight * ((gap - fit.shift) / halfWidth) ** 2;
+		costSum += weight * missCost((gap - fit.shift) / halfWidth);
 		weightSum += weight;
 	}
-	return Math.sqrt(squares / weightSum);
+	return costSum / weightSum;
 }
 
 /** A curve against the middle of the bounds at the volume that fits best: at each usable

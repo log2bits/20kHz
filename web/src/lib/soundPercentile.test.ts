@@ -22,7 +22,16 @@ test('running along an edge is farther than staying near the middle', () => {
 	const nearMiddle = MIDDLE.map((value, index) => value + 0.5 * Math.sin(index / 20));
 	const onEdges = MIDDLE.map((value, index) => value + 2 * Math.sign(Math.sin(index / 20)));
 	assert.ok(distance(nearMiddle) < distance(onEdges));
-	assert.ok(Math.abs(distance(onEdges) - 1) < 0.01);
+	// A miss of one half-width costs ln 1.5.
+	assert.ok(Math.abs(distance(onEdges) - Math.log(1.5)) < 0.01);
+});
+
+test('a region already far outside loses less for going twice as far than it did getting there', () => {
+	const offBy = (lift: number) => MIDDLE.map((value, index) => value + (FREQUENCIES[index] < 60 ? lift : 0));
+	const gettingThere = distance(offBy(8)) - distance(offBy(0));
+	const twiceAsFar = distance(offBy(16)) - distance(offBy(8));
+	assert.ok(twiceAsFar > 0);
+	assert.ok(twiceAsFar < gettingThere, `getting there ${gettingThere}, twice as far ${twiceAsFar}`);
 });
 
 test('no shared data has no distance', () => {
@@ -42,11 +51,11 @@ test('closer than every product tops out at 99, and farther than all is 0', () =
 	assert.equal(percentileAmong(9, CUTOFFS), 0);
 });
 
-test('a curve with lifted bass reads above the middle in the bass, and below it elsewhere at the best volume', () => {
+test('a curve with lifted bass reads above the middle in the bass, and the rest stays level', () => {
 	const bassy = MIDDLE.map((value, index) => value + (FREQUENCIES[index] < 200 ? 6 : 0));
 	const [bass, treble] = levelsAgainstMiddle(bassy, UPPER, LOWER, FREQUENCIES, [[20, 200], [2000, 16000]]);
-	assert.ok(bass! > 3, `bass ${bass}`);
-	assert.ok(treble! < 0, `treble ${treble}`);
+	assert.ok(bass! > 5, `bass ${bass}`);
+	assert.ok(Math.abs(treble!) < 0.5, `treble ${treble}`);
 });
 
 test('the middle itself sits level everywhere', () => {

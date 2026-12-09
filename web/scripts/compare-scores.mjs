@@ -1,5 +1,5 @@
 // Checks the sound percentile against Harman's listener-tested model. Scores every product three
-// ways: ours weighted by ERB (what the app uses), ours weighted by octave (what it used before),
+// ways: ours (what the app uses), ours as a plain RMS of the misses with a least squares volume,
 // and Olive, Welti and McMullin's 2013 headphone model, 114.49 - 12.62 x SD - 15.52 x slope, with
 // the middle of the preference bounds as its target. Then prints how well the rankings agree and
 // the products where ours and Harman's disagree most. Run it with the dev server up:
@@ -42,11 +42,11 @@ const scored = await page.evaluate(async () => {
 	const LOWEST_HZ = 20;
 	const HIGHEST_HZ = 16000;
 	const JUST_NOTICEABLE_DB = 1;
-	/** The score as it was, weighting each octave the same. */
-	function octaveDistance(values, upper, lower) {
+	/** The score as a plain RMS of the misses, weighted by ERB, at the least squares volume. */
+	function rmsDistance(values, upper, lower) {
 		const points = DISPLAY_GRID.flatMap((frequency, index) => {
 			if (frequency < LOWEST_HZ || frequency > HIGHEST_HZ || ![values[index], upper[index], lower[index]].every(Number.isFinite)) return [];
-			return [{ octave: Math.log2(frequency), gap: (upper[index] + lower[index]) / 2 - values[index], halfWidth: Math.max(JUST_NOTICEABLE_DB, Math.abs(upper[index] - lower[index]) / 2) }];
+			return [{ octave: erbNumber(frequency), gap: (upper[index] + lower[index]) / 2 - values[index], halfWidth: Math.max(JUST_NOTICEABLE_DB, Math.abs(upper[index] - lower[index]) / 2) }];
 		});
 		const weighted = points.map((point, index) => ({ ...point, weight: (points[Math.min(points.length - 1, index + 1)].octave - points[Math.max(0, index - 1)].octave) / 2 }));
 		let gapSum = 0;
@@ -114,7 +114,7 @@ const scored = await page.evaluate(async () => {
 				const heard = averagedOverShifts(average, EAR_SHIFT_SD_STEPS[kind], EDGE_FIT_STEPS);
 				const erb = distanceFromMiddle(heard, upper, lower, DISPLAY_GRID);
 				if (erb === null) continue;
-				rows.push({ name: productName(product), erb, octave: octaveDistance(heard, upper, lower), harman: harmanPreference(average, upper, lower), outside: shareOutsideHarman(heard, upper, lower) });
+				rows.push({ name: productName(product), erb, rms: rmsDistance(heard, upper, lower), harman: harmanPreference(average, upper, lower), outside: shareOutsideHarman(heard, upper, lower) });
 			}
 		}
 		byKind[kind] = rows;
@@ -155,15 +155,17 @@ const percentile = (rank, count) => Math.round(100 * (1 - rank / count));
 for (const [kind, rows] of Object.entries(scored)) {
 	// Distances are better when smaller, Harman's preference when bigger.
 	const erbRanks = ranks(rows.map(({ erb }) => erb), true);
-	const octaveRanks = ranks(rows.map(({ octave }) => octave), true);
+	const rmsRanks = ranks(rows.map(({ rms }) => rms), true);
 	const harmanRanks = ranks(rows.map(({ harman }) => harman), false);
 	console.log(`\n${kind}: ${rows.length} products. Rank agreement (Spearman):`);
-	console.log(`  ERB vs octave   ${pearson(erbRanks, octaveRanks).toFixed(3)}`);
-	console.log(`  ERB vs Harman   ${pearson(erbRanks, harmanRanks).toFixed(3)}`);
-	console.log(`  octave vs Harman ${pearson(octaveRanks, harmanRanks).toFixed(3)}`);
+	console.log(`  ours vs RMS      ${pearson(erbRanks, rmsRanks).toFixed(3)}`);
+	console.log(`  ours vs Harman   ${pearson(erbRanks, harmanRanks).toFixed(3)}`);
+	console.log(`  RMS vs Harman    ${pearson(rmsRanks, harmanRanks).toFixed(3)}`);
 	const count = rows.length;
 	const gaps = rows.map((row, index) => ({ ...row, ours: percentile(erbRanks[index], count), theirs: percentile(harmanRanks[index], count) })).sort((a, b) => Math.abs(b.ours - b.theirs) - Math.abs(a.ours - a.theirs));
 	const typicalOutside = rows.map(({ outside }) => outside).sort((a, b) => a - b)[Math.floor(count / 2)];
 	console.log(`  Most disagreement, percentile ours vs Harman, and the share of our misses outside 50 Hz to 10 kHz (typical ${Math.round(100 * typicalOutside)}%):`);
+	const moca = gaps.find(({ name }) => name.includes('MOCA TWS'));
+	if (moca) console.log(`  Moondrop MOCA TWS: ours ${moca.ours}, Harman ${moca.theirs}`);
 	for (const { name, ours, theirs, outside } of gaps.slice(0, DISAGREEMENTS_SHOWN)) console.log(`    ${String(ours).padStart(3)} vs ${String(theirs).padStart(3)}  ${String(Math.round(100 * outside)).padStart(3)}%  ${name}`);
 }
