@@ -25,6 +25,7 @@
 			sliders: [
 				{ key: 'timeCycles', label: 'Average over N cycles (0 is off)', min: 0, max: 40, step: 0.5 },
 				{ key: 'dipFillPixels', label: 'Fill dips, pixels each side (0 is off)', min: 0, max: 6, step: 1 },
+				{ key: 'smoothPixels', label: 'Smooth after, pixels (0 is off)', min: 0, max: 8, step: 0.25 },
 				{ key: 'riseHold', label: 'Rise hold', min: 0, max: 0.95, step: 0.01 },
 				{ key: 'fallHold', label: 'Fall hold', min: 0, max: 0.99, step: 0.01 },
 			],

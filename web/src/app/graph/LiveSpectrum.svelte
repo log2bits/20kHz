@@ -31,6 +31,8 @@
 	const TILT_PIVOT_HZ = 1000;
 	/** A long gap between frames, like a hidden tab, counts as this long, so levels don't jump. */
 	const MAX_FRAME_SECONDS = 0.1;
+	/** The smoothing kernel reaches this many standard deviations each way. */
+	const KERNEL_SIGMAS = 3;
 
 	const pixelRatio = typeof window === 'undefined' ? 1 : window.devicePixelRatio;
 	const pointsPerPixel = $derived(spectrumTuning.settings.devicePixels ? pixelRatio : 1);
@@ -50,6 +52,7 @@
 		const shown = new Float32Array(points.length).fill(FLOOR_DBFS);
 		const widened = new Float32Array(points.length);
 		const filled = new Float32Array(points.length);
+		const smoothed = new Float32Array(points.length);
 		const tilts = Float32Array.from(points, (frequency) => Math.log2(frequency / TILT_PIVOT_HZ));
 		const style = getComputedStyle(canvas!);
 		const colors = { main: resolvedColor('var(--text-main)', style), accent: resolvedColor('var(--accent)', style) };
@@ -65,7 +68,9 @@
 				for (let point = 0; point < levels.length; point++) levels[point] += tuning.tiltDbPerOctave * tilts[point];
 				ease(shown, levels, tuning, points, frameSeconds);
 				const reach = Math.round(tuning.dipFillPixels * pointsPerPixel);
-				const drawn = reach > 0 ? fillDips(shown, reach, widened, filled) : shown;
+				const closed = reach > 0 ? fillDips(shown, reach, widened, filled) : shown;
+				const sigma = tuning.smoothPixels * pointsPerPixel;
+				const drawn = sigma > 0 ? smoothAcross(closed, sigma, smoothed) : closed;
 				followPeak(drawn, tuning);
 				paint(context, drawn, step, tuning, tuning.accentColor ? colors.accent : colors.main, font);
 			}
@@ -107,6 +112,25 @@
 			let lowest = Infinity;
 			for (let neighbor = Math.max(0, point - reach); neighbor <= Math.min(last, point + reach); neighbor++) lowest = Math.min(lowest, widened[neighbor]);
 			out[point] = lowest;
+		}
+		return out;
+	}
+
+	/** A Gaussian across neighboring points, in dB, with `sigma` in points. */
+	function smoothAcross(levels: Float32Array, sigma: number, out: Float32Array): Float32Array {
+		const reach = Math.ceil(KERNEL_SIGMAS * sigma);
+		const kernel = Float32Array.from({ length: 2 * reach + 1 }, (_, index) => Math.exp(-0.5 * ((index - reach) / sigma) ** 2));
+		const last = levels.length - 1;
+		for (let point = 0; point <= last; point++) {
+			let sum = 0;
+			let weight = 0;
+			for (let offset = -reach; offset <= reach; offset++) {
+				const neighbor = point + offset;
+				if (neighbor < 0 || neighbor > last) continue;
+				sum += kernel[offset + reach] * levels[neighbor];
+				weight += kernel[offset + reach];
+			}
+			out[point] = sum / weight;
 		}
 		return out;
 	}

@@ -14,6 +14,9 @@ export const SPECTRUM_DEFAULTS = {
 	timeCycles: 2,
 	/** Fills any dip narrower than this, in CSS pixels, from both sides, leaving peaks alone. 0 is off. */
 	dipFillPixels: 1,
+	/** A Gaussian across the drawn line after the dip fill, its standard deviation in CSS pixels,
+	 *  which rounds the filled dips' flat bottoms. With no dip fill, it smooths the whole line. 0 is off. */
+	smoothPixels: 1.5,
 	/** How much of the last frame a rising level keeps, 0 to just under 1. */
 	riseHold: 0,
 	/** How much of the last frame a falling level keeps. */
