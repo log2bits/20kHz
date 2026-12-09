@@ -103,7 +103,13 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines, hea
 
 	if (target && drawnTarget) {
 		const values = report && fullTarget ? shift(fullTarget, levelShift) : drawnTarget;
-		line({ key: 'target', name: target.name, note: 'target', title: 'The target', color: library.colorOf(target), dashed: true, thick: false }, hear(values), TARGET_WIDTH);
+		// With Auto EQ on, pinned filters add to the target it fits, so they're drawn on it too.
+		// They're electrical, so they go on after the ears.
+		const pinned = studio.autoEq && curves ? studio.locks.flatMap((lock) => (curves.filters[lock.slot] ? [onDisplayGrid(curves.filters[lock.slot])] : [])) : [];
+		const heard = hear(values);
+		const shaped = heard.map((value, point) => pinned.reduce((sum, filter) => sum + filter[point], value));
+		const note = pinned.length > 0 ? 'target, with pins' : 'target';
+		line({ key: 'target', name: target.name, note, title: 'The target', color: library.colorOf(target), dashed: true, thick: false }, shaped, TARGET_WIDTH);
 	}
 	if (measurement) {
 		const drawnMeasurement = fillGaps(library.drawn.get(measurement.id)?.values ?? NOTHING);

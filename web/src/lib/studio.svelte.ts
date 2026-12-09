@@ -153,8 +153,6 @@ export class Studio {
 			this.locks = [];
 			this.solved = false;
 		}
-		// Pins only tell Auto EQ what to keep, so with it off there are none.
-		if (!inputs.autoEq) this.locks = [];
 		if ('missing' in built) {
 			this.request = null;
 			this.clearResults();
@@ -255,11 +253,14 @@ export class Studio {
 		}
 	}
 
-	/** Moves a filter by hand. With Auto EQ on it's pinned too, so the fit keeps it. */
+	/** Moves a filter by hand and pins it, so Auto EQ keeps it. With Auto EQ off, a filter back
+	 *  at 0 dB does nothing, so it's let go instead and Auto EQ can use it. */
 	private moveByHand(slot: number, values: Partial<Pick<Filter, 'frequency' | 'gain' | 'q'>>): void {
 		this.setByHand(slot, values);
 		const filter = this.shown?.filters[slot];
-		if (filter) this.upsertLock({ slot, ...filter });
+		if (!filter) return;
+		if (!this.inputs.autoEq && isIdle(filter)) this.locks = this.locks.filter((lock) => lock.slot !== slot);
+		else this.upsertLock({ slot, ...filter });
 	}
 
 	/** After a change by hand: the numbers catch up, and the preset can save. */
@@ -371,10 +372,9 @@ export class Studio {
 		this.message = error instanceof Error ? error.message : String(error);
 	}
 
-	/** Locks also hold the filter's type, which matters when the solver picks types. With Auto
-	 *  EQ off nothing is pinned. */
+	/** Locks also hold the filter's type, which matters when the solver picks types. Pins stay
+	 *  with Auto EQ off, so turning it back on keeps what was set by hand. */
 	private upsertLock(values: Omit<Lock, 'type'> & { type?: Filter['type'] }): void {
-		if (!this.inputs.autoEq) return;
 		const filter = this.shown?.filters[values.slot];
 		const lock = lockFor(values.slot, { ...values, type: values.type ?? filter?.type ?? 'peak' });
 		const index = this.locks.findIndex((existing) => existing.slot === lock.slot);
@@ -482,9 +482,8 @@ export class Studio {
 		this.setFilter(slot, this.shown.filters[slot]);
 	}
 
-	/** Pins a filter where it is, or lets the solver move it again. Only with Auto EQ on. */
+	/** Pins a filter where it is, or lets Auto EQ move it again. */
 	togglePin(slot: number): void {
-		if (!this.inputs.autoEq) return;
 		if (this.isLocked(slot)) this.unlock(slot);
 		else this.pin(slot);
 	}
@@ -588,14 +587,14 @@ export class Studio {
 		const typeFits = (filter: Filter, slot: number) => filter.type === slots[slot].type || (profile.type_choices ?? []).includes(filter.type as SlotType);
 		const fits = filters.length === slots.length && filters.every(typeFits);
 		if (filters.length > 0 && !fits) return false;
-		const locks = pinned.filter((slot) => slot < slots.length && filters[slot]).map((slot) => lockFor(slot, filters[slot]));
+		const locks = pinned.filter((slot) => slot < slots.length && filters[slot] && !isIdle(filters[slot])).map((slot) => lockFor(slot, filters[slot]));
 		this.locks = locks;
 		const start = filters.length > 0 ? this.spreadIdle(filters, profile) : defaultFilters(slots);
 		this.update({ autoEq: false }, { start: this.startFrom(start), locks, then: 'keep' });
 		return true;
 	}
 
-	/** Loads a preset file's text as the EQ, with every filter pinned and Auto EQ off. Slots it
+	/** Loads a preset file's text as the EQ, with every filter but those at 0 dB pinned and Auto EQ off. Slots it
 	 *  leaves free spread out, the way a new EQ's do. Returns warnings about values the device
 	 *  can't do. Throws if it can't be placed. */
 	importPreset(text: string): string[] {
@@ -603,9 +602,10 @@ export class Studio {
 		if (!profile) throw new Error('Pick EQ software first.');
 		const placement = placePreset(text, $state.snapshot(profile) as typeof profile);
 		const spread = defaultFilters(slotsOf(placement.profile));
-		const pinnedSlots = new Set(placement.locks.map((lock) => lock.slot));
+		const locks = placement.locks.filter((lock) => !isIdle(placement.filters[lock.slot]));
+		const pinnedSlots = new Set(locks.map((lock) => lock.slot));
 		const filters = placement.filters.map((filter, slot) => (pinnedSlots.has(slot) ? filter : spread[slot]));
-		this.update({ profile: placement.profile, autoEq: false }, { start: this.startFrom(filters), locks: placement.locks, then: 'keep' });
+		this.update({ profile: placement.profile, autoEq: false }, { start: this.startFrom(filters), locks, then: 'keep' });
 		return placement.warnings;
 	}
 

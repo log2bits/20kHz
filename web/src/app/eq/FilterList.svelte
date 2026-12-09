@@ -43,11 +43,10 @@
 			{#each rows as slot (slot)}
 				{@const pinned = studio.isLocked(slot)}
 				<div class="cell head" class:picked={studio.selectedSlot === slot} class:idle={isIdle(filters[slot])} role="columnheader">
-					{#if studio.autoEq}
-						<button class="bare-icon pin" class:pinned aria-pressed={pinned} aria-label="{pinned ? 'Unpin' : 'Pin'} filter {slot + 1}" title={pinned ? PIN_TITLES.pinned : PIN_TITLES.loose} onclick={() => studio.togglePin(slot)}>
-							<Icon name="pin" size={12} />
-						</button>
-					{/if}
+					<button class="bare-icon pin" class:pinned aria-pressed={pinned} aria-label="{pinned ? 'Unpin' : 'Pin'} filter {slot + 1}" title={pinned ? PIN_TITLES.pinned : PIN_TITLES.loose} onclick={() => studio.togglePin(slot)}>
+						<Icon name="pin" size={12} />
+					</button>
+
 					<span class="type" title={TYPE_LABELS[filters[slot].type]}><FilterTypeIcon type={filters[slot].type} /></span>
 					<span class="number numbers" class:pinned>{slot + 1}</span>
 				</div>

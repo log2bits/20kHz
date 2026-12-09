@@ -21,7 +21,7 @@
 		<span class="title">Auto EQ</span>
 	</Switch>
 	{#if !studio.autoEq}
-		<p class="note">Auto EQ is off. Drag filters on the graph to EQ by hand.</p>
+		<p class="note">Auto EQ is off. Drag filters on the graph to EQ by hand. Each one you move is pinned, so Auto EQ keeps it when it comes back on.</p>
 	{:else if !hasMeasurement}
 		<p class="note">Choose a headphone and a target, and Auto EQ fits the filters.</p>
 	{:else if !hasTarget}
