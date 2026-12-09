@@ -220,7 +220,7 @@
 		{#if settingsItem}<CurvePopover item={settingsItem} {library} {sources} {compensations} />{/if}
 	</Popover>
 	{#if library.items.length === 0 && !shown}
-		<p class="empty">{deviceMode.deviceKind ? `Search on the left and hover ${EMPTY_NOUNS[deviceMode.deviceKind]} to see it here. The + adds it.` : 'Drop a file here, or search for a target.'}</p>
+		<p class="empty">{deviceMode.deviceKind ? `Hover ${EMPTY_NOUNS[deviceMode.deviceKind]} in the library to preview it here. Click + to add it.` : 'Drop a file here, or search for a target.'}</p>
 	{/if}
 </main>
 

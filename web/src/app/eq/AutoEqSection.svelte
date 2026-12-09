@@ -21,13 +21,13 @@
 		<span class="title">Auto EQ</span>
 	</Switch>
 	{#if !studio.autoEq}
-		<p class="note">Off. Drag the filters on the graph to EQ by hand. Turn it on to fit them to the target.</p>
+		<p class="note">Auto EQ is off. Drag filters on the graph to EQ by hand.</p>
 	{:else if !hasMeasurement}
-		<p class="note">Pick a headphone and what it should sound like, and the filters fit to it.</p>
+		<p class="note">Choose a headphone and a target, and Auto EQ fits the filters.</p>
 	{:else if !hasTarget}
-		<p class="note">Pick what it should sound like, and the filters fit to it.</p>
+		<p class="note">Choose a target, and Auto EQ fits the filters.</p>
 	{:else}
-		<p class="note">Drag a filter and it's pinned and added to the target. The rest refit around it.</p>
+		<p class="note">Dragging a filter pins it, and the others refit around it.</p>
 		{#if studio.status === 'error'}
 			<p class="note problem">{studio.message}</p>
 		{/if}

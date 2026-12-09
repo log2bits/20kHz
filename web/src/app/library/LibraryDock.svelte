@@ -77,7 +77,7 @@
 			{#each entries as entry (entry.id)}
 				<EntryRow {entry} {library} {sources} />
 			{/each}
-			<p class="note">Speakers draws your mic measurements as they came. Drop one on the graph, from REW or any app that saves frequency and dB, then EQ it toward a room target.</p>
+			<p class="note">Drop a mic measurement on the graph to EQ it toward a room target. REW exports work, as does any text file of frequency and dB.</p>
 		{:else if browsing && builtGroups.items.length === groups.length}
 			{#each earGroupsFor(deviceKind) as group (group.id)}
 				<EarGroup {library} {sources} {preview} {group} />
@@ -98,7 +98,7 @@
 			<p class="note">Nothing matches "{query.trim()}".</p>
 		{/if}
 		{#if browsing && !deviceKind && !speakers}
-			<p class="note">Raw shows every curve as it came, with no DF taken off. Drop a file on the graph for speakers and the like, or search for a target.</p>
+			<p class="note">Raw shows curves as measured, with no DF compensation. Drop a file on the graph, or search for a target.</p>
 		{/if}
 	</div>
 	<PlayerDock {player} />

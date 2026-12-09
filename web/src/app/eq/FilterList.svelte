@@ -40,7 +40,7 @@
 		</button>
 	{/snippet}
 	{#if !setup.profile}
-		<p class="note">Pick EQ software on the left, and its filters show up here.</p>
+		<p class="note">Choose your EQ software to see its filters.</p>
 	{:else if rows.length === 0}
 		<p class="note">{slots.length === 0 ? 'No filters yet. Add one, or set how many the software has.' : 'No filters in use yet.'}</p>
 	{:else}

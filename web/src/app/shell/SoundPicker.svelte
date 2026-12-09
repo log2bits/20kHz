@@ -61,7 +61,7 @@
 				{/if}
 			</div>
 			{#each shown.filter((sound) => sound.group === group) as sound (sound.key)}
-				<button class="sound" class:on={sound.key === playingKey} role="option" aria-selected={sound.key === playingKey} disabled={!sound.source} title={sound.unavailable ? `Comes with the desktop app` : sound.subtitle} onclick={() => pick(sound)}>
+				<button class="sound" class:on={sound.key === playingKey} role="option" aria-selected={sound.key === playingKey} disabled={!sound.source} onclick={() => pick(sound)}>
 					{#if sound.cover}
 						<img class="art" src={sound.cover} alt="" />
 					{:else}

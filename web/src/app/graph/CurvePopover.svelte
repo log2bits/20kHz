@@ -87,9 +87,9 @@
 	</label>
 	{#if drawn?.error}<p class="note problem">{drawn.error}</p>{/if}
 	<div class="stone">
-		<button class="text-button" disabled={!!drawn?.error} onclick={() => library.freeze(expression.id)}>Set in stone</button>
+		<button class="text-button" disabled={!!drawn?.error} onclick={() => library.freeze(expression.id)}>Freeze</button>
 		<p class="note">
-			Keeps the curve it draws now and stops following {inputs.length > 0 ? tagList(inputs.map((input) => input.tag)) : 'its inputs'}, so they can be removed. Removing one of them does this on its own.
+			Keeps the current curve and stops following {inputs.length > 0 ? tagList(inputs.map((input) => input.tag)) : 'its inputs'}, so you can remove them. Removing one freezes it automatically.
 		</p>
 	</div>
 {/if}

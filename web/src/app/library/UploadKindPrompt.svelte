@@ -13,8 +13,8 @@
 	const name = $derived(upload.source.curve.meta.name);
 </script>
 
-<Dialog icon={words.icon} heading="This looks like {LOOKS_LIKE[upload.looksLike]}" oncancel={onstay}>
-	An analysis of its shape says {name} was measured on {LOOKS_LIKE[upload.looksLike]}, {upload.sureness}% sure. Its DF depends on
+<Dialog icon={words.icon} heading="Measured on {LOOKS_LIKE[upload.looksLike]}?" oncancel={onstay}>
+	{name} looks like it was measured on {LOOKS_LIKE[upload.looksLike]} ({upload.sureness}% sure). Its DF depends on
 	that, so it belongs in the {words.noun} workspace.
 	{#snippet actions()}
 		<button class="text-button" onclick={onstay}>Keep in {current.noun}</button>

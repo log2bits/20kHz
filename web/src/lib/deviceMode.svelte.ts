@@ -12,7 +12,7 @@ export const DEVICE_MODE_CHOICES: { value: DeviceMode; label: string; title: str
 	{ value: 'iem', label: 'In-ear', title: 'In-ear monitors (IEMs) and earbuds, with the measurement database' },
 	{ value: 'headphones', label: 'Headphones', title: 'Over-ear and on-ear headphones, with the measurement database' },
 	{ value: 'speakers', label: 'Speakers', title: 'Speakers in a room, from your own mic measurements, with room targets' },
-	{ value: 'raw', label: 'Raw', title: 'Every curve, drawn as it came with no DF taken off' },
+	{ value: 'raw', label: 'Raw', title: 'Curves as measured, with no DF compensation' },
 ];
 
 export const DEVICE_KINDS: Record<DeviceMode, DeviceKind | null> = { iem: 'iem', headphones: 'over_ear', speakers: null, raw: null };

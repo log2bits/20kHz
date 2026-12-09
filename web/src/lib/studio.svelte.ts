@@ -77,11 +77,11 @@ function initialInputs(): Inputs {
 }
 
 function waitingMessage(inputs: Inputs, missing: string[]): string {
-	if (!inputs.measurement) return 'Pick what to make sound like the target.';
-	if (missing.includes('some filters')) return 'Pick EQ software in the EQ panel, or add a filter by hand.';
+	if (!inputs.measurement) return 'Choose a headphone to EQ.';
+	if (missing.includes('some filters')) return 'Choose EQ software, or add a filter by hand.';
 	const goal = missing.filter((item) => item !== 'a device profile');
 	if (goal.length === 0) return `Still needs ${missing.join(', ')}.`;
-	return 'Pick what it should sound like. Filters can be set by hand meanwhile.';
+	return 'Choose a target. You can still move filters by hand.';
 }
 
 export class Studio {

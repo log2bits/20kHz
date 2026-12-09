@@ -130,7 +130,7 @@
 					</td>
 					<td class="tools">
 						<button class="bare-icon tool" aria-label="Download {item.name} as text" title="Download as .txt" onclick={() => download(item)}><Icon name="download" size={14} /></button>
-						<button class="bare-icon tool" aria-label="Remove {item.name}" title="Remove {item.name}" onclick={() => library.remove(item.id)}><Icon name="close" size={13} /></button>
+						<button class="bare-icon tool" aria-label="Remove {item.name}" onclick={() => library.remove(item.id)}><Icon name="close" size={13} /></button>
 					</td>
 				</tr>
 			{/each}

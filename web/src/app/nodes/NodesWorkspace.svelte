@@ -135,7 +135,7 @@
 		<NodeCanvas {graph} {view} onopen={open} />
 		{#if view.level !== 'audio'}<GraphPreview {library} />{/if}
 		{#if view.level !== 'audio' && library.items.length === 0}
-			<p class="empty">No curves yet. Add a measurement from the library's search, or a file, from the list on the left.</p>
+			<p class="empty">No curves yet. Add one from the library, or drop a file here.</p>
 		{/if}
 	</div>
 </main>

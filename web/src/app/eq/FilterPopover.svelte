@@ -27,7 +27,7 @@
 	<div class="filter-popover">
 		<div class="head">
 			<span class="title">Filter {slot + 1}</span>
-			<button class="bare-icon" disabled={atStart} aria-label="Reset filter {slot + 1}" title="Put it back flat, where a new EQ starts it" onclick={() => studio.resetFilter(slot)}>
+			<button class="bare-icon" disabled={atStart} aria-label="Reset filter {slot + 1}" title="Reset to 0 dB" onclick={() => studio.resetFilter(slot)}>
 				<Icon name="reset" size={14} />
 			</button>
 			{#if studio.autoEq}
@@ -35,7 +35,7 @@
 					<Icon name="pin" size={14} />
 				</button>
 			{/if}
-			<button class="bare-icon" aria-label="Close" title="Close" onclick={() => (studio.selectedSlot = null)}><Icon name="close" size={13} /></button>
+			<button class="bare-icon" aria-label="Close" onclick={() => (studio.selectedSlot = null)}><Icon name="close" size={13} /></button>
 		</div>
 		{#if typeChoices.length > 1}
 			<div class="types" role="radiogroup" aria-label="Filter {slot + 1} type" use:slidingHighlight>

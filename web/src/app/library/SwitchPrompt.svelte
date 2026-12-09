@@ -11,9 +11,9 @@
 	const found = $derived(`${match.count}${match.count >= PRODUCT_LIMIT ? '+' : ''} ${match.count === 1 ? words.product : `${words.product}s`}`);
 </script>
 
-<Prompt icon={words.icon} heading="Looking for {words.noun}?">
-	{deviceMode.drawsRaw ? `${DEVICE_MODE_CHOICES.find((choice) => choice.value === deviceMode.current)?.label} doesn't search the database` : `No ${current.noun} match "${query}"`}, but {found}
-	{match.count === 1 ? 'does' : 'do'}. Switching changes the targets, DF curves and preference bounds too.
+<Prompt icon={words.icon} heading="Found in {words.noun}">
+	{deviceMode.drawsRaw ? `${DEVICE_MODE_CHOICES.find((choice) => choice.value === deviceMode.current)?.label} doesn't search the database.` : `No ${current.products} match "${query}".`}
+	{found} {match.count === 1 ? 'does' : 'do'}. Switching also changes the targets, DFs and preference bounds.
 	{#snippet actions()}
 		<button class="main-button" onclick={() => onswitch(match.mode)}>Switch to {words.noun}</button>
 		<button class="text-button" onclick={onstay}>Stay on {current.noun}</button>

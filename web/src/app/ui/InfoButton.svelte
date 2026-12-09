@@ -10,7 +10,7 @@
 	let open = $state(false);
 </script>
 
-<button bind:this={button} class="bare-icon info" class:open aria-label="About {title.toLowerCase()}" title="About {title.toLowerCase()}" onclick={() => (open = !open)}><Icon name="info" size={14} /></button>
+<button bind:this={button} class="bare-icon info" class:open aria-label="About {title.toLowerCase()}" onclick={() => (open = !open)}><Icon name="info" size={14} /></button>
 
 <Popover bind:open anchor={button} label={title} {width}>
 	<div class="title">{title}</div>

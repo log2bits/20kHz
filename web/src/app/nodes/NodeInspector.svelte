@@ -71,7 +71,7 @@
 				<p class="note">This is where sound goes, from inputs through effects to outputs. Pick a node to see its settings, or double-click a group like EQ to open it.</p>
 				<p class="note">Dashed nodes need the desktop app. The player and EQ work here in the browser.</p>
 			{:else}
-				<p class="note">Pick a node to see its settings. Everything here is the same project as the Library and EQ, drawn as a graph.</p>
+				<p class="note">Click a node to see its settings. This is the same project as Library and EQ, shown as a graph.</p>
 				<p class="note">{nodeCount} {nodeCount === 1 ? 'node' : 'nodes'}, {shownCount} {shownCount === 1 ? 'curve' : 'curves'} on the graph</p>
 			{/if}
 		</Section>

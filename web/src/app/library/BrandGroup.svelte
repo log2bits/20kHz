@@ -43,7 +43,7 @@
 	{#if added}
 		<span class="add-space"></span>
 	{:else}
-		<button class="bare-icon add" disabled={loading} aria-label={addLabel} title={addLabel} onclick={() => { preview.dismiss(); sources.addBrand(group.brand, deviceKind); }}><Icon name="plus" size={14} /></button>
+		<button class="bare-icon add" disabled={loading} aria-label={addLabel} onclick={() => { preview.dismiss(); sources.addBrand(group.brand, deviceKind); }}><Icon name="plus" size={14} /></button>
 	{/if}
 {/snippet}
 
@@ -54,7 +54,7 @@
 			<span class="brand" class:open>{group.brand}</span>
 		</button>
 		<BrandPercentile brand={group.brand} kind={deviceKind} />
-		<span class="numbers count" title={plural(group.total, 'product')}>{group.total}</span>
+		<span class="numbers count">{group.total}</span>
 		{@render addBrand()}
 	</div>
 {:else}

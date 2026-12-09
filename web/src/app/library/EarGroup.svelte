@@ -38,7 +38,7 @@
 	{#if added}
 		<span class="add-space"></span>
 	{:else}
-		<button class="bare-icon add" disabled={loading} aria-label={addLabel} title={addLabel} onclick={() => { preview.dismiss(); sources.addEarSpread(group); }}><Icon name="plus" size={14} /></button>
+		<button class="bare-icon add" disabled={loading} aria-label={addLabel} onclick={() => { preview.dismiss(); sources.addEarSpread(group); }}><Icon name="plus" size={14} /></button>
 	{/if}
 </div>
 {#if open}

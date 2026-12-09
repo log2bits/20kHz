@@ -100,13 +100,13 @@
 		</Section>
 		<Section title="Presets" aside={editor.list.length > 0 ? String(editor.list.length) : undefined}>
 			{#snippet actions()}
-				<button class="bare-icon action" aria-label="New preset" title="New preset, flat, to EQ by hand or with Auto EQ" onclick={() => editor.create()}><Icon name="plus" size={15} /></button>
-				<button bind:this={importButton} class="bare-icon action" aria-label="Import a preset" title="Import a preset you already have, every filter pinned where it's set" onclick={() => importButton && onimport(importButton)}><Icon name="upload" size={15} /></button>
-				<button class="bare-icon action" aria-label="Blind compare" disabled={editor.list.length < 2} title={editor.list.length < 2 ? 'Blind compare needs two presets' : 'Blind compare: hear presets without knowing which is which, and rank them'} onclick={onblind}><Icon name="blind" size={15} /></button>
+				<button class="bare-icon action" aria-label="New preset" title="New flat preset" onclick={() => editor.create()}><Icon name="plus" size={15} /></button>
+				<button bind:this={importButton} class="bare-icon action" aria-label="Import a preset" title="Import a preset file" onclick={() => importButton && onimport(importButton)}><Icon name="upload" size={15} /></button>
+				<button class="bare-icon action" aria-label="Blind compare" disabled={editor.list.length === 0} title={editor.list.length === 0 ? 'Make a preset to compare first' : 'Rank presets by ear without knowing which is which'} onclick={onblind}><Icon name="blind" size={15} /></button>
 				<Menu label="More for this preset" items={menuItems} />
 			{/snippet}
 			{#if editor.list.length === 0}
-				<p class="note">{editor.device ? 'Its first preset shows up here.' : `Drag a filter on the graph, and your first preset shows up here. ${words.pick} to EQ it to a target.`}</p>
+				<p class="note">{editor.device ? 'No presets yet.' : `Drag a filter on the graph to start a preset, or ${words.pick.toLowerCase()} to EQ toward a target.`}</p>
 			{:else}
 				<ol class="presets">
 					<li>
@@ -162,7 +162,7 @@
 			{/if}
 			<div class="level-matched">
 				<Switch checked={player.levelMatched} label="Level matched" onchange={(on) => player.setLevelMatched(on)}>
-					<span title="Turns each preset down by how much louder it makes things, so the louder one doesn't win by being louder">Level matched</span>
+					<span title="Turns louder presets down so they compare at the same loudness">Level matched</span>
 				</Switch>
 			</div>
 		</Section>

@@ -130,7 +130,7 @@
 	>
 		<div class="corner">
 			{#if actions}{@render actions()}<span class="divider"></span>{/if}
-			<button class="bare-icon" aria-label="Close" title="Close" onclick={() => (open = false)}><Icon name="close" size={13} /></button>
+			<button class="bare-icon" aria-label="Close" onclick={() => (open = false)}><Icon name="close" size={13} /></button>
 		</div>
 		{@render children()}
 	</div>

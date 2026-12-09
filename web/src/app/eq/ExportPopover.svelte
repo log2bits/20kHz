@@ -56,7 +56,7 @@
 			<button class="text-button" onclick={download}><Icon name="download" size={14} />Download</button>
 		</div>
 	{:else}
-		<p class="note">The export shows up here once the EQ is solved.</p>
+		<p class="note">Solve the EQ first, then export it here.</p>
 	{/if}
 </Popover>
 

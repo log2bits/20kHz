@@ -26,7 +26,7 @@
 	{#if added}
 		<span></span>
 	{:else}
-		<button class="bare-icon add" disabled={loading} aria-label="Add {entry.name}" title="Add {entry.name}" onclick={() => sources.addEntry(entry)}><Icon name="plus" size={14} /></button>
+		<button class="bare-icon add" disabled={loading} aria-label="Add {entry.name}" onclick={() => sources.addEntry(entry)}><Icon name="plus" size={14} /></button>
 	{/if}
 </div>
 
