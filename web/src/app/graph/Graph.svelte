@@ -48,6 +48,10 @@
 
 	export type DragPhase = 'start' | 'move' | 'end';
 
+	/** What a right-click on the graph landed on. On the plot, `lineId` is the line under the
+	 *  pointer when lines are pickable. */
+	export type GraphSpot = { kind: 'key'; id: string } | { kind: 'handle'; slot: number } | { kind: 'plot'; frequency: number; gain: number; lineId: string | null };
+
 	/** One line in the graph's key. Its id is its series' or band's, so the key can stay off it. */
 	export interface KeyRow {
 		id: string;
@@ -78,11 +82,11 @@
 	import { theme } from '../../lib/theme.svelte';
 	import { FREQUENCY_GRID, FREQUENCY_RANGE, FREQUENCY_REGIONS, FREQUENCY_TICKS, COLORS, formatFrequency, frequencyScale, levelScale, nearestIndex } from '../../lib/plot';
 	import { frequencyText } from '../../lib/numberText';
-	import LiveSpectrum from './LiveSpectrum.svelte';
+	import LiveSpectrum, { type LiveSpectrumFeed } from './LiveSpectrum.svelte';
 
 	interface Props {
 		/** What's playing, read each frame, or null when there's nothing to draw. */
-		liveSpectrum?: ((frequencies: Float64Array, levels: Float32Array) => boolean) | null;
+		liveSpectrum?: LiveSpectrumFeed | null;
 		/** Read out by screen readers. The card around the graph shows the visible title. */
 		title: string;
 		frequencies: number[];
@@ -104,6 +108,8 @@
 		/** A click on open plot while no handle is picked, like adding a filter there. Returns the
 		 *  slot it made, whose panel then opens. */
 		onPlotClick?: (frequency: number, gain: number) => number | null;
+		/** A right-click on the graph, with what's under the pointer. */
+		onContextMenu?: (event: MouseEvent, spot: GraphSpot) => void;
 		/** Holds every layer of the graph, to save it as an image. */
 		plotElement?: HTMLDivElement | null;
 		/** The series drawn bolder, like the curve picked in the list. */
@@ -144,6 +150,7 @@
 		regionNames = null,
 		handlePopover,
 		onPlotClick,
+		onContextMenu,
 		onHandleDrag,
 		onHandleWheel,
 		onSelect,
@@ -614,13 +621,33 @@
 	}
 
 	function pointerDown(event: PointerEvent) {
+		if (event.button !== 0) return;
 		plotPress = { clientX: event.clientX, clientY: event.clientY, hadPick: selectedSlot !== null || popoverSlot !== null };
 		popoverSlot = null;
 		onSelect?.(null);
 		onPick?.(nearId);
 	}
 
+	/** Right-click: a key row, a handle, or a spot on the plot with the line under it. */
+	function menuOn(svg: SVGSVGElement) {
+		const listener = (event: MouseEvent) => {
+			if (!onContextMenu) return;
+			const target = event.target as Element;
+			const keyRow = target.closest('[data-key-row]');
+			if (keyRow) return onContextMenu(event, { kind: 'key', id: keyRow.getAttribute('data-key-row')! });
+			const handle = target.closest('[data-slot]');
+			if (handle) return onContextMenu(event, { kind: 'handle', slot: Number(handle.getAttribute('data-slot')) });
+			const box = svg.getBoundingClientRect();
+			const [px, py] = [event.clientX - box.left, event.clientY - box.top - plotTop];
+			if (px < 0 || px > plotWidth || py < 0 || py > plotHeight) return;
+			onContextMenu(event, { kind: 'plot', frequency: x.invert(px), gain: y.invert(py), lineId: nearId });
+		};
+		svg.addEventListener('contextmenu', listener);
+		return () => svg.removeEventListener('contextmenu', listener);
+	}
+
 	function plotClick(event: PointerEvent) {
+		if (event.button !== 0) return;
 		const press = plotPress;
 		plotPress = null;
 		if (!onPlotClick || !press || press.hadPick || (event.target as Element).closest('.key, .handle')) return;
@@ -636,6 +663,8 @@
 
 	function startDrag(event: PointerEvent, handle: Handle) {
 		event.stopPropagation();
+		// Right-click opens the menu, not a drag.
+		if (event.button !== 0) return;
 		event.preventDefault();
 		(event.currentTarget as Element).setPointerCapture(event.pointerId);
 		const [px, py] = pointerPosition(event, (event.currentTarget as SVGGraphicsElement).ownerSVGElement!);
@@ -752,7 +781,7 @@
 		</g>
 	</svg>
 	<div class="canvases" style:left="0" style:top="{plotTop}px" style:width="{plotWidth}px" style:height="{plotHeight}px">
-		{#if liveSpectrum}<LiveSpectrum read={liveSpectrum} {x} width={plotWidth} height={plotHeight} />{/if}
+		{#if liveSpectrum}<LiveSpectrum read={liveSpectrum.read} paused={liveSpectrum.paused} {x} width={plotWidth} height={plotHeight} />{/if}
 		<canvas bind:this={plotCanvas} width={Math.round(plotWidth * pixelRatio)} height={Math.round(plotHeight * pixelRatio)}></canvas>
 		{#if plotCanvas && !renderer}
 			<p class="no-gpu">This graph needs WebGL 2, which this browser has turned off.</p>
@@ -772,6 +801,7 @@
 		}}
 		onpointerdown={pointerDown}
 		onpointerup={plotClick}
+		{@attach menuOn}
 		style:font-family="var(--font-ui)"
 	>
 		<defs>
@@ -823,6 +853,7 @@
 				{@const outline = filterOutlineColor(selectedSlot === handle.slot)}
 				<g
 					class="handle"
+					data-slot={handle.slot}
 					class:selected={selectedSlot === handle.slot}
 					class:idle={handle.idle && selectedSlot !== handle.slot}
 					transform="translate({hx},{hy})"

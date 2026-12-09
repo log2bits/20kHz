@@ -1,3 +1,11 @@
+<script lang="ts" module>
+	export interface LiveSpectrumFeed {
+		read: (frequencies: Float64Array, levels: Float32Array) => boolean;
+		/** Paused, the last frame stays up to look at. */
+		paused: boolean;
+	}
+</script>
+
 <script lang="ts">
 	// What's heard after the EQ, drawn every frame under the graph's lines as a faint filled
 	// shape in the bottom part of the plot, so it stays clear of most filters. It shares the
@@ -10,11 +18,13 @@
 
 	let {
 		read,
+		paused,
 		x,
 		width,
 		height,
 	}: {
-		read: (frequencies: Float64Array, levels: Float32Array) => boolean;
+		read: LiveSpectrumFeed['read'];
+		paused: boolean;
 		x: ScaleLogarithmic<number, number>;
 		width: number;
 		height: number;
@@ -63,16 +73,22 @@
 		const color = resolvedColor('var(--accent)', style);
 		const font = `${CAPTION_SIZE}px ${style.fontFamily}`;
 		let lastFrameAt = performance.now();
+		let hasLevels = false;
+		let heldFrame = false;
 		let frame = requestAnimationFrame(function draw(now) {
 			const frameSeconds = Math.min(MAX_FRAME_SECONDS, (now - lastFrameAt) / 1000);
 			lastFrameAt = now;
+			frame = requestAnimationFrame(draw);
+			// Paused, the last frame drawn stays as it is.
+			if (paused && heldFrame) return;
 			context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
 			context.clearRect(0, 0, width, height);
-			if (read(points, levels)) {
+			if (!paused && read(points, levels)) {
 				average(shown, levels, points, frameSeconds);
-				paint(context, smoothAcross(shown, kernel, smoothed), color, font);
+				hasLevels = true;
 			}
-			frame = requestAnimationFrame(draw);
+			if (hasLevels) paint(context, smoothAcross(shown, kernel, smoothed), color, font);
+			heldFrame = paused;
 		});
 		return () => cancelAnimationFrame(frame);
 	});

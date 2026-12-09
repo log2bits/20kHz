@@ -78,8 +78,13 @@ export class Player {
 	outputs = $state<Output[]>([]);
 	/** Empty for the system's default output. */
 	outputId = $state('');
-	/** Reads the spectrum for a graph each frame, or null when there's nothing to draw. */
-	readonly liveSpectrum = $derived(this.spectrumShown && this.playing ? (frequencies: Float64Array, levels: Float32Array) => this.spectrum(frequencies, levels) : null);
+	/** Set once something has played, so a paused spectrum stays up to look at. */
+	private hasPlayed = $state(false);
+	/** Reads the spectrum for a graph each frame, or null when there's nothing to draw. Paused,
+	 *  the graph holds the last frame. */
+	readonly liveSpectrum = $derived(
+		this.spectrumShown && this.hasPlayed ? { read: (frequencies: Float64Array, levels: Float32Array) => this.spectrum(frequencies, levels), paused: !this.playing } : null,
+	);
 	readonly canPickOutput = typeof AudioContext !== 'undefined' && 'setSinkId' in AudioContext.prototype;
 	error = $state('');
 
@@ -114,6 +119,7 @@ export class Player {
 			await engine.context.resume();
 			await this.connectSource(engine);
 			this.playing = true;
+			this.hasPlayed = true;
 			this.error = '';
 		} catch (error) {
 			this.error = `Couldn't play: ${error instanceof Error ? error.message : String(error)}`;
