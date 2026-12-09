@@ -2,6 +2,7 @@
 // adds to the library with its DF picked and its source credited.
 
 import { roomTargetCurve, roomTargetEntries } from './roomTargets';
+import { flatCurve, flatTargetEntries, FLAT_TARGET_NOTE } from './flatTarget';
 import { Averages } from './averages';
 import { Scores } from './scores.svelte';
 import { compensationEntries, databaseTargetEntries, type CatalogEntry } from './catalog';
@@ -73,6 +74,7 @@ export class Sources {
 		...databaseTargetEntries(this.database.targets, (index) => this.database.dfId(index)),
 		...compensationEntries(this.setup.compensations),
 		...roomTargetEntries(),
+		...flatTargetEntries(),
 		...this.catalog,
 	]);
 	/** A group's ears, in the catalog's order. */
@@ -291,6 +293,11 @@ export class Sources {
 			} else if (entry.kind === 'bounds') {
 				const [upper, lower] = await Promise.all([fetchCurve([entry.upper!]), fetchCurve([entry.lower!])]);
 				add({ ...fromEntry, kind: 'bounds', upper: credited(upper), lower: credited(lower) });
+			} else if (entry.flatTarget && entry.deviceKind) {
+				const df = this.library.referenceDfOf(entry.deviceKind);
+				if (!df) throw new Error("The 5128's DF hasn't loaded yet");
+				const source = { curve: this.library.withDfOn(flatCurve(entry.deviceKind), df, false), note: FLAT_TARGET_NOTE, warnings: [] };
+				add({ ...fromEntry, df, kind: 'curve', source, dfStatus: { kind: 'verified', df, text: FLAT_TARGET_NOTE } });
 			} else if (entry.roomTarget !== undefined) {
 				add({ ...fromEntry, kind: 'curve', source: { ...roomTargetCurve(entry.roomTarget), warnings: [] } });
 			} else if (entry.kind === 'compensation') {
