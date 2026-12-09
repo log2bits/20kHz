@@ -1,38 +1,30 @@
 <script lang="ts">
-	// A curve's fingerprint as a short ranked list: the likeliest rows, then the rest on request.
-	// The row in use is marked, and a row that can be picked is a button.
+	// A curve's fingerprint as a short ranked list, one line a row: the rows of 1% or more, then
+	// the rest folded into one line that opens them. The row in use is marked.
 	import Icon from './Icon.svelte';
 	import { chanceText, type FingerprintRow } from '../../lib/fingerprint';
 
-	let {
-		rows,
-		first = 3,
-		current = null,
-		onpick,
-		canPick = () => true,
-	}: { rows: FingerprintRow[]; first?: number; current?: string | null; onpick?: (row: FingerprintRow) => void; canPick?: (row: FingerprintRow) => boolean } = $props();
+	const SHOWN_FROM = 0.01;
+
+	let { rows, current = null }: { rows: FingerprintRow[]; current?: string | null } = $props();
 
 	let showAll = $state(false);
-	const shown = $derived(showAll ? rows : rows.slice(0, first));
+	const shown = $derived(showAll ? rows : rows.filter((row) => row.probability >= SHOWN_FROM || row.key === current));
 	const hidden = $derived(rows.length - shown.length);
 </script>
 
 <div class="list">
 	{#each shown as row (row.key)}
-		{@const pickable = !!onpick && canPick(row) && row.key !== current}
-		<button class="row" class:current={row.key === current} disabled={!pickable} onclick={() => onpick?.(row)}>
+		<div class="row" class:current={row.key === current} title={row.similar.length ? `${row.label}, or ${row.similar.join(', ')}` : row.label}>
 			<span class="mark">
 				{#if row.key === current}<Icon name="check" size={14} />{:else if row.category}<Icon name={row.category === 'iem' ? 'inEar' : 'headphones'} device size={14} />{/if}
 			</span>
-			<span class="label">
-				{row.label}
-				{#if row.similar.length}<span class="similar" title="Looks the same as {row.similar.join(', ')}">+{row.similar.length} similar</span>{/if}
-			</span>
+			<span class="label">{row.label}{#if row.similar.length}<span class="similar">+{row.similar.length}</span>{/if}</span>
 			<span class="chance numbers">{chanceText(row.probability)}</span>
-		</button>
+		</div>
 	{/each}
 	{#if hidden > 0}
-		<button class="more text-button" onclick={() => (showAll = true)}>{hidden} more</button>
+		<button class="more text-button" onclick={() => (showAll = true)}>{hidden} under 1%</button>
 	{/if}
 </div>
 
@@ -40,28 +32,18 @@
 	.list {
 		display: flex;
 		flex-direction: column;
-		margin: 4px -6px 0;
+		margin: 0 -6px;
 	}
 	.row {
 		display: grid;
 		grid-template-columns: 14px minmax(0, 1fr) auto;
 		align-items: center;
 		column-gap: 8px;
-		min-height: 26px;
+		height: 24px;
 		padding: 0 6px;
-		border: 0;
 		border-radius: var(--radius-control);
-		background: none;
 		color: var(--text-quiet);
 		font-size: var(--size-small);
-		text-align: left;
-	}
-	.row:disabled {
-		cursor: default;
-	}
-	.row:enabled:hover {
-		background: var(--surface-hover);
-		color: var(--text-main);
 	}
 	.row.current {
 		background: var(--accent-soft);
@@ -71,7 +53,9 @@
 		display: flex;
 	}
 	.label {
-		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	.similar {
 		margin-left: 0.4em;

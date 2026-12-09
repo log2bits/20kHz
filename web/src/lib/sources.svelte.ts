@@ -126,11 +126,10 @@ export class Sources {
 	 *  its kind is known. Empty until the database loads. */
 	fingerprint(frequencies: number[], values: number[], category: ProductCategory | null = null): FingerprintRow[] {
 		if (this.database.status !== 'ready') return [];
-		this.diffuseFields ??= builtinDiffuseFields();
-		this.rigs ??= rigNames();
+		const { fields, rigs } = this.rigBook();
 		const { guesses } = this.database.guessCurve(frequencies, values, category);
 		const dfNames = new Map(this.setup.compensations.map((compensation) => [compensation.id, compensation.name]));
-		return fingerprintRows(guesses, this.diffuseFields, dfNames, this.rigs);
+		return fingerprintRows(guesses, fields, dfNames, rigs);
 	}
 
 	/** A database measurement's fingerprint from its raw curve, as its product's kind, and the DF
@@ -140,19 +139,36 @@ export class Sources {
 		return curve ? { rows: this.fingerprint(DISPLAY_GRID, curve.values, category), df: curve.df } : { rows: [], df: null };
 	}
 
-	/** Adds a curve from the user's files to the workspace that's open, with its DF guessed as
-	 *  this workspace's kind of headphone, and puts up its fingerprint to check. `df` overrides
-	 *  the guess. */
-	addUpload(source: LoadedCurve, df?: string): void {
+	/** Every DF a curve can take off, built in or from the database. */
+	get compensations(): NamedCurve[] {
+		return this.setup.compensations;
+	}
+
+	/** The built-in DFs with their rigs, and what the rigs are called. */
+	rigBook(): { fields: BuiltinDiffuseField[]; rigs: RigName[] } {
+		this.diffuseFields ??= builtinDiffuseFields();
+		this.rigs ??= rigNames();
+		return { fields: this.diffuseFields, rigs: this.rigs };
+	}
+
+	/** Adds a curve from the user's files to the workspace that's open, and puts up its
+	 *  fingerprint to check. */
+	addUpload(source: LoadedCurve): void {
+		const item = this.addRawCurve(source);
+		this.upload = this.database.status === 'ready' && deviceMode.category ? { itemId: item.id, source } : null;
+	}
+
+	/** Adds a raw curve to the workspace that's open and opens its settings, with its DF guessed
+	 *  as this workspace's kind of headphone. */
+	addRawCurve(source: LoadedCurve, keep: { name?: string; link?: LibraryItem['link'] } = {}): LibraryItem {
 		const kind = deviceMode.deviceKind;
 		if (kind) source.curve.meta.kind = kind;
 		const category = deviceMode.category;
-		const ready = this.database.status === 'ready';
-		const guesses = ready ? this.database.guessCurve(source.curve.frequencies, source.curve.values, category).guesses : [];
+		const guesses = this.database.status === 'ready' ? this.database.guessCurve(source.curve.frequencies, source.curve.values, category).guesses : [];
 		const guessed = category ? this.dfFromGuess(guesses[0]) : null;
-		const item = this.library.add({ kind: 'curve', name: source.curve.meta.name, source, ...(df === undefined ? guessed : { df }) });
+		const item = this.library.add({ kind: 'curve', name: keep.name ?? source.curve.meta.name, source, link: keep.link ?? null, ...guessed });
 		this.library.openId = item.id;
-		this.upload = ready && category ? { itemId: item.id, source } : null;
+		return item;
 	}
 
 	/** Puts the preference bounds for `category` on the graph, and takes off the ones an

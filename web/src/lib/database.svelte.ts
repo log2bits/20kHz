@@ -177,7 +177,7 @@ export function dfStatus(info: MeasurementInfo): DfStatus {
 			return {
 				kind: 'guessed',
 				sureness: info.guess_sureness,
-				text: `DF from its fingerprint, ${info.guess_sureness}% sure. No site states its rig, so its shape picked one.`,
+				text: 'DF from its fingerprint. No site states its rig, so its shape picked one.',
 			};
 		case 'none':
 			return {
@@ -199,7 +199,7 @@ export function targetDfStatus(target: DatabaseTarget): DfStatus {
 		case 'guessed':
 			return target.df === undefined
 				? { kind: 'guessed', sureness, text: `From its fingerprint, ${sureness}% sure. Its shape says this target is already compensated.` }
-				: { kind: 'guessed', sureness, text: `DF from its fingerprint, ${sureness}% sure. No one states this target's rig, so its shape picked one.` };
+				: { kind: 'guessed', sureness, text: "DF from its fingerprint. No one states this target's rig, so its shape picked one." };
 		case 'compensated':
 			return { kind: 'verified', text: 'Already compensated, so it has no DF to take off.' };
 		case 'unknown':

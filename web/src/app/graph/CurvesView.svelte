@@ -16,6 +16,7 @@
 	import { DISPLAY_GRID } from '../../lib/curveMath';
 	import { DISPLAY_LABELS, nextDisplay, type Display, type Library } from '../../lib/library.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
+	import type { Workspaces } from '../../lib/workspaces.svelte';
 	import type { DeviceKind, NamedCurve } from '../../lib/types';
 	import type { Preview } from '../library/preview.svelte';
 	import { Tween } from 'svelte/motion';
@@ -37,7 +38,14 @@
 	const DIMMED_PREVIEW_OPACITY = 0.35;
 	const SETTINGS_WIDTH = 320;
 
-	let { library, sources, preview, compensations, player }: { library: Library; sources: Sources; preview: Preview; compensations: NamedCurve[]; player: Player } = $props();
+	let {
+		library,
+		sources,
+		preview,
+		compensations,
+		player,
+		workspaces,
+	}: { library: Library; sources: Sources; preview: Preview; compensations: NamedCurve[]; player: Player; workspaces: Workspaces } = $props();
 
 	/** Lines as most listeners hear them when that's on. Raw has no ears to hear them with. */
 	const hear = $derived.by((): Hearing => {
@@ -229,7 +237,7 @@
 	/>
 	<CurveTable {library} {sources} bind:hoveredId openId={settingsOpen ? settingsId : null} onOpenSettings={toggleSettings} />
 	<Popover bind:open={settingsOpen} anchor={settingsAnchor} label="Curve settings" width={SETTINGS_WIDTH}>
-		{#if settingsItem}<CurvePopover item={settingsItem} {library} {sources} {compensations} />{/if}
+		{#if settingsItem}<CurvePopover item={settingsItem} {library} {sources} {compensations} {workspaces} />{/if}
 	</Popover>
 	{#if library.items.length === 0 && !shown}
 		<p class="empty">{deviceMode.deviceKind ? `Hover ${EMPTY_NOUNS[deviceMode.deviceKind]} in the library to preview it here. Click + to add it.` : 'Drop a file here, or search for a target.'}</p>

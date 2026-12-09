@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chanceText, fingerprintRows } from './fingerprint.ts';
+import { chanceText, compensatedChance, dfChances, fingerprintRows, productChances, rigGroups } from './fingerprint.ts';
 import type { BuiltinDiffuseField, RigName } from './core';
 
 const field = (id: string, rigs: Partial<BuiltinDiffuseField>) =>
@@ -53,4 +53,38 @@ test('a DF with no rigs is named after itself, and rows without a DF say what th
 
 test('chances under 1% and over 99% read as bounds', () => {
 	assert.deepEqual([0.0001, 0.004, 0.42, 0.996].map(chanceText), ['<1%', '<1%', '42%', '>99%']);
+});
+
+test("a kind's chance takes its share of the rows with the DF already off", () => {
+	const rows = fingerprintRows(
+		[
+			{ looks: 'measurement', id: 'iem', category: 'iem', probability: 0.6 },
+			{ looks: 'target', id: '5128', category: 'headphones', probability: 0.2 },
+			{ looks: 'compensated_measurement', probability: 0.1 },
+			{ looks: 'unknown', probability: 0.1 },
+		],
+		FIELDS,
+		NAMES,
+		RIGS,
+	);
+	const chances = productChances(rows);
+	assert.ok(Math.abs(chances.iem - 0.675) < 1e-9 && Math.abs(chances.headphones - 0.225) < 1e-9 && chances.other === 0.1);
+	assert.ok(Math.abs(compensatedChance(rows) - 1 / 9) < 1e-9);
+});
+
+test("a DF's chance adds its measurement and target rows within one kind", () => {
+	const rows = fingerprintRows(
+		[
+			{ looks: 'measurement', id: 'iem', category: 'iem', probability: 0.4 },
+			{ looks: 'target', id: 'iem', category: 'iem', probability: 0.3 },
+			{ looks: 'measurement', id: 'db-df-9', category: 'iem', probability: 0.1 },
+			{ looks: 'measurement', id: '5128', category: 'headphones', probability: 0.2 },
+		],
+		FIELDS,
+		NAMES,
+		RIGS,
+	);
+	const chances = dfChances(rows, 'iem');
+	assert.ok(Math.abs(chances.get('iem')! - 0.875) < 1e-9 && !chances.has('5128'));
+	assert.deepEqual(rigGroups('headphones', FIELDS), [{ df: 'iem', rigs: ['pinna'] }, { df: '5128', rigs: ['head'] }]);
 });

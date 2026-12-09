@@ -24,8 +24,7 @@
 	}: { product: ProductDetail; info: MeasurementInfo; library: Library; sources: Sources; preview: Preview; variant?: string } = $props();
 
 	const CARD_WIDTH = 280;
-	/** A card has room for the likeliest rows, with the rest a click away. */
-	const FINGERPRINT_ROWS_FIRST = 2;
+
 	let row = $state<HTMLDivElement | null>(null);
 	const details = new StatsHover();
 
@@ -108,7 +107,7 @@
 				</span>
 			</p>
 		{:else}
-			<FingerprintList rows={fingerprint.rows} first={FINGERPRINT_ROWS_FIRST} current={inUse} />
+			<FingerprintList rows={fingerprint.rows} current={inUse} />
 		{/if}
 	{/if}
 	{#if info.url}<a href={info.url} target="_blank" rel="noreferrer">Open on {info.site}</a>{/if}

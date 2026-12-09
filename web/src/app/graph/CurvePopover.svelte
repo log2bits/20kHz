@@ -8,19 +8,19 @@
 	import Swatch from '../ui/Swatch.svelte';
 	import DfMark from '../ui/DfMark.svelte';
 	import DfGuide from '../ui/DfGuide.svelte';
-	import FingerprintList from '../ui/FingerprintList.svelte';
+	import CurveKindFields from '../ui/CurveKindFields.svelte';
 	import Icon from '../ui/Icon.svelte';
 	import Popover from '../ui/Popover.svelte';
 	import SimilarPopover from './SimilarPopover.svelte';
 	import { dfMenu, SMOOTHING_MENU, smoothingOf } from '../curveChoices';
-	import { NO_COMPENSATION, type CurveItem, type Display, type Library, type LibraryItem } from '../../lib/library.svelte';
+	import { NO_COMPENSATION, type Display, type Library, type LibraryItem } from '../../lib/library.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
 	import type { NamedCurve } from '../../lib/types';
 	import { deviceMode } from '../../lib/deviceMode.svelte';
 	import { curveText } from '../../lib/curveExport';
 	import { saveText } from '../../lib/imageExport';
 	import { tagList } from '../../lib/expression';
-	import { rowInUse, type FingerprintRow } from '../../lib/fingerprint';
+	import type { Workspaces } from '../../lib/workspaces.svelte';
 
 	const SHOW_CHOICES: { value: Display; label: string }[] = [
 		{ value: 'solid', label: 'Normal' },
@@ -29,7 +29,13 @@
 	];
 	type LineStyle = 'solid' | 'dashed';
 
-	let { item, library, sources, compensations }: { item: LibraryItem; library: Library; sources: Sources; compensations: NamedCurve[] } = $props();
+	let {
+		item,
+		library,
+		sources,
+		compensations,
+		workspaces,
+	}: { item: LibraryItem; library: Library; sources: Sources; compensations: NamedCurve[]; workspaces?: Workspaces } = $props();
 
 	const isBounds = $derived(item.kind === 'bounds');
 	const styleChoices = $derived<{ value: LineStyle; label: string }[]>([
@@ -37,20 +43,13 @@
 		{ value: 'dashed', label: isBounds ? 'Hatched' : 'Dashed' },
 	]);
 
-	/** Every rig and kind the curve's shape could come from, for a curve whose rig no one states.
-	 *  A curve from the database is known to be the workspace's kind, and a file could be either. */
-	function fingerprintOf(curve: CurveItem): FingerprintRow[] {
-		const stated = curve.dfStatus?.kind === 'verified' || curve.dfStatus?.kind === 'stand_in';
-		if (curve.average || stated) return [];
-		return sources.fingerprint(curve.source.curve.frequencies, curve.source.curve.values, curve.catalogId ? deviceMode.category : null);
-	}
-	/** A row of another kind of headphone needs that workspace, and one with no DF has none to use. */
-	const pickable = (row: FingerprintRow) => (row.category ? row.category === deviceMode.category : row.looks !== 'unknown');
+	/** A single raw curve says what it is through its kind and rig. An average, or a curve in a
+	 *  view that can't move it to another workspace, picks its DF straight. */
+	const byRig = $derived(item.kind === 'curve' && !item.average && !!workspaces && (deviceMode.category !== null || deviceMode.current === 'raw'));
 	let similarButton = $state<HTMLButtonElement | null>(null);
 	let showSimilar = $state(false);
 	let guideButton = $state<HTMLButtonElement | null>(null);
 	let showGuide = $state(false);
-	const fingerprint = $derived(item.kind === 'curve' ? fingerprintOf(item) : []);
 	const drawn = $derived(library.drawn.get(item.id));
 	const inputs = $derived(item.kind === 'expression' ? library.inputsOf(item) : []);
 
@@ -97,7 +96,14 @@
 	<Switch label="Others relative to this" checked={library.flatId === item.id} onchange={() => library.toggleFlat(item.id)}>Others relative to this</Switch>
 </div>
 
-{#if item.kind === 'curve' && !deviceMode.drawsRaw}
+{#if item.kind === 'curve' && byRig}
+	<div class="advanced">
+		<CurveKindFields {item} {library} {sources} onmove={(mode) => workspaces?.moveCurve(item.id, mode)} />
+		{#if item.dfStatus && item.dfStatus.df === item.df}
+			<p class="note"><DfMark status={item.dfStatus} /><span>{item.dfStatus.text}</span></p>
+		{/if}
+	</div>
+{:else if item.kind === 'curve' && !deviceMode.drawsRaw}
 	<div class="advanced">
 		<div class="field with-info">
 			<span class="label">DF</span>
@@ -111,10 +117,6 @@
 			<p class="note">Already compensated, so None is correct. Each measurement had its own DF taken off before they were averaged.</p>
 		{:else if item.dfStatus && item.dfStatus.df === item.df}
 			<p class="note"><DfMark status={item.dfStatus} /><span>{item.dfStatus.text}</span></p>
-		{/if}
-		{#if fingerprint.length}
-			<p class="fingerprint-heading"><Icon name="fingerprint" size={14} />Fingerprint, what its shape could be</p>
-			<FingerprintList rows={fingerprint} current={rowInUse(fingerprint, item.df === NO_COMPENSATION ? null : item.df, deviceMode.category)} canPick={pickable} onpick={(row) => library.chooseDf(item.id, row.df ?? NO_COMPENSATION)} />
 		{/if}
 	</div>
 {/if}
@@ -164,14 +166,6 @@
 		display: flex;
 		gap: 8px;
 		margin: 6px 0 0;
-	}
-	.fingerprint-heading {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		margin: 10px 0 0;
-		color: var(--text-quiet);
-		font-size: var(--size-small);
 	}
 	.actions {
 		display: flex;

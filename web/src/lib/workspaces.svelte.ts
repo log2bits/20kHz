@@ -39,12 +39,23 @@ export class Workspaces {
 	}
 
 	/** Reads the last upload again as `mode`'s kind of headphone, and switches to that mode. */
-	moveUpload(mode: DeviceMode, df?: string): void {
+	moveUpload(mode: DeviceMode): void {
 		const upload = this.sources.upload;
 		if (!upload) return;
 		this.library.remove(upload.itemId);
 		this.switchTo(mode);
-		this.sources.addUpload(upload.source, df);
+		this.sources.addUpload(upload.source);
+	}
+
+	/** Reads a curve again as `mode`'s kind of headphone, for when it was filed as the wrong
+	 *  kind, and switches to that mode. It keeps its name and where it was published. */
+	moveCurve(itemId: string, mode: DeviceMode): void {
+		const item = this.library.items.find((each) => each.id === itemId);
+		if (item?.kind !== 'curve') return;
+		if (this.sources.upload?.itemId === itemId) return this.moveUpload(mode);
+		this.library.remove(itemId);
+		this.switchTo(mode);
+		this.sources.addRawCurve(item.source, { name: item.name, link: item.link });
 	}
 
 	/** Gives the mode shown its preference bounds the first time, once the database is in. */
