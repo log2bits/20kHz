@@ -781,7 +781,7 @@
 		</g>
 	</svg>
 	<div class="canvases" style:left="0" style:top="{plotTop}px" style:width="{plotWidth}px" style:height="{plotHeight}px">
-		{#if liveSpectrum}<LiveSpectrum read={liveSpectrum.read} paused={liveSpectrum.paused} {x} width={plotWidth} height={plotHeight} />{/if}
+		{#if liveSpectrum}<LiveSpectrum read={liveSpectrum.read} paused={liveSpectrum.paused} windowSeconds={liveSpectrum.windowSeconds} {x} width={plotWidth} height={plotHeight} />{/if}
 		<canvas bind:this={plotCanvas} width={Math.round(plotWidth * pixelRatio)} height={Math.round(plotHeight * pixelRatio)}></canvas>
 		{#if plotCanvas && !renderer}
 			<p class="no-gpu">This graph needs WebGL 2, which this browser has turned off.</p>

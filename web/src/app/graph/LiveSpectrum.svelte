@@ -3,6 +3,9 @@
 		read: (frequencies: Float64Array, levels: Float32Array) => boolean;
 		/** Paused, the last frame stays up to look at. */
 		paused: boolean;
+		/** How long the analyser's window is. After a pause it's full of silence until this
+		 *  much sound has come in. */
+		windowSeconds: number;
 	}
 </script>
 
@@ -19,12 +22,14 @@
 	let {
 		read,
 		paused,
+		windowSeconds,
 		x,
 		width,
 		height,
 	}: {
 		read: LiveSpectrumFeed['read'];
 		paused: boolean;
+		windowSeconds: number;
 		x: ScaleLogarithmic<number, number>;
 		width: number;
 		height: number;
@@ -51,6 +56,8 @@
 	const CAPTION_SIZE = 11;
 	/** Levels ease toward silence from far under the bottom, so a fade drops smoothly to the edge. */
 	const FLOOR_DBFS = -140;
+	/** A level above this anywhere means sound has reached the analyser. */
+	const SOUND_DBFS = -120;
 	/** A long gap between frames, like a hidden tab, counts as this long, so levels don't jump. */
 	const MAX_FRAME_SECONDS = 0.1;
 
@@ -75,21 +82,38 @@
 		let lastFrameAt = performance.now();
 		let hasLevels = false;
 		let heldFrame = false;
+		/** Waiting for the analyser's window to fill with sound, at the start and after a pause. */
+		let filling = true;
+		let soundSince: number | null = null;
 		let frame = requestAnimationFrame(function draw(now) {
 			const frameSeconds = Math.min(MAX_FRAME_SECONDS, (now - lastFrameAt) / 1000);
 			lastFrameAt = now;
 			frame = requestAnimationFrame(draw);
-			// Paused, the last frame drawn stays as it is.
-			if (paused && heldFrame) return;
-			context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-			context.clearRect(0, 0, width, height);
-			if (!paused && read(points, levels)) {
-				average(shown, levels, points, frameSeconds);
-				hasLevels = true;
+			if (paused) {
+				filling = true;
+				soundSince = null;
+				// The last frame drawn stays as it is, drawn again only if the canvas was cleared.
+				if (!heldFrame && hasLevels) repaint();
+				heldFrame = true;
+				return;
 			}
-			if (hasLevels) paint(context, smoothAcross(shown, kernel, smoothed), color, font);
-			heldFrame = paused;
+			if (!read(points, levels)) return;
+			if (filling) {
+				if (soundSince === null && loudest(levels) < SOUND_DBFS) return;
+				soundSince ??= now;
+				if (now - soundSince < windowSeconds * 1000) return;
+				filling = false;
+			}
+			average(shown, levels, points, frameSeconds);
+			hasLevels = true;
+			heldFrame = false;
+			repaint();
 		});
+		function repaint() {
+			context!.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+			context!.clearRect(0, 0, width, height);
+			paint(context!, smoothAcross(shown, kernel, smoothed), color, font);
+		}
 		return () => cancelAnimationFrame(frame);
 	});
 
@@ -97,6 +121,12 @@
 	function withOpacity(color: string, opacity: number): string {
 		const [red, green, blue] = glColor(color).map((channel) => Math.round(channel * 255));
 		return `rgba(${red}, ${green}, ${blue}, ${opacity})`;
+	}
+
+	function loudest(levels: Float32Array): number {
+		let most = -Infinity;
+		for (const level of levels) if (level > most) most = level;
+		return most;
 	}
 
 	/** Moves each shown level toward its new one, keeping more of the last frame's the longer

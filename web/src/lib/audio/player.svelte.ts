@@ -38,6 +38,8 @@ export interface Output {
 const CROSSFADE_SECONDS = 0.01;
 /** Under a tenth of a second at 48 kHz, so the spectrum keeps up with the beat, with bins 11.7 Hz apart. */
 const SPECTRUM_FFT_SIZE = 4096;
+/** Before the audio starts, the spectrum's window is timed at this rate. */
+const FALLBACK_SAMPLE_RATE = 48000;
 /** Gain changes ramp over this, so they don't zipper. */
 const SMOOTHING_SECONDS = 0.02;
 const DEFAULT_TONE_HZ = 1000;
@@ -83,7 +85,11 @@ export class Player {
 	/** Reads the spectrum for a graph each frame, or null when there's nothing to draw. Paused,
 	 *  the graph holds the last frame. */
 	readonly liveSpectrum = $derived(
-		this.spectrumShown && this.hasPlayed ? { read: (frequencies: Float64Array, levels: Float32Array) => this.spectrum(frequencies, levels), paused: !this.playing } : null,
+		this.spectrumShown && this.hasPlayed ? {
+					read: (frequencies: Float64Array, levels: Float32Array) => this.spectrum(frequencies, levels),
+					paused: !this.playing,
+					windowSeconds: this.spectrumWindowSeconds(),
+				} : null,
 	);
 	readonly canPickOutput = typeof AudioContext !== 'undefined' && 'setSinkId' in AudioContext.prototype;
 	error = $state('');
@@ -283,6 +289,11 @@ export class Player {
 	/** Writes the live spectrum at each of `frequencies` into `levels`, in dBFS per sixth of an
 	 *  octave. False when nothing plays. Runs every frame, so it allocates nothing once a graph's
 	 *  frequencies have a reader. */
+	/** How long the analyser's FFT window lasts. */
+	private spectrumWindowSeconds(): number {
+		return SPECTRUM_FFT_SIZE / (this.ready?.context.sampleRate ?? FALLBACK_SAMPLE_RATE);
+	}
+
 	spectrum(frequencies: Float64Array, levels: Float32Array): boolean {
 		if (!this.ready || !this.playing) return false;
 		if (this.silent()) {
