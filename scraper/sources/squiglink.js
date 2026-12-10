@@ -13,7 +13,31 @@ import { classifyRig, configField, rigForName } from "../lib/rig.js";
 import { pMap } from "../lib/concurrency.js";
 
 const REGISTRY_URL = "https://squig.link/squigsites.json";
-const DATA_DIR = "data/"; // DIR in every config.js we checked
+const DEFAULT_DATA_PATHS = { curves: "data/", targets: "data/", phoneBook: "data/phone_book.json" };
+
+// Where a database keeps its files. Most use data/. Newer graph tool configs say in a PATH
+// block, like silicagel's PHONE_MEASUREMENT: "./data/phones". Some sites edit the graph tool
+// itself instead, like hana's `let l = f => d3.text(DIR+"measurements/"+f+".txt")`.
+export function dataPaths(configJs, graphToolJs = "") {
+  const setting = (name) => configJs.match(new RegExp(String.raw`\b${name}\s*:\s*["']([^"']+)["']`))?.[1];
+  const loaderFolder = (loader) =>
+    graphToolJs.match(new RegExp(String.raw`\b${loader}\s*=\s*f\s*=>\s*d3\.text\(\s*DIR\s*\+\s*["']([^"']+)["']\s*\+\s*f\b`))?.[1];
+  const withoutDot = (value) => value.replace(/^\.?\//, "");
+  const asFolder = (value) => withoutDot(value).replace(/\/?$/, "/");
+  const underData = (subfolder) => DEFAULT_DATA_PATHS.curves + asFolder(subfolder);
+  const pick = (configName, loader, fallback) => {
+    const configured = setting(configName);
+    if (configured) return asFolder(configured);
+    const subfolder = loaderFolder(loader);
+    return subfolder ? underData(subfolder) : fallback;
+  };
+  const phoneBook = setting("PHONE_BOOK");
+  return {
+    curves: pick("PHONE_MEASUREMENT", "l", DEFAULT_DATA_PATHS.curves),
+    targets: pick("TARGET_MEASUREMENT", "lt", DEFAULT_DATA_PATHS.targets),
+    phoneBook: phoneBook ? withoutDot(phoneBook) : DEFAULT_DATA_PATHS.phoneBook,
+  };
+}
 const CHANNELS = ["L", "R"]; // default_channels; a handful of sites differ
 
 // How a site's base URL is built, from squigsites.js getCurrentSite logic.
@@ -53,6 +77,14 @@ async function loadConfig(base, folder) {
     if (text) return text;
   }
   return "";
+}
+
+// The graph tool script a database page runs, for the few sites that edit where it loads from.
+async function loadGraphTool(base, folder) {
+  const index = await getText(`${base}${folder}`, { minGapMs: 300 });
+  const named = index && index.match(/src="([^"]*graphtool[^"]*\.js)"/i);
+  if (!named) return "";
+  return (await getText(new URL(named[1], `${base}${folder}`).href, { minGapMs: 300 })) || "";
 }
 
 // The DF file the graph tool takes off by default, when the config names one. `default_DF_name`
@@ -98,18 +130,18 @@ function extractTargets(configJs) {
   return [...names];
 }
 
-async function fetchDirect(base, folder, fileName, gapMs) {
-  const url = `${base}${folder}${DATA_DIR}${encodeURIComponent(fileName)}.txt`;
+async function fetchDirect(base, folder, dataFolder, fileName, gapMs) {
+  const url = `${base}${folder}${dataFolder}${encodeURIComponent(fileName)}.txt`;
   const response = await request(url, { minGapMs: gapMs });
   if (response.status === 403) return { forbidden: true };
   if (!response.ok) return { text: null };
   return { text: await response.text() };
 }
 
-async function fetchEncrypted(base, site, folder, fileName, gapMs) {
+async function fetchEncrypted(base, site, folder, dataFolder, fileName, gapMs) {
   const origin = new URL(base).origin;
   const key = randomKey();
-  const filePath = `${toolPath(site, folder)}${DATA_DIR}${fileName}.txt`;
+  const filePath = `${toolPath(site, folder)}${dataFolder}${fileName}.txt`;
   const response = await request(`${origin}/d-c.php`, {
     minGapMs: gapMs,
     method: "POST",
@@ -134,9 +166,11 @@ async function fetchEncrypted(base, site, folder, fileName, gapMs) {
 async function scrapeDatabase(site, db, { manifest, sites, limitPhones, progress, gapMs }) {
   const folder = db.folder || "/";
   const label = `${site.username}${folder}`;
+  const configJs = await loadConfig(site.base, folder);
+  let paths = dataPaths(configJs);
   let book;
   try {
-    book = await getJson(`${site.base}${folder}${DATA_DIR}phone_book.json`, { minGapMs: gapMs });
+    book = await getJson(`${site.base}${folder}${paths.phoneBook}`, { minGapMs: gapMs });
   } catch (error) {
     console.warn(`skip ${label}: ${error.message}`);
     return;
@@ -146,7 +180,6 @@ async function scrapeDatabase(site, db, { manifest, sites, limitPhones, progress
     return;
   }
 
-  const configJs = await loadConfig(site.base, folder);
   const deltaReady = Boolean(db.deltaReady);
   const { rig, rigLabel, rigSource, rigConfidence, rigGuess, rigGuessLabel, rigRaw, convertsTo, rigMarker } = classifyRig({ configJs, dbType: db.type, deltaReady });
   sites.set({
@@ -173,11 +206,14 @@ async function scrapeDatabase(site, db, { manifest, sites, limitPhones, progress
     (brand.phones || []).map((phone) => ({ brand: brand.name, ...phone }))
   );
   if (limitPhones) phones = phones.slice(0, limitPhones);
+  const isRecorded = (phone) => manifest.has({ source: site.username, folder, model: `${phone.brand} ${phone.name}`.trim() });
+  // Only a database with something to fetch needs the graph tool's own paths.
+  if (!phones.every(isRecorded)) paths = dataPaths(configJs, await loadGraphTool(site.base, folder));
 
   let encrypted = false; // resolved on the first file: direct 403 means use /d-c.php
   for (const phone of phones) {
     const model = `${phone.brand} ${phone.name}`.trim();
-    if (manifest.has({ source: site.username, folder, model })) {
+    if (isRecorded(phone)) {
       progress.skip();
       continue;
     }
@@ -192,19 +228,19 @@ async function scrapeDatabase(site, db, { manifest, sites, limitPhones, progress
         for (const base of bases) {
           const raws = [];
           if (!encrypted) {
-            const direct = await fetchDirect(site.base, folder, `${base} ${channel}`, gapMs);
+            const direct = await fetchDirect(site.base, folder, paths.curves, `${base} ${channel}`, gapMs);
             if (direct.forbidden) encrypted = true;
             else if (direct.text) raws.push(direct.text);
           }
           if (encrypted) {
-            const enc = await fetchEncrypted(site.base, site, folder, `${base} ${channel}`, gapMs);
+            const enc = await fetchEncrypted(site.base, site, folder, paths.curves, `${base} ${channel}`, gapMs);
             if (enc) raws.push(enc);
           }
           // Numbered samples: <base> L1, L2, ... until one is missing.
           for (let n = 1; n <= 8; n++) {
             const raw = encrypted
-              ? await fetchEncrypted(site.base, site, folder, `${base} ${channel}${n}`, gapMs)
-              : (await fetchDirect(site.base, folder, `${base} ${channel}${n}`, gapMs)).text;
+              ? await fetchEncrypted(site.base, site, folder, paths.curves, `${base} ${channel}${n}`, gapMs)
+              : (await fetchDirect(site.base, folder, paths.curves, `${base} ${channel}${n}`, gapMs)).text;
             if (!raw) break;
             raws.push(raw);
           }
@@ -290,16 +326,17 @@ export async function scrapeTargets({ concurrency = 8, gapMs = 150, progress } =
       return;
     }
     const names = extractTargets(configJs);
+    const { targets: targetFolder } = dataPaths(configJs);
     let encrypted = false; // first file resolves direct vs /d-c.php
     for (const name of names) {
       const fileName = `${name} Target`;
       let raw = null;
       if (!encrypted) {
-        const direct = await fetchDirect(site.base, folder, fileName, gapMs);
+        const direct = await fetchDirect(site.base, folder, targetFolder, fileName, gapMs);
         if (direct.forbidden) encrypted = true;
         else raw = direct.text;
       }
-      if (encrypted) raw = await fetchEncrypted(site.base, site, folder, fileName, gapMs);
+      if (encrypted) raw = await fetchEncrypted(site.base, site, folder, targetFolder, fileName, gapMs);
       const points = parseCurve(raw);
       if (!points) continue;
       writeTarget(site.username, name, curveToText(points), folder);

@@ -145,7 +145,10 @@ the 711 guess by testing for that signature.
 `https://squig.link/squigsites.json` lists every site (125 at last check, 151
 databases). Each database has a `data/phone_book.json` catalog, and curves are
 plain text at `<site><folder>data/<file> L.txt` (and ` R.txt`). This covers
-kuulokenurkka, hbb, earphonesarchive and the rest.
+kuulokenurkka, hbb, earphonesarchive and the rest. A few keep them elsewhere.
+Newer configs say where in a `PATH` block (silicagel's `./data/phones`), and
+hana edited its graph tool to load from `data/measurements/`. The scraper reads
+both, and looks at the graph tool only for a database with phones to fetch.
 
 A few sites block direct file access (graph.hangout.audio) and serve curves
 through a `POST /d-c.php` endpoint. The client sends the file path plus a random
