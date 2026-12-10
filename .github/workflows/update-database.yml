@@ -42,6 +42,7 @@ jobs:
           node-version: 24
       - run: sudo apt-get update && sudo apt-get install -y rclone zstd
       - name: Bring back what earlier runs scraped
+        id: restore
         run: |
           rclone copyto "$STATE" scraper-out.tar.zst
           tar --zstd -xf scraper-out.tar.zst -C scraper
@@ -53,8 +54,10 @@ jobs:
           done
       - name: Scrape and pack
         run: DB_DEST="$PWD/new-db" PREVIOUS_DB="$PWD/live-db" scripts/update-database.sh
+      # Only after a full restore, so a failed one never uploads a partial scraper/out over the
+      # good tarball.
       - name: Keep what this run scraped
-        if: always()
+        if: always() && steps.restore.outcome == 'success'
         run: |
           tar --zstd -cf scraper-out.tar.zst -C scraper out
           rclone copyto scraper-out.tar.zst "$STATE"
