@@ -164,6 +164,52 @@ async function fetchEncrypted(base, site, folder, dataFolder, fileName, gapMs) {
   }
 }
 
+// Fetches one database's text files. The first file decides how: a 403 on direct access means
+// the site only serves files through /d-c.php, and every later file goes that way too.
+function fileFetcher(site, folder, gapMs) {
+  let encrypted = false;
+  return async (dataFolder, fileName) => {
+    if (!encrypted) {
+      const direct = await fetchDirect(site.base, folder, dataFolder, fileName, gapMs);
+      if (!direct.forbidden) return direct.text;
+      encrypted = true;
+    }
+    return fetchEncrypted(site.base, site, folder, dataFolder, fileName, gapMs);
+  };
+}
+
+// Most samples a phone's channel can have, as <file> L1, L2, ...
+const MOST_NUMBERED_SAMPLES = 8;
+
+// One phone's L and R curves, each the average of its samples: the plain <file> L and any
+// numbered ones, for every file the phone book lists. Channels with no readable sample are left out.
+async function fetchPhoneCurves(phone, fetchFile, curvesFolder) {
+  const curves = {};
+  let header = null;
+  // `file` may be an array of measurements the site averages into one curve.
+  const fileNames = Array.isArray(phone.file) ? phone.file : [phone.file || phone.name];
+  for (const channel of CHANNELS) {
+    const samples = [];
+    for (const fileName of fileNames) {
+      const raws = [await fetchFile(curvesFolder, `${fileName} ${channel}`)];
+      for (let number = 1; number <= MOST_NUMBERED_SAMPLES; number++) {
+        const raw = await fetchFile(curvesFolder, `${fileName} ${channel}${number}`);
+        if (!raw) break;
+        raws.push(raw);
+      }
+      for (const raw of raws.filter(Boolean)) {
+        const points = parseCurve(raw);
+        if (!points) continue;
+        samples.push(points);
+        header ||= parseHeader(raw);
+      }
+    }
+    const averaged = averageCurves(samples);
+    if (averaged) curves[channel] = averaged;
+  }
+  return { curves, header };
+}
+
 // One database on one site. Its own host, so the HTTP layer rate-limits it
 // independently of every other task running in parallel.
 async function scrapeDatabase(site, db, { manifest, sites, limitPhones, progress, gapMs }) {
@@ -213,76 +259,40 @@ async function scrapeDatabase(site, db, { manifest, sites, limitPhones, progress
   // Only a database with something to fetch needs the graph tool's own paths.
   if (!phones.every(isRecorded)) paths = dataPaths(configJs, await loadGraphTool(site.base, folder));
 
-  let encrypted = false; // resolved on the first file: direct 403 means use /d-c.php
+  const fetchFile = fileFetcher(site, folder, gapMs);
   for (const phone of phones) {
-    const model = `${phone.brand} ${phone.name}`.trim();
     if (isRecorded(phone)) {
       progress.skip();
       continue;
     }
+    const model = `${phone.brand} ${phone.name}`.trim();
     try {
-      const got = {};
-      let header = null;
-      // `file` may be an array of measurements the site averages into one curve;
-      // fall back to the model name when absent.
-      const bases = Array.isArray(phone.file) ? phone.file : [phone.file || phone.name];
-      for (const channel of CHANNELS) {
-        const samples = [];
-        for (const base of bases) {
-          const raws = [];
-          if (!encrypted) {
-            const direct = await fetchDirect(site.base, folder, paths.curves, `${base} ${channel}`, gapMs);
-            if (direct.forbidden) encrypted = true;
-            else if (direct.text) raws.push(direct.text);
-          }
-          if (encrypted) {
-            const enc = await fetchEncrypted(site.base, site, folder, paths.curves, `${base} ${channel}`, gapMs);
-            if (enc) raws.push(enc);
-          }
-          // Numbered samples: <base> L1, L2, ... until one is missing.
-          for (let n = 1; n <= 8; n++) {
-            const raw = encrypted
-              ? await fetchEncrypted(site.base, site, folder, paths.curves, `${base} ${channel}${n}`, gapMs)
-              : (await fetchDirect(site.base, folder, paths.curves, `${base} ${channel}${n}`, gapMs)).text;
-            if (!raw) break;
-            raws.push(raw);
-          }
-          for (const raw of raws) {
-            const points = parseCurve(raw);
-            if (points) {
-              samples.push(points);
-              header ||= parseHeader(raw);
-            }
-          }
-        }
-        const averaged = averageCurves(samples);
-        if (averaged) {
-          writeCurve(site.username, model, channel, curveToText(averaged), folder);
-          got[channel] = averaged.length;
-        }
+      const { curves, header } = await fetchPhoneCurves(phone, fetchFile, paths.curves);
+      if (Object.keys(curves).length === 0) continue;
+      const channels = {};
+      for (const [channel, points] of Object.entries(curves)) {
+        writeCurve(site.username, model, channel, curveToText(points), folder);
+        channels[channel] = points.length;
       }
-
-      if (Object.keys(got).length) {
-        const shareName = Array.isArray(phone.file) ? phone.file[0] : (phone.file || phone.name);
-        manifest.add({
-          source: site.username,
-          measurer: site.name,
-          folder,
-          ...(rigMarker ? rigForName(rigMarker, shareName) : { rig, rigLabel }),
-          rigConfidence,
-          rigGuess,
-          rigGuessLabel,
-          convertsTo,
-          model,
-          brand: phone.brand,
-          channels: got,
-          header,
-          reviewScore: phone.reviewScore || null,
-          shopLink: phone.shopLink || null,
-          url: `${site.base}${folder}?share=${encodeURIComponent(shareName)}`,
-        });
-        progress.hit(site.username);
-      }
+      const shareName = Array.isArray(phone.file) ? phone.file[0] : (phone.file || phone.name);
+      manifest.add({
+        source: site.username,
+        measurer: site.name,
+        folder,
+        ...(rigMarker ? rigForName(rigMarker, shareName) : { rig, rigLabel }),
+        rigConfidence,
+        rigGuess,
+        rigGuessLabel,
+        convertsTo,
+        model,
+        brand: phone.brand,
+        channels,
+        header,
+        reviewScore: phone.reviewScore || null,
+        shopLink: phone.shopLink || null,
+        url: `${site.base}${folder}?share=${encodeURIComponent(shareName)}`,
+      });
+      progress.hit(site.username);
     } catch (error) {
       console.warn(`  ${label} ${model}: ${error.message}`);
     }
@@ -330,16 +340,9 @@ export async function scrapeTargets({ concurrency = 8, gapMs = 150, progress } =
     }
     const names = extractTargets(configJs);
     const { targets: targetFolder } = dataPaths(configJs);
-    let encrypted = false; // first file resolves direct vs /d-c.php
+    const fetchFile = fileFetcher(site, folder, gapMs);
     for (const name of names) {
-      const fileName = `${name} Target`;
-      let raw = null;
-      if (!encrypted) {
-        const direct = await fetchDirect(site.base, folder, targetFolder, fileName, gapMs);
-        if (direct.forbidden) encrypted = true;
-        else raw = direct.text;
-      }
-      if (encrypted) raw = await fetchEncrypted(site.base, site, folder, targetFolder, fileName, gapMs);
+      const raw = await fetchFile(targetFolder, `${name} Target`);
       const points = parseCurve(raw);
       if (!points) continue;
       writeTarget(site.username, name, curveToText(points), folder);
