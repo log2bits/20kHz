@@ -34,6 +34,10 @@ fi
 started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 echo "update started $started"
 
+# The packer compiles while the scrape waits on the network.
+(cd "$repo" && cargo build --quiet --release -p eq-db-pack) &
+packer_build=$!
+
 cd "$repo/scraper"
 # Measurements first. Each source only fetches models it doesn't have, and a
 # source that fails doesn't stop the others.
@@ -42,7 +46,7 @@ node scrape.js all --local-dir "$local_dir"
 node scrape.js targets
 
 cd "$repo"
-cargo build --quiet --release -p eq-db-pack
+wait "$packer_build"
 rm -rf "$next"
 target/release/eq-db-pack --scrape "$SCRAPER_OUT" --dest "$next" --previous "$previous_db"
 

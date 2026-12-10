@@ -37,10 +37,20 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: sudo apt-get update && sudo apt-get install -y rclone zstd
+      # Ubuntu's rclone is from 2022 and gets 501s from R2 on every upload. The runner has zstd.
+      - name: Install rclone
+        env:
+          RCLONE_VERSION: v1.76.0
+          RCLONE_SHA256: 9db7ee9b725bce7cdd195b9183449a4c6fb93cad3e6578e70b87c0bc7f6062e9
+        run: |
+          curl -fsSLo rclone.deb "https://github.com/rclone/rclone/releases/download/$RCLONE_VERSION/rclone-$RCLONE_VERSION-linux-amd64.deb"
+          echo "$RCLONE_SHA256  rclone.deb" | sha256sum --check
+          sudo dpkg -i rclone.deb
+          rm rclone.deb
       - name: Bring back what earlier runs scraped
         id: restore
         run: |
