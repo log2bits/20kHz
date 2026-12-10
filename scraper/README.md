@@ -94,7 +94,10 @@ out/
 Each manifest record carries `source`, `measurer`, `rig` + `rigLabel`, `brand`,
 `model`, the per-channel point counts, the original `url`, and a `header` with
 any provenance from the file (measurement date, source gear, smoothing, step).
-The spec wants every curve credited, so nothing ships without it.
+The spec wants every curve credited, so nothing ships without it. `fetched` is
+when it was first scraped, in seconds since 1970, which the app's Updates screen
+lists by day. Records from before it was kept take their curve file's time the
+first time the manifest loads.
 
 ### Measurement rig
 
