@@ -8,8 +8,8 @@
 
 set -euo pipefail
 
-live="${1:?the live database's folder}"
-new="${2:?the new database's folder}"
+live="${1:?the folder of the live database}"
+new="${2:?the folder of the new database}"
 # The new one may be this much smaller, for measurements merged or dropped as copies.
 shrink_allowed_percent=3
 
