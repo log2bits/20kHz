@@ -38,7 +38,7 @@ scripts/update-database.sh
 DB_REMOTE=r2:20khz-db scripts/publish-database.sh
 ```
 
-`publish-database.sh` copies the 5 database files, the update log `updates.json` among them, with rclone and marks them `no-cache`, so browsers check for a newer copy every time. `DB_REMOTE` is any rclone remote and bucket, set up once with `rclone config`. Moving to S3 later just means a different remote.
+`publish-database.sh` copies the 4 database files with rclone and marks them `no-cache`, so browsers check for a newer copy every time. `DB_REMOTE` is any rclone remote and bucket, set up once with `rclone config`. Moving to S3 later just means a different remote.
 
 Someone loading the page during the few seconds of an upload could get a new catalog with old curves. That's rare enough to ignore at this pace.
 
@@ -55,7 +55,7 @@ tar --zstd -cf scraper-out.tar.zst -C scraper out && rclone copyto scraper-out.t
 2. Make an R2 API token that can read and write both buckets, and add the repo secrets `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_ENDPOINT` (`https://<account id>.r2.cloudflarestorage.com`).
 3. Add the repo variables `DB_BUCKET` (the public one, like `20khz-db`), `STATE_BUCKET` (`20khz-scrape`) and `DATABASE_UPDATES` set to `on`.
 
-Each run downloads the scrape and the live database's catalog and update log, updates the scrape, packs, adds an entry to the update log for what came in, and uploads the scrape again even if packing failed, so what it fetched isn't lost. `scripts/check-database-size.sh` then refuses a database whose curves file is over 3% smaller than the live one, so a run where every site failed can't replace the live database. Run it by hand from the Actions tab to try it. The scrape is the same either way, with the same rate limits, but it comes from GitHub's servers, which some sites may block.
+Each run downloads the scrape and the live database's curves file, updates the scrape, packs, and uploads the scrape again even if packing failed, so what it fetched isn't lost. `scripts/check-database-size.sh` then refuses a database whose curves file is over 3% smaller than the live one, so a run where every site failed can't replace the live database. Run it by hand from the Actions tab to try it. The scrape is the same either way, with the same rate limits, but it comes from GitHub's servers, which some sites may block.
 
 The sections below are for when this moves to a server.
 

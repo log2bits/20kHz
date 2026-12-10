@@ -10,6 +10,7 @@ use eq_db::df_guess::{self, DfGuess};
 use eq_db::grid;
 use eq_db::search::SearchIndex;
 use eq_db::similar::{self, Shapes};
+use eq_db::updates::{self, Update};
 use serde::Serialize;
 use wasm_bindgen::prelude::*;
 
@@ -27,6 +28,28 @@ pub struct MeasurementDatabase {
 	by_product: Vec<Vec<u32>>,
 	/// Per product, the products listed under it.
 	variations: Vec<Vec<usize>>,
+}
+
+#[derive(Serialize)]
+struct UpdateHistory<'a> {
+	/// When the database was packed, in seconds since 1970. 0 when unknown.
+	updated: u64,
+	/// Newest first.
+	updates: Vec<Update<'a>>,
+}
+
+#[derive(Serialize)]
+struct AddedCurves<'a> {
+	/// How many came in that day. `curves` lists the first of them.
+	count: usize,
+	curves: Vec<AddedCurve<'a>>,
+}
+
+#[derive(Serialize)]
+struct AddedCurve<'a> {
+	product: ProductSummary<'a>,
+	site: &'a str,
+	rig: &'a str,
 }
 
 #[derive(Serialize)]
@@ -224,6 +247,28 @@ impl MeasurementDatabase {
 			sites: self.catalog.sites.len(),
 			measurers: self.catalog.measurers.len(),
 		})
+	}
+
+	/// `{updated, updates: [{day, added, sites: [{site, count}]}]}`, each day new measurements
+	/// came in, newest first. Days count from 1970 in UTC.
+	pub fn updates(&self) -> String {
+		to_json(&UpdateHistory { updated: self.catalog.updated, updates: updates::updates(&self.catalog) })
+	}
+
+	/// `{count, curves: [{product, site, rig}]}`, the first `limit` measurements that came in on `day`.
+	pub fn added_on(&self, day: u32, limit: usize) -> String {
+		let measurements = &self.catalog.measurements;
+		let added = updates::added_on(&self.catalog, day);
+		let curves = added
+			.iter()
+			.take(limit)
+			.map(|&index| AddedCurve {
+				product: self.summary(measurements.product[index] as usize),
+				site: &self.catalog.sites[measurements.site[index] as usize].name,
+				rig: &self.catalog.rigs[measurements.rig[index] as usize].label,
+			})
+			.collect();
+		to_json(&AddedCurves { count: added.len(), curves })
 	}
 
 	/// `[ProductSummary]`, best match first. `kind` is "iem" (earbuds too) or "over_ear" for

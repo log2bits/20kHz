@@ -211,9 +211,9 @@ The code is `web/src/lib/digitize` and `web/src/app/digitize`. Mockups are in `d
 
 ## The Updates screen
 
-Shows that the database is kept up to date. The column has the totals and when it was last updated. The right side lists each update, newest first, with how many curves came in and went and from which sites, and clicking one lists its new curves, up to 200, by product, site and rig. A line under the Library's search says "Database updated today" with What's new, which opens it.
+Shows that the database is kept up to date. The column has the totals and when it was last updated. The right side lists each day new curves came in, newest first, back to the first scrape, with how many and from which sites. Clicking a day lists its new curves, up to 200, by product, site and rig. A line under the Library's search says "Database updated today" with What's new, which opens it.
 
-Each pack writes `updates.json` next to the catalog. It compares the new catalog with the one it replaces by each measurement's link and puts an entry in front of the old log, keeping 90. `--previous` names the database it replaces, and the daily workflow passes the live one. The code is `crates/eq-db-pack/src/update_log.rs`, `web/src/lib/updateLog.svelte.ts` and `web/src/app/updates`. Mockups are in `docs/mockups/updates`.
+The history comes from the catalog itself. The scraper notes when it first fetched each curve (`fetched` in `manifest.jsonl`, filled in from the curve file's time for entries from before it kept them), and the packer turns that into an `added` day per measurement and an `updated` time for the whole catalog. Nothing chains from one database to the next, so a pack from scratch has the same history, and measurements that left the database aren't in it. The code is `crates/eq-db/src/updates.rs`, `web/src/lib/updates.ts` and `web/src/app/updates`. Mockups are in `docs/mockups/updates`.
 
 ## The graph
 

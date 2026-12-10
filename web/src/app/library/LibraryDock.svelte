@@ -21,7 +21,7 @@
 	import type { Workspaces } from '../../lib/workspaces.svelte';
 	import type { Player } from '../../lib/audio/player.svelte';
 	import PlayerDock from '../shell/PlayerDock.svelte';
-	import { updateLog, dayText } from '../../lib/updateLog.svelte';
+	import { dayText } from '../../lib/updates';
 
 
 	let {
@@ -33,7 +33,6 @@
 		query = $bindable(''),
 		onupdates,
 	}: { library: Library; sources: Sources; preview: Preview; workspaces: Workspaces; player: Player; query?: string; onupdates: () => void } = $props();
-	updateLog.load();
 	/** A query whose switch prompt was turned down, so it stays hidden for that query. */
 	let stayedFor = $state<string | null>(null);
 
@@ -66,8 +65,8 @@
 		<div class="field"><SearchField bind:query placeholder={MODE_WORDS[deviceMode.current].search} /></div>
 		<AddFileButton {sources} />
 	</div>
-	{#if updateLog.latest}
-		<p class="note updated">Database updated {dayText(updateLog.latest.time)}. <button class="text-button" onclick={onupdates}>What's new</button></p>
+	{#if database.history?.updated}
+		<p class="note updated">Database updated {dayText(database.history.updated)}. <button class="text-button" onclick={onupdates}>What's new</button></p>
 	{/if}
 	<div class="results" role="list" onpointerleave={() => preview.clear()}>
 		{#if prompt}

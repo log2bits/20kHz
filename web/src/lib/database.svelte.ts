@@ -5,6 +5,7 @@
 import { MeasurementDatabase } from '../wasm/eq_wasm.js';
 import { DISPLAY_GRID } from './curveMath';
 import type { Curve, DeviceKind, HeadphoneKind } from './types';
+import type { AddedCurves, UpdateHistory } from './updates';
 
 /** A measurement's kind by the number grid_curves' facts give it. */
 const KIND_CODES: DeviceKind[] = ['over_ear', 'iem'];
@@ -259,6 +260,8 @@ export class MeasurementDb {
 	diffuseFields = $state.raw<DatabaseDf[]>([]);
 	/** What to add after each DF to read like a 5128, per category. */
 	rigConversions = $state.raw<DatabaseRigConversion[]>([]);
+	/** Each day new measurements came in, and when the database was packed. */
+	history = $state.raw<UpdateHistory | null>(null);
 	error = $state('');
 	private database: MeasurementDatabase | null = null;
 	private brandsByKind = new Map<DeviceKind, BrandSummary[]>();
@@ -280,6 +283,7 @@ export class MeasurementDb {
 			this.totals = JSON.parse(this.database.totals());
 			this.diffuseFields = JSON.parse(this.database.diffuse_fields());
 			this.rigConversions = JSON.parse(this.database.rig_conversions());
+			this.history = JSON.parse(this.database.updates());
 			const targets: DatabaseTarget[] = JSON.parse(this.database.targets());
 			const shipped = targets.filter((target) => import.meta.env.DEV || !target.dev_only);
 			this.targets = shipped.filter((target) => target.kind !== 'spread' && target.kind !== 'population');
@@ -289,6 +293,12 @@ export class MeasurementDb {
 			this.error = String(error);
 			this.status = 'error';
 		}
+	}
+
+	/** The first `limit` measurements that came in on `day`, in days since 1970 (UTC). */
+	addedOn(day: number, limit: number): AddedCurves {
+		if (!this.database) return { count: 0, curves: [] };
+		return JSON.parse(this.database.added_on(day, limit));
 	}
 
 	/** Products named like `query`, only of `kind` when it's given. An empty query lists every

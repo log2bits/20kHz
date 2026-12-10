@@ -25,6 +25,9 @@ pub struct Record {
 	/// What the curve file's own header says, when it has one.
 	#[serde(default)]
 	pub header: Option<CurveHeader>,
+	/// When the scraper first fetched it, in seconds since 1970.
+	#[serde(default)]
+	pub fetched: Option<u64>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]

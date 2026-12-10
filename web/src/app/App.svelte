@@ -182,7 +182,7 @@
 				{:else if workspace === 'digitize'}
 					<DigitizeWorkspace {digitizer} {player} {sources} {workspaces} onadded={() => (workspace = 'curves')} />
 				{:else if workspace === 'updates'}
-					<UpdatesWorkspace {player} />
+					<UpdatesWorkspace {player} database={sources.database} />
 				{:else if workspace === 'measure'}
 					<MeasureWorkspace {measurer} {player} {sources} {workspaces} bind:smoothing={measureSmoothing} bind:showDistortion={measureDistortion} />
 				{:else}

@@ -7,6 +7,7 @@ pub mod df_guess;
 pub mod grid;
 pub mod search;
 pub mod similar;
+pub mod updates;
 
 use std::fmt;
 

@@ -229,6 +229,7 @@ mod tests {
 			diffuse_fields: vec![entry("Unused"), entry("Target only"), entry("Measured")],
 			rig_conversions: vec![],
 			df_guesser: None,
+			updated: 0,
 		};
 		let mut curves = vec![vec![0.0], vec![1.0], vec![2.0]];
 		drop_unused(&mut catalog, &mut curves);

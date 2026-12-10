@@ -55,6 +55,18 @@ export function writeTarget(source, name, text, folder = "/") {
   fs.writeFileSync(path.join(dir, `${safeName(name)}.txt`), text);
 }
 
+const secondsNow = () => Math.floor(Date.now() / 1000);
+
+// When an entry's curve file was written, in seconds since 1970. Now if it has none.
+function curveFileTime(entry) {
+  const channel = Object.keys(entry.channels || {})[0] || "L";
+  try {
+    return Math.floor(fs.statSync(curvePath(entry.source, entry.model, channel, entry.folder)).mtimeMs / 1000);
+  } catch {
+    return secondsNow();
+  }
+}
+
 // Identifies one model within one database, so resume can skip it.
 export function entryKey({ source, folder = "/", model }) {
   return `${source}|${folder}|${model}`;
@@ -72,14 +84,21 @@ export class Manifest {
   // Read what a previous run already recorded so we don't fetch it again.
   loadDone() {
     if (!fs.existsSync(this.jsonlPath)) return;
+    const entries = [];
     for (const line of fs.readFileSync(this.jsonlPath, "utf8").split("\n")) {
       if (!line.trim()) continue;
       try {
-        this.done.add(entryKey(JSON.parse(line)));
+        entries.push(JSON.parse(line));
       } catch {
         // A torn last line from a hard kill; ignore it.
       }
     }
+    entries.forEach((entry) => this.done.add(entryKey(entry)));
+    const undated = entries.filter((entry) => entry.fetched === undefined);
+    if (undated.length === 0) return;
+    // Entries from before fetch times were kept take their curve file's time, once.
+    undated.forEach((entry) => (entry.fetched = curveFileTime(entry)));
+    fs.writeFileSync(this.jsonlPath, entries.map((entry) => JSON.stringify(entry) + "\n").join(""));
   }
 
   has(entry) {
@@ -89,7 +108,7 @@ export class Manifest {
   add(entry) {
     const key = entryKey(entry);
     if (this.done.has(key)) return;
-    this.stream.write(JSON.stringify(entry) + "\n");
+    this.stream.write(JSON.stringify({ ...entry, fetched: secondsNow() }) + "\n");
     this.done.add(key);
   }
 

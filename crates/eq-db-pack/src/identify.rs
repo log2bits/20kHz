@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
-use eq_db::catalog::{self, Category, Measurements, Product, Rig, Site};
+use eq_db::catalog::{self, Category, Measurements, Product, Rig, Site, SECONDS_PER_DAY};
 use eq_db::similar;
 use serde::Deserialize;
 
@@ -220,6 +220,7 @@ pub fn identify(records: &[Record], curves: &[[Option<Vec<f32>>; 3]], sites: &[S
 		measurements.sample.push(entry.name.sample.clone());
 		measurements.label.push(record.model.clone());
 		measurements.url.push(record.url.clone());
+		measurements.added.push(record.fetched.map_or(0, |seconds| (seconds / SECONDS_PER_DAY) as u32));
 	}
 	let family_names: Vec<String> = family_keys.iter().map(|key| model_names[key].clone()).collect();
 	let site_stated_kinds: Vec<Option<Category>> = catalog_sites
@@ -602,6 +603,7 @@ mod tests {
 			url: String::new(),
 			category: None,
 			header: None,
+			fetched: None,
 		}
 	}
 

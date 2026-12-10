@@ -152,6 +152,7 @@ mod tests {
 			diffuse_fields: vec![],
 			rig_conversions: vec![],
 			df_guesser: None,
+			updated: 0,
 		}
 	}
 

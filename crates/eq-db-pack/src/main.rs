@@ -35,13 +35,12 @@ mod site_targets;
 mod spread;
 mod target_registry;
 mod targets;
-mod update_log;
 mod variants;
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::Instant;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use eq_db::blob::{self, BlobLayout};
 use eq_db::codec;
@@ -49,7 +48,7 @@ use eq_db::grid::GRID_POINTS;
 use eq_db::similar;
 use rayon::prelude::*;
 
-use eq_db::catalog::{Category, Compensation, RigConversion, Target, TargetDf, TargetKind};
+use eq_db::catalog::{Category, Compensation, RigConversion, Target, TargetDf, TargetKind, SECONDS_PER_DAY};
 use input::Scrape;
 use targets::TargetCurves;
 
@@ -87,8 +86,6 @@ struct Options {
 	network_cache: Option<PathBuf>,
 	/// Where every detail of the run goes. None keeps only the summary.
 	report: Option<PathBuf>,
-	/// The database this one replaces, for the update log. None reads `dest` before writing it.
-	previous: Option<PathBuf>,
 }
 
 fn options() -> Result<Options, String> {
@@ -107,7 +104,6 @@ fn options() -> Result<Options, String> {
 		include_dev_only: false,
 		network_cache: Some(PathBuf::from("target/network-cache")),
 		report: Some(PathBuf::from("target/pack-report.txt")),
-		previous: None,
 	};
 	let mut arguments = std::env::args().skip(1);
 	while let Some(flag) = arguments.next() {
@@ -130,7 +126,6 @@ fn options() -> Result<Options, String> {
 			"--no-network-cache" => options.network_cache = None,
 			"--report" => options.report = Some(value()?.into()),
 			"--no-report" => options.report = None,
-			"--previous" => options.previous = Some(value()?.into()),
 			other => return Err(format!("unknown flag {other}")),
 		}
 	}
@@ -294,6 +289,11 @@ fn run() -> Result<(), String> {
 	let quantized: Vec<Vec<i16>> = grouped.curves.iter().map(|curve| codec::quantize(curve, options.step)).collect();
 	let layout = BlobLayout { points: GRID_POINTS, step: options.step, curves_per_block: options.curves_per_block };
 	let curve_file = blob::write(&quantized, &layout, compress_blocks).map_err(|error| error.0)?;
+	let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|since| since.as_secs()).unwrap_or_default();
+	grouped.catalog.updated = now;
+	let today = (now / SECONDS_PER_DAY) as u32;
+	let new_today = grouped.catalog.measurements.added.iter().filter(|&&day| day == today).count();
+	summary!("{new_today} measurements first fetched today");
 	let catalog_json = serde_json::to_vec(&grouped.catalog).map_err(|error| error.to_string())?;
 	let catalog_file = compress(&catalog_json);
 	let shapes_file = compress(&similar::write(&grouped.shapes));
@@ -301,21 +301,8 @@ fn run() -> Result<(), String> {
 	let quantized_targets: Vec<Vec<i16>> = target_curves.curves.iter().map(|curve| codec::quantize(curve, TARGET_STEP_DB)).collect();
 	let targets_file = blob::write(&quantized_targets, &target_layout, compress_blocks).map_err(|error| error.0)?;
 
-	let previous = update_log::read_previous(options.previous.as_ref().unwrap_or(&options.dest), CATALOG_FILE);
-	let log = update_log::next(&grouped.catalog, previous.as_ref().map(|(catalog, log)| (catalog, log.clone())));
-	let log_file = serde_json::to_vec(&log).map_err(|error| error.to_string())?;
-	if let Some(update) = log.updates.first() {
-		summary!("update log: {} added, {} removed since the last database", count_or_new(update.added), count_or_new(update.removed));
-	}
-
 	fs::create_dir_all(&options.dest).map_err(|error| format!("{}: {error}", options.dest.display()))?;
-	let files = [
-		(CURVES_FILE, &curve_file),
-		(CATALOG_FILE, &catalog_file),
-		(SHAPES_FILE, &shapes_file),
-		(TARGETS_FILE, &targets_file),
-		(update_log::UPDATES_FILE, &log_file),
-	];
+	let files = [(CURVES_FILE, &curve_file), (CATALOG_FILE, &catalog_file), (SHAPES_FILE, &shapes_file), (TARGETS_FILE, &targets_file)];
 	for (name, bytes) in files {
 		fs::write(options.dest.join(name), bytes).map_err(|error| format!("{name}: {error}"))?;
 	}
@@ -341,10 +328,6 @@ fn run() -> Result<(), String> {
 		eprintln!("every detail is in {}", path.display());
 	}
 	Ok(())
-}
-
-fn count_or_new(count: Option<usize>) -> String {
-	count.map_or_else(|| "none to compare with".to_string(), |count| count.to_string())
 }
 
 /// A spread or population, which ships as a target so its curves load with the targets.

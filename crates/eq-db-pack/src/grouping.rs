@@ -219,6 +219,7 @@ pub fn group(
 		diffuse_fields: fields.list,
 		rig_conversions: Vec::new(),
 		df_guesser: None,
+		updated: 0,
 	};
 	Grouped {
 		name_changes,

@@ -57,13 +57,10 @@ jobs:
           rclone copyto "$STATE" scraper-out.tar.zst
           tar --zstd -xf scraper-out.tar.zst -C scraper
           rm scraper-out.tar.zst
-      - name: Get the live database's catalog, curves file and update log to compare against
-        run: |
-          for file in catalog.json.zst curves.bin updates.json; do
-            rclone copy "r2:${{ vars.DB_BUCKET }}/$file" live-db || echo "the live database has no $file yet"
-          done
+      - name: Get the live curves file for the size check
+        run: rclone copy "r2:${{ vars.DB_BUCKET }}/curves.bin" live-db || echo "the live database has no curves file yet"
       - name: Scrape and pack
-        run: DB_DEST="$PWD/new-db" PREVIOUS_DB="$PWD/live-db" scripts/update-database.sh
+        run: DB_DEST="$PWD/new-db" scripts/update-database.sh
       # Only after a full restore, so a failed one never uploads a partial scraper/out over the
       # good tarball.
       - name: Keep what this run scraped

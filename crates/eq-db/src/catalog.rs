@@ -7,6 +7,8 @@ use crate::df_guess::DfGuesser;
 use crate::DbError;
 
 pub const CATALOG_FORMAT: u32 = 23;
+/// The length of the days that `Measurements::added` counts.
+pub const SECONDS_PER_DAY: u64 = 24 * 60 * 60;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -136,6 +138,9 @@ pub struct Measurements {
 	pub compensation: Vec<Compensation>,
 	/// For a guessed `df`, how sure the guesser was in percent. 0 for the rest.
 	pub guess_sureness: Vec<u8>,
+	/// The day it first came into the database, in days since 1970 (UTC). 0 when unknown.
+	#[serde(default)]
+	pub added: Vec<u32>,
 }
 
 /// A target to EQ toward: one curve, or an upper and lower bound to land between. Stored as
@@ -236,7 +241,7 @@ pub const RIGHT: u8 = 2;
 /// One curve with left and right already averaged, as AutoEQ ships them.
 pub const AVERAGE: u8 = 4;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Catalog {
 	pub format: u32,
 	pub rigs: Vec<Rig>,
@@ -255,6 +260,9 @@ pub struct Catalog {
 	/// Guesses a raw curve's DF. None when too few DFs had labeled measurements to learn.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub df_guesser: Option<DfGuesser>,
+	/// When it was packed, in seconds since 1970. 0 when unknown.
+	#[serde(default)]
+	pub updated: u64,
 }
 
 impl Catalog {
@@ -355,6 +363,7 @@ mod tests {
 			diffuse_fields: vec![],
 			rig_conversions: vec![],
 			df_guesser: None,
+			updated: 0,
 		};
 		assert_eq!(catalog.curve_count(), 4);
 		assert_eq!(catalog.first_curves(), vec![0, 2, 3]);
