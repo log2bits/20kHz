@@ -97,6 +97,15 @@ test('Speakers mode shows only speaker curves, so the in-ear bounds are hidden t
 	});
 });
 
+test('the Library says when the database was updated, and Updates lists what came in', async () => {
+	await withApp(async (page) => {
+		await page.click('.updated button:has-text("What\'s new")');
+		await page.waitForSelector('.updates-workspace tbody tr');
+		const latest = await page.locator('.updates-workspace .list tbody tr').first().innerText();
+		assert.match(latest, /\d/);
+	});
+});
+
 test('Nodes opens, and the theme switches', async () => {
 	await withApp(async (page) => {
 		await page.click('.rail button:has-text("Nodes")');

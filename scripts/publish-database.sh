@@ -21,7 +21,7 @@ if ! command -v rclone > /dev/null; then
   echo "rclone isn't installed. See https://rclone.org/install/" >&2
   exit 1
 fi
-for file in catalog.json.zst shapes.bin.zst targets.bin curves.bin; do
+for file in catalog.json.zst shapes.bin.zst targets.bin curves.bin updates.json; do
   if [ ! -f "$source_dir/$file" ]; then
     echo "$source_dir/$file is missing. Run scripts/update-database.sh first." >&2
     exit 1

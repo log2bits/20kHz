@@ -42,6 +42,7 @@ export const ICONS = {
 	wave: 'M1.5 8c1.5 0 1.5-4.5 3-4.5S6 12.5 8 12.5 9.5 3.5 11 3.5s1.5 4.5 3.5 4.5',
 	trace: 'M2.5 3.5h11v9h-11zM4.5 10c1.5 0 2-3.5 3.5-3.5S10 9 11.5 9',
 	selector: 'M5 6l3-3 3 3M5 10l3 3 3-3',
+	history: 'M2.5 8a5.5 5.5 0 1 0 1.6-3.9M2.5 2.5v3h3M8 5v3.2l2.2 1.5',
 } as const;
 
 export const DEVICE_ICONS = {

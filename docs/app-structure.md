@@ -54,7 +54,7 @@ Library is where you work with curves. EQ is where you work with presets. Nodes 
 
 ## The rail
 
-Five workspaces down the left edge.
+Six workspaces down the left edge.
 
 ```
 +------+
@@ -64,6 +64,7 @@ Five workspaces down the left edge.
 | Mic  |   Measure: sweeps, test signals, RTA, sound level
 | Dig  |   Digitize: a screenshot of a graph into a curve
 | Node |   Nodes: the whole project, routing included
+| Upd  |   Updates: when the database was updated and what came in
 |      |
 | sun  |   theme
 +------+
@@ -207,6 +208,12 @@ For a graph that's only a picture, like one in a review. Drop or paste a screens
 - **Result.** The name and how many points, and Add to library, which adds it as a raw curve so its DF is picked like any file's. It's read at 48 points an octave over the span it traced.
 
 The code is `web/src/lib/digitize` and `web/src/app/digitize`. Mockups are in `docs/mockups/digitizer`.
+
+## The Updates screen
+
+Shows that the database is kept up to date. The column has the totals and when it was last updated. The right side lists each update, newest first, with how many curves came in and went and from which sites, and clicking one lists its new curves, up to 200, by product, site and rig. A line under the Library's search says "Database updated today" with What's new, which opens it.
+
+Each pack writes `updates.json` next to the catalog. It compares the new catalog with the one it replaces by each measurement's link and puts an entry in front of the old log, keeping 90. `--previous` names the database it replaces, and the daily workflow passes the live one. The code is `crates/eq-db-pack/src/update_log.rs`, `web/src/lib/updateLog.svelte.ts` and `web/src/app/updates`. Mockups are in `docs/mockups/updates`.
 
 ## The graph
 

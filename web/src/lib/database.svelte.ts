@@ -25,7 +25,7 @@ export interface GridCurve {
 }
 
 // The live site sets VITE_DATABASE_URL to where the database is hosted. Dev serves it from public/db.
-const DATABASE_URL = import.meta.env.VITE_DATABASE_URL || `${import.meta.env.BASE_URL}db/`;
+export const DATABASE_URL = import.meta.env.VITE_DATABASE_URL || `${import.meta.env.BASE_URL}db/`;
 const CATALOG_FILE = 'catalog.json.zst';
 const SHAPES_FILE = 'shapes.bin.zst';
 const TARGETS_FILE = 'targets.bin';

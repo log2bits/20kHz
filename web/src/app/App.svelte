@@ -9,6 +9,7 @@
 	import MeasureWorkspace from './measure/MeasureWorkspace.svelte';
 	import { Measurer } from '../lib/measure/measurer.svelte';
 	import DigitizeWorkspace from './digitize/DigitizeWorkspace.svelte';
+	import UpdatesWorkspace from './updates/UpdatesWorkspace.svelte';
 	import { Digitizer } from '../lib/digitize/digitizer.svelte';
 	import { NodeView } from './nodes/nodeView.svelte';
 	import { Preview } from './library/preview.svelte';
@@ -174,12 +175,14 @@
 		{#key workspace}
 			<div class="body" in:fly={{ y: WORKSPACE_RISE_PX, duration: reducedMotion ? 0 : WORKSPACE_IN_MS, easing: cubicOut }}>
 				{#if workspace === 'curves'}
-					<LibraryDock {library} {sources} {preview} {workspaces} {player} bind:query />
+					<LibraryDock {library} {sources} {preview} {workspaces} {player} bind:query onupdates={() => (workspace = 'updates')} />
 					<CurvesView {library} {sources} {preview} {player} {workspaces} compensations={setup.compensations} />
 				{:else if workspace === 'eq'}
 					<EqWorkspace {studio} {setup} {library} {sources} {workspaces} {player} {editor} {goals} bind:shown={eqShown} onopendb={() => (workspace = 'curves')} onblind={() => (blindComparing = true)} />
 				{:else if workspace === 'digitize'}
 					<DigitizeWorkspace {digitizer} {player} {sources} {workspaces} onadded={() => (workspace = 'curves')} />
+				{:else if workspace === 'updates'}
+					<UpdatesWorkspace {player} />
 				{:else if workspace === 'measure'}
 					<MeasureWorkspace {measurer} {player} {sources} {workspaces} bind:smoothing={measureSmoothing} bind:showDistortion={measureDistortion} />
 				{:else}

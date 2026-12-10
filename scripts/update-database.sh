@@ -10,6 +10,7 @@
 #   SCRAPER_OUT   where scraped data lives (default scraper/out)
 #   DB_DEST       the folder the app serves the database from (default web/public/db)
 #   LOCAL_DIR     extra measurement folders for the local source (default scraper/local)
+#   PREVIOUS_DB   the database this update replaces, for the update log (default DB_DEST)
 
 set -euo pipefail
 
@@ -17,6 +18,7 @@ repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export SCRAPER_OUT="${SCRAPER_OUT:-$repo/scraper/out}"
 dest="${DB_DEST:-$repo/web/public/db}"
 local_dir="${LOCAL_DIR:-$repo/scraper/local}"
+previous_db="${PREVIOUS_DB:-$dest}"
 next="$dest.next"
 previous="$dest.previous"
 lock="$SCRAPER_OUT/update.lock"
@@ -42,7 +44,7 @@ node scrape.js targets
 cd "$repo"
 cargo build --quiet --release -p eq-db-pack
 rm -rf "$next"
-target/release/eq-db-pack --scrape "$SCRAPER_OUT" --dest "$next"
+target/release/eq-db-pack --scrape "$SCRAPER_OUT" --dest "$next" --previous "$previous_db"
 
 # Swap the new database in. The old one stays as .previous until the next run.
 rm -rf "$previous"

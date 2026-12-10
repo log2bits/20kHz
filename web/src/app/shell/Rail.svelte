@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	export type Workspace = 'curves' | 'eq' | 'measure' | 'digitize' | 'nodes';
+	export type Workspace = 'curves' | 'eq' | 'measure' | 'digitize' | 'nodes' | 'updates';
 </script>
 
 <script lang="ts">
@@ -15,6 +15,7 @@
 		{ value: 'measure', label: 'Measure', icon: 'microphone' },
 		{ value: 'digitize', label: 'Digitize', icon: 'trace' },
 		{ value: 'nodes', label: 'Nodes', icon: 'nodes' },
+		{ value: 'updates', label: 'Updates', icon: 'history' },
 	];
 
 	let { workspace = $bindable() }: { workspace: Workspace } = $props();
