@@ -136,6 +136,37 @@ export class Manifest {
   }
 }
 
+// Models a site lists but serves no curve for, like sl0the's 58 phone book entries with no
+// files, and when each was last tried. A daily run skips them for a week instead of asking
+// every time. Kept in out/misses.json, keyed like the manifest.
+const RETRY_MISSES_AFTER_SECONDS = 7 * 24 * 60 * 60;
+
+export class Misses {
+  constructor() {
+    fs.mkdirSync(OUT_DIR, { recursive: true });
+    this.file = path.join(OUT_DIR, "misses.json");
+    this.lastTried = new Map(fs.existsSync(this.file) ? Object.entries(JSON.parse(fs.readFileSync(this.file, "utf8"))) : []);
+  }
+
+  triedLately(entry) {
+    const tried = this.lastTried.get(entryKey(entry));
+    return tried !== undefined && secondsNow() - tried < RETRY_MISSES_AFTER_SECONDS;
+  }
+
+  missed(entry) {
+    this.lastTried.set(entryKey(entry), secondsNow());
+    this.save();
+  }
+
+  found(entry) {
+    if (this.lastTried.delete(entryKey(entry))) this.save();
+  }
+
+  save() {
+    fs.writeFileSync(this.file, JSON.stringify(Object.fromEntries(this.lastTried), null, 1));
+  }
+}
+
 // Site-level info (rig, targets, credit) written to sites.json as we go, so a
 // resumed run keeps what earlier sites found. Backed by an in-memory map keyed
 // by source+folder, so concurrent site workers can't lose each other's entries

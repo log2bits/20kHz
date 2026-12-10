@@ -8,7 +8,7 @@ import path from "node:path";
 import { getText, getJson, request } from "../lib/http.js";
 import { parseCurve, curveToText, parseHeader, averageCurves } from "../lib/parse.js";
 import { decryptAesJson, randomKey } from "../lib/aesjson.js";
-import { writeCurve, writeTarget, Sites, OUT_DIR } from "../lib/store.js";
+import { writeCurve, writeTarget, Misses, Sites, OUT_DIR } from "../lib/store.js";
 import { classifyRig, configField, rigForName } from "../lib/rig.js";
 import { pMap } from "../lib/concurrency.js";
 
@@ -212,7 +212,7 @@ async function fetchPhoneCurves(phone, fetchFile, curvesFolder) {
 
 // One database on one site. Its own host, so the HTTP layer rate-limits it
 // independently of every other task running in parallel.
-async function scrapeDatabase(site, db, { manifest, sites, limitPhones, progress, gapMs }) {
+async function scrapeDatabase(site, db, { manifest, sites, misses, limitPhones, progress, gapMs }) {
   const folder = db.folder || "/";
   const label = `${site.username}${folder}`;
   const configJs = await loadConfig(site.base, folder);
@@ -255,20 +255,25 @@ async function scrapeDatabase(site, db, { manifest, sites, limitPhones, progress
     (brand.phones || []).map((phone) => ({ brand: brand.name, ...phone }))
   );
   if (limitPhones) phones = phones.slice(0, limitPhones);
-  const isRecorded = (phone) => manifest.has({ source: site.username, folder, model: `${phone.brand} ${phone.name}`.trim() });
+  const entryOf = (phone) => ({ source: site.username, folder, model: `${phone.brand} ${phone.name}`.trim() });
+  const isSettled = (phone) => manifest.has(entryOf(phone)) || misses.triedLately(entryOf(phone));
   // Only a database with something to fetch needs the graph tool's own paths.
-  if (!phones.every(isRecorded)) paths = dataPaths(configJs, await loadGraphTool(site.base, folder));
+  if (!phones.every(isSettled)) paths = dataPaths(configJs, await loadGraphTool(site.base, folder));
 
   const fetchFile = fileFetcher(site, folder, gapMs);
   for (const phone of phones) {
-    if (isRecorded(phone)) {
+    if (isSettled(phone)) {
       progress.skip();
       continue;
     }
     const model = `${phone.brand} ${phone.name}`.trim();
     try {
       const { curves, header } = await fetchPhoneCurves(phone, fetchFile, paths.curves);
-      if (Object.keys(curves).length === 0) continue;
+      if (Object.keys(curves).length === 0) {
+        misses.missed(entryOf(phone));
+        continue;
+      }
+      misses.found(entryOf(phone));
       const channels = {};
       for (const [channel, points] of Object.entries(curves)) {
         writeCurve(site.username, model, channel, curveToText(points), folder);
@@ -309,12 +314,13 @@ export async function scrapeSquiglink(manifest, { limitSites, limitPhones, site,
   if (limitSites) sitesList = sitesList.slice(0, limitSites);
 
   const sites = new Sites();
+  const misses = new Misses();
   // One task per (site, database); independent hosts run in parallel.
   const tasks = sitesList.flatMap((s) => s.dbs.map((db) => ({ site: s, db })));
   console.log(`squiglink: ${tasks.length} databases, concurrency ${concurrency}`);
   const before = progress.newCount;
   await pMap(tasks, ({ site, db }) =>
-    scrapeDatabase(site, db, { manifest, sites, limitPhones, progress, gapMs }), concurrency);
+    scrapeDatabase(site, db, { manifest, sites, misses, limitPhones, progress, gapMs }), concurrency);
   return progress.newCount - before;
 }
 
