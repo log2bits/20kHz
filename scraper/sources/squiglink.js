@@ -101,33 +101,36 @@ export function defaultDfFile(configJs) {
   return shown;
 }
 
-// The site's target and reference curves (DF, Harman, etc.), which matter for
-// DF compensation. Pull the file names out of the `targets` array, ignoring
-// commented-out entries.
-function extractTargets(configJs) {
-  const start = configJs.search(/const\s+targets\s*=\s*\[/);
+// The site's target and reference curves (DF, Harman, etc.), which matter for DF compensation.
+// Older configs list them in `const targets = [...]`, newer ones in `TARGET_MANIFEST: {...}`.
+// Both group them as { type: "Neutral", files: [...] }, and only the files are curves.
+export function extractTargets(configJs) {
+  const start = configJs.search(/const\s+targets\s*=\s*\[|TARGET_MANIFEST\s*:\s*\{/);
   if (start < 0) return [];
-  let depth = 0;
-  let end = start;
-  for (let i = configJs.indexOf("[", start); i < configJs.length; i++) {
-    if (configJs[i] === "[") depth++;
-    else if (configJs[i] === "]" && --depth === 0) {
-      end = i;
-      break;
-    }
+  const block = withoutLineComments(bracketedBlock(configJs, start));
+  const names = new Set();
+  for (const [, files] of block.matchAll(/files\s*:\s*\[([^\]]*)\]/g)) {
+    for (const [, , name] of files.matchAll(/(["'])(.+?)\1/g)) names.add(name);
   }
-  const block = configJs
-    .slice(start, end)
+  return [...names];
+}
+
+// From the first bracket or brace at `start` to the one that closes it.
+function bracketedBlock(text, start) {
+  const open = text.slice(start).search(/[[{]/) + start;
+  let depth = 0;
+  for (let index = open; index < text.length; index++) {
+    if (text[index] === "[" || text[index] === "{") depth++;
+    else if ((text[index] === "]" || text[index] === "}") && --depth === 0) return text.slice(open, index + 1);
+  }
+  return text.slice(open);
+}
+
+function withoutLineComments(code) {
+  return code
     .split("\n")
     .map((line) => line.replace(/\/\/.*$/, ""))
     .join("\n");
-  const names = new Set();
-  for (const m of block.matchAll(/["']([^"']+)["']/g)) {
-    if (m[1] !== "type" && m[1] !== "files" && m[1] !== "Δ" && m[1] !== "Reference") {
-      names.add(m[1]);
-    }
-  }
-  return [...names];
 }
 
 async function fetchDirect(base, folder, dataFolder, fileName, gapMs) {
