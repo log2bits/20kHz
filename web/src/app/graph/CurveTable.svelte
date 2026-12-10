@@ -13,7 +13,7 @@
 	import { plural } from '../../lib/numberText';
 	import type { Library, LibraryItem } from '../../lib/library.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
-	import type { DeviceKind } from '../../lib/types';
+	import { isHeadphoneKind, type DeviceKind } from '../../lib/types';
 
 	let {
 		library,
@@ -40,8 +40,8 @@
 	];
 	const toneTitle = (name: string, [from, to]: [number, number]) =>
 		`${name}: how far above or below the middle of the preference bounds it sits from ${from} Hz to ${to >= 1000 ? `${to / 1000} kHz` : `${to} Hz`}, in dB. Averaged at the volume that fits best, as most people hear it.`;
-	const KIND_NOUNS: Record<DeviceKind, string> = { iem: 'in-ear', over_ear: 'headphones' };
-	const KIND_MODES: Record<DeviceKind, string> = { iem: 'In-ear', over_ear: 'Headphones' };
+	const KIND_NOUNS: Record<DeviceKind, string> = { iem: 'in-ear', over_ear: 'headphones', speaker: 'speakers' };
+	const KIND_MODES: Record<DeviceKind, string> = { iem: 'In-ear', over_ear: 'Headphones', speaker: 'Speakers' };
 
 	let fileInput = $state<HTMLInputElement | null>(null);
 
@@ -51,12 +51,14 @@
 	function percentileOf(item: LibraryItem): number | null {
 		if (!scored || item.kind === 'bounds' || library.needsDf(item)) return null;
 		const values = library.compensatedValuesOf(item);
-		return values ? sources.scores.ofCurve(values, library.likelyKindOf(item)) : null;
+		const kind = library.likelyKindOf(item);
+		return values && isHeadphoneKind(kind) ? sources.scores.ofCurve(values, kind) : null;
 	}
 
 	function levelsOf(item: LibraryItem): (number | null)[] {
 		const values = !scored || item.kind === 'bounds' || library.needsDf(item) ? null : library.compensatedValuesOf(item);
-		return values ? sources.scores.levelsOf(values, library.likelyKindOf(item), TONE_RANGES.map(({ range }) => range)) : TONE_RANGES.map(() => null);
+		const kind = library.likelyKindOf(item);
+		return values && isHeadphoneKind(kind) ? sources.scores.levelsOf(values, kind, TONE_RANGES.map(({ range }) => range)) : TONE_RANGES.map(() => null);
 	}
 
 	function levelText(level: number | null): string {

@@ -1,5 +1,5 @@
-// The mode is a filter on one shared list of curves. In-ear and Headphones each show their own
-// kind, and Raw shows everything with no DF. A mode's first visit puts its preference bounds on.
+// The mode is a filter on one shared list of curves. In-ear, Headphones and Speakers each show
+// their own kind, and Raw shows everything with no DF. A mode's first visit puts its preference bounds on.
 // Each mode keeps its own EQ picks, so switching never EQs a curve of the wrong kind.
 
 import { deviceMode, type DeviceMode } from './deviceMode.svelte';

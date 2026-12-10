@@ -110,9 +110,9 @@ writeFileSync(
 // distances from the middle of their preference bounds, at every percentile from the closest
 // product to the farthest. Rebuild it whenever the database changes.
 
-import type { DeviceKind } from './types';
+import type { HeadphoneKind } from './types';
 
-export const SCORE_CUTOFFS: Record<DeviceKind, readonly number[]> = {
+export const SCORE_CUTOFFS: Record<HeadphoneKind, readonly number[]> = {
 ${lines.join('\n')}
 };
 `,
@@ -132,17 +132,17 @@ writeFileSync(
 // percentile and how its products spread, by kind and brand name. Rebuild it whenever the
 // database changes.
 
-import type { DeviceKind } from './types';
+import type { HeadphoneKind } from './types';
 
 /** Each brand's sound percentile among the other brands, each scored by the average of its products' curves. */
-export const BRAND_PERCENTILES: Record<DeviceKind, Readonly<Record<string, number>>> = {
+export const BRAND_PERCENTILES: Record<HeadphoneKind, Readonly<Record<string, number>>> = {
 ${brandLines.join('\n')}
 };
 
 /** How many products sit near each of ${SPREAD_POINTS} evenly spaced percentiles from 0 to 99, as one
  *  base ${SPREAD_BASE} digit each, the most crowded at ${SPREAD_TOP_LEVEL}. Brands with fewer than ${MIN_SPREAD_PRODUCTS} products have none. */
 export const SPREAD_TOP_LEVEL = ${SPREAD_TOP_LEVEL};
-export const BRAND_SPREADS: Record<DeviceKind, Readonly<Record<string, string>>> = {
+export const BRAND_SPREADS: Record<HeadphoneKind, Readonly<Record<string, string>>> = {
 ${spreadLines.join('\n')}
 };
 `,

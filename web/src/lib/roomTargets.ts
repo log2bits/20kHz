@@ -51,7 +51,7 @@ export function roomTargetCurve(id: string): { curve: Curve; note: string } {
 		curve: {
 			frequencies: [...DISPLAY_GRID],
 			values: DISPLAY_GRID.map(target.shape),
-			meta: { name: target.name, rig: 'other', domain: 'raw', kind: 'over_ear', channel: 'average', coupling: '', source: '20kHz', measurer: '', date: '' },
+			meta: { name: target.name, rig: 'other', domain: 'raw', kind: 'speaker', channel: 'average', coupling: '', source: '20kHz', measurer: '', date: '' },
 			history: [target.note],
 		},
 	};

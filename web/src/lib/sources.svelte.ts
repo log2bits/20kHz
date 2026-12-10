@@ -27,7 +27,7 @@ import { NO_COMPENSATION, type Library, type LibraryItem, type NewItem } from '.
 import { earCurve, earSpread, type EarGroup } from './ears';
 import { curveFromFiles, fetchCurve, type LoadedCurve } from './loading';
 import type { Setup } from './setup.svelte';
-import type { Curve, DeviceKind, NamedCurve, RigConversion } from './types';
+import type { Curve, DeviceKind, HeadphoneKind, NamedCurve, RigConversion } from './types';
 
 const PERCENT = 100;
 /** The workspace each answer to "what is it" belongs in. */
@@ -47,7 +47,7 @@ export function isMeasurementEntryId(catalogId: string | null): boolean {
 }
 
 /** The id of a brand's average, so the list knows it's on the graph. */
-export function brandEntryId(brand: string, kind: DeviceKind): string {
+export function brandEntryId(brand: string, kind: HeadphoneKind): string {
 	return `brand-${kind}-${brand}`;
 }
 
@@ -172,10 +172,10 @@ export class Sources {
 	}
 
 	/** Adds a raw curve to the workspace that's open and opens its settings, with its DF guessed
-	 *  as this workspace's kind of headphone. */
+	 *  as this workspace's kind of headphone. A curve measured with a mic stays a speaker's. */
 	addRawCurve(source: LoadedCurve, keep: { name?: string; link?: LibraryItem['link']; catalogId?: string | null } = {}): LibraryItem {
 		const kind = deviceMode.deviceKind;
-		if (kind) source.curve.meta.kind = kind;
+		if (kind && source.curve.meta.kind !== 'speaker') source.curve.meta.kind = kind;
 		const category = deviceMode.category;
 		const guesses = this.database.status === 'ready' ? this.database.guessCurve(source.curve.frequencies, source.curve.values, category).guesses : [];
 		const guessed = category ? this.dfFromGuess(guesses[0]) : null;
@@ -379,7 +379,7 @@ export class Sources {
 	}
 
 	/** A brand's products as one curve, their average, with the band they span. */
-	async addBrand(brand: string, kind: DeviceKind): Promise<void> {
+	async addBrand(brand: string, kind: HeadphoneKind): Promise<void> {
 		await this.fetching(brandEntryId(brand, kind), brand, async (add) => add({ ...(await this.averages.brandItem(brand, kind)), catalogId: brandEntryId(brand, kind) }));
 	}
 

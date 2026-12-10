@@ -12,7 +12,7 @@
 // 90% of its kind.
 
 import { SCORE_CUTOFFS } from './scoreCutoffs.ts';
-import type { DeviceKind } from './types';
+import type { DeviceKind, HeadphoneKind } from './types';
 
 /** The whole range people hear. */
 const LOWEST_HZ = 20;
@@ -29,7 +29,7 @@ const SETTLED_DB = 1e-6;
 
 /** The share of `kind`'s products in the database that sit farther from the middle than this
  *  `distance`, as a whole percentile from 0 to 99. */
-export function soundPercentile(distance: number, kind: DeviceKind): number {
+export function soundPercentile(distance: number, kind: HeadphoneKind): number {
 	return percentileAmong(distance, SCORE_CUTOFFS[kind]);
 }
 

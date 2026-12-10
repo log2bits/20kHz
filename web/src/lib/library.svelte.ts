@@ -17,10 +17,12 @@ import type { Setup } from './setup.svelte';
 import type { Studio } from './studio.svelte';
 import type { DfStatus } from './database.svelte';
 import { deviceMode } from './deviceMode.svelte';
-import type { Curve, CurveMeta, DeviceKind, RigConversion } from './types';
+import { isHeadphoneKind, type Curve, type CurveMeta, type DeviceKind, type HeadphoneKind, type RigConversion } from './types';
 
 export const NO_COMPENSATION = 'none';
 const CUSTOM_COMPENSATION = 'custom';
+/** An expression mixing kinds evenly takes the first of them here. */
+const KIND_TIE_ORDER: DeviceKind[] = ['over_ear', 'iem', 'speaker'];
 /** 1/N octave, 0 for none, or psychoacoustic like REW's. */
 export const SMOOTHING_CHOICES: Smoothing[] = [0, 3, 6, 12, 24, 48, PSYCHOACOUSTIC];
 /** Light enough to keep every real feature, enough to take the measurement noise off. */
@@ -325,10 +327,11 @@ export class Library {
 	/** Whose ears the EQ averages over: the kind of the headphone being EQ'd, since its goal is
 	 *  heard through the same ears, or the mode's until one is picked. Over-ears go by the outer
 	 *  ear and in-ears by the canal past the tip. Raw draws curves as measured, so it has none. */
-	earKind(): DeviceKind | null {
-		if (deviceMode.deviceKind === null) return null;
-		const measurement = this.measurement;
-		return measurement ? this.likelyKindOf(measurement) : deviceMode.deviceKind;
+	earKind(): HeadphoneKind | null {
+		const modeKind = deviceMode.headphoneKind;
+		if (modeKind === null) return null;
+		const measured = this.measurement ? this.likelyKindOf(this.measurement) : modeKind;
+		return isHeadphoneKind(measured) ? measured : null;
 	}
 
 	setConvertToReference(on: boolean): void {
@@ -542,14 +545,15 @@ export class Library {
 		this.sync();
 	}
 
-	/** What kind of headphone an item is for. An expression is the kind most of the curves it
-	 *  uses directly are, or the mode's when they don't say. */
+	/** What kind of device an item is for. An expression is the kind most of the curves it uses
+	 *  directly are, over-ear on a tie, or the mode's when they don't say. */
 	likelyKindOf(item: LibraryItem): DeviceKind {
 		const kind = this.kindOf(item);
 		if (kind) return kind;
 		const kinds = item.kind === 'expression' ? this.inputsOf(item).flatMap((input) => this.kindOf(input) ?? []) : [];
-		const overEars = kinds.filter((each) => each === 'over_ear').length;
-		return kinds.length > 0 ? (overEars * 2 >= kinds.length ? 'over_ear' : 'iem') : (deviceMode.deviceKind ?? 'over_ear');
+		if (kinds.length === 0) return deviceMode.deviceKind ?? 'over_ear';
+		const countOf = (wanted: DeviceKind) => kinds.filter((each) => each === wanted).length;
+		return KIND_TIE_ORDER.reduce((best, each) => (countOf(each) > countOf(best) ? each : best));
 	}
 
 	/** The items an expression uses directly. */

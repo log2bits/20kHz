@@ -8,7 +8,7 @@ import type { Scores } from '../../lib/scores.svelte';
 import type { Studio } from '../../lib/studio.svelte';
 
 export function eqPercentiles(library: Library, studio: Studio, scores: Scores): { before: number; after: number } | null {
-	const kind = deviceMode.deviceKind;
+	const kind = deviceMode.headphoneKind;
 	const measurement = library.measurement;
 	const frequencies = studio.report?.frequencies ?? studio.preview?.frequencies;
 	if (!kind || !measurement || !studio.curves || !frequencies) return null;

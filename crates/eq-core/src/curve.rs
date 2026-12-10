@@ -32,6 +32,8 @@ pub enum DeviceKind {
 	#[default]
 	OverEar,
 	Iem,
+	/// Speakers in a room, measured with a mic. They have no DF and no ears.
+	Speaker,
 }
 
 /// Whether a curve still includes the ear and rig response, or has had a DF curve removed.

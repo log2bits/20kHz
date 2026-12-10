@@ -46,14 +46,14 @@
 	/** The ears are the EQ'd headphone's, as for what the EQ fits. */
 	const hear = $derived.by((): Hearing => {
 		const kind = library.earKind();
-		return earShiftSmoothing.on && deviceMode.deviceKind && kind ? (values) => earShiftSmoothed(values, kind) : (values) => values;
+		return earShiftSmoothing.on && kind ? (values) => earShiftSmoothed(values, kind) : (values) => values;
 	});
 	const lines = $derived(eqLines(library, studio, shown, hear, !player.eqOn));
 	const notes = $derived(
 		drawingNotes(
 			library,
 			[library.measurement, library.target].filter((item) => item !== undefined),
-			earShiftSmoothing.on && deviceMode.deviceKind ? library.earKind() : null,
+			earShiftSmoothing.on ? library.earKind() : null,
 			deviceMode.drawsRaw,
 		),
 	);

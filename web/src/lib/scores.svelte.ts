@@ -10,7 +10,7 @@ import { EAR_SHIFT_SD_STEPS, EDGE_FIT_STEPS } from './earShiftTable';
 import { distanceFromMiddle, levelsAgainstMiddle, soundPercentile, toneAgainstMiddle, type ToneCurve } from './soundPercentile';
 import { KIND_OF_CATEGORY, type MeasurementDb, type ProductDetail, type ProductSummary } from './database.svelte';
 import type { Averages } from './averages';
-import type { DeviceKind } from './types';
+import type { DeviceKind, HeadphoneKind } from './types';
 
 /** Tone curves kept for hovering back over. Each is small, but a brand's takes a while to make. */
 const TONES_KEPT = 48;
@@ -51,13 +51,13 @@ export class Scores {
 	}
 
 	/** The percentile of a compensated curve on the display grid, as the rig measured it. */
-	ofCurve(values: number[], kind: DeviceKind): number | null {
+	ofCurve(values: number[], kind: HeadphoneKind): number | null {
 		const distance = this.distanceOf(values, kind);
 		return distance === null ? null : soundPercentile(distance, kind);
 	}
 
 	/** How far a compensated curve sits from the middle of its kind's bounds, as most people hear it. */
-	distanceOf(values: number[], kind: DeviceKind): number | null {
+	distanceOf(values: number[], kind: HeadphoneKind): number | null {
 		const bounds = this.averages.boundsFor(kind);
 		if (!bounds) return null;
 		const heard = averagedOverShifts(values, EAR_SHIFT_SD_STEPS[kind], EDGE_FIT_STEPS);
@@ -66,7 +66,7 @@ export class Scores {
 
 	/** How far above the middle of its kind's bounds a compensated curve sits over each range, in
 	 *  dB, as most people hear it and at the volume that fits best. */
-	levelsOf(values: number[], kind: DeviceKind, ranges: readonly [number, number][]): (number | null)[] {
+	levelsOf(values: number[], kind: HeadphoneKind, ranges: readonly [number, number][]): (number | null)[] {
 		const bounds = this.averages.boundsFor(kind);
 		if (!bounds) return ranges.map(() => null);
 		const heard = averagedOverShifts(values, EAR_SHIFT_SD_STEPS[kind], EDGE_FIT_STEPS);
@@ -75,7 +75,7 @@ export class Scores {
 
 	/** A compensated curve against the middle of its kind's bounds, as most people hear it and at
 	 *  the volume that fits best. */
-	toneOf(values: number[], kind: DeviceKind): ToneCurve | null {
+	toneOf(values: number[], kind: HeadphoneKind): ToneCurve | null {
 		const bounds = this.averages.boundsFor(kind);
 		if (!bounds) return null;
 		const heard = averagedOverShifts(values, EAR_SHIFT_SD_STEPS[kind], EDGE_FIT_STEPS);
@@ -91,7 +91,7 @@ export class Scores {
 	}
 
 	/** A brand's tone, from the same average its percentile comes from. */
-	brandTone(brand: string, kind: DeviceKind): Promise<ToneCurve | null> {
+	brandTone(brand: string, kind: HeadphoneKind): Promise<ToneCurve | null> {
 		return this.keptTone(`brand-${kind}-${brand}`, async () => {
 			const average = await this.averages.brandCompensatedAverage(brand, kind);
 			return average && this.toneOf(average, kind);

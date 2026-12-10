@@ -1,6 +1,6 @@
 <script lang="ts">
-	// Turns ear-shift smoothing on and off for every graph, the Library and EQ ones alike. Raw has no
-	// kind of ear, so it isn't offered there.
+	// Turns ear-shift smoothing on and off for every graph, the Library and EQ ones alike. Raw and
+	// speakers have no kind of ear, so it isn't offered there.
 	import Switch from '../ui/Switch.svelte';
 	import InfoButton from '../ui/InfoButton.svelte';
 	import { deviceMode } from '../../lib/deviceMode.svelte';
@@ -9,7 +9,7 @@
 	const NAME = 'Ear-shift smoothing';
 </script>
 
-{#if deviceMode.deviceKind}
+{#if deviceMode.headphoneKind}
 	<div class="ear-shift">
 		<InfoButton title={NAME}>
 			<p>A rig has one ear. Real ears move a headphone's peaks and dips up or down in frequency, bigger ears lower and smaller ones higher, so a sharp peak the rig measured lands a little differently for everyone.</p>

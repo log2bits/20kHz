@@ -120,7 +120,7 @@ export function asLoadedCurve(measurement: Measurement, micName: string): Loaded
 		curve: {
 			frequencies: kept.map(([frequency]) => frequency),
 			values: kept.map(([, db]) => db),
-			meta: { name: measurement.name, rig: 'other', domain: 'raw', kind: 'over_ear', channel: 'average', coupling: '', source: `Measured with ${micName}`, measurer: 'You', date: measurement.takenAt.toISOString().slice(0, 10) },
+			meta: { name: measurement.name, rig: 'other', domain: 'raw', kind: 'speaker', channel: 'average', coupling: '', source: `Measured with ${micName}`, measurer: 'You', date: measurement.takenAt.toISOString().slice(0, 10) },
 			history: [],
 		},
 		note: `Measured here with ${micName}`,

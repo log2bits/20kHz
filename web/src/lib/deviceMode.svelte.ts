@@ -4,7 +4,7 @@
 // in this browser.
 
 import type { ProductCategory } from './database.svelte';
-import type { DeviceKind } from './types';
+import { isHeadphoneKind, type DeviceKind, type HeadphoneKind } from './types';
 
 export type DeviceMode = 'iem' | 'headphones' | 'speakers' | 'raw';
 
@@ -15,20 +15,25 @@ export const DEVICE_MODE_CHOICES: { value: DeviceMode; label: string; title: str
 	{ value: 'raw', label: 'Raw', title: 'Curves as measured, with no DF compensation' },
 ];
 
-export const DEVICE_KINDS: Record<DeviceMode, DeviceKind | null> = { iem: 'iem', headphones: 'over_ear', speakers: null, raw: null };
+export const DEVICE_KINDS: Record<DeviceMode, DeviceKind | null> = { iem: 'iem', headphones: 'over_ear', speakers: 'speaker', raw: null };
 const DEFAULT_MODE: DeviceMode = 'iem';
 
 class DeviceModeChoice {
 	current = $state<DeviceMode>(DEFAULT_MODE);
 
-	/** The kind of headphone the database is searched for. Null for speakers and raw. */
+	/** The kind of curve this mode shows. Null for raw, which shows every kind. */
 	get deviceKind(): DeviceKind | null {
 		return DEVICE_KINDS[this.current];
 	}
 
+	/** The kind of headphone the database is searched for. Null for speakers and raw. */
+	get headphoneKind(): HeadphoneKind | null {
+		return isHeadphoneKind(this.deviceKind) ? this.deviceKind : null;
+	}
+
 	/** Speakers and raw draw every curve as it came, with no DF taken off and no ears. */
 	get drawsRaw(): boolean {
-		return this.deviceKind === null;
+		return this.headphoneKind === null;
 	}
 
 	get category(): ProductCategory | null {

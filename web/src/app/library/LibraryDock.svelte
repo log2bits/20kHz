@@ -29,7 +29,7 @@
 
 	const database = $derived(sources.database);
 	const ready = $derived(database.status === 'ready');
-	const deviceKind = $derived(deviceMode.deviceKind);
+	const deviceKind = $derived(deviceMode.headphoneKind);
 	const text = $derived(searchText(query).trim());
 	const browsing = $derived(text === '');
 	const speakers = $derived(deviceMode.current === 'speakers');

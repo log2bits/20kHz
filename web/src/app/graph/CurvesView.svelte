@@ -30,7 +30,7 @@
 	const FADE_IN_MS = 120;
 	const SOLID_EASE_MS = 180;
 	const reducedMotion = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-	const EMPTY_NOUNS: Record<DeviceKind, string> = { over_ear: 'a headphone', iem: 'an in-ear' };
+	const EMPTY_NOUNS: Record<DeviceKind, string> = { over_ear: 'a headphone', iem: 'an in-ear', speaker: 'a speaker' };
 	/** A hidden curve's swatch stays, faint enough to read as off, so it can be clicked back on. */
 	const HIDDEN_SWATCH_OPACITY = 0.18;
 	const SWATCH_OPACITY: Record<Display, number> = { solid: 1, faint: FAINT_OPACITY, hidden: HIDDEN_SWATCH_OPACITY };
@@ -49,7 +49,7 @@
 
 	/** Lines as most listeners hear them when that's on. Raw has no ears to hear them with. */
 	const hear = $derived.by((): Hearing => {
-		const kind = deviceMode.deviceKind;
+		const kind = deviceMode.headphoneKind;
 		return earShiftSmoothing.on && kind ? (values) => earShiftSmoothed(values, kind) : (values) => values;
 	});
 
@@ -57,7 +57,7 @@
 		drawingNotes(
 			library,
 			library.items.filter((item) => library.shownAs(item) !== 'hidden'),
-			earShiftSmoothing.on ? deviceMode.deviceKind : null,
+			earShiftSmoothing.on ? deviceMode.headphoneKind : null,
 			deviceMode.drawsRaw,
 		),
 	);

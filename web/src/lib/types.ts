@@ -2,7 +2,13 @@
 
 export type Rig = 'bk5128' | 'iec711' | 'gras43ag' | 'gras45ca' | 'gras45cc' | 'other';
 export type Domain = 'raw' | 'compensated';
-export type DeviceKind = 'over_ear' | 'iem';
+export type DeviceKind = 'over_ear' | 'iem' | 'speaker';
+/** The kinds worn on the head, which have DFs, ears and the measurement database. */
+export type HeadphoneKind = Exclude<DeviceKind, 'speaker'>;
+
+export function isHeadphoneKind(kind: DeviceKind | null): kind is HeadphoneKind {
+	return kind === 'over_ear' || kind === 'iem';
+}
 
 /** What the EQ does to loudness. The app offers the last two. Free is the core's default. */
 export type Volume = 'free' | 'avoid_clipping' | 'keep_volume' | 'unchanged';

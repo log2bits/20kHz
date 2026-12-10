@@ -8,7 +8,7 @@ import type { AveragePreview } from '../../lib/averages';
 import { earsPreview, type EarGroup } from '../../lib/ears';
 import type { Sources } from '../../lib/sources.svelte';
 import type { CatalogEntry } from '../../lib/catalog';
-import type { DeviceKind } from '../../lib/types';
+import type { HeadphoneKind } from '../../lib/types';
 
 export type PreviewBackdrop = 'dim' | 'hide';
 
@@ -60,7 +60,7 @@ export class Preview {
 		this.hover(this.productTarget(product), measurement);
 	}
 
-	hoverBrand(brand: string, kind: DeviceKind): void {
+	hoverBrand(brand: string, kind: HeadphoneKind): void {
 		this.hover(this.brandTarget(brand, kind));
 	}
 
@@ -83,7 +83,7 @@ export class Preview {
 		return this.pin(this.productTarget(product));
 	}
 
-	pinBrand(brand: string, kind: DeviceKind): () => void {
+	pinBrand(brand: string, kind: HeadphoneKind): () => void {
 		return this.pin(this.brandTarget(brand, kind));
 	}
 
@@ -146,7 +146,7 @@ export class Preview {
 		return { key: productKey(product.product), name: productName(product), load: () => this.sources.averages.productPreview(product) };
 	}
 
-	private brandTarget(brand: string, kind: DeviceKind): PreviewTarget {
+	private brandTarget(brand: string, kind: HeadphoneKind): PreviewTarget {
 		return { key: brandKey(brand), name: brand, load: () => this.sources.averages.brandPreview(brand, kind) };
 	}
 

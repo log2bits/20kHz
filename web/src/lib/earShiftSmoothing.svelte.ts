@@ -8,7 +8,7 @@
 
 import { asHeard } from './asHeard';
 import { fillGaps } from './curveMath';
-import type { DeviceKind } from './types';
+import type { HeadphoneKind } from './types';
 
 
 class EarShiftSmoothing {
@@ -22,11 +22,11 @@ class EarShiftSmoothing {
 export const earShiftSmoothing = new EarShiftSmoothing();
 
 /** A curve with ear-shift smoothing, kept per curve and kind, since the graphs ask again every frame. */
-const heardCache = new WeakMap<number[], { kind: DeviceKind; heard: number[] }>();
+const heardCache = new WeakMap<number[], { kind: HeadphoneKind; heard: number[] }>();
 
 /** `values`, a compensated curve on the display grid, as most `kind` listeners hear it. Points
  *  with no value stay empty. */
-export function earShiftSmoothed(values: number[], kind: DeviceKind): number[] {
+export function earShiftSmoothed(values: number[], kind: HeadphoneKind): number[] {
 	const kept = heardCache.get(values);
 	if (kept?.kind === kind) return kept.heard;
 	const heard = asHeard(fillGaps(values), kind).map((value, point) => (Number.isFinite(values[point]) ? value : values[point]));

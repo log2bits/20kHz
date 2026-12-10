@@ -33,7 +33,7 @@ Clean and easy for someone who has never used an EQ, the way Apple makes things.
 - A performance panel on Ctrl+Shift+D: frame times, long frames, memory, storage, network, audio latency, the last solve and the device. Chrome reports the most. It only measures while open.
 
 **Planned**
-- Speakers: importing calibrated mic measurements (REW and similar). Speakers mode today lists every curve, like Raw.
+- Speakers: importing calibrated mic measurements (REW and similar). Speakers mode shows only speaker curves: your mic measurements, room targets and files added there. Speaker is a device kind of its own in the core, next to over-ear and in-ear, so scraped speaker data can come in later.
 - A mix node that really mixes. In the browser it passes sound through.
 - The desktop app (Windows and macOS) with the same UI, adding:
   - As many virtual audio devices as you want, wired however you want.
@@ -69,7 +69,7 @@ Five workspaces down the left edge.
 +------+
 ```
 
-There's no separate Routing screen. Routing is Nodes at the top level. The mode tabs (Headphones, In-ear, Raw, and later Speakers) sit at the top of the left column in Library, EQ, Measure and Digitize.
+There's no separate Routing screen. Routing is Nodes at the top level. The mode tabs (In-ear, Headphones, Speakers and Raw) sit at the top of the left column in Library, EQ, Measure and Digitize.
 
 ## One node graph, with groups
 

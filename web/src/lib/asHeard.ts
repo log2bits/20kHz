@@ -6,9 +6,9 @@ import { averagedOverShifts } from './earShifts';
 import { EAR_SHIFT_SD_STEPS, EDGE_FIT_STEPS } from './earShiftTable';
 import { erbSmoothed } from './erbSmoothing';
 import { DISPLAY_GRID } from './curveMath';
-import type { DeviceKind } from './types';
+import type { HeadphoneKind } from './types';
 
 /** `values`, a compensated curve on the display grid with no empty points, as `kind` listeners hear it. */
-export function asHeard(values: number[], kind: DeviceKind): number[] {
+export function asHeard(values: number[], kind: HeadphoneKind): number[] {
 	return erbSmoothed(averagedOverShifts(values, EAR_SHIFT_SD_STEPS[kind], EDGE_FIT_STEPS), DISPLAY_GRID);
 }

@@ -8,7 +8,7 @@ import overEarCsv from '../../../crates/eq-core/assets/tolerance/ear_shifts.csv?
 import inEarCsv from '../../../crates/eq-core/assets/tolerance/iem_ear_shifts.csv?raw';
 import { readColumns } from './assetCsv';
 import { OCTAVES_PER_STEP, resample } from './curveMath';
-import type { DeviceKind } from './types';
+import type { HeadphoneKind } from './types';
 
 function shiftSdSteps(csv: string, file: string): readonly number[] {
 	const shifts = readColumns(csv, ['frequency', 'shift_sd'], file);
@@ -19,7 +19,7 @@ function shiftSdSteps(csv: string, file: string): readonly number[] {
  *  For over-ears, none up to 1 kHz, then 0.08 to 0.18 octaves from 2 to 16 kHz. For
  *  in-ears, under 0.08 octaves up to 6 kHz, then 0.12 to 0.19 octaves in the treble, where the
  *  canal past the tip sets the resonances. */
-export const EAR_SHIFT_SD_STEPS: Record<DeviceKind, readonly number[]> = {
+export const EAR_SHIFT_SD_STEPS: Record<HeadphoneKind, readonly number[]> = {
 	over_ear: shiftSdSteps(overEarCsv, 'ear_shifts.csv'),
 	iem: shiftSdSteps(inEarCsv, 'iem_ear_shifts.csv'),
 };

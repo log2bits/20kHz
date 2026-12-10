@@ -4,7 +4,7 @@
 
 import { MeasurementDatabase } from '../wasm/eq_wasm.js';
 import { DISPLAY_GRID } from './curveMath';
-import type { Curve, DeviceKind } from './types';
+import type { Curve, DeviceKind, HeadphoneKind } from './types';
 
 /** A measurement's kind by the number grid_curves' facts give it. */
 const KIND_CODES: DeviceKind[] = ['over_ear', 'iem'];
@@ -34,8 +34,8 @@ const CURVES_FILE = 'curves.bin';
 const CURVES_PREFETCH_TIMEOUT_MS = 2000;
 
 export type ProductCategory = 'iem' | 'headphones';
-export const KIND_OF_CATEGORY: Record<ProductCategory, DeviceKind> = { headphones: 'over_ear', iem: 'iem' };
-export const CATEGORY_OF_KIND: Record<DeviceKind, ProductCategory> = { over_ear: 'headphones', iem: 'iem' };
+export const KIND_OF_CATEGORY: Record<ProductCategory, HeadphoneKind> = { headphones: 'over_ear', iem: 'iem' };
+export const CATEGORY_OF_KIND: Record<HeadphoneKind, ProductCategory> = { over_ear: 'headphones', iem: 'iem' };
 /** How a site came by its DF. Target: it states its rig and publishes that rig's DF. Rig: it
  *  states its rig but not a DF for it, so it gets the DF other sites on that rig take off.
  *  Guessed: it doesn't state its rig, so its fingerprint picked one from its curves. None: raw. */

@@ -81,6 +81,22 @@ test('Measure takes two sweeps of the simulated room and averages them', async (
 	});
 });
 
+test('Speakers mode shows only speaker curves, so the in-ear bounds are hidden there', async () => {
+	await withApp(async (page) => {
+		await page.waitForSelector('tr[data-item]:has-text("preference bounds")', { timeout: LOAD_MS });
+		await page.click('.mode-tabs button:has-text("Speakers")');
+		await page.waitForSelector('tr[data-item].elsewhere:has-text("preference bounds")');
+		await page.click('.rail button:has-text("Measure")');
+		await page.locator('button[aria-label="Sweep length"]').click();
+		await page.locator('[role="option"]:has-text("3 seconds")').click();
+		await page.click('button.main-button:has-text("Measure")');
+		await page.waitForSelector('button.main-button:has-text("Measure"):not([disabled])', { timeout: SOLVE_MS });
+		await page.click('button:has-text("Add to library")');
+		await page.click('.rail button:has-text("Library")');
+		await page.waitForSelector('tr[data-item]:not(.elsewhere):has-text("Seat 1")');
+	});
+});
+
 test('Nodes opens, and the theme switches', async () => {
 	await withApp(async (page) => {
 		await page.click('.rail button:has-text("Nodes")');

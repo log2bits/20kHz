@@ -9,7 +9,7 @@
 	import { percentileColor } from '../ui/percentileColor';
 	import { plural } from '../../lib/numberText';
 	import { BRAND_PERCENTILES, BRAND_SPREADS } from '../../lib/brandPercentiles';
-	import type { DeviceKind } from '../../lib/types';
+	import type { DeviceKind, HeadphoneKind } from '../../lib/types';
 	import type { ToneCurve } from '../../lib/soundPercentile';
 	import type { StatsHover } from './statsHover.svelte';
 
@@ -20,7 +20,7 @@
 		loadTone,
 		anchor,
 		hover,
-	}: { brand: string; kind: DeviceKind; total: number; loadTone: () => Promise<ToneCurve | null>; anchor: HTMLElement | null; hover: StatsHover } = $props();
+	}: { brand: string; kind: HeadphoneKind; total: number; loadTone: () => Promise<ToneCurve | null>; anchor: HTMLElement | null; hover: StatsHover } = $props();
 
 	const CARD_WIDTH = 220;
 	/** The card's padding on each side, as HoverCard sets it. */

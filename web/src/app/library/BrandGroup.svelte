@@ -12,7 +12,7 @@
 	import type { MeasurementDb } from '../../lib/database.svelte';
 	import type { Library } from '../../lib/library.svelte';
 	import { brandEntryId, type Sources } from '../../lib/sources.svelte';
-	import type { DeviceKind } from '../../lib/types';
+	import type { HeadphoneKind } from '../../lib/types';
 	import type { BrandGroup } from './results';
 	import { brandKey, type Preview } from './preview.svelte';
 
@@ -24,7 +24,7 @@
 		library,
 		sources,
 		preview,
-	}: { group: BrandGroup; browsing: boolean; deviceKind: DeviceKind; database: MeasurementDb; library: Library; sources: Sources; preview: Preview } = $props();
+	}: { group: BrandGroup; browsing: boolean; deviceKind: HeadphoneKind; database: MeasurementDb; library: Library; sources: Sources; preview: Preview } = $props();
 
 	let open = $state(false);
 	const listed = $derived(browsing ? (open ? database.brandProducts(group.brand, deviceKind) : []) : group.products);

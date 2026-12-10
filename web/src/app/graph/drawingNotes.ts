@@ -4,10 +4,10 @@
 import { smoothingLabel } from '../curveChoices';
 import { hasAdjustments } from '../../lib/targetAdjust';
 import type { Library, LibraryItem } from '../../lib/library.svelte';
-import type { DeviceKind } from '../../lib/types';
+import type { HeadphoneKind } from '../../lib/types';
 
 /** Smoothing over how far each listener's ears move a feature, measured per kind. */
-const EAR_SHIFT_NOTES: Record<DeviceKind, string> = {
+const EAR_SHIFT_NOTES: Record<HeadphoneKind, string> = {
 	over_ear: 'Ear-shift smoothing, over-ear',
 	iem: 'Ear-shift smoothing, in-ear',
 };
@@ -26,7 +26,7 @@ function whichOf(taking: LibraryItem[], all: LibraryItem[]): string {
 
 /** `items` are the curves drawn. `earKind` is whose ears lines are averaged over, or null when
  *  they're drawn as measured. */
-export function drawingNotes(library: Library, items: LibraryItem[], earKind: DeviceKind | null, raw: boolean): string[] {
+export function drawingNotes(library: Library, items: LibraryItem[], earKind: HeadphoneKind | null, raw: boolean): string[] {
 	if (items.length === 0) return [];
 	const notes: string[] = [];
 

@@ -6,12 +6,12 @@
 	import InfoButton from '../ui/InfoButton.svelte';
 	import Switch from '../ui/Switch.svelte';
 	import type { Library } from '../../lib/library.svelte';
-	import type { DeviceKind } from '../../lib/types';
+	import type { HeadphoneKind } from '../../lib/types';
 
 	const LABEL = 'Approximate';
 	const HELP = 'Fits both curves as most listeners hear them. Off, they are fit exactly as measured.';
 	const NO_EARS_REASON = 'Raw draws curves as measured, with no kind of headphone to know whose ears to use. This changes nothing here.';
-	const WHAT_IT_DOES: Record<DeviceKind, string> = {
+	const WHAT_IT_DOES: Record<HeadphoneKind, string> = {
 		over_ear: "averaged over how listeners' ears move their peaks and dips, from three open-back headphones measured on 648 people, taken off and put back on between fits",
 		iem: 'averaged over how ear canals and insertion depth move their peaks and dips, mostly in the treble, from one in-ear measured at 25 people\'s eardrums, reinserted 5 times each (the Hearpiece database by Denk and Kollmeier)',
 	};

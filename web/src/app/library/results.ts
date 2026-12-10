@@ -5,7 +5,7 @@ import { nameMatch, search, WORD_START_MATCH, type CatalogEntry, type EntryKind 
 import { BRAND_PERCENTILES } from '../../lib/brandPercentiles';
 import type { MeasurementDb, ProductSummary } from '../../lib/database.svelte';
 import { DEVICE_KINDS, type DeviceMode } from '../../lib/deviceMode.svelte';
-import type { DeviceKind } from '../../lib/types';
+import type { DeviceKind, HeadphoneKind } from '../../lib/types';
 
 /** Products found per query. Brands the query names list all their products on top. */
 export const PRODUCT_LIMIT = 60;
@@ -50,7 +50,7 @@ export function entriesForKind(entries: CatalogEntry[], mode: DeviceMode): Catal
 
 /** Every brand, most products first, then best sound percentile, then A to Z, with its products
  *  listed once it's opened. Among brands of one size, those with no percentile go last. */
-export function allBrands(database: MeasurementDb, kind: DeviceKind): BrandGroup[] {
+export function allBrands(database: MeasurementDb, kind: HeadphoneKind): BrandGroup[] {
 	const percentiles = BRAND_PERCENTILES[kind];
 	return database
 		.brands(kind)
@@ -92,7 +92,7 @@ export interface OtherMatch {
 	count: number;
 }
 
-export const MODE_OF_KIND: Record<DeviceKind, DeviceMode> = { over_ear: 'headphones', iem: 'iem' };
+export const MODE_OF_KIND: Record<DeviceKind, DeviceMode> = { over_ear: 'headphones', iem: 'iem', speaker: 'speakers' };
 
 /** The other kinds of product the query finds, most matches first. */
 export function otherMatches(database: MeasurementDb, text: string, current: DeviceKind | null): OtherMatch[] {

@@ -5,7 +5,7 @@
 import { untrack } from 'svelte';
 import type { Choice, ChoiceGroup } from '../ui/Select.svelte';
 import { entriesForKind } from '../library/results';
-import { DEVICE_KINDS, deviceMode } from '../../lib/deviceMode.svelte';
+import { deviceMode } from '../../lib/deviceMode.svelte';
 import { isLine, type Library, type LibraryItem, type LineItem } from '../../lib/library.svelte';
 import type { Sources } from '../../lib/sources.svelte';
 import type { CatalogEntry } from '../../lib/catalog';
@@ -19,9 +19,8 @@ const CATALOG = 'catalog:';
  *  Raw, which draws curves as measured, offers everything. */
 function suitsTheMode(entry: CatalogEntry): boolean {
 	if (deviceMode.current === 'raw') return true;
-	const kind = DEVICE_KINDS[deviceMode.current];
-	if (!kind) return entry.roomTarget !== undefined;
-	return entry.deviceKind === kind && entry.dfStatus !== undefined && entry.dfStatus.kind !== 'unknown';
+	if (deviceMode.current === 'speakers') return entry.roomTarget !== undefined;
+	return entry.deviceKind === deviceMode.headphoneKind && entry.dfStatus !== undefined && entry.dfStatus.kind !== 'unknown';
 }
 
 export class GoalChoices {
