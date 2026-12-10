@@ -147,10 +147,10 @@ pub fn guess_unstated(
 	Guessing { flagged_sites, run_fallbacks, split_runs }
 }
 
-/// The DFs of runs the trust check found came off another rig. A run can hold some of a group
-/// and not the rest, so each group then takes the DF most of it has.
-pub fn apply_rig_changes(trust: &Trust, same_rig: &[usize], columns: &mut DfColumns) {
-	for &(member, df, sureness) in &trust.rig_changes {
+/// The DFs of runs whose labels failed the trust check, as guesses. A run can hold some of a
+/// group and not the rest, so each group then takes the DF most of it has.
+pub fn apply_unverified(trust: &Trust, same_rig: &[usize], columns: &mut DfColumns) {
+	for &(member, df, sureness) in &trust.unverified {
 		columns.guessed(member, df, sureness);
 	}
 	share_within_groups(same_rig, columns);

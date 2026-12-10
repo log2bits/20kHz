@@ -200,7 +200,7 @@ pub fn group(
 		.as_ref()
 		.map(|training| df_guessing::guess_unstated(training, &measured, &order, &same_rig, &mut columns, catalog_sites.len()));
 	if let Some(trust) = &trust {
-		df_guessing::apply_rig_changes(trust, &same_rig, &mut columns);
+		df_guessing::apply_unverified(trust, &same_rig, &mut columns);
 	}
 	let derived = derive::derive(&measured, &measurements.product, &products, family_keys.len(), &columns, &fields);
 	measurements.df = columns.df;

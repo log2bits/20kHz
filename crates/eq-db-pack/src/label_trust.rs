@@ -17,9 +17,9 @@
 //! guesser, 30% instead of 50%. Otherwise a rig the guesser knows from few sites, like the 5128
 //! for IEMs, loses its borderline runs and learns that rig worse each time.
 //!
-//! A run that fails either is left out of training but keeps its stated DF in the database,
-//! unless the same site has a run that passes and this one clearly looks like another DF,
-//! which is a rig change. Within a run that passes, a curve the held-out networks are all but
+//! A run that fails either is left out of training, and its label isn't trusted in the database
+//! either. It takes the DF its fingerprint is sure of, or its stated DF when the fingerprint
+//! isn't sure, and either way it shows as guessed, not stated. Within a run that passes, a curve the held-out networks are all but
 //! sure is something else, like a compensated file, is left out too.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -74,8 +74,8 @@ pub struct Trust {
 	pub checks: Vec<Check>,
 	/// Curves in trusted runs left out because the held-out guess was sure of something else.
 	pub dissenting: usize,
-	/// Measurements whose run looks like a rig change, with the DF it looks like and how sure.
-	pub rig_changes: Vec<(usize, u32, f32)>,
+	/// Measurements in runs that failed the check, with the DF they take instead and how sure.
+	pub unverified: Vec<(usize, u32, f32)>,
 }
 
 pub fn check(
@@ -139,24 +139,20 @@ pub fn check(
 			}
 		}
 	}
-	let rig_changes = rig_changes(&checks, &held_out.outputs);
-	Trust { training_df, checks, dissenting, rig_changes }
+	let unverified = unverified(&checks, &held_out.outputs);
+	Trust { training_df, checks, dissenting, unverified }
 }
 
-/// A run that fails while another run of the same site and stated DF passes, and whose curves
-/// surely look like another DF, came off another rig.
-fn rig_changes(checks: &[Check], outputs: &[GuessOutput]) -> Vec<(usize, u32, f32)> {
-	let trusted: BTreeSet<(usize, Category, Option<u32>)> = checks
-		.iter()
-		.filter(|check| check.trusted)
-		.map(|check| (check.segment.site, check.segment.category, check.segment.stated_df))
-		.collect();
+/// Each curve of a run that failed, with the DF its run's fingerprint is sure of, or else its
+/// stated DF with the share the fingerprint gave it.
+fn unverified(checks: &[Check], outputs: &[GuessOutput]) -> Vec<(usize, u32, f32)> {
 	checks
 		.iter()
-		.filter(|check| !check.trusted && trusted.contains(&(check.segment.site, check.segment.category, check.segment.stated_df)))
+		.filter(|check| !check.trusted)
 		.filter_map(|check| {
-			let (df, sureness) = df_training::sure_df(outputs, &check.segment.vote)?;
-			(df != check.segment.stated_df?).then(|| check.segment.members.iter().map(move |&member| (member, df, sureness)))
+			let stated = check.segment.stated_df?;
+			let (df, sureness) = df_training::sure_df(outputs, &check.segment.vote).unwrap_or((stated, check.agreement));
+			Some(check.segment.members.iter().map(move |&member| (member, df, sureness)))
 		})
 		.flatten()
 		.collect()

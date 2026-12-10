@@ -306,11 +306,11 @@ fn print_label_checks(grouped: &Grouped) {
 			);
 		}
 		let mut changes: BTreeMap<(usize, u32), usize> = BTreeMap::new();
-		for &(member, df, _) in &trust.rig_changes {
+		for &(member, df, _) in &trust.unverified {
 			*changes.entry((catalog.measurements.site[member] as usize, df)).or_default() += 1;
 		}
 		for ((site, df), count) in changes {
-			detail!("  rig change: {count} curves of {} take {} instead of the DF its site states", site_name(site), df_name(df));
+			detail!("  unverified: {count} curves of {} take {} as a guess", site_name(site), df_name(df));
 		}
 	}
 	for run in &grouped.split_runs {
