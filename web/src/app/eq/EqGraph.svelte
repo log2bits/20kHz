@@ -8,7 +8,10 @@
 	import type { SlotType } from '../../lib/types';
 	import FilterPopover from './FilterPopover.svelte';
 	import { drawingNotes } from '../graph/drawingNotes';
-	import { BASE_DOMAIN_DB, eqLines, eqSeriesId, fittedDomain, type ShownLines } from './eqLines';
+	import { BASE_DOMAIN_DB, eqFrame, eqLines, eqSeriesId, fittedDomain, type ShownLines } from './eqLines';
+	import { EasedNumbers } from '../../lib/eased.svelte';
+	import { graphScale } from '../../lib/graphScale.svelte';
+	import { preferenceBoundsOf } from '../graph/scene';
 	import { earShiftSmoothed, earShiftSmoothing } from '../../lib/earShiftSmoothing.svelte';
 	import { deviceMode } from '../../lib/deviceMode.svelte';
 	import type { Hearing } from '../graph/scene';
@@ -22,6 +25,7 @@
 	import GraphCorner from '../graph/GraphCorner.svelte';
 	import { showInFrame } from '../shell/frameControls.svelte';
 	import { cubicOut } from 'svelte/easing';
+	import { untrack } from 'svelte';
 
 	const RANGE_EASE_MS = 300;
 
@@ -56,13 +60,20 @@
 		const kind = library.earKind();
 		return earShiftSmoothing.on && kind ? (values) => earShiftSmoothed(values, kind) : (values) => values;
 	});
-	const lines = $derived(eqLines(library, studio, shown, hear, !player.eqOn));
+	// Switching the scale eases the curves over to it.
+	const frame = new EasedNumbers();
+	$effect(() => {
+		const targets = eqFrame(library, hear);
+		untrack(() => frame.aim(targets));
+	});
+	const lines = $derived(eqLines(library, studio, shown, hear, frame.current, !player.eqOn));
 	const notes = $derived(
 		drawingNotes(
 			library,
 			[library.measurement, library.target].filter((item) => item !== undefined),
 			earShiftSmoothing.on ? library.earKind() : null,
-			deviceMode.drawsRaw,
+			deviceMode.drawsRaw || graphScale.measured,
+			graphScale.versusPreference && preferenceBoundsOf(library) !== undefined,
 		),
 	);
 	/** Held while a handle is dragged, so the scale doesn't move under the pointer. */
@@ -130,7 +141,7 @@
 	showInFrame(corner);
 </script>
 
-{#snippet corner()}<GraphCorner {plot} {player} filename={library.measurement ? `${library.measurement.name} EQ` : '20kHz EQ'} />{/snippet}
+{#snippet corner()}<GraphCorner {plot} {player} scaled filename={library.measurement ? `${library.measurement.name} EQ` : '20kHz EQ'} />{/snippet}
 
 {#snippet filterPopover(slot: number)}
 	<FilterPopover {studio} filterSlot={slot} onremove={() => removeFilter(slot)} />

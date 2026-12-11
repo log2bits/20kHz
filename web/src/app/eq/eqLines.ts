@@ -1,12 +1,12 @@
 // What the EQ graph draws, all lined up so the target sits where it's drawn in the Library. Targets
-// are dashed and measurements solid. The curves are drawn as measured, or as most people hear
-// them when the graphs' switch says so, like every other graph. Each line turns on and off
-// from the graph's key.
+// are dashed and measurements solid. Like the Library, the graph draws its curves vs preference,
+// vs neutral or as measured, and as most people hear them when the graphs' switch says so. Each
+// line turns on and off from the graph's key.
 
 import type { Band, Handle, Series, ThinLine } from '../graph/Graph.svelte';
-import { DISPLAY_GRID, fillGaps, levelOf, resample, shift } from '../../lib/curveMath';
+import { DISPLAY_GRID, fillGaps, levelOf, resample, shift, subtract } from '../../lib/curveMath';
 import type { Library } from '../../lib/library.svelte';
-import { opacityOf, type Hearing } from '../graph/scene';
+import { flatReference, opacityOf, type Hearing } from '../graph/scene';
 import { COLORS } from '../../lib/plot';
 import { isIdle, type Studio } from '../../lib/studio.svelte';
 
@@ -49,6 +49,29 @@ const DOMAIN_STEP_DB = 5;
 const MOST_DOMAIN_SPAN_DB = 40;
 const NOTHING = DISPLAY_GRID.map(() => NaN);
 
+/** The key the line every curve is drawn against goes under in an `EqFrame`. */
+const REFERENCE = 'reference';
+const ZEROS = DISPLAY_GRID.map(() => 0);
+
+/** Where the graph's scale puts the curves: the line they're drawn against, under `REFERENCE`,
+ *  and what drawing a curve as measured adds to it, under the curve's id. Both ease when the
+ *  scale changes, so they're kept apart from the curves, which move with every drag. */
+export type EqFrame = ReadonlyMap<string, number[]>;
+
+/** The frame the graph's scale asks for now. A curve gets its DF back only as measured, and
+ *  the reference is the same one the Library draws against. */
+export function eqFrame(library: Library, hear: Hearing): Map<string, number[]> {
+	const frame = new Map([[REFERENCE, flatReference(library, hear)]]);
+	const curves = [library.measurement, library.target, library.items.find((item) => item.kind === 'bounds' && library.shownAs(item) !== 'hidden')];
+	for (const item of curves) {
+		if (!item || library.drawnOnGraph === library.drawn) continue;
+		const compensated = fillGaps(library.drawn.get(item.id)?.values ?? NOTHING);
+		const measured = fillGaps(library.drawnOnGraph.get(item.id)?.values ?? NOTHING);
+		frame.set(item.id, measured.map((value, point) => (Number.isFinite(value - compensated[point]) ? value - compensated[point] : 0)));
+	}
+	return frame;
+}
+
 export interface EqLines {
 	series: Series[];
 	bands: Band[];
@@ -57,11 +80,12 @@ export interface EqLines {
 	rows: EqKeyRow[];
 }
 
-/** `hear` is the graphs' ear-shift smoothing, drawn on every response, the target too. The
- *  EQ's own curve and each filter are electrical, so ears don't move them and it leaves them
- *  alone. It only changes the drawing, never what the EQ fits. With `bypassed`, No EQ is
- *  playing, so the EQ draws flat with no target, handles or filter lines. */
-export function eqLines(library: Library, studio: Studio, shown: ShownLines, hear: Hearing, bypassed: boolean): EqLines {
+/** `hear` is the graphs' ear-shift smoothing, drawn on every response, the target too. `frame`
+ *  places every response for the graph's scale. The EQ's own curve and each filter are
+ *  electrical, so neither ears nor the scale move them. Both only change the drawing, never
+ *  what the EQ fits. With `bypassed`, No EQ is playing, so the EQ draws flat with no target,
+ *  handles or filter lines. */
+export function eqLines(library: Library, studio: Studio, shown: ShownLines, hear: Hearing, frame: EqFrame, bypassed: boolean): EqLines {
 	const report = studio.report;
 	const curves = studio.curves;
 	const solverFrequencies = report?.frequencies ?? studio.preview?.frequencies ?? [];
@@ -81,6 +105,15 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines, hea
 	// target where the Library draws it keeps each lined up with the others.
 	const levelShift = report && drawnTarget && fullTarget ? levelOf(drawnTarget) - levelOf(fullTarget) : 0;
 
+	const reference = frame.get(REFERENCE) ?? ZEROS;
+	/** A response of `item` as the graph draws it: as measured when the scale says so, heard,
+	 *  then against the reference. Electrical lines added on top go in `extra`. */
+	const placedOnGraph = (values: number[], item: { id: string }, extra: number[][] = []) => {
+		const asMeasured = frame.get(item.id) ?? ZEROS;
+		const heard = hear(values.map((value, point) => value + asMeasured[point]));
+		return subtract(heard.map((value, point) => extra.reduce((sum, line) => sum + line[point], value)), reference);
+	};
+
 	const series: Series[] = [];
 	const rows: EqKeyRow[] = [];
 	/** Adds a line and its key row, drawn when its row is on. */
@@ -98,7 +131,7 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines, hea
 	if (bounds && drawnBounds?.upper && drawnBounds.lower) {
 		const color = library.colorOf(bounds);
 		rows.push({ key: 'bounds', name: bounds.name, note: '', title: 'The range most listeners prefer', color, dashed: false, thick: false, band: true });
-		if (shown.lines.bounds) bands.push({ id: eqSeriesId('bounds'), label: bounds.name, upper: hear(fillGaps(drawnBounds.upper)), lower: hear(fillGaps(drawnBounds.lower)), color, opacity: opacityOf(library.shownAs(bounds)), hatch: bounds.dashed ? 1 : 0 });
+		if (shown.lines.bounds) bands.push({ id: eqSeriesId('bounds'), label: bounds.name, upper: placedOnGraph(fillGaps(drawnBounds.upper), bounds), lower: placedOnGraph(fillGaps(drawnBounds.lower), bounds), color, opacity: opacityOf(library.shownAs(bounds)), hatch: bounds.dashed ? 1 : 0 });
 	}
 
 	if (target && drawnTarget) {
@@ -106,8 +139,7 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines, hea
 		// With Auto EQ on, pinned filters add to the target it fits, so they're drawn on it too.
 		// They're electrical, so they go on after the ears.
 		const pinned = studio.autoEq && curves ? studio.locks.flatMap((lock) => (curves.filters[lock.slot] ? [onDisplayGrid(curves.filters[lock.slot])] : [])) : [];
-		const heard = hear(values);
-		const shaped = heard.map((value, point) => pinned.reduce((sum, filter) => sum + filter[point], value));
+		const shaped = placedOnGraph(values, target, pinned);
 		const note = pinned.length > 0 ? 'target, with pins' : 'target';
 		line({ key: 'target', name: target.name, note, title: 'The target', color: library.colorOf(target), dashed: true, thick: false }, shaped, TARGET_WIDTH);
 	}
@@ -120,9 +152,9 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines, hea
 		const placed = (values: number[]) => (report && fullTarget ? shift(values, meanGap(fullTarget, values, fitRange) + levelShift) : values);
 		const measured = report ? fullMeasurement : drawnMeasurement;
 		const after = eq && placed(measured.map((value, point) => value + eq[point]));
-		line({ key: 'after', name: measurement.name, note: bypassed ? 'no EQ' : 'with EQ', title: 'The measurement with the EQ on', color: COLORS.after, dashed: false, thick: true }, after && hear(after), AFTER_WIDTH);
+		line({ key: 'after', name: measurement.name, note: bypassed ? 'no EQ' : 'with EQ', title: 'The measurement with the EQ on', color: COLORS.after, dashed: false, thick: true }, after && placedOnGraph(after, measurement), AFTER_WIDTH);
 		const before = placed(measured);
-		line({ key: 'before', name: 'Before EQ', note: '', title: 'The measurement as it was, before the EQ', color: library.colorOf(measurement), dashed: false, thick: false }, hear(before), LINE_WIDTH);
+		line({ key: 'before', name: 'Before EQ', note: '', title: 'The measurement as it was, before the EQ', color: library.colorOf(measurement), dashed: false, thick: false }, placedOnGraph(before, measurement), LINE_WIDTH);
 		line({ key: 'eqCurve', name: 'EQ curve', note: '', title: "The EQ's own curve, every filter added up", color: COLORS.eq, dashed: false, thick: false }, eq, EQ_CURVE_WIDTH);
 		rows.push({ key: 'filters', name: 'Each filter', note: '', title: "Each filter's own curve", color: 'var(--text-quiet)', dashed: false, thick: false });
 	} else {
