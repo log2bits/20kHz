@@ -5,14 +5,16 @@
 			"kind": "bounds",
 			"category": "headphones",
 			"credit": "Traced from a Headphones.com article",
-			"files": ["fixtures/data/bound_upper.txt", "fixtures/data/bound_lower.txt"]
+			"files": ["fixtures/data/bound_upper.txt", "fixtures/data/bound_lower.txt"],
+			"drawn_with_df": "headphones-com-5128"
 		},
 		{
 			"name": "IEM preference bounds",
 			"kind": "bounds",
 			"category": "iem",
 			"credit": "Traced from a Headphones.com article",
-			"files": ["fixtures/data/iem_bound_upper.txt", "fixtures/data/iem_bound_lower.txt"]
+			"files": ["fixtures/data/iem_bound_upper.txt", "fixtures/data/iem_bound_lower.txt"],
+			"drawn_with_df": "headphones-com-iem-5128"
 		}
 	]
 }

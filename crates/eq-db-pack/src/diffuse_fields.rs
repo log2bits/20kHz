@@ -85,8 +85,9 @@ pub fn is_plain_diffuse_field(name: &str) -> bool {
 	says_df && !NOT_PLAIN.iter().any(|marker| lower.contains(&marker.to_lowercase()))
 }
 
-/// Drops every field no measurement takes off and no target is drawn on, and counts the
-/// measurements that take off each one that's left. A field measurements use gets their
+/// Drops every site field no measurement takes off and no target is drawn on, and counts the
+/// measurements that take off each one that's left. Built-in fields all stay, so the
+/// database lists every DF for people to use. A field measurements use gets their
 /// commonest kind, since sites that publish it can measure another. `curves` is parallel to
 /// the fields. Returns each old field's new index, or None when it was dropped.
 pub fn drop_unused(catalog: &mut Catalog, curves: &mut Vec<Vec<f32>>) -> Vec<Option<u32>> {
@@ -100,6 +101,7 @@ pub fn drop_unused(catalog: &mut Catalog, curves: &mut Vec<Vec<f32>>) -> Vec<Opt
 	}
 	let mut used: Vec<bool> = measurements.iter().map(|&count| count > 0).collect();
 	catalog.targets.iter().filter_map(|target| target.df).for_each(|df| used[df as usize] = true);
+	catalog.diffuse_fields.iter().enumerate().filter(|(_, field)| field.builtin.is_some()).for_each(|(index, _)| used[index] = true);
 	let mut new_index: Vec<Option<u32>> = vec![None; used.len()];
 	let mut next = 0;
 	for (field, &keep) in used.iter().enumerate() {
@@ -170,10 +172,11 @@ mod tests {
 	}
 
 	#[test]
-	fn rigs_without_a_fitting_df_of_their_own_take_the_eardrum_one() {
+	fn rigs_without_a_fitting_df_of_their_own_take_a_stand_in() {
 		let eardrum = for_rig("iec-60318-4", Category::Iem);
 		assert_eq!(for_rig("hms-ii3", Category::Headphones), eardrum);
-		assert_eq!(for_rig("kemar-kb006x", Category::Headphones), eardrum);
+		assert_eq!(for_rig("kemar-kb006x", Category::Headphones), for_rig("kemar-kb501x", Category::Headphones), "a KEMAR-style pinna takes the KEMAR DF");
+		assert!(is_stand_in("kemar-kb006x", Category::Headphones) && !is_stand_in("kemar-kb501x", Category::Headphones));
 		assert!(is_stand_in("hms-ii3", Category::Headphones) && !is_stand_in("hms-ii3", Category::Iem));
 		assert!(!teaches_guesser("hms-ii3", Category::Headphones), "a whole head, unlike the rigs the eardrum DF is for");
 		assert!(teaches_guesser("kemar-kb006x", Category::Headphones) && teaches_guesser("hms-ii3", Category::Iem));

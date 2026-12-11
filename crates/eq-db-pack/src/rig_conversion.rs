@@ -14,8 +14,8 @@ use eq_db::grid::{self, GRID_POINTS};
 use crate::compensation::Measured;
 
 /// The DF of the rig everything converts to, per category, by built-in id. IEMs on a 5128
-/// take Crinacle's JM-1, and headphones the head's own DF.
-const REFERENCE_DFS: [(Category, &str); 2] = [(Category::Iem, "jm-1"), (Category::Headphones, "5128")];
+/// take Headphones.com's 5128 IEM DF, and headphones their 5128 DF.
+const REFERENCE_DFS: [(Category, &str); 2] = [(Category::Iem, "headphones-com-iem-5128"), (Category::Headphones, "headphones-com-5128")];
 /// Fewer products than this measured both ways make too rough a conversion to ship.
 const MIN_PRODUCTS: usize = 30;
 /// Each product's gap is set to 0 dB on average here, so only shapes are compared.
@@ -36,7 +36,25 @@ pub struct Conversion {
 	pub gain: Vec<f32>,
 	/// Products measured both ways it comes from. Zero when both DFs are for one rig.
 	pub products: u32,
+	/// How far the two rigs' curves stay apart with each pair of built-in DFs for those rigs
+	/// taken off, the pair in use first. Empty when both DFs are for one rig.
+	pub fits: Vec<DfFit>,
 }
+
+/// How far products measured on two rigs stay apart once one pair of DFs is off. A DF that
+/// fits its rig better leaves less gap. Swapping a DF moves every product's gap by the
+/// difference between the two, so each pair is scored from the one measured median.
+pub struct DfFit {
+	pub from: u32,
+	pub to: u32,
+	/// RMS of the median gap, in dB, below and above 6 kHz.
+	pub below_6k: f32,
+	pub from_6k_to_12k: f32,
+}
+
+/// The upper end of the treble band a fit is scored over. Past it, rigs and fits scatter
+/// too much for the median to say much about the DF.
+const FIT_TOP_HZ: f64 = 12000.0;
 
 /// Every measurement, as columns parallel to `measured`.
 pub struct Measurements<'a> {
@@ -77,9 +95,9 @@ pub fn conversions(measurements: &Measurements, fields: &[DiffuseField], field_c
 		for from in candidates.into_iter().filter(|&from| from as usize != reference) {
 			let conversion = if same_rig(from as usize) {
 				let gain = field_curves[from as usize].iter().zip(&field_curves[reference]).map(|(from, to)| from - to).collect();
-				Some(Conversion { category, from, to: reference as u32, gain, products: 0 })
+				Some(Conversion { category, from, to: reference as u32, gain, products: 0, fits: Vec::new() })
 			} else {
-				measured_gap(category, from, reference as u32, measurements, field_curves)
+				measured_gap(category, from, reference as u32, measurements, fields, field_curves)
 			};
 			found.extend(conversion);
 		}
@@ -89,8 +107,13 @@ pub fn conversions(measurements: &Measurements, fields: &[DiffuseField], field_c
 
 /// The DF everything of `category` converts to, as an index into `fields`.
 pub fn reference_df(category: Category, fields: &[DiffuseField]) -> Option<u32> {
-	let (_, reference_id) = REFERENCE_DFS.iter().find(|(each, _)| *each == category)?;
-	fields.iter().position(|field| field.builtin.as_deref() == Some(*reference_id)).map(|index| index as u32)
+	let reference_id = reference_builtin(category)?;
+	fields.iter().position(|field| field.builtin.as_deref() == Some(reference_id)).map(|index| index as u32)
+}
+
+/// The built-in id of the DF everything of `category` converts to.
+pub fn reference_builtin(category: Category) -> Option<&'static str> {
+	REFERENCE_DFS.iter().find(|(each, _)| *each == category).map(|(_, id)| *id)
 }
 
 fn rig_of(field: &DiffuseField) -> Option<eq_core::curve::Rig> {
@@ -98,7 +121,7 @@ fn rig_of(field: &DiffuseField) -> Option<eq_core::curve::Rig> {
 	BUILTIN_COMPENSATIONS.iter().find(|builtin| builtin.id == id).map(|builtin| builtin.rig)
 }
 
-fn measured_gap(category: Category, from: u32, to: u32, measurements: &Measurements, field_curves: &[Vec<f32>]) -> Option<Conversion> {
+fn measured_gap(category: Category, from: u32, to: u32, measurements: &Measurements, fields: &[DiffuseField], field_curves: &[Vec<f32>]) -> Option<Conversion> {
 	// A BTreeMap, so runs come out the same.
 	let mut by_family: BTreeMap<u32, Sides> = BTreeMap::new();
 	for (index, entry) in measurements.measured.iter().enumerate() {
@@ -126,8 +149,50 @@ fn measured_gap(category: Category, from: u32, to: u32, measurements: &Measureme
 		.map(|sides| aligned(&mean(&sides.to).iter().zip(mean(&sides.from)).map(|(to, from)| to - from).collect::<Vec<_>>()))
 		.collect();
 	let median: Vec<f64> = (0..GRID_POINTS).map(|point| median_of(gaps.iter().map(|gap| gap[point]).collect())).collect();
-	let gain: Vec<f64> = smoothed(&median).iter().enumerate().map(|(point, value)| value * fade(grid::frequency_at(point))).collect();
-	Some(Conversion { category, from, to, gain: gain.iter().map(|&value| value as f32).collect(), products: gaps.len() as u32 })
+	let gap = smoothed(&median);
+	let gain: Vec<f64> = gap.iter().enumerate().map(|(point, value)| value * fade(grid::frequency_at(point))).collect();
+	let fits = fits(&gap, from, to, fields, field_curves);
+	Some(Conversion { category, from, to, gain: gain.iter().map(|&value| value as f32).collect(), products: gaps.len() as u32, fits })
+}
+
+/// Every pair of built-in DFs for the two rigs scored against the measured `gap`, with the
+/// DFs `from` and `to` off. With `to` swapped for another the gap grows by `to` minus it,
+/// and with `from` swapped it shrinks by `from` minus it.
+fn fits(gap: &[f64], from: u32, to: u32, fields: &[DiffuseField], field_curves: &[Vec<f32>]) -> Vec<DfFit> {
+	let same_rig_builtins = |field: u32| -> Vec<u32> {
+		let rig = rig_of(&fields[field as usize]);
+		let category = fields[field as usize].category;
+		let fits_the_same_ears =
+			|other: &DiffuseField| rig.is_some() && rig_of(other) == rig && other.category == category;
+		let mut found = vec![field];
+		found.extend((0..fields.len() as u32).filter(|&other| other != field && fits_the_same_ears(&fields[other as usize])));
+		found
+	};
+	let mut scored = Vec::new();
+	for &from_swap in &same_rig_builtins(from) {
+		for &to_swap in &same_rig_builtins(to) {
+			let shifted: Vec<f64> = (0..GRID_POINTS)
+				.map(|point| {
+					let to_change = field_curves[to as usize][point] - field_curves[to_swap as usize][point];
+					let from_change = field_curves[from as usize][point] - field_curves[from_swap as usize][point];
+					gap[point] + f64::from(to_change - from_change)
+				})
+				.collect();
+			let shifted = aligned(&smoothed(&shifted));
+			scored.push(DfFit {
+				from: from_swap,
+				to: to_swap,
+				below_6k: rms_between(&shifted, grid::MIN_HZ, FADE_START_HZ) as f32,
+				from_6k_to_12k: rms_between(&shifted, FADE_START_HZ, FIT_TOP_HZ) as f32,
+			});
+		}
+	}
+	scored
+}
+
+fn rms_between(values: &[f64], low_hz: f64, high_hz: f64) -> f64 {
+	let inside: Vec<f64> = (0..GRID_POINTS).filter(|&point| (low_hz..high_hz).contains(&grid::frequency_at(point))).map(|point| values[point]).collect();
+	(inside.iter().map(|value| value * value).sum::<f64>() / inside.len() as f64).sqrt()
 }
 
 fn mean(curves: &[Vec<f64>]) -> Vec<f64> {
@@ -185,7 +250,7 @@ mod tests {
 
 	#[test]
 	fn a_steady_bass_gap_becomes_the_conversion() {
-		let fields = [field("iem"), field("jm-1")];
+		let fields = [field("iem"), field("headphones-com-iem-5128")];
 		let field_curves = vec![vec![0.0f32; GRID_POINTS], vec![0.0f32; GRID_POINTS]];
 		let coupler = vec![0.0f32; GRID_POINTS];
 		// The head reads 3 dB lower below 200 Hz.
@@ -214,14 +279,41 @@ mod tests {
 	}
 
 	#[test]
+	fn another_df_for_a_rig_is_scored_by_the_gap_it_leaves() {
+		// Another 711 DF that's 3 dB higher in the bass takes away the head's bass gap.
+		let fields = [field("iem"), field("headphones-com-iem-5128"), field("headphones-com-iem-711")];
+		let bass_lift: Vec<f32> = (0..GRID_POINTS).map(|point| if grid::frequency_at(point) < 200.0 { 3.0 } else { 0.0 }).collect();
+		let field_curves = vec![vec![0.0f32; GRID_POINTS], vec![0.0f32; GRID_POINTS], bass_lift.clone()];
+		let coupler = vec![0.0f32; GRID_POINTS];
+		let head: Vec<f32> = bass_lift.iter().map(|lift| -lift).collect();
+		let mut measured = Vec::new();
+		let mut family_of = Vec::new();
+		let mut measurement_df = Vec::new();
+		for family in 0..MIN_PRODUCTS as u32 {
+			measured.push(Measured { site: 0, category: Category::Iem, curve: &coupler });
+			measured.push(Measured { site: 1, category: Category::Iem, curve: &head });
+			family_of.extend([Some(family), Some(family)]);
+			measurement_df.extend([Some(0), Some(1)]);
+		}
+		let compensation = vec![Compensation::Rig; measured.len()];
+		let all = Measurements { measured: &measured, family: &family_of, df: &measurement_df, compensation: &compensation };
+		let found = conversions(&all, &fields, &field_curves);
+		let measured_gap = found.iter().find(|conversion| conversion.products > 0).unwrap();
+		let in_use = &measured_gap.fits[0];
+		assert_eq!((in_use.from, in_use.to), (0, 1), "the pair in use comes first");
+		let swapped = measured_gap.fits.iter().find(|fit| fit.from == 2).unwrap();
+		assert!(in_use.below_6k > 1.0 && swapped.below_6k < 0.5, "{} then {}", in_use.below_6k, swapped.below_6k);
+	}
+
+	#[test]
 	fn two_dfs_for_one_rig_convert_exactly() {
-		let fields = [field("5128"), field("jm-1")];
+		let fields = [field("headphones-com-5128"), field("headphones-com-iem-5128")];
 		let field_curves = vec![vec![2.0f32; GRID_POINTS], vec![0.5f32; GRID_POINTS]];
 		let curve = vec![0.0f32; GRID_POINTS];
 		let measured = [Measured { site: 0, category: Category::Iem, curve: &curve }];
 		let one = Measurements { measured: &measured, family: &[Some(0)], df: &[Some(0)], compensation: &[Compensation::Guessed] };
 		let found = conversions(&one, &fields, &field_curves);
-		// IEMs go from the 5128 DF to JM-1, and headphones the other way.
+		// IEMs go from the 5128 headphone DF to the IEM one, and headphones the other way.
 		let iem = found.iter().find(|conversion| conversion.category == Category::Iem).unwrap();
 		assert_eq!((iem.from, iem.to, iem.products), (0, 1, 0));
 		assert!(iem.gain.iter().all(|&value| value == 1.5));

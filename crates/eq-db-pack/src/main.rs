@@ -250,7 +250,8 @@ fn run() -> Result<(), String> {
 	}
 	let field_count = grouped.catalog.diffuse_fields.len();
 	let new_df_index = diffuse_fields::drop_unused(&mut grouped.catalog, &mut grouped.diffuse_field_curves);
-	summary!("{} of {field_count} DFs are used", grouped.catalog.diffuse_fields.len());
+	let taken_off = grouped.catalog.diffuse_fields.iter().filter(|field| field.measurements > 0).count();
+	summary!("{} of {field_count} DFs kept, {taken_off} of them taken off by measurements", grouped.catalog.diffuse_fields.len());
 	detail!("Measurements per DF:");
 	for (field, curve) in grouped.catalog.diffuse_fields.iter_mut().zip(&grouped.diffuse_field_curves) {
 		field.curve = target_curves.push(curve.clone());
@@ -263,6 +264,10 @@ fn run() -> Result<(), String> {
 			SPREAD_REPORT_HZ.iter().map(|&hz| format!("{hz} Hz {:+.1}", conversion.gain[eq_db::grid::index_below(hz)])).collect();
 		let basis = if conversion.products == 0 { "the same rig".to_string() } else { format!("{} products", conversion.products) };
 		detail!("{:?} {} to {} from {basis}, in dB: {}", conversion.category, name(from), name(to), report.join(", "));
+		for fit in &conversion.fits {
+			let (Some(fit_from), Some(fit_to)) = (new_df_index[fit.from as usize], new_df_index[fit.to as usize]) else { continue };
+			detail!("  with {} and {} off, products stay {:.2} dB RMS apart below 6 kHz and {:.2} from 6 to 12 kHz", name(fit_from), name(fit_to), fit.below_6k, fit.from_6k_to_12k);
+		}
 		let curve = target_curves.push(conversion.gain.clone());
 		grouped.catalog.rig_conversions.push(RigConversion {
 			category: conversion.category,
