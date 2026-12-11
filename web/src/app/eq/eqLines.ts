@@ -49,32 +49,35 @@ const DOMAIN_STEP_DB = 5;
 const MOST_DOMAIN_SPAN_DB = 40;
 const NOTHING = DISPLAY_GRID.map(() => NaN);
 
-/** The key the line every curve is drawn against goes under in an `EqFrame`. */
-const REFERENCE = 'reference';
 const ZEROS = DISPLAY_GRID.map(() => 0);
 
-/** Where the graph's scale puts the curves: the line they're drawn against, under `REFERENCE`,
- *  and what drawing a curve as measured adds to it, under the curve's id. Both ease when the
+/** Where the graph's scale puts the curves: under `REFERENCE`, the line they're drawn against,
+ *  and under `ADDED_DF`, what every response gets added for As measured. Both ease when the
  *  scale changes, so they're kept apart from the curves, which move with every drag. */
 export type EqFrame = ReadonlyMap<string, number[]>;
+const REFERENCE = 'reference';
+const ADDED_DF = 'addedDf';
 
-/** The frame the graph's scale asks for now. A curve gets its DF back only as measured, and
- *  the reference is the same one the Library draws against. Every curve has its entry, zeros
- *  when nothing is added, so switching to As measured has somewhere to ease from. */
+/** The frame the graph's scale asks for now. The reference is the one the Library draws
+ *  against. As measured puts the headphone's own DF on every response, the target and bounds
+ *  too, so they all read the way its rig measured them and the EQ'd line still meets the
+ *  target. The DF's level is taken out, so switching only changes the lines' shapes. Outside
+ *  As measured, or with no headphone, it adds zeros, so switching has somewhere to ease from. */
 export function eqFrame(library: Library, hear: Hearing): Map<string, number[]> {
-	const frame = new Map([[REFERENCE, flatReference(library, hear)]]);
-	const curves = [library.measurement, library.target, library.items.find((item) => item.kind === 'bounds' && library.shownAs(item) !== 'hidden')];
-	for (const item of curves) {
-		if (!item) continue;
-		if (library.drawnOnGraph === library.drawn) {
-			frame.set(item.id, ZEROS);
-			continue;
-		}
-		const compensated = fillGaps(library.drawn.get(item.id)?.values ?? NOTHING);
-		const measured = fillGaps(library.drawnOnGraph.get(item.id)?.values ?? NOTHING);
-		frame.set(item.id, measured.map((value, point) => (Number.isFinite(value - compensated[point]) ? value - compensated[point] : 0)));
-	}
-	return frame;
+	return new Map([
+		[REFERENCE, flatReference(library, hear)],
+		[ADDED_DF, headphoneDf(library)],
+	]);
+}
+
+/** The headphone's DF as the Library draws it as measured, at a median level of 0 dB. */
+function headphoneDf(library: Library): number[] {
+	const measurement = library.measurement;
+	if (!measurement || library.drawnOnGraph === library.drawn) return ZEROS;
+	const compensated = fillGaps(library.drawn.get(measurement.id)?.values ?? NOTHING);
+	const measured = fillGaps(library.drawnOnGraph.get(measurement.id)?.values ?? NOTHING);
+	const df = measured.map((value, point) => (Number.isFinite(value - compensated[point]) ? value - compensated[point] : 0));
+	return shift(df, -levelOf(df));
 }
 
 export interface EqLines {
@@ -111,11 +114,11 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines, hea
 	const levelShift = report && drawnTarget && fullTarget ? levelOf(drawnTarget) - levelOf(fullTarget) : 0;
 
 	const reference = frame.get(REFERENCE) ?? ZEROS;
-	/** A response of `item` as the graph draws it: as measured when the scale says so, heard,
+	const addedDf = frame.get(ADDED_DF) ?? ZEROS;
+	/** A response as the graph draws it: with the headphone's DF when the scale says so, heard,
 	 *  then against the reference. Electrical lines added on top go in `extra`. */
-	const placedOnGraph = (values: number[], item: { id: string }, extra: number[][] = []) => {
-		const asMeasured = frame.get(item.id) ?? ZEROS;
-		const heard = hear(values.map((value, point) => value + asMeasured[point]));
+	const placedOnGraph = (values: number[], extra: number[][] = []) => {
+		const heard = hear(values.map((value, point) => value + addedDf[point]));
 		return subtract(heard.map((value, point) => extra.reduce((sum, line) => sum + line[point], value)), reference);
 	};
 
@@ -136,7 +139,7 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines, hea
 	if (bounds && drawnBounds?.upper && drawnBounds.lower) {
 		const color = library.colorOf(bounds);
 		rows.push({ key: 'bounds', name: bounds.name, note: '', title: 'The range most listeners prefer', color, dashed: false, thick: false, band: true });
-		if (shown.lines.bounds) bands.push({ id: eqSeriesId('bounds'), label: bounds.name, upper: placedOnGraph(fillGaps(drawnBounds.upper), bounds), lower: placedOnGraph(fillGaps(drawnBounds.lower), bounds), color, opacity: opacityOf(library.shownAs(bounds)), hatch: bounds.dashed ? 1 : 0 });
+		if (shown.lines.bounds) bands.push({ id: eqSeriesId('bounds'), label: bounds.name, upper: placedOnGraph(fillGaps(drawnBounds.upper)), lower: placedOnGraph(fillGaps(drawnBounds.lower)), color, opacity: opacityOf(library.shownAs(bounds)), hatch: bounds.dashed ? 1 : 0 });
 	}
 
 	if (target && drawnTarget) {
@@ -144,7 +147,7 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines, hea
 		// With Auto EQ on, pinned filters add to the target it fits, so they're drawn on it too.
 		// They're electrical, so they go on after the ears.
 		const pinned = studio.autoEq && curves ? studio.locks.flatMap((lock) => (curves.filters[lock.slot] ? [onDisplayGrid(curves.filters[lock.slot])] : [])) : [];
-		const shaped = placedOnGraph(values, target, pinned);
+		const shaped = placedOnGraph(values, pinned);
 		const note = pinned.length > 0 ? 'target, with pins' : 'target';
 		line({ key: 'target', name: target.name, note, title: 'The target', color: library.colorOf(target), dashed: true, thick: false }, shaped, TARGET_WIDTH);
 	}
@@ -157,9 +160,9 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines, hea
 		const placed = (values: number[]) => (report && fullTarget ? shift(values, meanGap(fullTarget, values, fitRange) + levelShift) : values);
 		const measured = report ? fullMeasurement : drawnMeasurement;
 		const after = eq && placed(measured.map((value, point) => value + eq[point]));
-		line({ key: 'after', name: measurement.name, note: bypassed ? 'no EQ' : 'with EQ', title: 'The measurement with the EQ on', color: COLORS.after, dashed: false, thick: true }, after && placedOnGraph(after, measurement), AFTER_WIDTH);
+		line({ key: 'after', name: measurement.name, note: bypassed ? 'no EQ' : 'with EQ', title: 'The measurement with the EQ on', color: COLORS.after, dashed: false, thick: true }, after && placedOnGraph(after), AFTER_WIDTH);
 		const before = placed(measured);
-		line({ key: 'before', name: 'Before EQ', note: '', title: 'The measurement as it was, before the EQ', color: library.colorOf(measurement), dashed: false, thick: false }, placedOnGraph(before, measurement), LINE_WIDTH);
+		line({ key: 'before', name: 'Before EQ', note: '', title: 'The measurement as it was, before the EQ', color: library.colorOf(measurement), dashed: false, thick: false }, placedOnGraph(before), LINE_WIDTH);
 		line({ key: 'eqCurve', name: 'EQ curve', note: '', title: "The EQ's own curve, every filter added up", color: COLORS.eq, dashed: false, thick: false }, eq, EQ_CURVE_WIDTH);
 		rows.push({ key: 'filters', name: 'Each filter', note: '', title: "Each filter's own curve", color: 'var(--text-quiet)', dashed: false, thick: false });
 	} else {

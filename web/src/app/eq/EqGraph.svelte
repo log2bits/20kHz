@@ -28,6 +28,8 @@
 	import { untrack } from 'svelte';
 
 	const RANGE_EASE_MS = 300;
+	/** As measured, the target reads the way the headphone's rig would measure it, not DF compensated. */
+	const HEADPHONE_DF_NOTE = "Every line has the headphone's rig DF on";
 
 	let {
 		library,
@@ -67,15 +69,17 @@
 		untrack(() => frame.aim(targets));
 	});
 	const lines = $derived(eqLines(library, studio, shown, hear, frame.current, !player.eqOn));
-	const notes = $derived(
-		drawingNotes(
+	const notes = $derived.by(() => {
+		const measurement = library.measurement;
+		const notes = drawingNotes(
 			library,
-			[library.measurement, library.target].filter((item) => item !== undefined),
+			[measurement, library.target].filter((item) => item !== undefined),
 			earShiftSmoothing.on ? library.earKind() : null,
-			deviceMode.drawsRaw || graphScale.measured,
+			deviceMode.drawsRaw,
 			graphScale.versusPreference && preferenceBoundsOf(library) !== undefined,
-		),
-	);
+		);
+		return graphScale.measured && measurement ? [HEADPHONE_DF_NOTE, ...notes.slice(1)] : notes;
+	});
 	/** Held while a handle is dragged, so the scale doesn't move under the pointer. */
 	let heldDomain = $state<[number, number] | null>(null);
 	const domain = new Tween<[number, number]>(BASE_DOMAIN_DB, { duration: RANGE_EASE_MS, easing: cubicOut });
