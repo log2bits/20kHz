@@ -12,7 +12,7 @@ Clean and easy for someone who has never used an EQ, the way Apple makes things.
 
 **Built**
 - A measurement database of headphones and in-ears, with search, brands, spreads and sound percentiles. The rows show names only. Resting on a brand or product opens a small card beside the panel with its sound percentile and how it sounds: a tiny graph against the middle of the preference bounds, a label reviewers would use like "Warm neutral", and a plain line like "A bit more bass than most people like." Hovering a band of the graph names it with its dB. A brand's card puts its percentile first, with a tiny spread of how its products rank, then how it sounds. An open product lists its measurements under "Measured by". Resting on one opens the same kind of card with its site, rig, channels and DF. A check by a measurement means its site states the rig, and a fingerprint means its shape picked the DF.
-- The rig fingerprint, which reads a raw curve's shape and gives the chance it's each kind and DF. A curve's settings and the popup that opens when a file is added ask three things: Product (in-ear, headphone or other), Curve (raw or compensated) and DF. Hovering any answer gives the fingerprint's chance for it. One line under them says how sure it is of the answers picked, like "From its fingerprint, 98% sure", or what it picks instead, in amber when it's under 80%. A file added in the in-ear or headphone workspace goes to the one its fingerprint picks. It guesses the DF, not the rig, since rigs that share a DF look the same. So the DF menu lists the rigs each DF is for, and its last entry, Find your rig, searches rigs by any name and picks the DF that rig takes. Changing Product moves the curve to that workspace, Other going to Raw, which is how a wrong kind in the database gets fixed. A database curve's kind is known, so only its DF gets a mark, and one whose site states its rig gets none. A database measurement's card lists the fingerprint's rows of 1% or more, one line each, when the site doesn't state a rig, and says whether it agrees when the site does.
+- The rig fingerprint, which reads a raw curve's shape and gives the chance it's each kind and DF. A curve's settings and the popup that opens when a file is added ask three things: Product (in-ear, headphone or speaker), Curve (raw or compensated) and DF. Hovering any answer gives the fingerprint's chance for it. One line under them says how sure it is of the answers picked, like "From its fingerprint, 98% sure", or what it picks instead, in amber when it's under 80%. A file added in the in-ear or headphone workspace goes to the one its fingerprint picks. It guesses the DF, not the rig, since rigs that share a DF look the same. So the DF menu lists the rigs each DF is for, and its last entry, Find your rig, searches rigs by any name and picks the DF that rig takes. Changing Product moves the curve to that workspace, Speaker going to Speakers, which is how a wrong kind in the database gets fixed. A database curve's kind is known, so only its DF gets a mark, and one whose site states its rig gets none. A database measurement's card lists the fingerprint's rows of 1% or more, one line each, when the site doesn't state a rig, and says whether it agrees when the site does.
 - Comparing curves on one graph, with DF compensation, conversion to read like a B&K 5128, smoothing, leveling, target adjustments, expressions and a flat reference.
 - Preference bounds and scores (sound percentile, bass, mids and treble against the bounds middle).
 - Ear-shift smoothing (defined below).
@@ -29,7 +29,7 @@ Clean and easy for someone who has never used an EQ, the way Apple makes things.
 - Undo and redo (Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y) for the EQ and the curves on the graph. A step is kept once a change settles, so a drag or a solve is one step. Switching modes starts it over.
 - On the EQ graph, a click on an empty spot adds a filter there, and Delete removes the picked one.
 - Right-click menus on filters and open graph in EQ, on curves (key rows, lines and the curve table), on library product and brand rows, and on presets. Everything in them is also elsewhere. The browser's own menu only shows in text boxes.
-- A flat target, which lies at 0 dB with the DF off, so it's the 5128's DF in Raw.
+- A flat target, which lies at 0 dB with the DF off, so it's the 5128's DF when the graph draws as measured.
 - A performance panel on Ctrl+Shift+D: frame times, long frames, memory, storage, network, audio latency, the last solve and the device. Chrome reports the most. It only measures while open.
 
 **Planned**
@@ -52,25 +52,31 @@ Everything in the app is one of three things.
 
 Library is where you work with curves. EQ is where you work with presets. Nodes is how they're wired.
 
-## The rail
+## The sidebar and the frame
 
-Six workspaces down the left edge.
+The sidebar is a 56 px strip of icons down the left edge. Hovering it slides the labels out over the page, so the page never moves.
 
 ```
 +------+
 | ~    |   the mark
-| Lib  |   Library: find and compare curves
-| EQ   |   EQ: presets, filters, Auto EQ, A/B
+| Lib  |   Library: find curves
+| Cmp  |   Compare: the curves on the graph, with the graph as big as it gets
+| EQ   |   EQ: presets, filters, Auto EQ, A/B, and the player
 | Mic  |   Measure: sweeps, test signals, RTA, sound level
 | Dig  |   Digitize: a screenshot of a graph into a curve
+| ---- |
 | Node |   Nodes: the whole project, routing included
-| Upd  |   Updates: when the database was updated and what came in
 |      |
+| Upd  |   Updates: when the database was updated and what came in
 | sun  |   theme
 +------+
 ```
 
-There's no separate Routing screen. Routing is Nodes at the top level. The mode tabs (In-ear, Headphones, Speakers and Raw) sit at the top of the left column in Library, EQ, Measure and Digitize.
+The workspaces above the line show one kind of product at a time, so they sit in a rounded frame. Its header has Headphones, In-ear and Speakers on the left, the one shown bright and the others dim, and the workspace's own controls on the right, like the graph's scale and View menu. Nodes and Updates work with any kind, so they have no frame. The frame is how you can tell the kind matters.
+
+There's no separate Routing screen. Routing is Nodes at the top level. The full player is only in EQ, and the Player node in Nodes has play and pause.
+
+Later, your own gear (an HD600, desk speakers) goes in the header row after the kinds, so picking it sets the kind and each workspace shows its part of it.
 
 ## One node graph, with groups
 
@@ -182,10 +188,10 @@ Routing stays in Nodes: which virtual devices there are, what they go through an
 
 ## The Library screen
 
-What's there now: the mode tabs and search on the left, the graph on top, and the curve table under it.
+What's there now: the search on the left, the graph on top, and the curve table under it. The graph draws vs preference (each kind's preference middle is flat), vs neutral (flat is the 5128 DF) or as measured (every DF left on). Speakers only draw as measured.
 
 - The curve table has Curve, Percentile, Bass, Mids, Treble and Source. Source is where it's from plus a dimmer "DF name off". Download and remove only show on the row under the pointer.
-- Speakers will be another mode tab, with room targets and dropped-in mic measurements.
+- Speakers list room targets and take dropped-in mic measurements.
 
 ## The Measure screen
 
