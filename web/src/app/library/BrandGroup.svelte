@@ -24,7 +24,18 @@
 		library,
 		sources,
 		preview,
-	}: { group: BrandGroup; browsing: boolean; deviceKind: HeadphoneKind; database: MeasurementDb; library: Library; sources: Sources; preview: Preview } = $props();
+		active = true,
+	}: {
+		group: BrandGroup;
+		browsing: boolean;
+		deviceKind: HeadphoneKind;
+		database: MeasurementDb;
+		library: Library;
+		sources: Sources;
+		preview: Preview;
+		/** False while the list it's in is hidden for another kind, so it stays open but off the graph. */
+		active?: boolean;
+	} = $props();
 
 	let open = $state(false);
 	const listed = $derived(browsing ? (open ? database.brandProducts(group.brand, deviceKind) : []) : group.products);
@@ -36,7 +47,7 @@
 	// An opened brand stays on the graph until it's closed or leaves the list. A search shows
 	// brands as headings that don't open, so none is open then.
 	$effect(() => {
-		if (browsing && open) return preview.pinBrand(group.brand, deviceKind);
+		if (browsing && open && active) return preview.pinBrand(group.brand, deviceKind);
 	});
 	const stats = new StatsHover();
 	let statsAnchor = $state<HTMLElement | null>(null);

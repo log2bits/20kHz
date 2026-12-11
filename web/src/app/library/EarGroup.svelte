@@ -10,7 +10,20 @@
 	import type { Sources } from '../../lib/sources.svelte';
 	import { earsKey, type Preview } from './preview.svelte';
 
-	let { library, sources, preview, group }: { library: Library; sources: Sources; preview: Preview; group: EarGroup } = $props();
+	let {
+		library,
+		sources,
+		preview,
+		group,
+		active = true,
+	}: {
+		library: Library;
+		sources: Sources;
+		preview: Preview;
+		group: EarGroup;
+		/** False while the list it's in is hidden for another kind, so it stays open but off the graph. */
+		active?: boolean;
+	} = $props();
 
 	let open = $state(false);
 	const ears = $derived(sources.earEntriesOf(group));
@@ -23,7 +36,7 @@
 	const addLabel = 'Add the band most ears fall in, 10th to 90th percentile';
 	// Opened, it stays on the graph until it's closed or leaves the list, like a brand.
 	$effect(() => {
-		if (open) return preview.pinEars(group);
+		if (open && active) return preview.pinEars(group);
 	});
 	const showingEars = $derived(preview.shown?.target.key === earsKey(group));
 	const previewing = $derived(showingEars && preview.highlighted === null);

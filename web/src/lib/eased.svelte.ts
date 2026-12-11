@@ -5,6 +5,9 @@
 
 /** After this long a value is about two thirds of the way to its target. */
 const TIME_CONSTANT_MS = 50;
+/** The most time one frame counts for. A frame that comes late, after a long stretch of work,
+ *  moves things this far and no further, so the rest of the ease still shows. */
+const LONGEST_FRAME_MS = 20;
 /** Closer than this and a value just lands. */
 const CLOSE_ENOUGH = 0.001;
 
@@ -33,7 +36,7 @@ export class EasedNumbers {
 	}
 
 	#step = (time: number): void => {
-		const share = 1 - Math.exp(-Math.max(0, time - this.#lastTime) / TIME_CONSTANT_MS);
+		const share = 1 - Math.exp(-Math.min(LONGEST_FRAME_MS, Math.max(0, time - this.#lastTime)) / TIME_CONSTANT_MS);
 		this.#lastTime = time;
 		let moving = false;
 		const next = new Map<string, number[]>();

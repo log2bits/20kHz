@@ -8,6 +8,9 @@ import { DEVICE_KINDS, type DeviceMode } from '../../lib/deviceMode.svelte';
 import type { DeviceKind, HeadphoneKind } from '../../lib/types';
 
 /** Products found per query. Brands the query names list all their products on top. */
+/** A brand row's height, as .brand-row sets it in BrandGroup. Lists build a screenful of these at a time. */
+export const BRAND_ROW_PX = 34;
+
 export const PRODUCT_LIMIT = 60;
 const ENTRY_LIMIT = 12;
 /** A query names at most this many brands. */

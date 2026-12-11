@@ -2,15 +2,14 @@
 	// The library: a search, and what it finds. Hovering a product
 	// previews it on the graph, and the + on any row adds it.
 	import BrandGroupView from './BrandGroup.svelte';
-	import EarGroup from './EarGroup.svelte';
-	import { earGroupsFor } from '../../lib/ears';
+	import BrowseList from './BrowseList.svelte';
 	import EntryRow from './EntryRow.svelte';
 	import { MODE_WORDS } from './modeWords';
 	import AddFileButton from './AddFileButton.svelte';
 	import SearchField from './SearchField.svelte';
 	import SwitchPrompt from './SwitchPrompt.svelte';
 	import UploadFingerprint from './UploadFingerprint.svelte';
-	import { allBrands, entriesForKind, entrySections, otherMatches, productGroups } from './results';
+	import { BRAND_ROW_PX, entriesForKind, entrySections, otherMatches, productGroups } from './results';
 	import { builtInSteps } from '../../lib/builtInSteps.svelte';
 	import { deviceMode } from '../../lib/deviceMode.svelte';
 	import { searchText } from '../../lib/searchText';
@@ -18,6 +17,7 @@
 	import type { Sources } from '../../lib/sources.svelte';
 	import type { Preview } from './preview.svelte';
 	import type { Workspaces } from '../../lib/workspaces.svelte';
+	import type { HeadphoneKind } from '../../lib/types';
 
 
 	let {
@@ -37,15 +37,18 @@
 	const browsing = $derived(text === '');
 	const speakers = $derived(deviceMode.current === 'speakers');
 	const entries = $derived(entriesForKind(sources.searchEntries, deviceMode.current));
-	const groups = $derived(!ready || !deviceKind ? [] : browsing ? allBrands(database, deviceKind) : productGroups(database, text, deviceKind));
+	const groups = $derived(!ready || !deviceKind || browsing ? [] : productGroups(database, text, deviceKind));
 	const sections = $derived(browsing ? [] : entrySections(entries, text));
 	const others = $derived(ready && !browsing ? otherMatches(database, text, deviceKind) : []);
 	const prompt = $derived(groups.length === 0 && others.length > 0 && stayedFor !== text ? others[0] : null);
 	const alsoFound = $derived(groups.length > 0 ? others[0] : undefined);
 	const nothing = $derived(!browsing && groups.length === 0 && sections.length === 0 && !prompt);
+	/** The kinds whose browsing list has been built, kept so switching back to one is quick. */
+	let browsedKinds = $state<HeadphoneKind[]>([]);
+	$effect(() => {
+		if (ready && deviceKind && !browsedKinds.includes(deviceKind)) browsedKinds = [...browsedKinds, deviceKind];
+	});
 
-	/** As .brand-row sets it in BrandGroup. */
-	const BRAND_ROW_PX = 34;
 	const builtGroups = builtInSteps(() => groups, BRAND_ROW_PX);
 </script>
 
@@ -68,17 +71,18 @@
 		{#each builtGroups.items as group (group.brand)}
 			<BrandGroupView {group} {browsing} deviceKind={deviceKind!} {database} {library} {sources} {preview} />
 		{/each}
-		<!-- Under every brand once they're all built, so they don't slide down as brands come in. -->
+		{#each browsedKinds as kind (kind)}
+			{@const shown = browsing && kind === deviceKind}
+			<div hidden={!shown}>
+				<BrowseList {kind} active={shown} {database} {library} {sources} {preview} />
+			</div>
+		{/each}
 		{#if browsing && speakers}
 			<h3 class="section-title">Room targets</h3>
 			{#each entries as entry (entry.id)}
 				<EntryRow {entry} {library} {sources} onhover={() => preview.hoverEntry(entry)} />
 			{/each}
 			<p class="note">Drop a mic measurement on the graph to EQ it toward a room target. REW exports work, as does any text file of frequency and dB.</p>
-		{:else if browsing && deviceKind && builtGroups.items.length === groups.length}
-			{#each earGroupsFor(deviceKind) as group (group.id)}
-				<EarGroup {library} {sources} {preview} {group} />
-			{/each}
 		{/if}
 		{#if alsoFound}
 			<button class="also text-button" onclick={() => workspaces.switchTo(alsoFound.mode)}>
