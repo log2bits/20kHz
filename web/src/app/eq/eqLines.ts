@@ -59,12 +59,17 @@ const ZEROS = DISPLAY_GRID.map(() => 0);
 export type EqFrame = ReadonlyMap<string, number[]>;
 
 /** The frame the graph's scale asks for now. A curve gets its DF back only as measured, and
- *  the reference is the same one the Library draws against. */
+ *  the reference is the same one the Library draws against. Every curve has its entry, zeros
+ *  when nothing is added, so switching to As measured has somewhere to ease from. */
 export function eqFrame(library: Library, hear: Hearing): Map<string, number[]> {
 	const frame = new Map([[REFERENCE, flatReference(library, hear)]]);
 	const curves = [library.measurement, library.target, library.items.find((item) => item.kind === 'bounds' && library.shownAs(item) !== 'hidden')];
 	for (const item of curves) {
-		if (!item || library.drawnOnGraph === library.drawn) continue;
+		if (!item) continue;
+		if (library.drawnOnGraph === library.drawn) {
+			frame.set(item.id, ZEROS);
+			continue;
+		}
 		const compensated = fillGaps(library.drawn.get(item.id)?.values ?? NOTHING);
 		const measured = fillGaps(library.drawnOnGraph.get(item.id)?.values ?? NOTHING);
 		frame.set(item.id, measured.map((value, point) => (Number.isFinite(value - compensated[point]) ? value - compensated[point] : 0)));
