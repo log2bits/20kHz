@@ -198,7 +198,7 @@
 	{#key workspace}
 		<div class="body" in:fly={{ y: WORKSPACE_RISE_PX, duration: reducedMotion ? 0 : WORKSPACE_IN_MS, easing: cubicOut }}>
 			{#if workspace === 'curves'}
-				<LibraryDock {library} {sources} {preview} {workspaces} bind:query onupdates={() => (workspace = 'updates')} />
+				<LibraryDock {library} {sources} {preview} {workspaces} bind:query />
 				<CurvesView {library} {sources} {preview} {player} {workspaces} compensations={setup.compensations} />
 			{:else if workspace === 'compare'}
 				<CompareWorkspace {library} {sources} {preview} {workspaces} {player} compensations={setup.compensations} onlibrary={() => (workspace = 'curves')} />

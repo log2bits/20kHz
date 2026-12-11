@@ -18,7 +18,6 @@
 	import type { Sources } from '../../lib/sources.svelte';
 	import type { Preview } from './preview.svelte';
 	import type { Workspaces } from '../../lib/workspaces.svelte';
-	import { dayText } from '../../lib/updates';
 
 
 	let {
@@ -27,8 +26,7 @@
 		preview,
 		workspaces,
 		query = $bindable(''),
-		onupdates,
-	}: { library: Library; sources: Sources; preview: Preview; workspaces: Workspaces; query?: string; onupdates: () => void } = $props();
+	}: { library: Library; sources: Sources; preview: Preview; workspaces: Workspaces; query?: string } = $props();
 	/** A query whose switch prompt was turned down, so it stays hidden for that query. */
 	let stayedFor = $state<string | null>(null);
 
@@ -60,9 +58,6 @@
 		<div class="field"><SearchField bind:query placeholder={MODE_WORDS[deviceMode.current].search} /></div>
 		<AddFileButton {sources} />
 	</div>
-	{#if database.history?.updated}
-		<p class="note updated">Database updated {dayText(database.history.updated)}. <button class="text-button" onclick={onupdates}>What's new</button></p>
-	{/if}
 	<div class="results" role="list" onpointerleave={() => preview.clear()}>
 		{#if prompt}
 			<SwitchPrompt match={prompt} query={query.trim()} onswitch={(mode) => workspaces.switchTo(mode)} onstay={() => (stayedFor = text)} />
@@ -110,10 +105,6 @@
 		flex-direction: column;
 		min-height: 0;
 		background: var(--surface-1);
-	}
-	.updated {
-		flex: none;
-		padding: 0 8px 8px;
 	}
 	.search {
 		flex: none;
