@@ -11,7 +11,7 @@
 	import CurvePopover from './CurvePopover.svelte';
 	import { drawingNotes } from './drawingNotes';
 	import Popover from '../ui/Popover.svelte';
-	import { BASE_DOMAIN_DB, compareScene, curveLooks, FAINT_OPACITY, fittedDomain, flatReference, lookFadingIn, preferenceBoundsOf, previewCurveIndex, type Hearing, type ShownPreview } from './scene';
+	import { BASE_DOMAIN_DB, compareScene, curveLooks, curveShapes, FAINT_OPACITY, fittedDomain, flatReference, lookFadingIn, preferenceBoundsOf, previewCurveIndex, type Hearing, type ShownPreview } from './scene';
 	import { earShiftSmoothed, earShiftSmoothing } from '../../lib/earShiftSmoothing.svelte';
 	import { EasedNumbers } from '../../lib/eased.svelte';
 	import { DISPLAY_GRID } from '../../lib/curveMath';
@@ -113,14 +113,19 @@
 			backdrop: preview.backdrop,
 		};
 	});
-	// Picking a flat curve or changing a curve's settings eases the graph over rather than
-	// jumping, and a new curve fades in.
+	// Picking a flat curve, changing a curve's settings or switching the scale eases the graph
+	// over rather than jumping, and a new curve fades in.
 	const REFERENCE = 'reference';
 	const eased = new EasedNumbers();
 	const looks = new EasedNumbers();
 	$effect(() => {
 		const reference = new Map([[REFERENCE, flatReference(library, hear)]]);
 		untrack(() => eased.aim(reference));
+	});
+	const shapes = new EasedNumbers();
+	$effect(() => {
+		const targets = curveShapes(library, hear);
+		untrack(() => shapes.aim(targets));
 	});
 	const backdrop = $derived(preview.shown ? preview.backdrop : null);
 	$effect(() => {
@@ -132,7 +137,7 @@
 		void graphScale.current;
 		untrack(() => preview.reload());
 	});
-	const scene = $derived(compareScene(library, shown, eased.current.get(REFERENCE) ?? flatReference(library, hear), looks.current, hear));
+	const scene = $derived(compareScene(library, shown, eased.current.get(REFERENCE) ?? flatReference(library, hear), shapes.current, looks.current, hear));
 
 	/** A click on a preview's line opens that product, or picks out that measurement. Anything
 	 *  else lets a picked measurement go and picks a curve on the graph, or nothing. */

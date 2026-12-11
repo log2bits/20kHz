@@ -110,25 +110,45 @@ export function lookFadingIn(target: number[]): number[] {
 	return [0, dash, hatch];
 }
 
-/** The scene with its eased inputs: the flat reference and each curve's look, which may be
- *  partway from one setting to the next. Every line and band edge goes through `hear`, the
- *  graphs' ear-shift smoothing, which only changes the drawing. A preview's solid line comes
- *  in already heard. */
-export function compareScene(library: Library, preview: ShownPreview | null, reference: number[], looks: ReadonlyMap<string, number[]>, hear: Hearing): Scene {
+/** The key a band's upper or lower edge is kept under in a curve's shapes. */
+function edgeKey(id: string, edge: 'upper' | 'lower'): string {
+	return `${id}:${edge}`;
+}
+
+/** Each curve's line, and each band's two edges, as the graph draws them now and as most
+ *  listeners hear them when that's on. They ease, so switching the scale moves the lines over. */
+export function curveShapes(library: Library, hear: Hearing): Map<string, number[]> {
+	const shapes = new Map<string, number[]>();
+	for (const item of library.items) {
+		const drawn = library.drawnOnGraph.get(item.id) ?? { values: NOTHING };
+		if (drawn.upper && drawn.lower) {
+			shapes.set(edgeKey(item.id, 'upper'), hear(drawn.upper));
+			shapes.set(edgeKey(item.id, 'lower'), hear(drawn.lower));
+		} else shapes.set(item.id, hear(drawn.values));
+	}
+	return shapes;
+}
+
+/** The scene with its eased inputs: the flat reference, each curve's shape and each curve's
+ *  look, any of which may be partway from one setting to the next. Shapes come in already
+ *  heard. A preview's lines go through `hear`, the graphs' ear-shift smoothing, and its solid
+ *  line comes in already heard. */
+export function compareScene(library: Library, preview: ShownPreview | null, reference: number[], shapes: ReadonlyMap<string, number[]>, looks: ReadonlyMap<string, number[]>, hear: Hearing): Scene {
 	const relative = (values: number[]) => keptFor(againstReference, values, reference, () => subtract(values, reference));
 	const series: SceneSeries[] = [];
 	const bands: Band[] = [];
 	for (const item of library.items) {
-		const drawn = library.drawnOnGraph.get(item.id) ?? { values: NOTHING };
 		const [opacity, dash, hatch] = looks.get(item.id) ?? lookOf(item, library, preview?.backdrop ?? null);
 		const hidden = opacity < HIDDEN_BELOW_OPACITY;
 		const color = library.colorOf(item);
-		if (drawn.upper && drawn.lower) {
-			bands.push({ id: item.id, label: item.name, upper: relative(hear(drawn.upper)), lower: relative(hear(drawn.lower)), color, hidden, opacity, hatch });
+		const upper = shapes.get(edgeKey(item.id, 'upper'));
+		const lower = shapes.get(edgeKey(item.id, 'lower'));
+		if (upper && lower) {
+			bands.push({ id: item.id, label: item.name, upper: relative(upper), lower: relative(lower), color, hidden, opacity, hatch });
 			continue;
 		}
 		const isTarget = item.id === library.eq.targetId;
-		series.push({ id: item.id, label: item.name, color, values: relative(hear(drawn.values)), dash, width: isTarget ? TARGET_WIDTH : LINE_WIDTH, hidden, opacity });
+		series.push({ id: item.id, label: item.name, color, values: relative(shapes.get(item.id) ?? NOTHING), dash, width: isTarget ? TARGET_WIDTH : LINE_WIDTH, hidden, opacity });
 	}
 	if (preview) series.push(...previewSeries(preview, (values) => relative(hear(values)), relative));
 	return { series, bands };
