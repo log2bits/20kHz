@@ -130,7 +130,7 @@
 		<span class="numbers quiet zoom">{Math.round(view.zoom * PERCENT)}%</span>
 	</div>
 	<div class="canvas">
-		<NodeCanvas {graph} {view} onopen={open} />
+		<NodeCanvas {graph} {view} {player} onopen={open} />
 		{#if view.level !== 'audio'}<GraphPreview {library} />{/if}
 		{#if view.level !== 'audio' && library.items.length === 0}
 			<p class="empty">No curves yet. Add one from the library, or drop a file here.</p>

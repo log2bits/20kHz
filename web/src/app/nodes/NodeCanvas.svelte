@@ -1,6 +1,7 @@
 <script lang="ts">
 	// The nodes and the wires between them on a dotted plane. Drag the plane to pan, scroll to
 	// zoom, and drag a node to move it. The picked node's chain stands out.
+	import type { Player } from '../../lib/audio/player.svelte';
 	import NodeCard from './NodeCard.svelte';
 	import { extentOf, inputY, NODE_WIDTH, outputY, placeNodes, wirePath, type Point } from './nodeLayout';
 	import type { ProjectGraph, ProjectNode } from './projectGraph';
@@ -13,7 +14,7 @@
 	/** A press that moves less than this, in pixels, is a click. */
 	const DRAG_THRESHOLD_PX = 3;
 
-	let { graph, view, onopen }: { graph: ProjectGraph; view: NodeView; onopen: (node: ProjectNode) => void } = $props();
+	let { graph, view, player, onopen }: { graph: ProjectGraph; view: NodeView; player: Player; onopen: (node: ProjectNode) => void } = $props();
 
 	const placed = $derived(placeNodes(graph, view.moved));
 	const byId = $derived(new Map(placed.map((each) => [each.node.id, each])));
@@ -104,7 +105,7 @@
 			{/each}
 		</svg>
 		{#each placed as each (each.node.id)}
-			<NodeCard placed={each} picked={each.node.id === view.pickedId} lit={isLit(each.node)} onpress={(event) => pressNode(event, each.node.id)} onopen={() => onopen(each.node)} />
+			<NodeCard placed={each} picked={each.node.id === view.pickedId} lit={isLit(each.node)} {player} onpress={(event) => pressNode(event, each.node.id)} onopen={() => onopen(each.node)} />
 		{/each}
 	</div>
 </div>

@@ -88,6 +88,9 @@
 		})
 		.catch((error) => (loadFailed = String(error)));
 
+	// The track list loads once for the whole app, since the EQ player and the Player node both play from it.
+	void player.loadTracks();
+
 	$effect(() => {
 		// A preview from the other mode's search would be stale.
 		void deviceMode.current;

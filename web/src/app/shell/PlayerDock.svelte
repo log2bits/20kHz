@@ -29,10 +29,6 @@
 	const sounds = $derived(soundsOf(player));
 	const sound = $derived(sounds.find((each) => each.key === keyOf(player.source)) ?? null);
 
-	$effect(() => {
-		void player.loadTracks();
-	});
-
 	function keyDown(event: KeyboardEvent) {
 		const target = event.target;
 		const typing = target instanceof HTMLElement && (target.isContentEditable || TYPING_TAGS.includes(target.tagName));

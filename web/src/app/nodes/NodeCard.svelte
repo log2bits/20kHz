@@ -1,11 +1,13 @@
 <script lang="ts">
 	// One node on the canvas: its kind, its name, a line about it, and its ports. Pressing on it
-	// picks it, and dragging moves it.
+	// picks it, and dragging moves it. The Player node has play and pause, since EQ is the only
+	// workspace with the full player.
 	import { NODE_GROUP_COLORS, NODE_KINDS } from './nodeKinds';
 	import { inputY, NODE_WIDTH, outputY, type Placed } from './nodeLayout';
 	import Icon from '../ui/Icon.svelte';
+	import type { Player } from '../../lib/audio/player.svelte';
 
-	let { placed, picked, lit, onpress, onopen }: { placed: Placed; picked: boolean; lit: boolean; onpress: (event: PointerEvent) => void; onopen: () => void } = $props();
+	let { placed, picked, lit, player, onpress, onopen }: { placed: Placed; picked: boolean; lit: boolean; player: Player; onpress: (event: PointerEvent) => void; onopen: () => void } = $props();
 
 	const node = $derived(placed.node);
 	const kind = $derived(NODE_KINDS[node.kind]);
@@ -36,6 +38,12 @@
 	<div class="kind">{kind.label}{#if node.opens}<span class="opens" title="A group. Double-click to open it.">Open<Icon name="chevronRight" size={11} /></span>{/if}</div>
 	<div class="name" class:mono={node.kind === 'expression' || node.kind === 'smooth'} title={node.name}>
 		{#if node.color}<span class="swatch" style:background={node.color}></span>{/if}{node.name}
+		{#if node.kind === 'player'}
+			<!-- Its own press, so playing doesn't start dragging the node. -->
+			<button class="play" aria-label={player.playing ? 'Pause' : 'Play'} onpointerdown={(event) => event.stopPropagation()} onclick={() => player.toggle()}>
+				<Icon name={player.playing ? 'pause' : 'play'} size={12} />
+			</button>
+		{/if}
 	</div>
 	{#if node.problem}
 		<div class="detail problem" title={node.problem}>{node.problem}</div>
@@ -111,6 +119,20 @@
 	.detail {
 		color: var(--text-quiet);
 		font-size: var(--size-small);
+	}
+	.play {
+		width: 22px;
+		height: 22px;
+		margin-left: auto;
+		flex: none;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		border: 0;
+		border-radius: 11px;
+		background: var(--text-main);
+		color: var(--surface-0);
+		cursor: pointer;
 	}
 	.problem {
 		color: var(--warning-text);
