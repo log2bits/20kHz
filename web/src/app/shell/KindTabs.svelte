@@ -10,10 +10,10 @@
 	const ORDER: DeviceMode[] = ['headphones', 'iem', 'speakers'];
 	const choices = ORDER.map((mode) => DEVICE_MODE_CHOICES.find((choice) => choice.value === mode)!);
 
-	let { onswitch }: { onswitch: (mode: DeviceMode) => void } = $props();
+	let { onswitch, dimmed = false }: { onswitch: (mode: DeviceMode) => void; dimmed?: boolean } = $props();
 </script>
 
-<div class="kind-tabs" role="tablist" aria-label="Kind of product">
+<div class="kind-tabs" class:dimmed role="tablist" aria-label="Kind of product">
 	{#each choices as choice (choice.value)}
 		<button role="tab" aria-selected={deviceMode.current === choice.value} class:on={deviceMode.current === choice.value} title={choice.title} onclick={() => onswitch(choice.value)}>
 			<Icon name={MODE_WORDS[choice.value].icon} device size={18} />
@@ -51,5 +51,13 @@
 	}
 	.on :global(svg) {
 		color: var(--accent);
+	}
+	/* With your gear picked, its kind is still shown but the gear is what's bright. */
+	.dimmed .on {
+		color: var(--text-quiet);
+		font-weight: 500;
+	}
+	.dimmed .on :global(svg) {
+		color: inherit;
 	}
 </style>

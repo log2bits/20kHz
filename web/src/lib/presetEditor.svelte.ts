@@ -1,23 +1,37 @@
-// Ties the saved presets to the EQ on screen. Picking a preset loads it into the studio as it
-// was saved, pins included, with Auto EQ off, and the studio's settled changes save back into it. A
-// headphone with no presets yet gets a flat one, so there's always something to play.
+// Ties the saved presets to the EQ on screen. Picking a preset aims at its target again and
+// loads it into the studio as it was saved, pins included. A preset with a target has Auto EQ
+// on, and a Manual one has it off. The studio's settled changes save back into it. Your gear's
+// presets are found by the gear, and other headphones' by name.
 
 import { untrack } from 'svelte';
 import { exportPreset } from './core';
 import { CUSTOM_PROFILE, type Setup } from './setup.svelte';
-import type { Library } from './library.svelte';
-import type { Preset, Presets } from './presets.svelte';
+import type { Library, LibraryItem } from './library.svelte';
+import type { LoadedCurve } from './loading';
+import type { Preset, Presets, TargetRef } from './presets.svelte';
+import type { Sources } from './sources.svelte';
+import { gearDevice, type MyGear } from './gear.svelte';
 import { isIdle, type Studio } from './studio.svelte';
 import type { Filter } from './types';
 
 const NEW_NAME = 'My EQ';
+const NUMBERED_NAME = 'Preset';
 const IMPORTED_NAME = 'Imported';
+
+/** How a target on the graph is kept between visits. */
+export function targetRefOf(item: LibraryItem | undefined): TargetRef | null {
+	if (!item) return null;
+	if (item.catalogId) return { name: item.name, catalogId: item.catalogId };
+	if (item.kind !== 'curve') return null;
+	return { name: item.name, source: $state.snapshot(item.source) as LoadedCurve, df: item.df ?? null };
+}
 
 export class PresetEditor {
 	readonly presets: Presets;
 	private studio: Studio;
 	private setup: Setup;
 	private library: Library;
+	private sources: Sources;
 	/** The preset the studio holds now. Saving waits until it matches the pick, so a newly
 	 *  picked preset isn't overwritten by the one before it. */
 	private loadedId: string | null = null;
@@ -31,12 +45,17 @@ export class PresetEditor {
 	readonly list: Preset[];
 	readonly selected: Preset | null;
 
-	constructor(presets: Presets, studio: Studio, setup: Setup, library: Library) {
+	constructor(presets: Presets, studio: Studio, setup: Setup, library: Library, sources: Sources, gear: MyGear) {
 		this.presets = presets;
 		this.studio = studio;
 		this.setup = setup;
 		this.library = library;
-		this.device = $derived(library.measurement?.name ?? null);
+		this.sources = sources;
+		this.device = $derived.by(() => {
+			const picked = gear.picked;
+			const owned = gear.ofCurve(library.eq.measurementId) ?? (picked?.curve.kind === 'none' ? picked : undefined);
+			return owned ? gearDevice(owned.id) : (library.measurement?.name ?? null);
+		});
 		this.list = $derived(presets.forDevice(this.device));
 		this.selected = $derived(presets.selected);
 		$effect(() => {
@@ -47,8 +66,11 @@ export class PresetEditor {
 		$effect(() => {
 			const targetId = this.library.eq.targetId;
 			untrack(() => {
-				const selected = this.presets.selectedId;
-				if (selected !== null && selected === this.loadedId && this.presets.find(selected)?.targetId !== targetId) this.presets.change(selected, { targetId });
+				const preset = this.presets.find(this.presets.selectedId);
+				if (!preset || preset.id !== this.loadedId || preset.targetId === targetId) return;
+				// A new preset with no target yet stays that way until a target or Manual is picked.
+				if (targetId === null && preset.target === undefined) return;
+				this.presets.change(preset.id, { targetId, target: targetRefOf(this.library.find(targetId)) });
 			});
 		});
 		$effect(() => {
@@ -64,19 +86,45 @@ export class PresetEditor {
 		const preset = this.presets.find(id);
 		if (!preset || id === this.presets.selectedId) return;
 		this.previousId = this.presets.selectedId;
-		this.switchTo(preset);
+		void this.switchTo(preset);
 	}
 
 	/** Picks another preset of this headphone's, with the target it was aimed at, or none for
-	 *  one that wasn't, so the last one's doesn't carry over. Auto EQ starts off. */
-	private switchTo(preset: Preset): void {
-		this.library.setEq({ targetId: this.targetOf(preset) });
-		this.load(preset);
+	 *  a Manual one, so the last one's doesn't carry over. It counts as picked right away, and
+	 *  loads once its target is back on the graph. */
+	private async switchTo(preset: Preset): Promise<void> {
+		this.presets.selectedId = preset.id;
+		this.loadedId = null;
+		const targetId = await this.targetOf(preset);
+		if (this.presets.selectedId !== preset.id) return;
+		this.library.setEq({ targetId });
+		if (targetId !== (preset.targetId ?? null)) this.presets.change(preset.id, { targetId });
+		this.load(preset, targetId !== null);
 	}
 
-	/** The preset's target, while it's still in the Library. */
-	private targetOf(preset: Preset): string | null {
-		return preset.targetId && this.library.find(preset.targetId) ? preset.targetId : null;
+	/** The preset's target on the graph, put back from what was kept when it's gone. */
+	private async targetOf(preset: Preset): Promise<string | null> {
+		if (preset.targetId && this.library.find(preset.targetId)) return preset.targetId;
+		const kept = preset.target;
+		if (!kept) return null;
+		if ('catalogId' in kept) {
+			const onGraph = () => this.library.items.find((item) => item.catalogId === kept.catalogId)?.id ?? null;
+			if (onGraph()) return onGraph();
+			const entry = this.sources.searchEntries.find((each) => each.id === kept.catalogId);
+			if (entry) await this.sources.addEntry(entry);
+			return onGraph();
+		}
+		const source = structuredClone(kept.source);
+		return this.library.add({ kind: 'curve', name: kept.name, source, ...(kept.df !== null && { df: kept.df }) }).id;
+	}
+
+	/** Aims the picked preset at the target now picked, with Auto EQ fitting toward it, or at
+	 *  nothing for Manual, with the filters left for moving by hand. */
+	aim(targetId: string | null): void {
+		const preset = this.selected;
+		this.library.setEq({ targetId });
+		if (preset) this.presets.change(preset.id, { targetId, target: targetRefOf(this.library.find(targetId)) });
+		this.studio.setAutoEq(targetId !== null);
 	}
 
 	/** Picks the list's preset at `number`, counting from 1. */
@@ -85,15 +133,22 @@ export class PresetEditor {
 		if (preset) this.select(preset.id);
 	}
 
-
 	selectPrevious(): void {
 		if (this.previousId) this.select(this.previousId);
 	}
 
-	/** A flat preset for this headphone, or for any with none picked, with Auto EQ off. */
-	create(): void {
+	/** A flat preset for this headphone, or for any with none picked, with no target yet. It
+	 *  keeps the software in use. Returns it, so its settings can open to pick its target. */
+	create(): Preset {
 		this.previousId = this.presets.selectedId;
-		this.switchTo(this.presets.create({ name: NEW_NAME, device: this.device, software: this.softwareName() }));
+		const name = `${NUMBERED_NAME} ${this.list.length + 1}`;
+		const preset = this.presets.create({ name, device: this.device, software: this.softwareName() });
+		this.presets.selectedId = preset.id;
+		this.loadedId = preset.id;
+		this.makeFirstPreset = false;
+		this.library.setEq({ targetId: null });
+		if (this.setup.profile) this.studio.loadPreset([], []);
+		return preset;
 	}
 
 	duplicate(id: string): void {
@@ -110,15 +165,15 @@ export class PresetEditor {
 		const at = this.list.findIndex((preset) => preset.id === id);
 		this.presets.remove(id);
 		const next = this.list[Math.min(at, this.list.length - 1)];
-		if (next) this.switchTo(next);
+		if (next) void this.switchTo(next);
 		else this.loadedId = null;
 	}
 
-	/** Makes a preset from a file's text, pinned as written. Returns warnings about values the
-	 *  software can't do. Throws if it can't be read. */
+	/** Makes a Manual preset from a file's text, pinned as written. Returns warnings about values
+	 *  the software can't do. Throws if it can't be read. */
 	importText(text: string, name = IMPORTED_NAME): string[] {
 		const before = this.presets.selectedId;
-		const preset = this.presets.create({ name, device: this.device, origin: 'import', software: this.softwareName() });
+		const preset = this.presets.create({ name, device: this.device, origin: 'import', software: this.softwareName(), target: null });
 		try {
 			this.library.setEq({ targetId: null });
 			const warnings = this.studio.importPreset(text);
@@ -138,21 +193,18 @@ export class PresetEditor {
 		const newest = own.reduce<Preset | null>((latest, preset) => (latest && latest.createdAt > preset.createdAt ? latest : preset), null);
 		this.previousId = null;
 		this.makeFirstPreset = newest === null;
-		if (newest) {
-			const target = this.targetOf(newest);
-			if (target) this.library.setEq({ targetId: target });
-			this.load(newest);
-		}
+		if (newest) void this.switchTo(newest);
 		else {
 			this.presets.selectedId = null;
 			this.loadedId = null;
+			this.library.setEq({ targetId: null });
 			// A headphone with no presets starts flat, not with the last headphone's EQ. So does
 			// EQ with no headphone picked, when there are no presets for any headphone yet.
 			if (this.setup.profile) this.studio.loadPreset([], []);
 		}
 	}
 
-	private load(preset: Preset): void {
+	private load(preset: Preset, autoEq: boolean): void {
 		this.presets.selectedId = preset.id;
 		this.loadedId = preset.id;
 		if (preset.software && preset.software !== this.setup.profileName) this.setup.chooseProfile(preset.software);
@@ -161,7 +213,7 @@ export class PresetEditor {
 		const filters = $state.snapshot(preset.filters) as Filter[];
 		// Before presets kept their pins, an Auto EQ preset had none and the others had all.
 		const pinned = preset.pinned ?? (preset.origin === 'auto' ? [] : filters.map((_, slot) => slot));
-		if (this.studio.loadPreset(filters, [...pinned])) return;
+		if (this.studio.loadPreset(filters, [...pinned], autoEq)) return;
 		try {
 			this.studio.importPreset(exportPreset({ preamp: preset.preamp, filters }, 'apo', profile.sample_rate));
 		} catch {
@@ -179,7 +231,8 @@ export class PresetEditor {
 			// Nothing to keep until a filter moves off 0 dB.
 			if (!this.makeFirstPreset || heard.filters.every(isIdle)) return;
 			this.makeFirstPreset = false;
-			const preset = this.presets.create({ name: NEW_NAME, device: this.device, software: this.softwareName(), targetId: this.library.eq.targetId });
+			const targetId = this.library.eq.targetId;
+			const preset = this.presets.create({ name: NEW_NAME, device: this.device, software: this.softwareName(), targetId, target: targetRefOf(this.library.find(targetId)) });
 			this.presets.selectedId = preset.id;
 			this.loadedId = preset.id;
 		} else if (selected !== this.loadedId) return;

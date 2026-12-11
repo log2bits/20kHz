@@ -11,6 +11,7 @@
 	import { curveMenu, downloadCurve } from './curveMenu';
 	import type { Library, LibraryItem } from '../../lib/library.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
+	import { useGear } from '../../lib/gearControl.svelte';
 	import type { DeviceKind } from '../../lib/types';
 	import { NO_VALUE, percentileOf, scoredValuesOf, sourceOf } from './curveFacts';
 
@@ -28,6 +29,7 @@
 		hoveredId?: string | null;
 		onOpenSettings: (id: string, row: Element) => void;
 	} = $props();
+	const gear = useGear();
 
 	const PERCENTILE_TITLE = 'How many products of its kind it sounds better than, in percent. Ranked by how close it sits to the middle of the preference bounds, as most people hear it.';
 	/** Each range's level against the middle of the preference bounds, broad enough to read at a glance. */
@@ -104,6 +106,7 @@
 							<Swatch color={library.colorOf(item)} dashed={item.dashed || item.id === library.eq.targetId} band={item.kind === 'bounds'} />
 							<span>{item.name}</span>
 							{#if elsewhere}<span class="quiet">{elsewhere.noun}</span>{/if}
+							{#if gear.gear.ofCurve(item.id)}<span class="quiet gear-tag">your gear</span>{/if}
 						</button>
 					</td>
 					<td class="percentile numbers" style:color={percentile === null ? undefined : percentileColor(percentile)}>{percentile ?? NO_VALUE}</td>
@@ -224,6 +227,9 @@
 	td.name span {
 		overflow: hidden;
 		text-overflow: ellipsis;
+	}
+	td.name .gear-tag {
+		flex: none;
 	}
 	.add {
 		display: flex;

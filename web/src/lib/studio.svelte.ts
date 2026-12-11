@@ -576,10 +576,11 @@ export class Studio {
 		this.loadPreset([], []);
 	}
 
-	/** Loads a saved preset's filters, already in this software's slot order, with Auto EQ off.
-	 *  No filters loads a flat EQ. Returns false when they don't fit this software's slots, so
-	 *  the caller can place them as an imported preset instead. Nothing is solved. */
-	loadPreset(filters: Filter[], pinned: number[]): boolean {
+	/** Loads a saved preset's filters, already in this software's slot order, with Auto EQ off
+	 *  or, for a preset aimed at a target, on. No filters loads a flat EQ. Returns false when
+	 *  they don't fit this software's slots, so the caller can place them as an imported preset
+	 *  instead. Nothing is solved: the filters stay as saved until one is moved. */
+	loadPreset(filters: Filter[], pinned: number[], autoEq = false): boolean {
 		const profile = this.inputs.profile;
 		if (!profile) return false;
 		const slots = slotsOf(profile);
@@ -590,7 +591,7 @@ export class Studio {
 		const locks = pinned.filter((slot) => slot < slots.length && filters[slot] && !isIdle(filters[slot])).map((slot) => lockFor(slot, filters[slot]));
 		this.locks = locks;
 		const start = filters.length > 0 ? this.spreadIdle(filters, profile) : defaultFilters(slots);
-		this.update({ autoEq: false }, { start: this.startFrom(start), locks, then: 'keep' });
+		this.update({ autoEq }, { start: this.startFrom(start), locks, then: 'keep' });
 		return true;
 	}
 

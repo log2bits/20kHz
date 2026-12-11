@@ -47,6 +47,18 @@ export function isMeasurementEntryId(catalogId: string | null): boolean {
 	return catalogId !== null && /^db-\d+$/.test(catalogId);
 }
 
+/** The id of a product's average, so gear can find it on the graph again. */
+const PRODUCT_ENTRY_PREFIX = 'product-';
+
+export function productEntryId(product: number): string {
+	return PRODUCT_ENTRY_PREFIX + product;
+}
+
+/** The product a product average's id is for, or null for any other id. */
+export function productOfEntryId(catalogId: string | null): number | null {
+	return catalogId?.startsWith(PRODUCT_ENTRY_PREFIX) ? Number(catalogId.slice(PRODUCT_ENTRY_PREFIX.length)) : null;
+}
+
 /** The id of a brand's average, so the list knows it's on the graph. */
 export function brandEntryId(brand: string, kind: HeadphoneKind): string {
 	return `brand-${kind}-${brand}`;
@@ -236,9 +248,9 @@ export class Sources {
 
 	/** Runs `work` with `id` marked as loading. A failure goes to the library's error line. Work
 	 *  adds through the `add` it's handed. */
-	private async fetching<T>(id: string, label: string, work: (add: (item: NewItem) => void) => Promise<T>): Promise<T | undefined> {
+	private async fetching<T>(id: string, label: string, work: (add: (item: NewItem) => LibraryItem) => Promise<T>): Promise<T | undefined> {
 		if (this.loading.includes(id)) return undefined;
-		const add = (item: NewItem) => void this.library.add(item);
+		const add = (item: NewItem) => this.library.add(item);
 		this.library.error = '';
 		this.loading = [...this.loading, id];
 		try {
@@ -368,15 +380,16 @@ export class Sources {
 		};
 	}
 
-	async addMeasurement(product: ProductSummary, info: MeasurementInfo): Promise<void> {
+	async addMeasurement(product: ProductSummary, info: MeasurementInfo): Promise<LibraryItem | undefined> {
 		const id = databaseEntryId(info.measurement);
-		if (this.library.isAdded(id)) return;
-		await this.fetching(id, productName(product), async (add) => add(await this.measurementItem(product, info)));
+		if (this.library.isAdded(id)) return this.library.items.find((item) => item.catalogId === id);
+		return await this.fetching(id, productName(product), async (add) => add(await this.measurementItem(product, info)));
 	}
 
 	/** A product's measurements as one curve, their average, with the band they span. */
-	async addAverage(product: ProductDetail, measurements: MeasurementInfo[]): Promise<void> {
-		await this.fetching(`average-${product.product}`, productName(product), async (add) => add(await this.averages.productItem(product, measurements)));
+	async addAverage(product: ProductDetail, measurements: MeasurementInfo[]): Promise<LibraryItem | undefined> {
+		const id = productEntryId(product.product);
+		return await this.fetching(id, productName(product), async (add) => add({ ...(await this.averages.productItem(product, measurements)), catalogId: id }));
 	}
 
 	/** A brand's products as one curve, their average, with the band they span. */
@@ -384,13 +397,16 @@ export class Sources {
 		await this.fetching(brandEntryId(brand, kind), brand, async (add) => add({ ...(await this.averages.brandItem(brand, kind)), catalogId: brandEntryId(brand, kind) }));
 	}
 
-	/** A product's one usable measurement, or the average of the usable ones. */
-	async addProduct(product: ProductSummary): Promise<void> {
+	/** A product's one usable measurement, or the average of the usable ones. Returns the curve
+	 *  added, or the one already on the graph. */
+	async addProduct(product: ProductSummary): Promise<LibraryItem | undefined> {
 		const detail = this.database.product(product.product);
-		if (!detail) return;
+		if (!detail) return undefined;
 		const usable = withDf(detail.measurement_list);
-		if (usable.length === 1) await this.addMeasurement(detail, usable[0]);
-		else if (usable.length > 1) await this.addAverage(detail, usable);
+		if (usable.length === 1) return await this.addMeasurement(detail, usable[0]);
+		if (usable.length === 0) return undefined;
+		const onGraph = this.library.items.find((item) => item.catalogId === productEntryId(detail.product));
+		return onGraph ?? (await this.addAverage(detail, usable));
 	}
 }
 

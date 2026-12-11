@@ -19,6 +19,7 @@ export const ICONS = {
 	trash: 'M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 9h5.6l.7-9M6.8 7v4M9.2 7v4',
 	reset: 'M2.5 8a5.5 5.5 0 1 0 1.6-3.9M3.5 1.8v2.7h2.7',
 	copy: 'M5.5 5.5h7v8h-7zM3.5 10.5v-8h7',
+	pencil: 'M10.5 3l2.5 2.5L6 12.5H3.5V10zM9 4.5l2.5 2.5',
 	/** An eye struck through, for hearing presets blind. */
 	blind: 'M2 8s2.3-4 6-4 6 4 6 4-2.3 4-6 4-6-4-6-4zM8 6.25a1.75 1.75 0 1 1 0 3.5 1.75 1.75 0 0 1 0-3.5zM2.5 13.5l11-11',
 	more: 'M3.5 8h.01M8 8h.01M12.5 8h.01',

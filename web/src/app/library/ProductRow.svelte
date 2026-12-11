@@ -4,7 +4,8 @@
 	import Icon from '../ui/Icon.svelte';
 	import MeasurementRow from './MeasurementRow.svelte';
 	import { productName, withDf, type MeasurementDb, type ProductSummary } from '../../lib/database.svelte';
-	import type { Sources } from '../../lib/sources.svelte';
+	import { productEntryId, type Sources } from '../../lib/sources.svelte';
+	import { useGear } from '../../lib/gearControl.svelte';
 	import type { Library } from '../../lib/library.svelte';
 	import { productKey, type Preview } from './preview.svelte';
 	import { untrack } from 'svelte';
@@ -20,7 +21,9 @@
 	// With one of its measurements picked out, that row is tinted instead.
 	const previewing = $derived(preview.shown?.target.key === productKey(product.product) && preview.highlighted === null);
 	const usable = $derived(detail ? withDf(detail.measurement_list).length : 0);
-	const loading = $derived(sources.loading.includes(`average-${product.product}`));
+	const loading = $derived(sources.loading.includes(productEntryId(product.product)));
+	const gear = useGear();
+	const owned = $derived(gear.gear.items.some((item) => item.curve.kind === 'product' && item.curve.product === product.product));
 	const addLabel = $derived(
 		usable > 1 ? `Add the average of ${usable} measurements` : usable === 1 ? `Add ${productName(product)}` : 'No measurement of this has a DF. Open it to add one and pick its DF',
 	);
@@ -61,6 +64,7 @@
 	oncontextmenu={(event) =>
 		contextMenu.open(event, [
 			[{ label: usable > 1 ? 'Add the average' : 'Add', disabled: loading || usable === 0, run: () => { preview.dismiss(); sources.addProduct(product); } }],
+			[{ label: owned ? 'In my gear' : 'Add to my gear', disabled: owned || usable === 0, run: () => { preview.dismiss(); void gear.addProduct(product); } }],
 			[{ label: open ? 'Close' : 'Show measurements', run: () => (open = !open) }],
 		])}
 >

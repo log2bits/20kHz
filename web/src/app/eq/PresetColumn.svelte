@@ -1,17 +1,14 @@
 <script lang="ts">
-	// The EQ screen's left column, everything but the graph and its filters: which headphone
-	// and what it should sound like, its presets as a numbered list, Auto EQ, the software and
-	// export. A preset's number is the key that plays it, so presets compare by tapping 1, 2, 3.
+	// The EQ screen's left column, everything but the graph and its filters: which headphone,
+	// then its presets as a numbered list. A preset's number is the key that plays it, so presets
+	// compare by tapping 1, 2, 3. Each preset's target, software and export open beside it.
 	import Section from '../ui/Section.svelte';
-	import Select from '../ui/Select.svelte';
+	import Select, { type Choice, type ChoiceGroup } from '../ui/Select.svelte';
 	import Icon from '../ui/Icon.svelte';
 	import Menu, { type MenuItem } from '../ui/Menu.svelte';
 	import { contextMenu } from '../ui/contextMenu.svelte';
-	import NumberInput from '../ui/NumberInput.svelte';
-	import AutoEqSection from './AutoEqSection.svelte';
-	import SoftwareSection from './SoftwareSection.svelte';
+	import PresetPopover from './PresetPopover.svelte';
 	import { NOTHING, type GoalChoices } from './goalChoices.svelte';
-	import { decibelText } from '../../lib/numberText';
 	import type { Setup } from '../../lib/setup.svelte';
 	import type { Studio } from '../../lib/studio.svelte';
 	import { deviceMode } from '../../lib/deviceMode.svelte';
@@ -21,6 +18,7 @@
 	import type { PresetEditor } from '../../lib/presetEditor.svelte';
 	import type { Preset } from '../../lib/presets.svelte';
 	import type { Player } from '../../lib/audio/player.svelte';
+	import { useGear } from '../../lib/gearControl.svelte';
 	import PlayerDock from '../shell/PlayerDock.svelte';
 	import Switch from '../ui/Switch.svelte';
 
@@ -50,62 +48,98 @@
 		onblind: () => void;
 	} = $props();
 
-	const ORIGIN_WORDS: Record<Preset['origin'], string> = { auto: 'Auto EQ', hand: 'By hand', import: 'Imported' };
 	/** Keys 1 to 9 play the presets, so only that many get numbers. */
 	const NUMBERED = 9;
+	const GEAR_VALUE = 'gear:';
+	const FIND_IN_LIBRARY = 'library';
 
+	const gear = useGear();
 	const words = $derived(MODE_WORDS[deviceMode.current]);
-	let renamingId = $state<string | null>(null);
 	let importButton = $state<HTMLButtonElement | null>(null);
-	let exportButton = $state<HTMLButtonElement | null>(null);
+	/** The preset whose settings are open, and the row they open beside. */
+	let openId = $state<string | null>(null);
+	let rows = $state<Record<string, HTMLElement>>({});
 
-	const picked = $derived(editor.selected);
+	const openPreset = $derived(editor.list.find((preset) => preset.id === openId) ?? null);
+	const yourGear = $derived(gear.gear.items.filter((item) => item.mode === deviceMode.current));
+	const gearCurveIds = $derived(new Set(Object.values(gear.gear.curveIds)));
+	const pickedGear = $derived(gear.gear.picked);
+	const headphoneValue = $derived(pickedGear ? GEAR_VALUE + pickedGear.id : (library.eq.measurementId ?? NOTHING));
+	const headphoneChoices = $derived.by((): (Choice | ChoiceGroup)[] => {
+		const others = goals.measurementChoices.filter((choice) => !gearCurveIds.has(choice.value));
+		return [
+			{ value: NOTHING, label: words.pick, disabled: true },
+			...(yourGear.length > 0 ? [{ group: 'Your gear', choices: yourGear.map((item) => ({ value: GEAR_VALUE + item.id, label: item.name })) }] : []),
+			...(others.length > 0 ? [{ group: 'On the Library graph', choices: others }] : []),
+			{ value: FIND_IN_LIBRARY, label: 'Find one in the Library' },
+		];
+	});
+	/** Presets of a headphone that isn't your gear last only this visit. */
+	const notYourGear = $derived(library.measurement !== undefined && !pickedGear && gear.gear.ofCurve(library.eq.measurementId) === undefined);
+
 	const canAddCurve = $derived(studio.curves !== null && library.measurement !== undefined && library.target !== undefined);
 	const menuItems = $derived<MenuItem[]>([
-		{ label: 'Rename', disabled: !picked, run: () => picked && (renamingId = picked.id) },
-		{ label: 'Duplicate', title: 'A copy to change without losing this one', disabled: !picked, run: () => picked && editor.duplicate(picked.id) },
-		{ label: 'Delete', title: 'Remove this preset from this browser', disabled: !picked, run: () => picked && editor.remove(picked.id) },
 		{ label: 'Add result as a curve', title: 'Add the curve with this EQ on to the library', disabled: !canAddCurve, run: () => library.addFromEq('after') },
 		{ label: 'Add EQ curve', title: "Add the EQ's own curve to the library", disabled: !canAddCurve, run: () => library.addFromEq('eq') },
 	]);
 
+	function pickHeadphone(value: string) {
+		if (value === FIND_IN_LIBRARY) return onopendb();
+		if (value.startsWith(GEAR_VALUE)) return void gear.pick(value.slice(GEAR_VALUE.length));
+		gear.unpick();
+		library.setEq({ measurementId: value });
+	}
+
 	function subtitle(preset: Preset): string {
-		if (preset.device === null) return `For any ${words.product}`;
-		if (preset.origin === 'auto' && preset.recipe?.target) return `Auto EQ to ${preset.recipe.target}`;
-		return ORIGIN_WORDS[preset.origin];
+		const target = preset.target === undefined ? 'No target yet' : (preset.target?.name ?? 'Manual');
+		return preset.software ? `${target}, ${preset.software}` : target;
+	}
+
+	function play(preset: Preset) {
+		player.eqOn = true;
+		editor.select(preset.id);
+	}
+
+	function showSettings(preset: Preset) {
+		play(preset);
+		openId = openId === preset.id ? null : preset.id;
+	}
+
+	function addPreset() {
+		player.eqOn = true;
+		openId = editor.create().id;
+	}
+
+	async function addToGear() {
+		const measurement = library.measurement;
+		if (measurement) await gear.addFromGraph(measurement);
 	}
 </script>
 
 <aside class="preset-column" aria-label="Presets">
 	<div class="scroll">
 		<Section title={words.question}>
-			{#if goals.lines.length === 0}
+			{#if goals.lines.length === 0 && yourGear.length === 0}
 				<button class="add" onclick={onopendb}><Icon name="plus" size={13} />{words.add}</button>
 			{:else}
-				<Select ariaLabel="The curve to EQ" value={library.eq.measurementId ?? NOTHING} choices={[{ value: NOTHING, label: words.pick, disabled: true }, ...goals.measurementChoices]} onchange={(id) => void goals.pickMeasurement(id)} />
+				<Select ariaLabel="The curve to EQ" value={headphoneValue} choices={headphoneChoices} onchange={pickHeadphone} />
 			{/if}
-		</Section>
-		<Section title="What should it sound like?">
-			<!-- No EQ aims at nothing, so it shows no target. Picking one plays the preset again. -->
-			<Select
-				ariaLabel="The target"
-				value={player.eqOn ? goals.targetValue : NOTHING}
-				choices={goals.targetChoices}
-				onchange={(value) => {
-					player.eqOn = true;
-					void goals.pickTarget(value);
-				}}
-			/>
+			{#if notYourGear}
+				<p class="note gear-note">
+					Its presets go away when you leave.
+					<button class="text-button" onclick={() => void addToGear()}>Add to my gear</button>
+				</p>
+			{/if}
 		</Section>
 		<Section title="Presets" aside={editor.list.length > 0 ? String(editor.list.length) : undefined}>
 			{#snippet actions()}
-				<button class="bare-icon action" aria-label="New preset" title="New flat preset" onclick={() => editor.create()}><Icon name="plus" size={15} /></button>
+				<button class="bare-icon action" aria-label="New preset" title="New preset" onclick={addPreset}><Icon name="plus" size={15} /></button>
 				<button bind:this={importButton} class="bare-icon action" aria-label="Import a preset" title="Import a preset file" onclick={() => importButton && onimport(importButton)}><Icon name="upload" size={15} /></button>
 				<button class="bare-icon action" aria-label="Blind compare" disabled={editor.list.length === 0} title={editor.list.length === 0 ? 'Make a preset to compare first' : 'Rank presets by ear without knowing which is which'} onclick={onblind}><Icon name="blind" size={15} /></button>
 				<Menu label="More for this preset" items={menuItems} />
 			{/snippet}
 			{#if editor.list.length === 0}
-				<p class="note">{editor.device ? 'No presets yet.' : `Drag a filter on the graph to start a preset, or ${words.pick.toLowerCase()} to EQ toward a target.`}</p>
+				<button class="add" onclick={addPreset}><Icon name="plus" size={13} />Add a preset</button>
 			{:else}
 				<ol class="presets">
 					<li>
@@ -120,50 +154,32 @@
 					{#each editor.list as preset, index (preset.id)}
 						{@const chosen = preset.id === editor.presets.selectedId}
 						{@const picked = chosen && player.eqOn}
-						<li>
-							{#if renamingId === preset.id}
-								<div class="preset picked" {@attach (box) => box.querySelector('input')?.select()}>
-									<span class="number numbers">{index < NUMBERED ? index + 1 : ''}</span>
-									<NumberInput
-										kind="text"
-										label="Preset name"
-										value={preset.name}
-										onchange={(name) => {
-											editor.rename(preset.id, name);
-											renamingId = null;
-										}}
-									/>
-								</div>
-							{:else}
-								<button
-									class="preset"
-									class:picked
-									class:resting={chosen && !player.eqOn}
-									aria-current={picked ? 'true' : undefined}
-									title={index < NUMBERED ? `Play ${preset.name} (${index + 1}). Double-click to rename.` : `Play ${preset.name}. Double-click to rename.`}
-									onclick={() => {
-										player.eqOn = true;
-										editor.select(preset.id);
-									}}
-									ondblclick={() => (renamingId = preset.id)}
-									oncontextmenu={(event) =>
-										contextMenu.open(event, [
-											[{ label: 'Play', run: () => { player.eqOn = true; editor.select(preset.id); } }],
-											[
-												{ label: 'Rename', run: () => (renamingId = preset.id) },
-												{ label: 'Duplicate', run: () => editor.duplicate(preset.id) },
-											],
-											[{ label: 'Delete', danger: true, run: () => editor.remove(preset.id) }],
-										])}
-								>
-									<span class="number numbers">{index < NUMBERED ? index + 1 : ''}</span>
-									<span class="text">
-										<span class="name">{preset.name}</span>
-										<span class="subtitle">{subtitle(preset)}</span>
-									</span>
-									{#if preset.software}<span class="software" title="Made for {preset.software}">{preset.software}</span>{/if}
-								</button>
-							{/if}
+						<li class="row" bind:this={rows[preset.id]}>
+							<button
+								class="preset"
+								class:picked
+								class:resting={chosen && !player.eqOn}
+								aria-current={picked ? 'true' : undefined}
+								title={index < NUMBERED ? `Play ${preset.name} (${index + 1})` : `Play ${preset.name}`}
+								onclick={() => play(preset)}
+								ondblclick={() => showSettings(preset)}
+								oncontextmenu={(event) =>
+									contextMenu.open(event, [
+										[
+											{ label: 'Play', run: () => play(preset) },
+											{ label: 'Settings', run: () => showSettings(preset) },
+										],
+										[{ label: 'Duplicate', run: () => editor.duplicate(preset.id) }],
+										[{ label: 'Delete', danger: true, run: () => editor.remove(preset.id) }],
+									])}
+							>
+								<span class="number numbers">{index < NUMBERED ? index + 1 : ''}</span>
+								<span class="text">
+									<span class="name">{preset.name}</span>
+									<span class="subtitle">{subtitle(preset)}</span>
+								</span>
+							</button>
+							<button class="bare-icon settings" class:open={openId === preset.id} aria-label="{preset.name}'s settings" title="Target, software and export" onclick={() => showSettings(preset)}><Icon name="chevronRight" size={14} /></button>
 						</li>
 					{/each}
 				</ol>
@@ -174,20 +190,25 @@
 				</Switch>
 			</div>
 		</Section>
-		<AutoEqSection {studio} {library} scores={sources.scores} hasMeasurement={library.measurement !== undefined} hasTarget={library.target !== undefined} />
-		<SoftwareSection {studio} {setup}>
-			<div class="export">
-				{#if studio.inputs.profile?.preamp && studio.heard}
-					<span class="label" title="What to set the software's preamp to">Preamp</span>
-					<span class="numbers">{decibelText(studio.heard.preamp)}</span>
-				{/if}
-				<button bind:this={exportButton} class="main-button" disabled={!studio.heard} title="Copy or download it for your EQ software" onclick={() => exportButton && onexport(exportButton)}>Export</button>
-			</div>
-		</SoftwareSection>
-		<p class="keys note">Keys <kbd>1</kbd> to <kbd>9</kbd> play a preset, <kbd>0</kbd> turns the EQ off and <kbd>Tab</kbd> goes back to the last one.</p>
+		<p class="keys note">Keys <kbd>1</kbd> to <kbd>9</kbd> play a preset, <kbd>0</kbd> turns the EQ off.</p>
 	</div>
 	<PlayerDock {player} />
 </aside>
+
+{#if openPreset}
+	<PresetPopover
+		bind:open={() => openId !== null, (open) => { if (!open) openId = null; }}
+		anchor={rows[openPreset.id] ?? null}
+		preset={openPreset}
+		{editor}
+		{studio}
+		{setup}
+		{library}
+		{sources}
+		{goals}
+		{onexport}
+	/>
+{/if}
 
 <style>
 	.preset-column {
@@ -224,10 +245,28 @@
 		padding: 0;
 		list-style: none;
 	}
+	.row {
+		position: relative;
+	}
+	.settings {
+		position: absolute;
+		top: 50%;
+		right: var(--space-3);
+		transform: translateY(-50%);
+	}
+	.settings.open {
+		color: var(--text-main);
+	}
+	.gear-note {
+		margin: var(--space-3) 0 0;
+	}
+	.gear-note .text-button {
+		padding: 0;
+	}
 	.preset {
 		width: 100%;
 		display: grid;
-		grid-template-columns: 18px minmax(0, 1fr) auto;
+		grid-template-columns: 18px minmax(0, 1fr) 20px;
 		align-items: center;
 		column-gap: var(--space-4);
 		min-height: 40px;
@@ -275,30 +314,10 @@
 		color: var(--text-quiet);
 		font-size: var(--size-small);
 	}
-	.software {
-		max-width: 96px;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		color: var(--text-quiet);
-		font-size: var(--size-caption);
-	}
 	.action {
 		width: 26px;
 		height: 26px;
 		border-radius: var(--radius-control);
-	}
-	.export {
-		margin-top: var(--space-4);
-		display: flex;
-		align-items: center;
-		gap: var(--space-4);
-	}
-	.export .label {
-		color: var(--text-quiet);
-	}
-	.export .main-button {
-		margin-left: auto;
 	}
 	.keys {
 		margin-top: auto;

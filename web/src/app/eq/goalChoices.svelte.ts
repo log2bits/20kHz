@@ -53,10 +53,11 @@ export class GoalChoices {
 			...(this.lines.length > 0 ? [{ group: 'On the graph', choices: this.measurementChoices }] : []),
 			...(this.catalogTargets.length > 0 ? [{ group: 'Targets', choices: this.catalogTargets.map((entry) => ({ value: CATALOG + entry.id, label: entry.name, dfStatus: entry.dfStatus })) }] : []),
 		]);
-		// With only one measurement for the mode there's nothing to choose, so it's picked.
+		// With only one measurement for the mode there's nothing to choose, so it's picked. Its
+		// presets pick their own targets.
 		$effect(() => {
 			const only = this.measurements.length === 1 ? this.measurements[0].id : null;
-			if (only && library.eq.measurementId === null) untrack(() => void this.pickMeasurement(only));
+			if (only && library.eq.measurementId === null) untrack(() => library.setEq({ measurementId: only }));
 		});
 	}
 
@@ -84,10 +85,18 @@ export class GoalChoices {
 		this.library.setEq(value === measurementId ? { targetId: value, measurementId: targetId } : { targetId: value || null });
 	}
 
+	/** The graph's curve for a target menu value, putting a catalog target on the graph first. */
+	async targetIdOf(value: string): Promise<string | null> {
+		if (!value.startsWith(CATALOG)) return value || null;
+		const entry = this.catalogTargets.find((candidate) => candidate.id === value.slice(CATALOG.length));
+		if (!entry) return null;
+		if (!this.library.isAdded(entry.id)) await this.sources.addEntry(entry);
+		return this.library.items.find((item) => item.catalogId === entry.id)?.id ?? null;
+	}
+
 	/** Puts a catalog target on the graph, unless it's there already, and aims the EQ at it. */
 	private async targetCatalogEntry(entry: CatalogEntry): Promise<void> {
-		if (!this.library.isAdded(entry.id)) await this.sources.addEntry(entry);
-		const added = this.library.items.find((item) => item.catalogId === entry.id);
-		if (added) this.library.setEq({ targetId: added.id });
+		const added = await this.targetIdOf(CATALOG + entry.id);
+		if (added) this.library.setEq({ targetId: added });
 	}
 }

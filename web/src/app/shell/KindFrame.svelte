@@ -4,16 +4,35 @@
 	// with any kind, like Nodes, have no frame, so the frame itself says the kind matters here.
 	import type { Snippet } from 'svelte';
 	import KindTabs from './KindTabs.svelte';
+	import GearTabs from '../gear/GearTabs.svelte';
 	import { provideFrameControls } from './frameControls.svelte';
+	import { useGear } from '../../lib/gearControl.svelte';
+	import type { Library } from '../../lib/library.svelte';
+	import type { Sources } from '../../lib/sources.svelte';
 	import type { Workspaces } from '../../lib/workspaces.svelte';
 
-	let { workspaces, children }: { workspaces: Workspaces; children: Snippet } = $props();
+	let {
+		workspaces,
+		library,
+		sources,
+		onmeasure,
+		oneq,
+		children,
+	}: { workspaces: Workspaces; library: Library; sources: Sources; onmeasure: () => void; oneq: () => void; children: Snippet } = $props();
+	const gear = useGear();
 	const controls = provideFrameControls();
 </script>
 
 <section class="frame">
 	<header>
-		<KindTabs onswitch={(mode) => workspaces.switchTo(mode)} />
+		<KindTabs
+			dimmed={gear.gear.picked !== null}
+			onswitch={(mode) => {
+				gear.unpick();
+				workspaces.switchTo(mode);
+			}}
+		/>
+		<GearTabs control={gear} {library} {sources} {onmeasure} {oneq} />
 		<div class="controls">{@render controls.current?.()}</div>
 	</header>
 	<div class="body">{@render children()}</div>

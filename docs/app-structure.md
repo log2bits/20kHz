@@ -47,7 +47,8 @@ Clean and easy for someone who has never used an EQ, the way Apple makes things.
 Everything in the app is one of three things.
 
 - **Curves.** Anything shaped like a frequency response: measurements, targets, bounds, a preset's EQ, the live spectrum, a sweep result, a speaker measurement.
-- **Presets.** A saved EQ: its filters, its name, what it's for (a headphone and an EQ software) and, if Auto EQ made it, the recipe that made it.
+- **Presets.** A saved EQ: its filters, its name, what it's for (a headphone, a target or Manual, and an EQ software) and, if Auto EQ made it, the recipe that made it.
+- **My gear.** Headphones, in-ears and speakers you have. Each has a name, a kind and a curve (a database product, a saved file, or none yet). Gear and its presets are kept in this browser's IndexedDB, so they're there next visit. Nothing else is saved but the theme.
 - **Nodes.** How curves and presets are wired to sound. The whole project is one node graph.
 
 Library is where you work with curves. EQ is where you work with presets. Nodes is how they're wired.
@@ -123,6 +124,8 @@ Project / HD 600 EQ
 - Auto EQ makes a new preset each time, so a hand-tuned preset is never overwritten.
 - A preset made by Auto EQ keeps its recipe: the measurement, target, DF, device limits and solver settings. That's what Re-solve uses, and it's what shows inside the preset's group in Nodes.
 - Presets are listed per headphone. Presets that suit any headphone (a bass boost) go under "Any headphone" at the top of the headphone picker.
+- Each preset keeps its own target and software, so one headphone can have a Harman preset for Wavelet and a Manual bass boost for APO. Picking a target turns Auto EQ on for it, and Manual means no target with the filters moved by hand. There's no separate Auto EQ switch.
+- A gear preset keeps its target by catalog id, or whole for a target from a file, so it comes back next visit. Presets of a headphone that isn't your gear last until the page reloads.
 
 ## A/B and blind compare
 
@@ -179,7 +182,8 @@ Routing stays in Nodes: which virtual devices there are, what they go through an
 +----+------------------------+-----------------------------------------------+
 ```
 
-- **Left:** every control. The headphone and what it should sound like, the presets with No EQ as row 0 and Level matched under them (the "..." holds Rename, Duplicate, Delete and adding the result as a curve), Auto EQ with its error, Re-solve and Approximate, the EQ software with the preamp and Export under it, and the player dock at the bottom.
+- **Left:** "Which headphone?", with your gear first, then headphones on the Library graph, then "Find one in the Library". Then the presets with No EQ as row 0 and Level matched under them, and the player dock at the bottom. Each preset row reads "<target or Manual>, <software>", and its chevron opens the preset's settings beside it over the graph: Target (Manual first), the fit, percentile, Re-solve, Unpin and Approximate for a target, then Software, Filters, Preamp and Export. Rename, Duplicate and Delete are icons beside the x. A new preset opens it right away, asking for a target.
+- **My gear** sits in the frame header after the kinds. Picking a piece shows its kind dimmed and the gear bright, puts its curve on the graph and has the EQ work on it. Its tab opens its menu: rename, its curve, its preset count, Open in EQ and Remove. Past 3 pieces the rest fold into "N more". The + searches the database across every kind, or adds gear by name with a file, a measurement or no curve yet.
 - **Middle:** only the graph, with the mode's preference bounds shaded behind the lines as the Library draws them (a key row hides them), the filters as handles, and the filter strip right under it. The strip moves up against the graph when the graph can't use the height.
 - **No headphone needed.** With none picked, the graph draws the EQ's own curve and you shape it by hand. Its presets are for any headphone. Auto EQ needs a headphone and a target.
 - **Auto EQ** is off by default. Off, filters move only by hand. Any filter moved, typed in or imported by hand is pinned, unless it's at 0 dB, and pins stay when Auto EQ goes off and on again. A quick click on a handle opens its panel without moving it, and a drag never opens it. Filters at 0 dB are drawn dim on the graph and in the strip. Reset in the strip's header puts every filter back at 0 dB, with Auto EQ off. On, every filter that isn't pinned is fit to the target. A pinned filter is taste added on purpose, so its curve is added to the target, and the rest refit around it instead of undoing it. The dashed target line on the EQ graph is drawn with the pins added. Re-solve searches again with a new seed.

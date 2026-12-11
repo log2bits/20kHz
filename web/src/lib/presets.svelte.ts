@@ -1,10 +1,16 @@
-// Saved EQs. A preset is filters and a preamp, a name, the headphone and EQ software it's for,
-// and, when Auto EQ made it, what it was fit from. Presets last until the page reloads. The EQ
-// screen edits the picked one, and edits save into it as they happen.
+// Saved EQs. A preset is filters and a preamp, a name, the headphone, target and EQ software
+// it's for, and, when Auto EQ made it, what it was fit from. Your gear's presets last between
+// visits, and the rest until the page reloads. The EQ screen edits the picked one, and edits
+// save into it as they happen.
 
+import type { LoadedCurve } from './loading';
 import type { Filter } from './types';
 
 export type PresetOrigin = 'auto' | 'hand' | 'import';
+
+/** A target as it's kept between visits: a catalog entry by its id, or a curve saved whole for
+ *  one that came from a file. */
+export type TargetRef = { name: string; catalogId: string } | { name: string; source: LoadedCurve; df: string | null };
 
 export interface Preset {
 	id: string;
@@ -18,8 +24,11 @@ export interface Preset {
 	origin: PresetOrigin;
 	/** What Auto EQ fit it from, so it can say so and be fit again. */
 	recipe: { measurement: string; target: string } | null;
-	/** The Library curve it aims at, so picking the preset picks it again. */
+	/** The Library curve it aims at this visit, so picking the preset picks it again. */
 	targetId?: string | null;
+	/** What it aims at, kept so it can be found again next visit. Null for Manual, with no
+	 *  target, and left out while a new preset hasn't picked one yet. */
+	target?: TargetRef | null;
 	/** The filters, by index, that Auto EQ keeps where they are. Every one when left out. */
 	pinned?: number[];
 	createdAt: number;

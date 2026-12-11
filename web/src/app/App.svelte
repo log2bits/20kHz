@@ -30,6 +30,8 @@
 	import { AudioGraph } from '../lib/audioGraph.svelte';
 	import PresetKeys from './shell/PresetKeys.svelte';
 	import { PresetEditor } from '../lib/presetEditor.svelte';
+	import { MyGear } from '../lib/gear.svelte';
+	import { GearControl, provideGear } from '../lib/gearControl.svelte';
 	import { History } from '../lib/history.svelte';
 	import { GoalChoices } from './eq/goalChoices.svelte';
 	import { untrack } from 'svelte';
@@ -56,7 +58,9 @@
 	const digitizer = new Digitizer();
 	const presets = new Presets();
 	const audioGraph = new AudioGraph();
-	const editor = new PresetEditor(presets, studio, setup, library);
+	const myGear = new MyGear();
+	const gearControl = provideGear(new GearControl(myGear, library, sources, workspaces, presets));
+	const editor = new PresetEditor(presets, studio, setup, library, sources, myGear);
 	const goals = new GoalChoices(library, sources);
 	const history = new History(studio, setup, library, editor);
 	const TYPING_TAGS = ['INPUT', 'TEXTAREA', 'SELECT'];
@@ -87,6 +91,17 @@
 			return loadCatalog().then((entries) => (sources.catalog = entries));
 		})
 		.catch((error) => (loadFailed = String(error)));
+
+	void gearControl.restore();
+	$effect(() => gearControl.saveOnChange());
+	// Gear stays picked while the EQ works on it. Picking another headphone there leaves it.
+	$effect(() => {
+		const measurementId = library.eq.measurementId;
+		untrack(() => {
+			const picked = myGear.picked;
+			if (picked && !myGear.loading && measurementId !== (myGear.curveIds[picked.id] ?? null)) gearControl.unpick();
+		});
+	});
 
 	// The track list loads once for the whole app, since the EQ player and the Player node both play from it.
 	void player.loadTracks();
@@ -179,7 +194,7 @@
 	<Sidebar bind:workspace />
 	<div class="main">
 		{#if KIND_WORKSPACES.has(workspace)}
-			<KindFrame {workspaces}>{@render shown()}</KindFrame>
+			<KindFrame {workspaces} {library} {sources} onmeasure={() => (workspace = 'measure')} oneq={() => (workspace = 'eq')}>{@render shown()}</KindFrame>
 		{:else}
 			{@render shown()}
 		{/if}
