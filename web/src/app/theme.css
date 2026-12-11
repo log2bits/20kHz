@@ -107,9 +107,6 @@
 	--frame-gap: 8px;
 	--frame-radius: 12px;
 	--frame-header-height: 48px;
-	--tabs-height: 32px;
-	/* Room above the mode tabs, at the top of the left column. */
-	--tabs-gap: 10px;
 	/* The left column every workspace has: the library, the EQ panel or the node list. */
 	--dock-width: 330px;
 	--status-height: 24px;
