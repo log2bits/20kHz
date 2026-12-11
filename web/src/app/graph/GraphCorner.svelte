@@ -1,8 +1,7 @@
 <script lang="ts">
-	// What sits on the plot's top right corner: how the graph draws its curves, on graphs that
+	// A graph's controls in the frame's header: how the graph draws its curves, on graphs that
 	// offer it, and a View menu with the live spectrum, ear-shift smoothing and saving the graph
-	// as a picture. It's on the plot so the graph reaches the top of the window, and a saved
-	// picture leaves it out.
+	// as a picture.
 	import EarShiftSwitch from './EarShiftSwitch.svelte';
 	import Switch from '../ui/Switch.svelte';
 	import Segmented from '../ui/Segmented.svelte';
@@ -45,9 +44,6 @@
 		display: flex;
 		align-items: center;
 		gap: 12px;
-		padding: 4px 4px 4px 8px;
-		border-radius: 6px;
-		background: var(--surface-0);
 	}
 	.view {
 		display: inline-flex;

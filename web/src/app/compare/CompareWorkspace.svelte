@@ -23,5 +23,5 @@
 	let hoveredId = $state<string | null>(null);
 </script>
 
-<CompareDock {library} {sources} {workspaces} {player} bind:hoveredId {onlibrary} />
+<CompareDock {library} {sources} bind:hoveredId {onlibrary} />
 <CurvesView {library} {sources} {preview} {player} {workspaces} {compensations} table={false} bind:hoveredId />

@@ -44,7 +44,7 @@
 </script>
 
 <div class="eq-workspace">
-	<PresetColumn {library} {sources} {goals} {editor} {studio} {setup} {workspaces} {player} {onopendb} onimport={(anchor) => toggle('import', anchor)} onexport={(anchor) => toggle('export', anchor)} {onblind} />
+	<PresetColumn {library} {sources} {goals} {editor} {studio} {setup} {player} {onopendb} onimport={(anchor) => toggle('import', anchor)} onexport={(anchor) => toggle('export', anchor)} {onblind} />
 	<main class="center">
 		<EqGraph {library} {studio} {setup} {player} {editor} bind:shown />
 		<!-- With No EQ playing, the filters are faded. Touching one plays the preset again. -->

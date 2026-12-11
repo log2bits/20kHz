@@ -1,6 +1,8 @@
 <script lang="ts">
-	// The app: the rail of workspaces, the one picked, and the status line under it.
-	import Rail, { type Workspace } from './shell/Rail.svelte';
+	// The app: the sidebar of workspaces, the one picked, and the status line under it. The
+	// workspaces that show one kind of product sit in the frame with the kind tabs.
+	import Sidebar, { KIND_WORKSPACES, type Workspace } from './shell/Sidebar.svelte';
+	import KindFrame from './shell/KindFrame.svelte';
 	import LibraryDock from './library/LibraryDock.svelte';
 	import CurvesView from './graph/CurvesView.svelte';
 	import CompareWorkspace from './compare/CompareWorkspace.svelte';
@@ -171,28 +173,13 @@
 	}}
 	ondrop={drop}
 >
-	<Rail bind:workspace />
+	<Sidebar bind:workspace />
 	<div class="main">
-		{#key workspace}
-			<div class="body" in:fly={{ y: WORKSPACE_RISE_PX, duration: reducedMotion ? 0 : WORKSPACE_IN_MS, easing: cubicOut }}>
-				{#if workspace === 'curves'}
-					<LibraryDock {library} {sources} {preview} {workspaces} {player} bind:query onupdates={() => (workspace = 'updates')} />
-					<CurvesView {library} {sources} {preview} {player} {workspaces} compensations={setup.compensations} />
-				{:else if workspace === 'compare'}
-					<CompareWorkspace {library} {sources} {preview} {workspaces} {player} compensations={setup.compensations} onlibrary={() => (workspace = 'curves')} />
-				{:else if workspace === 'eq'}
-					<EqWorkspace {studio} {setup} {library} {sources} {workspaces} {player} {editor} {goals} bind:shown={eqShown} onopendb={() => (workspace = 'curves')} onblind={() => (blindComparing = true)} />
-				{:else if workspace === 'digitize'}
-					<DigitizeWorkspace {digitizer} {player} {sources} {workspaces} onadded={() => (workspace = 'curves')} />
-				{:else if workspace === 'updates'}
-					<UpdatesWorkspace {player} database={sources.database} />
-				{:else if workspace === 'measure'}
-					<MeasureWorkspace {measurer} {player} {sources} {workspaces} bind:smoothing={measureSmoothing} bind:showDistortion={measureDistortion} />
-				{:else}
-					<NodesWorkspace {library} {sources} {studio} {setup} {goals} {audioGraph} {presets} {player} {workspaces} view={nodeView} onworkspace={(next) => (workspace = next)} />
-				{/if}
-			</div>
-		{/key}
+		{#if KIND_WORKSPACES.has(workspace)}
+			<KindFrame {workspaces}>{@render shown()}</KindFrame>
+		{:else}
+			{@render shown()}
+		{/if}
 		{#if workspace !== 'nodes'}
 			<PresetKeys {editor} {player} />
 		{/if}
@@ -203,6 +190,29 @@
 		{/if}
 	</div>
 </div>
+
+{#snippet shown()}
+	{#key workspace}
+		<div class="body" in:fly={{ y: WORKSPACE_RISE_PX, duration: reducedMotion ? 0 : WORKSPACE_IN_MS, easing: cubicOut }}>
+			{#if workspace === 'curves'}
+				<LibraryDock {library} {sources} {preview} {workspaces} bind:query onupdates={() => (workspace = 'updates')} />
+				<CurvesView {library} {sources} {preview} {player} {workspaces} compensations={setup.compensations} />
+			{:else if workspace === 'compare'}
+				<CompareWorkspace {library} {sources} {preview} {workspaces} {player} compensations={setup.compensations} onlibrary={() => (workspace = 'curves')} />
+			{:else if workspace === 'eq'}
+				<EqWorkspace {studio} {setup} {library} {sources} {workspaces} {player} {editor} {goals} bind:shown={eqShown} onopendb={() => (workspace = 'curves')} onblind={() => (blindComparing = true)} />
+			{:else if workspace === 'digitize'}
+				<DigitizeWorkspace {digitizer} {sources} onadded={() => (workspace = 'curves')} />
+			{:else if workspace === 'updates'}
+				<UpdatesWorkspace database={sources.database} />
+			{:else if workspace === 'measure'}
+				<MeasureWorkspace {measurer} {sources} bind:smoothing={measureSmoothing} bind:showDistortion={measureDistortion} />
+			{:else}
+				<NodesWorkspace {library} {sources} {studio} {setup} {goals} {audioGraph} {presets} {player} view={nodeView} onworkspace={(next) => (workspace = next)} />
+			{/if}
+		</div>
+	{/key}
+{/snippet}
 
 <CursorTooltip />
 <ContextMenu />

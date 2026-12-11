@@ -2,14 +2,12 @@
 	// Updates: when the database was last updated and each day new curves came in, back to the
 	// first scrape, so anyone can see it's kept up to date. The column has the totals, and the
 	// right side lists the days, with the picked one's new curves under them.
-	import PlayerDock from '../shell/PlayerDock.svelte';
 	import Section from '../ui/Section.svelte';
 	import Field from '../ui/Field.svelte';
 	import { dayText, timeText, updateDayText, type Update } from '../../lib/updates';
 	import { productName, type MeasurementDb } from '../../lib/database.svelte';
-	import type { Player } from '../../lib/audio/player.svelte';
 
-	let { player, database }: { player: Player; database: MeasurementDb } = $props();
+	let { database }: { database: MeasurementDb } = $props();
 
 	/** A day lists this many of its new curves by name. The count covers all of them. */
 	const MOST_LISTED_CURVES = 200;
@@ -46,7 +44,6 @@
 				{/if}
 			</Section>
 		</div>
-		<PlayerDock {player} />
 	</aside>
 	<main class="center">
 		<section class="list" aria-label="Updates">

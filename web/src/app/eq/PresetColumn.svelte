@@ -2,7 +2,6 @@
 	// The EQ screen's left column, everything but the graph and its filters: which headphone
 	// and what it should sound like, its presets as a numbered list, Auto EQ, the software and
 	// export. A preset's number is the key that plays it, so presets compare by tapping 1, 2, 3.
-	import ModeSwitch from '../library/ModeSwitch.svelte';
 	import Section from '../ui/Section.svelte';
 	import Select from '../ui/Select.svelte';
 	import Icon from '../ui/Icon.svelte';
@@ -21,7 +20,6 @@
 	import type { Sources } from '../../lib/sources.svelte';
 	import type { PresetEditor } from '../../lib/presetEditor.svelte';
 	import type { Preset } from '../../lib/presets.svelte';
-	import type { Workspaces } from '../../lib/workspaces.svelte';
 	import type { Player } from '../../lib/audio/player.svelte';
 	import PlayerDock from '../shell/PlayerDock.svelte';
 	import Switch from '../ui/Switch.svelte';
@@ -33,7 +31,6 @@
 		editor,
 		studio,
 		setup,
-		workspaces,
 		player,
 		onopendb,
 		onimport,
@@ -47,7 +44,6 @@
 		studio: Studio;
 		player: Player;
 		setup: Setup;
-		workspaces: Workspaces;
 		onopendb: () => void;
 		onimport: (anchor: HTMLElement) => void;
 		onexport: (anchor: HTMLElement) => void;
@@ -82,7 +78,6 @@
 
 <aside class="preset-column" aria-label="Presets">
 	<div class="scroll">
-		<ModeSwitch onswitch={(mode) => workspaces.switchTo(mode)} />
 		<Section title={words.question}>
 			{#if goals.lines.length === 0}
 				<button class="add" onclick={onopendb}><Icon name="plus" size={13} />{words.add}</button>

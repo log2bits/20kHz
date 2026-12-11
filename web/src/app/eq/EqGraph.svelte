@@ -6,7 +6,6 @@
 	import { contextMenu } from '../ui/contextMenu.svelte';
 	import { TYPE_LABELS } from '../../lib/filterKnobs';
 	import type { SlotType } from '../../lib/types';
-	import GraphCorner from '../graph/GraphCorner.svelte';
 	import FilterPopover from './FilterPopover.svelte';
 	import { drawingNotes } from '../graph/drawingNotes';
 	import { BASE_DOMAIN_DB, eqLines, eqSeriesId, fittedDomain, type ShownLines } from './eqLines';
@@ -20,11 +19,20 @@
 	import type { Player } from '../../lib/audio/player.svelte';
 	import type { PresetEditor } from '../../lib/presetEditor.svelte';
 	import { Tween } from 'svelte/motion';
+	import GraphCorner from '../graph/GraphCorner.svelte';
+	import { showInFrame } from '../shell/frameControls.svelte';
 	import { cubicOut } from 'svelte/easing';
 
 	const RANGE_EASE_MS = 300;
 
-	let { library, studio, setup, player, editor, shown = $bindable() }: { library: Library; studio: Studio; setup: Setup; player: Player; editor: PresetEditor; shown: ShownLines } = $props();
+	let {
+		library,
+		studio,
+		setup,
+		player,
+		editor,
+		shown = $bindable(),
+	}: { library: Library; studio: Studio; setup: Setup; player: Player; editor: PresetEditor; shown: ShownLines } = $props();
 
 	const TYPING_TAGS = ['INPUT', 'TEXTAREA', 'SELECT'];
 
@@ -76,7 +84,6 @@
 		if (row) shown = { ...shown, lines: { ...shown.lines, [row.key]: !shown.lines[row.key] } };
 	}
 
-	let plot = $state<HTMLDivElement | null>(null);
 	const title = $derived(library.measurement ? `${library.measurement.name} to ${library.target?.name ?? 'no target yet'}` : 'Nothing to EQ yet');
 
 	/** Right-click: a filter's type, pin, reset and remove; on open graph, a filter there and
@@ -118,7 +125,12 @@
 		if (phase === 'end') heldDomain = null;
 		studio.drag(slot, phase, frequency, gain);
 	}
+
+	let plot = $state<HTMLDivElement | null>(null);
+	showInFrame(corner);
 </script>
+
+{#snippet corner()}<GraphCorner {plot} {player} filename={library.measurement ? `${library.measurement.name} EQ` : '20kHz EQ'} />{/snippet}
 
 {#snippet filterPopover(slot: number)}
 	<FilterPopover {studio} filterSlot={slot} onremove={() => removeFilter(slot)} />
@@ -127,7 +139,6 @@
 <svelte:window onkeydown={keyDown} />
 
 <div class="eq-graph">
-	{#snippet corner()}<GraphCorner {plot} {player} filename={library.measurement ? `${library.measurement.name} EQ` : '20kHz EQ'} />{/snippet}
 	<Graph
 		{title}
 		frequencies={DISPLAY_GRID}
@@ -148,7 +159,6 @@
 		{keyRows}
 		onKeyName={toggleLine}
 		{notes}
-		{corner}
 		liveSpectrum={player.liveSpectrum}
 		bind:plotElement={plot}
 	/>

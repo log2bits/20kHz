@@ -16,7 +16,7 @@ export const DEVICE_MODE_CHOICES: { value: DeviceMode; label: string; title: str
 ];
 
 export const DEVICE_KINDS: Record<DeviceMode, DeviceKind | null> = { iem: 'iem', headphones: 'over_ear', speakers: 'speaker', raw: null };
-const DEFAULT_MODE: DeviceMode = 'iem';
+const DEFAULT_MODE: DeviceMode = 'headphones';
 
 class DeviceModeChoice {
 	current = $state<DeviceMode>(DEFAULT_MODE);

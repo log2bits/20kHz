@@ -99,7 +99,14 @@
 	--row-height: 30px;
 	/* The percentile and measurement columns in the library, and their header. */
 	--number-column: 28px;
-	--rail-width: 64px;
+	--rail-width: 56px;
+	/* The sidebar with its labels out, while the pointer is on it. */
+	--sidebar-open-width: 184px;
+	--sidebar-ms: 160ms;
+	/* The space around the frame the kind workspaces sit in. */
+	--frame-gap: 8px;
+	--frame-radius: 12px;
+	--frame-header-height: 48px;
 	--tabs-height: 32px;
 	/* Room above the mode tabs, at the top of the left column. */
 	--tabs-gap: 10px;

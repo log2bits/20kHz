@@ -2,8 +2,6 @@
 	// The Digitize screen: turns a screenshot of a graph into a curve. Down the left, the picture,
 	// its axes, the line and the result, in the order they're done. The picture fills the right.
 	// Dropping or pasting a picture anywhere on the screen loads it.
-	import ModeSwitch from '../library/ModeSwitch.svelte';
-	import PlayerDock from '../shell/PlayerDock.svelte';
 	import Section from '../ui/Section.svelte';
 	import Field from '../ui/Field.svelte';
 	import NumberInput from '../ui/NumberInput.svelte';
@@ -11,12 +9,10 @@
 	import DigitizeCanvas from './DigitizeCanvas.svelte';
 	import { TOLERANCES, type Tolerance } from '../../lib/digitize/trace';
 	import type { Digitizer, Tool } from '../../lib/digitize/digitizer.svelte';
-	import type { Player } from '../../lib/audio/player.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
-	import type { Workspaces } from '../../lib/workspaces.svelte';
 	import { frequencyText } from '../../lib/numberText';
 
-	let { digitizer, player, sources, workspaces, onadded }: { digitizer: Digitizer; player: Player; sources: Sources; workspaces: Workspaces; onadded: () => void } = $props();
+	let { digitizer, sources, onadded }: { digitizer: Digitizer; sources: Sources; onadded: () => void } = $props();
 
 	const TOLERANCE_CHOICES = (Object.keys(TOLERANCES) as Tolerance[]).map((value) => ({ value, label: value[0].toUpperCase() + value.slice(1) }));
 	const TOOLS: { value: Tool; label: string; hint: string }[] = [
@@ -89,7 +85,6 @@
 >
 	<aside class="column" aria-label="Digitize steps">
 		<div class="scroll">
-			<ModeSwitch onswitch={(mode) => workspaces.switchTo(mode)} />
 			<Section title="Picture">
 				{#snippet actions()}
 					<button class="text-button" onclick={() => fileInput?.click()}>{digitizer.picture ? 'Replace' : 'Open'}</button>
@@ -146,7 +141,6 @@
 				</Section>
 			{/if}
 		</div>
-		<PlayerDock {player} />
 	</aside>
 	<main class="center">
 		<DigitizeCanvas {digitizer} />

@@ -1,12 +1,11 @@
 <script lang="ts">
-	// The library: what the graph is drawn for, a search, and what it finds. Hovering a product
+	// The library: a search, and what it finds. Hovering a product
 	// previews it on the graph, and the + on any row adds it.
 	import BrandGroupView from './BrandGroup.svelte';
 	import EarGroup from './EarGroup.svelte';
 	import { earGroupsFor } from '../../lib/ears';
 	import EntryRow from './EntryRow.svelte';
 	import { MODE_WORDS } from './modeWords';
-	import ModeSwitch from './ModeSwitch.svelte';
 	import AddFileButton from './AddFileButton.svelte';
 	import SearchField from './SearchField.svelte';
 	import SwitchPrompt from './SwitchPrompt.svelte';
@@ -19,8 +18,6 @@
 	import type { Sources } from '../../lib/sources.svelte';
 	import type { Preview } from './preview.svelte';
 	import type { Workspaces } from '../../lib/workspaces.svelte';
-	import type { Player } from '../../lib/audio/player.svelte';
-	import PlayerDock from '../shell/PlayerDock.svelte';
 	import { dayText } from '../../lib/updates';
 
 
@@ -29,10 +26,9 @@
 		sources,
 		preview,
 		workspaces,
-		player,
 		query = $bindable(''),
 		onupdates,
-	}: { library: Library; sources: Sources; preview: Preview; workspaces: Workspaces; player: Player; query?: string; onupdates: () => void } = $props();
+	}: { library: Library; sources: Sources; preview: Preview; workspaces: Workspaces; query?: string; onupdates: () => void } = $props();
 	/** A query whose switch prompt was turned down, so it stays hidden for that query. */
 	let stayedFor = $state<string | null>(null);
 
@@ -60,7 +56,6 @@
 {/if}
 
 <aside class="dock" aria-label="Library">
-	<ModeSwitch onswitch={(mode) => workspaces.switchTo(mode)} />
 	<div class="search">
 		<div class="field"><SearchField bind:query placeholder={MODE_WORDS[deviceMode.current].search} /></div>
 		<AddFileButton {sources} />
@@ -108,7 +103,6 @@
 			<p class="note">Raw shows curves as measured, with no DF compensation. Drop a file on the graph, or search for a target.</p>
 		{/if}
 	</div>
-	<PlayerDock {player} />
 </aside>
 
 <style>

@@ -1,15 +1,12 @@
 <script lang="ts">
 	// The list of nodes to add, by group, on the left where the Library keeps its search.
-	import ModeSwitch from '../library/ModeSwitch.svelte';
 	import { NODE_GROUP_COLORS } from './nodeKinds';
 	import type { PaletteGroup } from './paletteEntries';
-	import type { DeviceMode } from '../../lib/deviceMode.svelte';
 
-	let { groups, onswitch }: { groups: PaletteGroup[]; onswitch: (mode: DeviceMode) => void } = $props();
+	let { groups }: { groups: PaletteGroup[] } = $props();
 </script>
 
 <aside class="palette" aria-label="Add node">
-	<ModeSwitch {onswitch} />
 	<h2 class="section-title">Add node</h2>
 	{#each groups as group (group.label)}
 		<h3 class="overline" style:color={group.group === 'template' ? 'var(--text-quiet)' : NODE_GROUP_COLORS[group.group]}>{group.label}</h3>

@@ -22,7 +22,6 @@
 	import { projectGraph, STEP_ORDER, type StepKind } from './projectGraph';
 	import type { NodeView } from './nodeView.svelte';
 	import type { Library, LibraryItem } from '../../lib/library.svelte';
-	import type { Workspaces } from '../../lib/workspaces.svelte';
 	import type { Setup } from '../../lib/setup.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
 	import { isIdle, type Studio } from '../../lib/studio.svelte';
@@ -40,8 +39,7 @@
 		player,
 		view,
 		onworkspace,
-		workspaces,
-	}: { library: Library; sources: Sources; studio: Studio; setup: Setup; goals: GoalChoices; audioGraph: AudioGraph; presets: Presets; player: Player; workspaces: Workspaces; view: NodeView; onworkspace: (workspace: 'curves' | 'eq') => void } = $props();
+	}: { library: Library; sources: Sources; studio: Studio; setup: Setup; goals: GoalChoices; audioGraph: AudioGraph; presets: Presets; player: Player; view: NodeView; onworkspace: (workspace: 'curves' | 'eq') => void } = $props();
 
 	let fileInput = $state<HTMLInputElement | null>(null);
 
@@ -116,7 +114,7 @@
 
 <svelte:window onkeydown={keyDown} />
 
-<NodePalette {groups} onswitch={(mode) => workspaces.switchTo(mode)} />
+<NodePalette {groups} />
 <main class="center">
 	<div class="bar">
 		<nav class="breadcrumb" aria-label="Groups">

@@ -5,8 +5,9 @@
 	import Graph, { type GraphSpot, type KeyRow } from './Graph.svelte';
 	import { contextMenu } from '../ui/contextMenu.svelte';
 	import { curveMenu } from './curveMenu';
-	import GraphCorner from './GraphCorner.svelte';
 	import CurveTable from './CurveTable.svelte';
+	import GraphCorner from './GraphCorner.svelte';
+	import { showInFrame } from '../shell/frameControls.svelte';
 	import CurvePopover from './CurvePopover.svelte';
 	import { drawingNotes } from './drawingNotes';
 	import Popover from '../ui/Popover.svelte';
@@ -234,11 +235,13 @@
 	});
 
 	let plot = $state<HTMLDivElement | null>(null);
+	showInFrame(corner);
 	const title = $derived(library.items.length === 0 ? 'Nothing on the graph yet' : library.items.length === 1 ? `Showing ${library.items[0].name}` : `Comparing ${library.items.length} curves`);
 </script>
 
+{#snippet corner()}<GraphCorner {plot} {player} scaled filename={library.items.length === 1 ? library.items[0].name : '20kHz graph'} />{/snippet}
+
 <main class="compare" bind:this={compareElement}>
-	{#snippet corner()}<GraphCorner {plot} {player} scaled filename={library.items.length === 1 ? library.items[0].name : '20kHz graph'} />{/snippet}
 	<Graph
 		{title}
 		frequencies={DISPLAY_GRID}
@@ -257,7 +260,6 @@
 		onKeyName={toggleSettings}
 		onContextMenu={openMenu}
 		{notes}
-		{corner}
 		liveSpectrum={player.liveSpectrum}
 		bind:plotElement={plot}
 	/>
