@@ -16,6 +16,11 @@ import { NOISE_LEVEL, simulatedRoomResponse } from './simulatedRoom';
 import { CALIBRATOR_SPL } from './units';
 
 export const SIMULATED_INPUT = 'simulated-room';
+/** The browser's default mic. Before the page may use a mic, the browser hides their names
+ *  and ids, so this is the one way to pick a real mic, and opening it asks for permission. */
+const DEFAULT_MIC_INPUT = '';
+const SIMULATED_ROOM: Input = { id: SIMULATED_INPUT, label: 'Simulated room' };
+const UNNAMED_MICS: Input[] = [{ id: DEFAULT_MIC_INPUT, label: 'Your mic (asks to use it)' }, SIMULATED_ROOM];
 export type Band = 'full' | 'octave' | 'third';
 export type RtaAveraging = 'fast' | 'slow' | 'steady';
 export type MeterSpeed = 'fast' | 'slow';
@@ -67,7 +72,7 @@ interface Engine {
 const gainOf = (db: number) => 10 ** (db / 20);
 
 export class Measurer {
-	inputs = $state<Input[]>([{ id: SIMULATED_INPUT, label: 'Simulated room' }]);
+	inputs = $state<Input[]>(UNNAMED_MICS);
 	inputId = $state(SIMULATED_INPUT);
 	/** Set once the browser has let the page use a mic, after which inputs have names. */
 	micAllowed = $state(false);
@@ -127,6 +132,8 @@ export class Measurer {
 
 	constructor(pausePlayer: () => void) {
 		this.pausePlayer = pausePlayer;
+		void this.listInputs();
+		navigator.mediaDevices?.addEventListener?.('devicechange', () => void this.listInputs());
 	}
 
 	/** Reads the input while the tab is open. Returns the way to stop. */
@@ -449,12 +456,15 @@ export class Measurer {
 		}
 	}
 
-	/** Lists the mics, with names once the browser allows it. */
+	/** Lists the mics by name once the browser allows it, and before that offers the default one. */
 	async listInputs(): Promise<void> {
 		if (!navigator.mediaDevices?.enumerateDevices) return;
 		const devices = await navigator.mediaDevices.enumerateDevices();
-		const mics = devices.filter((device) => device.kind === 'audioinput').map((device, index) => ({ id: device.deviceId, label: device.label || `Mic ${index + 1}` }));
-		this.inputs = [...mics, { id: SIMULATED_INPUT, label: 'Simulated room' }];
+		const mics = devices.filter((device) => device.kind === 'audioinput' && device.deviceId && device.label);
+		this.inputs = mics.length ? [...mics.map((device) => ({ id: device.deviceId, label: device.label })), SIMULATED_ROOM] : UNNAMED_MICS;
+		const picked = this.inputs.some((input) => input.id === this.inputId);
+		// Opening the default mic gives the real ones names, so it becomes the one it opened.
+		if (!picked && this.micStream) this.inputId = this.micStream.getAudioTracks()[0]?.getSettings().deviceId ?? this.inputs[0].id;
 	}
 
 	/** Reads the meter and the RTA, `seconds` after the last read. */
