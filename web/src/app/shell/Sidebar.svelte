@@ -6,8 +6,7 @@
 </script>
 
 <script lang="ts">
-	// The strip down the left edge: the app's mark, then the workspaces that show one kind of
-	// product, then the ones that work with any, and Updates and the light or dark switch at the
+	// The strip down the left edge: the workspaces that show one kind of product, then the ones that work with any, and Updates and the light or dark switch at the
 	// bottom. It's icons only, and hovering it slides the labels out over the page.
 	import Icon from '../ui/Icon.svelte';
 	import { theme } from '../../lib/theme.svelte';
@@ -42,10 +41,6 @@
 
 <nav class="sidebar" aria-label="Workspaces">
 	<div class="panel">
-		<div class="brand">
-			<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 13c3 0 3.5-7 6.5-7s3 9 6 9 2.5-5 3.5-5" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round" /></svg>
-			<span class="label name">20kHz</span>
-		</div>
 		{#each FOR_A_KIND as choice (choice.value)}{@render item(choice)}{/each}
 		<div class="rule"></div>
 		{#each FOR_ANY as choice (choice.value)}{@render item(choice)}{/each}
@@ -62,6 +57,7 @@
 <style>
 	/* Holds the strip's place, so the open panel slides over the page instead of pushing it. */
 	.sidebar {
+		--row-height: 34px;
 		position: relative;
 		width: var(--rail-width);
 		flex: none;
@@ -74,7 +70,8 @@
 		display: flex;
 		flex-direction: column;
 		gap: 2px;
-		padding-bottom: 10px;
+		/* The first row lines up with the frame's header beside it. */
+		padding: calc(var(--frame-gap) + (var(--frame-header-height) - var(--row-height)) / 2) 0 10px;
 		overflow: hidden;
 		background: var(--surface-0);
 		border-right: 1px solid transparent;
@@ -99,20 +96,9 @@
 	.panel:has(:focus-visible) .label {
 		opacity: 1;
 	}
-	.brand {
-		height: 52px;
-		flex: none;
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		padding-left: 18px;
-	}
-	.name {
-		font-weight: 600;
-	}
 	/* Each row keeps its icon where the closed strip shows it. */
 	button {
-		height: 34px;
+		height: var(--row-height);
 		flex: none;
 		margin: 0 8px;
 		display: flex;
