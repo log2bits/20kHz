@@ -25,8 +25,9 @@ function whichOf(taking: LibraryItem[], all: LibraryItem[]): string {
 }
 
 /** `items` are the curves drawn. `earKind` is whose ears lines are averaged over, or null when
- *  they're drawn as measured. */
-export function drawingNotes(library: Library, items: LibraryItem[], earKind: HeadphoneKind | null, raw: boolean): string[] {
+ *  they're drawn as measured. `againstPreference` says they're drawn against the preference
+ *  middle when no curve is picked as flat. */
+export function drawingNotes(library: Library, items: LibraryItem[], earKind: HeadphoneKind | null, raw: boolean, againstPreference = false): string[] {
 	if (items.length === 0) return [];
 	const notes: string[] = [];
 
@@ -56,5 +57,6 @@ export function drawingNotes(library: Library, items: LibraryItem[], earKind: He
 
 	const flat = library.find(library.flatId);
 	if (flat) notes.push(`Drawn against ${flat.name}`);
+	else if (againstPreference) notes.push('Drawn against the preference middle');
 	return notes;
 }

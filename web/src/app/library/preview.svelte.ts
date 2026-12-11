@@ -9,6 +9,7 @@ import { earsPreview, type EarGroup } from '../../lib/ears';
 import type { Sources } from '../../lib/sources.svelte';
 import type { CatalogEntry } from '../../lib/catalog';
 import type { HeadphoneKind } from '../../lib/types';
+import { graphScale } from '../../lib/graphScale.svelte';
 
 export type PreviewBackdrop = 'dim' | 'hide';
 
@@ -127,6 +128,16 @@ export class Preview {
 		if (this.isPicked(product, measurement)) this.letGo();
 	}
 
+	/** Loads what's shown again, for when the graph's scale changes how it's drawn. */
+	reload(): void {
+		const target = this.shown?.target;
+		if (!target) return;
+		void target.load().then(
+			(curves) => this.shown?.target.key === target.key && (this.shown = { target, curves }),
+			() => undefined,
+		);
+	}
+
 	/** Back to the picked measurement, or the latest opened product or brand, or to nothing. */
 	clear(): void {
 		this.#hovered = null;
@@ -143,11 +154,11 @@ export class Preview {
 	}
 
 	private productTarget(product: ProductDetail): PreviewTarget {
-		return { key: productKey(product.product), name: productName(product), load: () => this.sources.averages.productPreview(product) };
+		return { key: productKey(product.product), name: productName(product), load: () => this.sources.averages.productPreview(product, graphScale.measured) };
 	}
 
 	private brandTarget(brand: string, kind: HeadphoneKind): PreviewTarget {
-		return { key: brandKey(brand), name: brand, load: () => this.sources.averages.brandPreview(brand, kind) };
+		return { key: brandKey(brand), name: brand, load: () => this.sources.averages.brandPreview(brand, kind, graphScale.measured) };
 	}
 
 	private earsTarget(group: EarGroup): PreviewTarget {

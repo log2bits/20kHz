@@ -6,6 +6,9 @@ import { DISPLAY_GRID, fillGaps, subtract } from '../../lib/curveMath';
 import type { Display, Library, LibraryItem } from '../../lib/library.svelte';
 import type { AveragePreview, PreviewCurve } from '../../lib/averages';
 import type { PreviewBackdrop } from '../library/preview.svelte';
+import { graphScale } from '../../lib/graphScale.svelte';
+import { deviceMode } from '../../lib/deviceMode.svelte';
+import { isEarId } from '../../lib/ears';
 
 /** A faint curve sits back behind the others, like one that goes into an average. */
 export const FAINT_OPACITY = 0.4;
@@ -87,12 +90,18 @@ export function curveLooks(library: Library, backdrop: PreviewBackdrop | null): 
 /** How a curve's line is drawn from its values: as they are, or as most listeners hear them. */
 export type Hearing = (values: number[]) => number[];
 
-/** What every curve is drawn against: the flat curve, or zeros when there isn't one. */
+/** What every curve is drawn against: the curve picked as flat, else the middle of the shown
+ *  kind's preference bounds when drawing vs preference, else zeros. */
 export function flatReference(library: Library, hear: Hearing): number[] {
-	const flat = library.items.find((item) => item.id === library.flatId);
+	const flat = library.items.find((item) => item.id === library.flatId) ?? (graphScale.versusPreference ? preferenceBoundsOf(library) : undefined);
 	if (!flat) return ZEROS;
-	const values = library.drawn.get(flat.id)?.values ?? NOTHING;
+	const values = library.drawnOnGraph.get(flat.id)?.values ?? NOTHING;
 	return fillGaps(hear(values));
+}
+
+/** The preference bounds of the kind shown, whose middle the graph is drawn against. */
+export function preferenceBoundsOf(library: Library): LibraryItem | undefined {
+	return library.items.find((item) => item.kind === 'bounds' && item.catalogId !== null && !isEarId(item.catalogId) && library.kindOf(item) === deviceMode.deviceKind);
 }
 
 /** A new curve fades in from nothing. */
@@ -110,7 +119,7 @@ export function compareScene(library: Library, preview: ShownPreview | null, ref
 	const series: SceneSeries[] = [];
 	const bands: Band[] = [];
 	for (const item of library.items) {
-		const drawn = library.drawn.get(item.id) ?? { values: NOTHING };
+		const drawn = library.drawnOnGraph.get(item.id) ?? { values: NOTHING };
 		const [opacity, dash, hatch] = looks.get(item.id) ?? lookOf(item, library, preview?.backdrop ?? null);
 		const hidden = opacity < HIDDEN_BELOW_OPACITY;
 		const color = library.colorOf(item);

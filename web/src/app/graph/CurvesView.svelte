@@ -10,7 +10,7 @@
 	import CurvePopover from './CurvePopover.svelte';
 	import { drawingNotes } from './drawingNotes';
 	import Popover from '../ui/Popover.svelte';
-	import { BASE_DOMAIN_DB, compareScene, curveLooks, FAINT_OPACITY, fittedDomain, flatReference, lookFadingIn, previewCurveIndex, type Hearing, type ShownPreview } from './scene';
+	import { BASE_DOMAIN_DB, compareScene, curveLooks, FAINT_OPACITY, fittedDomain, flatReference, lookFadingIn, preferenceBoundsOf, previewCurveIndex, type Hearing, type ShownPreview } from './scene';
 	import { earShiftSmoothed, earShiftSmoothing } from '../../lib/earShiftSmoothing.svelte';
 	import { EasedNumbers } from '../../lib/eased.svelte';
 	import { DISPLAY_GRID } from '../../lib/curveMath';
@@ -22,6 +22,7 @@
 	import { Tween } from 'svelte/motion';
 	import { cubicOut } from 'svelte/easing';
 	import { deviceMode } from '../../lib/deviceMode.svelte';
+	import { graphScale } from '../../lib/graphScale.svelte';
 	import { untrack } from 'svelte';
 
 	const RANGE_EASE_MS = 300;
@@ -45,7 +46,20 @@
 		compensations,
 		player,
 		workspaces,
-	}: { library: Library; sources: Sources; preview: Preview; compensations: NamedCurve[]; player: Player; workspaces: Workspaces } = $props();
+		table = true,
+		hoveredId = $bindable(null),
+	}: {
+		library: Library;
+		sources: Sources;
+		preview: Preview;
+		compensations: NamedCurve[];
+		player: Player;
+		workspaces: Workspaces;
+		/** The curve table under the graph. Compare lists the curves in its side panel instead. */
+		table?: boolean;
+		/** The curve under the pointer in the key, the table or a side panel, drawn standing out. */
+		hoveredId?: string | null;
+	} = $props();
 
 	/** Lines as most listeners hear them when that's on. Raw has no ears to hear them with. */
 	const hear = $derived.by((): Hearing => {
@@ -58,7 +72,8 @@
 			library,
 			library.items.filter((item) => library.shownAs(item) !== 'hidden'),
 			earShiftSmoothing.on ? deviceMode.headphoneKind : null,
-			deviceMode.drawsRaw,
+			deviceMode.drawsRaw || graphScale.measured,
+			graphScale.versusPreference && preferenceBoundsOf(library) !== undefined,
 		),
 	);
 
@@ -110,6 +125,11 @@
 	$effect(() => {
 		const targets = curveLooks(library, backdrop);
 		untrack(() => looks.aim(targets, (_, target) => lookFadingIn(target)));
+	});
+	// The preview's lines are drawn one way or the other when they load, so a new scale loads them again.
+	$effect(() => {
+		void graphScale.current;
+		untrack(() => preview.reload());
 	});
 	const scene = $derived(compareScene(library, shown, eased.current.get(REFERENCE) ?? flatReference(library, hear), looks.current, hear));
 
@@ -173,8 +193,6 @@
 		];
 	}
 
-	/** The curve under the pointer in the key or the table, drawn standing out. */
-	let hoveredId = $state<string | null>(null);
 	let settingsId = $state<string | null>(null);
 	let settingsAnchor = $state<Element | null>(null);
 	let settingsOpen = $state(false);
@@ -220,7 +238,7 @@
 </script>
 
 <main class="compare" bind:this={compareElement}>
-	{#snippet corner()}<GraphCorner {plot} {player} filename={library.items.length === 1 ? library.items[0].name : '20kHz graph'} />{/snippet}
+	{#snippet corner()}<GraphCorner {plot} {player} scaled filename={library.items.length === 1 ? library.items[0].name : '20kHz graph'} />{/snippet}
 	<Graph
 		{title}
 		frequencies={DISPLAY_GRID}
@@ -243,7 +261,7 @@
 		liveSpectrum={player.liveSpectrum}
 		bind:plotElement={plot}
 	/>
-	<CurveTable {library} {sources} bind:hoveredId openId={settingsOpen ? settingsId : null} onOpenSettings={toggleSettings} />
+	{#if table}<CurveTable {library} {sources} bind:hoveredId openId={settingsOpen ? settingsId : null} onOpenSettings={toggleSettings} />{/if}
 	<Popover bind:open={settingsOpen} anchor={settingsAnchor} side={settingsSide} label="Curve settings" width={SETTINGS_WIDTH}>
 		{#if settingsItem}<CurvePopover item={settingsItem} {library} {sources} {compensations} {workspaces} />{/if}
 	</Popover>

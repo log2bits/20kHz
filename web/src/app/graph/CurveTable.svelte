@@ -3,17 +3,16 @@
 	// mids and treble sit against the preference bounds, and where it's from with the DF that
 	// comes off it. Download and remove show on the row under the pointer. Clicking a name opens
 	// its settings. Another mode's curves stay listed, faded, since they're still in the project.
-	import { deviceMode } from '../../lib/deviceMode.svelte';
 	import { percentileColor } from '../ui/percentileColor';
 	import Icon from '../ui/Icon.svelte';
 	import Swatch from '../ui/Swatch.svelte';
 	import { CURVE_FILE_TYPES } from '../../lib/loading';
 	import { contextMenu } from '../ui/contextMenu.svelte';
 	import { curveMenu, downloadCurve } from './curveMenu';
-	import { plural } from '../../lib/numberText';
 	import type { Library, LibraryItem } from '../../lib/library.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
-	import { isHeadphoneKind, type DeviceKind } from '../../lib/types';
+	import type { DeviceKind } from '../../lib/types';
+	import { NO_VALUE, percentileOf, scoredValuesOf, sourceOf } from './curveFacts';
 
 	let {
 		library,
@@ -30,7 +29,6 @@
 		onOpenSettings: (id: string, row: Element) => void;
 	} = $props();
 
-	const NO_VALUE = '-';
 	const PERCENTILE_TITLE = 'How many products of its kind it sounds better than, in percent. Ranked by how close it sits to the middle of the preference bounds, as most people hear it.';
 	/** Each range's level against the middle of the preference bounds, broad enough to read at a glance. */
 	const TONE_RANGES: { name: string; range: [number, number] }[] = [
@@ -45,33 +43,13 @@
 
 	let fileInput = $state<HTMLInputElement | null>(null);
 
-	/** Scores rank headphones against what people prefer, which says nothing about speakers in a room. */
-	const scored = $derived(deviceMode.current !== 'speakers');
-
-	function percentileOf(item: LibraryItem): number | null {
-		if (!scored || item.kind === 'bounds' || library.needsDf(item)) return null;
-		const values = library.compensatedValuesOf(item);
-		const kind = library.likelyKindOf(item);
-		return values && isHeadphoneKind(kind) ? sources.scores.ofCurve(values, kind) : null;
-	}
-
 	function levelsOf(item: LibraryItem): (number | null)[] {
-		const values = !scored || item.kind === 'bounds' || library.needsDf(item) ? null : library.compensatedValuesOf(item);
-		const kind = library.likelyKindOf(item);
-		return values && isHeadphoneKind(kind) ? sources.scores.levelsOf(values, kind, TONE_RANGES.map(({ range }) => range)) : TONE_RANGES.map(() => null);
+		const scored = scoredValuesOf(library, item);
+		return scored ? sources.scores.levelsOf(scored.values, scored.kind, TONE_RANGES.map(({ range }) => range)) : TONE_RANGES.map(() => null);
 	}
 
 	function levelText(level: number | null): string {
 		return level === null ? NO_VALUE : `${level >= 0 ? '+' : ''}${level.toFixed(1)}`;
-	}
-
-	function fromOf(item: LibraryItem): string {
-		if (item.kind === 'expression') return item.expression;
-		if (item.average) return item.average.products === null ? `Average of ${plural(item.average.measurements, 'measurement')}` : `Average of ${plural(item.average.products, 'product')}`;
-		const meta = (item.kind === 'curve' ? item.source : item.upper).curve.meta;
-		// Curves made here, measured or traced, say where from. A file says nothing.
-		if (item.catalogId === null) return meta.source || 'Your file';
-		return meta.measurer || item.link?.label || meta.source || NO_VALUE;
 	}
 
 	function openMenu(event: MouseEvent, item: LibraryItem) {
@@ -88,11 +66,11 @@
 				item,
 				inMode,
 				elsewhere: inMode || !kind ? null : { noun: KIND_NOUNS[kind], hint: `Hidden here. It's ${KIND_NOUNS[kind]}, so it shows in ${KIND_MODES[kind]} and Raw.` },
-				percentile: percentileOf(item),
+				percentile: percentileOf(library, sources, item),
 				levels: levelsOf(item),
 				needsDf: library.needsDf(item),
 				df: library.dfNameOf(item),
-				from: fromOf(item),
+				from: sourceOf(item),
 			};
 		}),
 	);

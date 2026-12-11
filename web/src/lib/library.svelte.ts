@@ -17,6 +17,7 @@ import type { Setup } from './setup.svelte';
 import type { Studio } from './studio.svelte';
 import type { DfStatus } from './database.svelte';
 import { deviceMode } from './deviceMode.svelte';
+import { graphScale } from './graphScale.svelte';
 import { isHeadphoneKind, type Curve, type CurveMeta, type DeviceKind, type HeadphoneKind, type RigConversion } from './types';
 
 export const NO_COMPENSATION = 'none';
@@ -171,7 +172,10 @@ export class Library {
 	convertToReference = $state(true);
 	error = $state('');
 	/** Every item as drawn, by id. Expressions read the items they name from here. */
-	readonly drawn = $derived.by(() => this.drawAll());
+	readonly drawn = $derived.by(() => this.drawAll(this.raw));
+	/** Every item with its DF left on, for the Library graph's "As measured". Worked out only
+	 *  when that graph reads it. */
+	readonly drawnAsMeasured = $derived.by(() => this.drawAll(true));
 	/** Each curve's color, in rainbow order of where it starts at the left edge. */
 	readonly colors = $derived.by(() => {
 		const lines = this.items.filter((item) => item.kind !== 'bounds').map((item) => ({ id: item.id, values: this.drawn.get(item.id)?.values ?? NO_VALUES }));
@@ -377,7 +381,12 @@ export class Library {
 		return { frequencies: [...DISPLAY_GRID], values: fillGaps(this.drawn.get(item.id)?.values ?? NO_VALUES), meta, history: [] };
 	}
 
-	private drawAll(): Map<string, DrawnItem> {
+	/** The items as the Library graph draws them now. */
+	get drawnOnGraph(): Map<string, DrawnItem> {
+		return graphScale.measured ? this.drawnAsMeasured : this.drawn;
+	}
+
+	private drawAll(raw: boolean): Map<string, DrawnItem> {
 		const drawn = new Map<string, DrawnItem>();
 		const inProgress = new Set<string>();
 		const byTag = new Map(this.items.map((item) => [item.tag, item]));
@@ -387,7 +396,7 @@ export class Library {
 			if (done) return done;
 			if (inProgress.has(item.id)) return { values: NO_VALUES, error: `c${item.tag} uses itself` };
 			inProgress.add(item.id);
-			const result = item.kind === 'expression' ? this.drawExpression(item, byTag, tags, draw) : this.drawSource(item);
+			const result = item.kind === 'expression' ? this.drawExpression(item, byTag, tags, draw) : this.drawSource(item, raw);
 			inProgress.delete(item.id);
 			drawn.set(item.id, result);
 			return result;
@@ -397,9 +406,9 @@ export class Library {
 	}
 
 	/** A file or database curve, or bounds: DF off, smoothed, leveled. */
-	private drawSource(item: CurveItem | BoundsItem): DrawnItem {
+	private drawSource(item: CurveItem | BoundsItem, raw = this.raw): DrawnItem {
 		if (this.needsDf(item)) return { values: NO_VALUES };
-		const dfValues = this.dfOnGrid(item);
+		const dfValues = this.dfOnGrid(item, raw);
 		const added = hasAdjustments(item.adjust) ? adjustmentCurve(item.adjust, DISPLAY_GRID) : null;
 		const prepareValues = (onGrid: number[]) => {
 			let values = onGrid;

@@ -100,18 +100,19 @@ export class Averages {
 		return this.item(brand, groups, groups.length, (products) => this.brandAverageOf(products, kind));
 	}
 
-	/** A product as hovering draws it. Kept, so hovering back over one is instant. */
-	async productPreview(product: ProductDetail): Promise<AveragePreview> {
-		return this.kept(`product-${product.product}`, async () => {
-			const leveled = await this.leveled(withDf(product.measurement_list));
+	/** A product as hovering draws it. Kept, so hovering back over one is instant. `asMeasured`
+	 *  leaves each measurement's DF on, for the graph's "As measured". */
+	async productPreview(product: ProductDetail, asMeasured = false): Promise<AveragePreview> {
+		return this.kept(`product-${product.product}-${asMeasured}`, async () => {
+			const leveled = await this.leveled(withDf(product.measurement_list), this.library.convertToReference, asMeasured);
 			const curves = leveled.map(({ info, values }) => ({ values: smoothed(values), label: info.measurer || info.site, measurement: info.measurement, product: null }));
 			return { curves, average: averageOf(curves.map(({ values }) => values)), of: plural(curves.length, 'measurement') };
 		});
 	}
 
-	async brandPreview(brand: string, kind: HeadphoneKind): Promise<AveragePreview> {
-		return this.kept(`brand-${kind}-${brand}`, async () => {
-			const curves = (await this.brandGroups(brand, kind)).map(({ product, curves }) => ({
+	async brandPreview(brand: string, kind: HeadphoneKind, asMeasured = false): Promise<AveragePreview> {
+		return this.kept(`brand-${kind}-${brand}-${asMeasured}`, async () => {
+			const curves = (await this.brandGroups(brand, kind, this.library.convertToReference, asMeasured)).map(({ product, curves }) => ({
 				values: smoothed(averageOf(curves.map(({ values }) => values))),
 				label: productName(product),
 				measurement: null,
@@ -138,10 +139,10 @@ export class Averages {
 
 	/** Each of a brand's products with a DF on at least one measurement, as its leveled curves.
 	 *  All of them are read in one go. */
-	private async brandGroups(brand: string, kind: HeadphoneKind, convert = this.library.convertToReference): Promise<{ product: ProductDetail; curves: Leveled[] }[]> {
+	private async brandGroups(brand: string, kind: HeadphoneKind, convert = this.library.convertToReference, asMeasured = false): Promise<{ product: ProductDetail; curves: Leveled[] }[]> {
 		const products = this.database.brandProducts(brand, kind).flatMap((summary) => this.database.product(summary.product) ?? []);
 		const measurements = products.map((product) => withDf(product.measurement_list));
-		const leveled = await this.leveled(measurements.flat(), convert);
+		const leveled = await this.leveled(measurements.flat(), convert, asMeasured);
 		let start = 0;
 		const groups = products.map((product, index) => ({ product, curves: leveled.slice(start, (start += measurements[index].length)) }));
 		return groups.filter(({ curves }) => curves.length > 0);
@@ -162,13 +163,13 @@ export class Averages {
 		return groups.length ? this.brandAverageOf(groups.map(({ curves }) => averageOf(curves.map((curve) => curve.values))), kind) : null;
 	}
 
-	private async leveled(measurements: MeasurementInfo[], convert = this.library.convertToReference): Promise<Leveled[]> {
+	private async leveled(measurements: MeasurementInfo[], convert = this.library.convertToReference, asMeasured = false): Promise<Leveled[]> {
 		if (measurements.length === 0) return [];
 		const curves = await this.database.gridCurves(measurements.map((info) => info.measurement));
-		return curves.map(({ values, df, kind }, index) => ({ info: measurements[index], df, kind, values: this.withoutDf(values, df, kind, convert) }));
+		return curves.map(({ values, df, kind }, index) => ({ info: measurements[index], df, kind, values: this.withoutDf(values, asMeasured ? null : df, kind, convert) }));
 	}
 
-	/** A curve on the display grid with its DF off, leveled to its median. */
+	/** A curve on the display grid with its DF off, if it has one, leveled to its median. */
 	private withoutDf(values: number[], df: string | null, kind: DeviceKind, convert: boolean): number[] {
 		const field = df ? this.library.compensationOnGrid(df, kind, convert) : null;
 		const compensated = field ? subtract(values, field) : values;

@@ -3,6 +3,7 @@
 	import Rail, { type Workspace } from './shell/Rail.svelte';
 	import LibraryDock from './library/LibraryDock.svelte';
 	import CurvesView from './graph/CurvesView.svelte';
+	import CompareWorkspace from './compare/CompareWorkspace.svelte';
 	import EqWorkspace from './eq/EqWorkspace.svelte';
 	import { DEFAULT_SHOWN, type ShownLines } from './eq/eqLines';
 	import NodesWorkspace from './nodes/NodesWorkspace.svelte';
@@ -177,6 +178,8 @@
 				{#if workspace === 'curves'}
 					<LibraryDock {library} {sources} {preview} {workspaces} {player} bind:query onupdates={() => (workspace = 'updates')} />
 					<CurvesView {library} {sources} {preview} {player} {workspaces} compensations={setup.compensations} />
+				{:else if workspace === 'compare'}
+					<CompareWorkspace {library} {sources} {preview} {workspaces} {player} compensations={setup.compensations} onlibrary={() => (workspace = 'curves')} />
 				{:else if workspace === 'eq'}
 					<EqWorkspace {studio} {setup} {library} {sources} {workspaces} {player} {editor} {goals} bind:shown={eqShown} onopendb={() => (workspace = 'curves')} onblind={() => (blindComparing = true)} />
 				{:else if workspace === 'digitize'}
