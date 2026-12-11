@@ -80,7 +80,7 @@
 				<EntryRow {entry} {library} {sources} onhover={() => preview.hoverEntry(entry)} />
 			{/each}
 			<p class="note">Drop a mic measurement on the graph to EQ it toward a room target. REW exports work, as does any text file of frequency and dB.</p>
-		{:else if browsing && builtGroups.items.length === groups.length}
+		{:else if browsing && deviceKind && builtGroups.items.length === groups.length}
 			{#each earGroupsFor(deviceKind) as group (group.id)}
 				<EarGroup {library} {sources} {preview} {group} />
 			{/each}
@@ -98,9 +98,6 @@
 		{/each}
 		{#if nothing}
 			<p class="note">Nothing matches "{query.trim()}".</p>
-		{/if}
-		{#if browsing && !deviceKind && !speakers}
-			<p class="note">Raw shows curves as measured, with no DF compensation. Drop a file on the graph, or search for a target.</p>
 		{/if}
 	</div>
 </aside>

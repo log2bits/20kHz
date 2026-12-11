@@ -51,7 +51,7 @@
 			!item.average &&
 			(item.catalogId === null || isMeasurementEntryId(item.catalogId)) &&
 			!!workspaces &&
-			(deviceMode.category !== null || deviceMode.current === 'raw'),
+			deviceMode.category !== null,
 	);
 	let similarButton = $state<HTMLButtonElement | null>(null);
 	let showSimilar = $state(false);

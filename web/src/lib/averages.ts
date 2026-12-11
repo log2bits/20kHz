@@ -1,7 +1,7 @@
 // Averages of database curves: a product's measurements, or a brand's products, as one line.
 // Each curve has its DF taken off, converted to the 5128 when that's on, and is leveled first,
 // so rigs and levels line up. Then the most common DF goes back on and the average is
-// labeled with it, so Raw can show it as that rig reads it.
+// labeled with it, so As measured can show it as that rig reads it.
 
 import { averageCurves } from './core';
 import { applySmoothing, averageOf, DISPLAY_GRID, levelOf, resample, shift, subtract } from './curveMath';

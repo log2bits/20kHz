@@ -62,7 +62,7 @@
 		hoveredId?: string | null;
 	} = $props();
 
-	/** Lines as most listeners hear them when that's on. Raw has no ears to hear them with. */
+	/** Lines as most listeners hear them when that's on. Speakers have no ears to hear them with. */
 	const hear = $derived.by((): Hearing => {
 		const kind = deviceMode.headphoneKind;
 		return earShiftSmoothing.on && kind ? (values) => earShiftSmoothed(values, kind) : (values) => values;

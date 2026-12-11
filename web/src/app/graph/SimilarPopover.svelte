@@ -1,6 +1,6 @@
 <script lang="ts">
 	// The database products whose sound is closest to one curve on the graph, among the mode's
-	// kind of headphone. Raw has no kind, so it goes by the curve's own.
+	// kind of headphone, or the curve's own kind when the mode has none.
 	import Popover from '../ui/Popover.svelte';
 	import { DISPLAY_GRID } from '../../lib/curveMath';
 	import { productName, type ProductCategory } from '../../lib/database.svelte';

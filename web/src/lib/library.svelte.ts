@@ -245,8 +245,8 @@ export class Library {
 		return curve && conversion ? convertedDf(curve, conversion) : curve;
 	}
 
-	/** A compensated curve with a DF put back on, so it reads like that DF's rig and Raw can
-	 *  show it that way. The library takes the DF off again everywhere else. */
+	/** A compensated curve with a DF put back on, so it reads like that DF's rig and As
+	 *  measured can show it that way. The library takes the DF off again everywhere else. */
 	withDfOn(curve: Curve, df: string, convert: boolean): Curve {
 		const field = this.compensationCurve(df, curve.meta.kind, convert);
 		if (!field) return curve;
@@ -307,7 +307,7 @@ export class Library {
 	}
 
 	/** The item on the display grid with its DF off, adjustments and smoothing on, in any mode.
-	 *  Null for an expression in Raw, whose drawn curve has no DF off to begin with. */
+	 *  Null for an expression in Speakers, whose drawn curve has no DF off to begin with. */
 	compensatedValuesOf(item: LineItem): number[] | null {
 		if (item.kind === 'expression' && this.raw) return null;
 		return this.compensatedOf(item, false, false);
@@ -330,7 +330,7 @@ export class Library {
 
 	/** Whose ears the EQ averages over: the kind of the headphone being EQ'd, since its goal is
 	 *  heard through the same ears, or the mode's until one is picked. Over-ears go by the outer
-	 *  ear and in-ears by the canal past the tip. Raw draws curves as measured, so it has none. */
+	 *  ear and in-ears by the canal past the tip. Speakers have no ears, so they have none. */
 	earKind(): HeadphoneKind | null {
 		const modeKind = deviceMode.headphoneKind;
 		if (modeKind === null) return null;
@@ -344,22 +344,20 @@ export class Library {
 	}
 
 	/** Whether a measurement waits for its DF to be picked. With none known it can't line up
-	 *  with other curves, so outside Raw it stays off the graph and out of the EQ until then. */
+	 *  with other curves, so outside Speakers it stays off the graph and out of the EQ until then. */
 	needsDf(item: LibraryItem): boolean {
 		return item.kind === 'curve' && item.measured && item.df === NO_COMPENSATION && item.dfStatus?.kind === 'unknown' && !this.raw;
 	}
 
-	/** Raw draws every curve as it came, with no DF taken off. */
+	/** Speakers draw every curve as it came, with no DF taken off. */
 	private get raw(): boolean {
 		return deviceMode.drawsRaw;
 	}
 
-	/** Whether the mode shown takes this item. Raw takes everything, and an expression mixes
-	 *  others, so it goes anywhere. */
+	/** Whether the mode shown takes this item. An expression mixes others, so it goes anywhere. */
 	inMode(item: LibraryItem): boolean {
-		const wanted = deviceMode.deviceKind;
 		const kind = this.kindOf(item);
-		return wanted === null || kind === null || kind === wanted;
+		return kind === null || kind === deviceMode.deviceKind;
 	}
 
 	/** How the item is drawn right now: as set, or hidden when the mode leaves it out. */

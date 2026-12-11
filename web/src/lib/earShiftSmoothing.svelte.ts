@@ -3,8 +3,8 @@
 // listeners hear it.
 // It's drawn on every curve, targets and bounds too, in DF compensated space. It's only how
 // lines are drawn. The EQ follows each curve's Approximate switch, and the scores and
-// expressions keep the curves as they are. Raw has no kind of ear, so it always draws curves as
-// measured.
+// expressions keep the curves as they are. Speakers have no kind of ear, so they always draw
+// curves as measured.
 
 import { asHeard } from './asHeard';
 import { fillGaps } from './curveMath';

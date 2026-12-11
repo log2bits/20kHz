@@ -34,18 +34,12 @@ const ENTRY_SECTIONS: { kind: EntrySection['kind']; label: string }[] = [
 	{ kind: 'ear', label: 'Ear responses' },
 ];
 
-/** The search's entries for a kind of headphone, without ear responses, which have no DF. Raw,
- *  with no kind, keeps only the static index's own. */
-/** What a mode's search can find: a kind of headphone's own entries and the ones for any, room
- *  targets for speakers, and everything else without a kind for raw. */
+/** What a mode's search can find: a kind of headphone's own entries and the ones for any,
+ *  without ear responses, which have no DF, or room targets for speakers. */
 export function entriesForKind(entries: CatalogEntry[], mode: DeviceMode): CatalogEntry[] {
 	const kind = DEVICE_KINDS[mode];
 	if (mode === 'speakers') return entries.filter((entry) => entry.roomTarget !== undefined);
-	return entries.filter((entry) =>
-		kind
-			? (entry.deviceKind ?? kind) === kind && entry.kind !== 'ear' && entry.roomTarget === undefined
-			: entry.deviceKind === undefined && entry.databaseTarget === undefined && entry.kind !== 'compensation' && entry.roomTarget === undefined,
-	);
+	return entries.filter((entry) => (entry.deviceKind ?? kind) === kind && entry.kind !== 'ear' && entry.roomTarget === undefined);
 }
 
 /** Every brand, most products first, then best sound percentile, then A to Z, with its products

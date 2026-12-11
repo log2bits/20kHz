@@ -1,5 +1,5 @@
 // A flat target: 0 dB everywhere once the DF comes off, so it lies flat on the graph. With the
-// DF on, as Raw draws it, it's the reference rig's DF itself, the B&K 5128's.
+// DF on, as As measured draws it, it's the reference rig's DF itself, the B&K 5128's.
 
 import { DISPLAY_GRID } from './curveMath';
 import type { CatalogEntry } from './catalog';

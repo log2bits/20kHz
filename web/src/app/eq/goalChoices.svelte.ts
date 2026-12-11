@@ -15,10 +15,8 @@ export const NOTHING = '';
 const CATALOG = 'catalog:';
 
 /** A target to offer: one made for this mode's kind of device and, for headphones, one whose DF
- *  is known, since the EQ can't take an unknown DF off it. Speakers offer the room targets, and
- *  Raw, which draws curves as measured, offers everything. */
+ *  is known, since the EQ can't take an unknown DF off it. Speakers offer the room targets. */
 function suitsTheMode(entry: CatalogEntry): boolean {
-	if (deviceMode.current === 'raw') return true;
 	if (deviceMode.current === 'speakers') return entry.roomTarget !== undefined;
 	return entry.deviceKind === deviceMode.headphoneKind && entry.dfStatus !== undefined && entry.dfStatus.kind !== 'unknown';
 }

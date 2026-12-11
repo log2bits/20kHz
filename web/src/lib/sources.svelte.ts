@@ -31,7 +31,8 @@ import type { Curve, DeviceKind, HeadphoneKind, NamedCurve, RigConversion } from
 
 const PERCENT = 100;
 /** The workspace each answer to "what is it" belongs in. */
-export const MODE_OF_PRODUCT: Record<ProductChoice, DeviceMode> = { iem: 'iem', headphones: 'headphones', other: 'raw' };
+/** Something that looks like neither kind of headphone goes to Speakers, which draws it as it came. */
+export const MODE_OF_PRODUCT: Record<ProductChoice, DeviceMode> = { iem: 'iem', headphones: 'headphones', other: 'speakers' };
 
 /** The file just added, while its fingerprint is up to check. */
 export type Upload = { itemId: string; source: LoadedCurve };
@@ -107,7 +108,7 @@ export class Sources {
 	}
 
 	/** Every guess for a curve item, as the device mode's kind of headphone, likeliest first.
-	 *  Empty until the database loads, and in raw mode. */
+	 *  Empty until the database loads, and for speakers. */
 	dfGuesses(item: LibraryItem): DfGuess[] {
 		const category = deviceMode.category;
 		if (item.kind !== 'curve' || this.database.status !== 'ready' || !category) return [];
@@ -224,12 +225,12 @@ export class Sources {
 	}
 
 	/** Bounds from the database come compensated, drawn for the reference rig. Its DF goes on and
-	 *  the bounds are labeled with it, so Raw shows them as that rig reads them. */
+	 *  the bounds are labeled with it, so As measured shows them as that rig reads them. */
 	private boundsOnRig([upper, lower]: LoadedCurve[], df: string | null): Pick<NewItem & { kind: 'bounds' }, 'upper' | 'lower' | 'df' | 'dfStatus'> {
 		const referenceDf = df === null ? this.library.referenceDfOf(upper.curve.meta.kind) : null;
 		if (!referenceDf) return { upper, lower };
 		const onRig = (loaded: LoadedCurve): LoadedCurve => ({ ...loaded, curve: this.library.withDfOn(loaded.curve, referenceDf, false) });
-		const text = "Drawn compensated, so this DF is only for Raw.";
+		const text = "Drawn compensated, so this DF is only for As measured.";
 		return { upper: onRig(upper), lower: onRig(lower), df: referenceDf, dfStatus: { kind: 'verified', text, df: referenceDf } };
 	}
 
@@ -315,7 +316,7 @@ export class Sources {
 			return loaded;
 		};
 		const link = entry.url ? { label: entry.source ?? entry.name, url: entry.url } : null;
-		// Raw draws it with no DF, but the DF stays for the other modes.
+		// As measured draws it with its DF on, so the DF stays.
 		const df = entry.df ?? NO_COMPENSATION;
 		const fromEntry = { name: entry.name, catalogId: entry.id, df, link };
 		if (entry.databaseTarget !== undefined) {

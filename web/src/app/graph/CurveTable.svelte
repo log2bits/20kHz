@@ -65,7 +65,7 @@
 			return {
 				item,
 				inMode,
-				elsewhere: inMode || !kind ? null : { noun: KIND_NOUNS[kind], hint: `Hidden here. It's ${KIND_NOUNS[kind]}, so it shows in ${KIND_MODES[kind]} and Raw.` },
+				elsewhere: inMode || !kind ? null : { noun: KIND_NOUNS[kind], hint: `Hidden here. It's ${KIND_NOUNS[kind]}, so it shows in ${KIND_MODES[kind]}.` },
 				percentile: percentileOf(library, sources, item),
 				levels: levelsOf(item),
 				needsDf: library.needsDf(item),

@@ -51,15 +51,4 @@ export const MODE_WORDS: Record<DeviceMode, ModeWords> = {
 		pick: 'Pick a speaker measurement',
 		add: 'Add a mic measurement in the library',
 	},
-	raw: {
-		noun: 'raw',
-		product: 'raw curve',
-		one: 'curve',
-		products: 'raw curves',
-		icon: 'raw',
-		search: 'Search targets, ear responses',
-		question: 'Which curve?',
-		pick: 'Pick a curve',
-		add: 'Add a curve from the library',
-	},
 };

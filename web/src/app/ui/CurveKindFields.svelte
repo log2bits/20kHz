@@ -21,9 +21,9 @@
 	/** A DF's rigs in its menu line, before "+N". */
 	const RIGS_LISTED = 2;
 	const FIND_RIG = 'find-rig';
-	const PRODUCT_LABELS: Record<ProductChoice, string> = { iem: 'In-ear', headphones: 'Headphone', other: 'Other' };
-	const PRODUCT_WORDS: Record<ProductChoice, string> = { iem: 'an in-ear', headphones: 'a headphone', other: 'something else' };
-	const MODE_OF: Record<ProductChoice, DeviceMode> = { iem: 'iem', headphones: 'headphones', other: 'raw' };
+	const PRODUCT_LABELS: Record<ProductChoice, string> = { iem: 'In-ear', headphones: 'Headphone', other: 'Speaker' };
+	const PRODUCT_WORDS: Record<ProductChoice, string> = { iem: 'an in-ear', headphones: 'a headphone', other: 'a speaker or something else' };
+	const MODE_OF: Record<ProductChoice, DeviceMode> = { iem: 'iem', headphones: 'headphones', other: 'speakers' };
 	type CurveState = 'raw' | 'compensated';
 
 	let { item, library, sources, onmove }: { item: CurveItem; library: Library; sources: Sources; onmove: (mode: DeviceMode) => void } = $props();

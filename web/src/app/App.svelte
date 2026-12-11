@@ -82,7 +82,7 @@
 			setup.compensations = builtinCompensations();
 			setup.chooseProfile(DEFAULT_PROFILE);
 			// The first mode's preference bounds wait for the database's DFs and rig conversions,
-			// so the reference rig's DF can go on them for Raw.
+			// so the reference rig's DF can go on them for As measured.
 			void sources.loadDatabase().then(() => workspaces.start());
 			return loadCatalog().then((entries) => (sources.catalog = entries));
 		})

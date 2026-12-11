@@ -1,6 +1,6 @@
 <script lang="ts">
-	// Turns ear-shift smoothing on and off for every graph, the Library and EQ ones alike. Raw and
-	// speakers have no kind of ear, so it isn't offered there.
+	// Turns ear-shift smoothing on and off for every graph, the Library and EQ ones alike. Speakers
+	// have no kind of ear, so it isn't offered there.
 	import Switch from '../ui/Switch.svelte';
 	import InfoButton from '../ui/InfoButton.svelte';
 	import { deviceMode } from '../../lib/deviceMode.svelte';

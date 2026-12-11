@@ -1,6 +1,6 @@
 // Human ear responses, in groups. Over-ears get blocked-canal diffuse fields from HRTF databases
 // and three headphones measured on hundreds of people's ears, and in-ears get how one in-ear
-// sounds at 25 people's eardrums. Each kind's groups list in its own mode, and Raw lists them all.
+// sounds at 25 people's eardrums. Each kind's groups list in its own mode.
 //
 // Each ear is drawn against its group's median ear, taken as the reference rig's: the B&K 5128
 // was built to be the average human head and ear, so an ear like the rig's is flat at 0 dB, the
@@ -60,9 +60,9 @@ const EAR_GROUPS: readonly EarGroup[] = [
 	},
 ];
 
-/** The groups a mode lists: its kind's, or every group in Raw, which has no kind. */
-export function earGroupsFor(kind: DeviceKind | null): readonly EarGroup[] {
-	return kind ? EAR_GROUPS.filter((group) => group.kind === kind) : EAR_GROUPS;
+/** The groups a kind of headphone lists. */
+export function earGroupsFor(kind: DeviceKind): readonly EarGroup[] {
+	return EAR_GROUPS.filter((group) => group.kind === kind);
 }
 
 /** The band runs from this percentile of ears to its mirror. */
