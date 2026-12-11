@@ -20,10 +20,8 @@ const REFERENCE_DFS: [(Category, &str); 2] = [(Category::Iem, "headphones-com-ie
 const MIN_PRODUCTS: usize = 30;
 /// Each product's gap is set to 0 dB on average here, so only shapes are compared.
 const ALIGN_HZ: (f64, f64) = (800.0, 1250.0);
-/// Above here the gap turns on insertion depth and pad seal more than on the rig, so the
-/// conversion fades out to nothing by `FADE_END_HZ`.
-const FADE_START_HZ: f64 = 6000.0;
-const FADE_END_HZ: f64 = 10000.0;
+/// Where the fit scores split the bass and mids from the treble.
+const TREBLE_FROM_HZ: f64 = 6000.0;
 /// The median is smoothed over this many grid points each side, about 1/6 octave.
 const SMOOTHING_REACH: usize = 3;
 
@@ -150,9 +148,8 @@ fn measured_gap(category: Category, from: u32, to: u32, measurements: &Measureme
 		.collect();
 	let median: Vec<f64> = (0..GRID_POINTS).map(|point| median_of(gaps.iter().map(|gap| gap[point]).collect())).collect();
 	let gap = smoothed(&median);
-	let gain: Vec<f64> = gap.iter().enumerate().map(|(point, value)| value * fade(grid::frequency_at(point))).collect();
 	let fits = fits(&gap, from, to, fields, field_curves);
-	Some(Conversion { category, from, to, gain: gain.iter().map(|&value| value as f32).collect(), products: gaps.len() as u32, fits })
+	Some(Conversion { category, from, to, gain: gap.iter().map(|&value| value as f32).collect(), products: gaps.len() as u32, fits })
 }
 
 /// Every pair of built-in DFs for the two rigs scored against the measured `gap`, with the
@@ -182,8 +179,8 @@ fn fits(gap: &[f64], from: u32, to: u32, fields: &[DiffuseField], field_curves: 
 			scored.push(DfFit {
 				from: from_swap,
 				to: to_swap,
-				below_6k: rms_between(&shifted, grid::MIN_HZ, FADE_START_HZ) as f32,
-				from_6k_to_12k: rms_between(&shifted, FADE_START_HZ, FIT_TOP_HZ) as f32,
+				below_6k: rms_between(&shifted, grid::MIN_HZ, TREBLE_FROM_HZ) as f32,
+				from_6k_to_12k: rms_between(&shifted, TREBLE_FROM_HZ, FIT_TOP_HZ) as f32,
 			});
 		}
 	}
@@ -228,11 +225,6 @@ fn smoothed(values: &[f64]) -> Vec<f64> {
 		.collect()
 }
 
-/// 1 up to the fade's start, 0 past its end, and a straight line in log frequency between.
-fn fade(hz: f64) -> f64 {
-	((FADE_END_HZ / hz).ln() / (FADE_END_HZ / FADE_START_HZ).ln()).clamp(0.0, 1.0)
-}
-
 #[cfg(test)]
 mod tests {
 	use super::*;
@@ -253,8 +245,14 @@ mod tests {
 		let fields = [field("iem"), field("headphones-com-iem-5128")];
 		let field_curves = vec![vec![0.0f32; GRID_POINTS], vec![0.0f32; GRID_POINTS]];
 		let coupler = vec![0.0f32; GRID_POINTS];
-		// The head reads 3 dB lower below 200 Hz.
-		let head: Vec<f32> = (0..GRID_POINTS).map(|point| if grid::frequency_at(point) < 200.0 { -3.0 } else { 0.0 }).collect();
+		// The head reads 3 dB lower below 200 Hz and 2 dB higher above 8 kHz.
+		let head: Vec<f32> = (0..GRID_POINTS)
+			.map(|point| match grid::frequency_at(point) {
+				hz if hz < 200.0 => -3.0,
+				hz if hz > 8000.0 => 2.0,
+				_ => 0.0,
+			})
+			.collect();
 		let mut measured = Vec::new();
 		let mut family_of = Vec::new();
 		let mut measurement_df = Vec::new();
@@ -271,7 +269,7 @@ mod tests {
 		assert_eq!((found[0].from, found[0].to, found[0].products), (0, 1, MIN_PRODUCTS as u32));
 		assert!((found[0].gain[0] + 3.0).abs() < 0.01, "{}", found[0].gain[0]);
 		assert!(found[0].gain[grid::index_below(1000.0)].abs() < 0.01);
-		assert_eq!(found[0].gain[GRID_POINTS - 1], 0.0, "it fades out in the treble");
+		assert!((found[0].gain[GRID_POINTS - 1] - 2.0).abs() < 0.01, "it keeps the treble: {}", found[0].gain[GRID_POINTS - 1]);
 		let few =
 			Measurements { measured: &measured[..4], family: &family_of[..4], df: &measurement_df[..4], compensation: &compensation[..4] };
 		let too_few = conversions(&few, &fields, &field_curves);
