@@ -175,7 +175,11 @@ mod tests {
 	fn rigs_without_a_fitting_df_of_their_own_take_a_stand_in() {
 		let eardrum = for_rig("iec-60318-4", Category::Iem);
 		assert_eq!(for_rig("hms-ii3", Category::Headphones), eardrum);
-		assert_eq!(for_rig("kemar-kb006x", Category::Headphones), for_rig("kemar-kb501x", Category::Headphones), "a KEMAR-style pinna takes the KEMAR DF");
+		assert_eq!(
+			for_rig("kemar-kb006x", Category::Headphones),
+			for_rig("kemar-kb501x", Category::Headphones),
+			"a KEMAR-style pinna takes the KEMAR DF"
+		);
 		assert!(is_stand_in("kemar-kb006x", Category::Headphones) && !is_stand_in("kemar-kb501x", Category::Headphones));
 		assert!(is_stand_in("hms-ii3", Category::Headphones) && !is_stand_in("hms-ii3", Category::Iem));
 		assert!(!teaches_guesser("hms-ii3", Category::Headphones), "a whole head, unlike the rigs the eardrum DF is for");

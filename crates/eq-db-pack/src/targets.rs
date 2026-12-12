@@ -136,7 +136,9 @@ mod tests {
 	fn list_with(folder: &Path, drawn_with_df: &str) -> std::path::PathBuf {
 		fs::write(folder.join("upper.txt"), FLAT_FILE).unwrap();
 		fs::write(folder.join("lower.txt"), FLAT_FILE).unwrap();
-		let list = format!(r#"{{"targets": [{{"name": "Bounds", "kind": "bounds", "category": "iem", "credit": "test", "files": ["upper.txt", "lower.txt"]{drawn_with_df}}}]}}"#);
+		let list = format!(
+			r#"{{"targets": [{{"name": "Bounds", "kind": "bounds", "category": "iem", "credit": "test", "files": ["upper.txt", "lower.txt"]{drawn_with_df}}}]}}"#
+		);
 		let path = folder.join("targets.json");
 		fs::write(&path, list).unwrap();
 		path
@@ -148,7 +150,12 @@ mod tests {
 		fs::create_dir_all(&folder).unwrap();
 		let mut moved = TargetCurves::default();
 		load(&list_with(&folder, r#", "drawn_with_df": "iem""#), &folder, false, &mut moved).unwrap();
-		let expected: Vec<f32> = builtin_on_grid("iem").unwrap().iter().zip(builtin_on_grid("headphones-com-iem-5128").unwrap()).map(|(iso, reference)| iso - reference).collect();
+		let expected: Vec<f32> = builtin_on_grid("iem")
+			.unwrap()
+			.iter()
+			.zip(builtin_on_grid("headphones-com-iem-5128").unwrap())
+			.map(|(iso, reference)| iso - reference)
+			.collect();
 		for (moved, expected) in moved.curves[0].iter().zip(&expected) {
 			assert!((moved - expected).abs() < 1e-4);
 		}

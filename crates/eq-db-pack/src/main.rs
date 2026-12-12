@@ -266,7 +266,13 @@ fn run() -> Result<(), String> {
 		detail!("{:?} {} to {} from {basis}, in dB: {}", conversion.category, name(from), name(to), report.join(", "));
 		for fit in &conversion.fits {
 			let (Some(fit_from), Some(fit_to)) = (new_df_index[fit.from as usize], new_df_index[fit.to as usize]) else { continue };
-			detail!("  with {} and {} off, products stay {:.2} dB RMS apart below 6 kHz and {:.2} from 6 to 12 kHz", name(fit_from), name(fit_to), fit.below_6k, fit.from_6k_to_12k);
+			detail!(
+				"  with {} and {} off, products stay {:.2} dB RMS apart below 6 kHz and {:.2} from 6 to 12 kHz",
+				name(fit_from),
+				name(fit_to),
+				fit.below_6k,
+				fit.from_6k_to_12k
+			);
 		}
 		let curve = target_curves.push(conversion.gain.clone());
 		grouped.catalog.rig_conversions.push(RigConversion {

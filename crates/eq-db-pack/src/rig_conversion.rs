@@ -119,7 +119,14 @@ fn rig_of(field: &DiffuseField) -> Option<eq_core::curve::Rig> {
 	BUILTIN_COMPENSATIONS.iter().find(|builtin| builtin.id == id).map(|builtin| builtin.rig)
 }
 
-fn measured_gap(category: Category, from: u32, to: u32, measurements: &Measurements, fields: &[DiffuseField], field_curves: &[Vec<f32>]) -> Option<Conversion> {
+fn measured_gap(
+	category: Category,
+	from: u32,
+	to: u32,
+	measurements: &Measurements,
+	fields: &[DiffuseField],
+	field_curves: &[Vec<f32>],
+) -> Option<Conversion> {
 	// A BTreeMap, so runs come out the same.
 	let mut by_family: BTreeMap<u32, Sides> = BTreeMap::new();
 	for (index, entry) in measurements.measured.iter().enumerate() {
@@ -159,8 +166,7 @@ fn fits(gap: &[f64], from: u32, to: u32, fields: &[DiffuseField], field_curves: 
 	let same_rig_builtins = |field: u32| -> Vec<u32> {
 		let rig = rig_of(&fields[field as usize]);
 		let category = fields[field as usize].category;
-		let fits_the_same_ears =
-			|other: &DiffuseField| rig.is_some() && rig_of(other) == rig && other.category == category;
+		let fits_the_same_ears = |other: &DiffuseField| rig.is_some() && rig_of(other) == rig && other.category == category;
 		let mut found = vec![field];
 		found.extend((0..fields.len() as u32).filter(|&other| other != field && fits_the_same_ears(&fields[other as usize])));
 		found
@@ -188,7 +194,8 @@ fn fits(gap: &[f64], from: u32, to: u32, fields: &[DiffuseField], field_curves: 
 }
 
 fn rms_between(values: &[f64], low_hz: f64, high_hz: f64) -> f64 {
-	let inside: Vec<f64> = (0..GRID_POINTS).filter(|&point| (low_hz..high_hz).contains(&grid::frequency_at(point))).map(|point| values[point]).collect();
+	let inside: Vec<f64> =
+		(0..GRID_POINTS).filter(|&point| (low_hz..high_hz).contains(&grid::frequency_at(point))).map(|point| values[point]).collect();
 	(inside.iter().map(|value| value * value).sum::<f64>() / inside.len() as f64).sqrt()
 }
 
