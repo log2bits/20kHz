@@ -10,11 +10,12 @@
 <script lang="ts">
 	// A "..." button whose list of less used actions opens under it, drawn like the dropdowns.
 	import Icon from './Icon.svelte';
+	import { MARGIN } from './geometry';
 
 	let { items, label }: { items: MenuItem[]; label: string } = $props();
 
-	const GAP = 4;
-	const EDGE = 8;
+	const GAP = MARGIN;
+	const EDGE = MARGIN;
 	const id = $props.id();
 
 	let button = $state<HTMLButtonElement | null>(null);
@@ -50,23 +51,18 @@
 	}
 </script>
 
-<button bind:this={button} class="bare-icon more" class:open aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} popovertarget="{id}-menu">
+<button bind:this={button} class="control quiet square" class:open aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} popovertarget="{id}-menu">
 	<Icon name="more" size={16} />
 </button>
 
-<div bind:this={list} id="{id}-menu" class="menu" popover="auto" role="menu" onbeforetoggle={beforeToggled} ontoggle={toggled}>
+<div bind:this={list} id="{id}-menu" class="menu panel floating tight" popover="auto" role="menu" onbeforetoggle={beforeToggled} ontoggle={toggled}>
 	{#each items as item (item.label)}
-		<button role="menuitem" title={item.title} disabled={item.disabled} onclick={() => run(item)}>{item.label}</button>
+		<button class="list-row" role="menuitem" title={item.title} disabled={item.disabled} onclick={() => run(item)}><span class="label">{item.label}</span></button>
 	{/each}
 </div>
 
 <style>
-	.more {
-		width: 26px;
-		height: 26px;
-		border-radius: var(--radius-control);
-	}
-	.more.open {
+	.open {
 		color: var(--text-main);
 		background: var(--surface-picked);
 	}
@@ -74,32 +70,9 @@
 		position: fixed;
 		inset: auto;
 		margin: 0;
-		padding: 4px;
-		background: var(--surface-1);
-		border: 1px solid var(--line-strong);
-		border-radius: var(--radius-floating);
-		box-shadow: var(--shadow-floating);
-		color: var(--text-main);
 	}
-	.menu:popover-open {
-		display: flex;
-		flex-direction: column;
-	}
-	.menu button {
-		padding: 4px 8px;
-		border: 0;
-		border-radius: var(--radius-control);
-		background: none;
-		text-align: left;
-		white-space: nowrap;
-	}
-	.menu button:hover:not(:disabled),
 	.menu button:focus-visible {
-		background: var(--surface-picked);
+		background: var(--surface-hover);
 		outline: none;
-	}
-	.menu button:disabled {
-		color: var(--text-off);
-		cursor: default;
 	}
 </style>

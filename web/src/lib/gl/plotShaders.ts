@@ -8,9 +8,13 @@ vec4 clipOf(vec2 point) {
 	return vec4(clip.x, -clip.y, 0.0, 1.0);
 }`;
 
-/** A shape filled with one color, like a pair of bounds, drawn as a triangle strip. A hatched
- *  one is filled with diagonal stripes instead, laid out in CSS pixels so they keep their
- *  spacing on any screen. */
+/** The most grid lines a band can carry each way. */
+export const MOST_GRID_LINES = 64;
+
+/** A pair of bounds, drawn as a triangle strip between its edges and filled flat. It can carry
+ *  the plot's grid, 1px lines at `gridXs` and `gridYs` in CSS pixels, in `gridColor`, so an
+ *  opaque band doesn't hide it. `pixelRatio` is device pixels per CSS pixel, so the lines come
+ *  out as crisp as the grid drawn around the band. */
 export const FILL_SHADERS = {
 	vertex: `#version 300 es
 in vec2 point;
@@ -21,21 +25,25 @@ void main() {
 	gl_Position = clipOf(point);
 }`,
 	fragment: `#version 300 es
-precision mediump float;
+precision highp float;
 in vec2 pixel;
 uniform vec4 color;
-uniform float hatchPeriod;
-uniform float hatchWidth;
+uniform vec4 gridColor;
+uniform float gridXs[${MOST_GRID_LINES}];
+uniform float gridYs[${MOST_GRID_LINES}];
+uniform int gridXCount;
+uniform int gridYCount;
+uniform float pixelRatio;
 out vec4 fragmentColor;
+// How much of this device pixel a 1 CSS pixel line centered on \`line\` covers, along one axis.
+float covered(float at, float line) {
+	return clamp(pixelRatio * 0.5 + 0.5 - abs(at - line) * pixelRatio, 0.0, 1.0);
+}
 void main() {
-	float coverage = 1.0;
-	if (hatchPeriod > 0.0) {
-		// Distance across the stripes, which run at 45 degrees.
-		float across = mod((pixel.x + pixel.y) * 0.70710678, hatchPeriod);
-		float fromMiddle = abs(across - hatchPeriod * 0.5);
-		coverage = clamp(hatchWidth * 0.5 - fromMiddle + 0.5, 0.0, 1.0);
-	}
-	fragmentColor = color * coverage;
+	float grid = 0.0;
+	for (int index = 0; index < gridXCount; index++) grid = max(grid, covered(pixel.x, gridXs[index]));
+	for (int index = 0; index < gridYCount; index++) grid = max(grid, covered(pixel.y, gridYs[index]));
+	fragmentColor = mix(color, gridColor, grid);
 }`,
 };
 
@@ -135,7 +143,7 @@ void main() {
 }`,
 };
 
-/** Lays a run of stacked lines over the plot, no more opaque than the ceiling. */
+/** Lays a run of stacked lines over the plot as they were drawn. */
 export const LAYER_SHADERS = {
 	vertex: `#version 300 es
 in vec2 corner;
@@ -148,11 +156,8 @@ void main() {
 precision mediump float;
 in vec2 place;
 uniform sampler2D layer;
-uniform float ceiling;
 out vec4 fragmentColor;
 void main() {
-	vec4 color = texture(layer, place);
-	// Scaled down where it's more opaque than the ceiling, keeping its color.
-	fragmentColor = color.a > ceiling ? color * (ceiling / color.a) : color;
+	fragmentColor = texture(layer, place);
 }`,
 };

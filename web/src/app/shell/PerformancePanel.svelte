@@ -151,11 +151,11 @@
 	]);
 </script>
 
-<div class="panel" role="dialog" aria-label="Performance">
-	<div class="head">
-		<span class="title">Performance</span>
-		<button class="text-button" title="Copy the app's state as JSON, for a bug report. It names curves but leaves their points out." onclick={() => void copyReport()}>{copied ? 'Copied' : 'Copy debug info'}</button>
-		<button class="bare-icon" aria-label="Close" title="Close, or press Ctrl+Shift+D" onclick={onclose}><Icon name="close" size={13} /></button>
+<div class="performance panel floating tight" role="dialog" aria-label="Performance">
+	<div class="title-row">
+		<span class="label">Performance</span>
+		<button class="control quiet end" title="Copy the app's state as JSON, for a bug report. It names curves but leaves their points out." onclick={() => void copyReport()}>{copied ? 'Copied' : 'Copy debug info'}</button>
+		<button class="control quiet square" aria-label="Close" title="Close, or press Ctrl+Shift+D" onclick={onclose}><Icon name="close" size={14} /></button>
 	</div>
 	<svg class="frame-graph" viewBox="0 0 {GRAPH_WIDTH} {GRAPH_HEIGHT}" preserveAspectRatio="none" aria-label="Frame times, last {FRAME_HISTORY} frames">
 		{#if graph}
@@ -164,7 +164,7 @@
 		{/if}
 	</svg>
 	{#each sections as section (section.title)}
-		<div class="section">{section.title}</div>
+		<div class="caption-row overline">{section.title}</div>
 		<table>
 			<tbody>
 				{#each section.rows as [label, value] (label)}
@@ -176,33 +176,22 @@
 </div>
 
 <style>
-	.panel {
+	.performance {
 		position: fixed;
-		top: 12px;
-		right: 12px;
+		top: var(--margin);
+		right: var(--margin);
 		z-index: 50;
 		width: 300px;
-		max-height: calc(100vh - 24px);
+		max-height: calc(100vh - 2 * var(--margin));
 		overflow-y: auto;
-		padding: 10px 12px 12px;
-		background: var(--surface-1);
-		border: 1px solid var(--line-strong);
-		border-radius: var(--radius-floating);
-		box-shadow: var(--shadow-floating);
 		font-size: var(--size-small);
 	}
-	.head {
-		display: flex;
-		align-items: center;
-		margin-bottom: 8px;
-	}
-	.title {
+	.label {
 		flex: 1;
-		font-size: var(--size-heading);
-		font-weight: 600;
 	}
 	.frame-graph {
 		display: block;
+		flex: none;
 		width: 100%;
 		height: 40px;
 		background: var(--surface-0);
@@ -219,27 +208,25 @@
 		stroke-dasharray: 3 3;
 		vector-effect: non-scaling-stroke;
 	}
-	.section {
-		margin: 10px 0 2px;
-		color: var(--text-quiet);
-		font-size: var(--size-caption);
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
-	}
 	table {
 		width: 100%;
 		border-collapse: collapse;
 		table-layout: fixed;
 	}
+	th,
+	td {
+		height: var(--line);
+		padding: 0;
+	}
 	th {
 		width: 42%;
-		padding: 2px 0;
+		padding-left: var(--inset);
 		text-align: left;
 		font-weight: 400;
 		color: var(--text-quiet);
 	}
 	td {
-		padding: 2px 0;
+		padding-right: var(--inset);
 		text-align: right;
 		font-family: var(--font-numbers);
 		white-space: nowrap;

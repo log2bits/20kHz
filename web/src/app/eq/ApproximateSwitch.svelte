@@ -21,7 +21,7 @@
 	const earKind = $derived(library.earKind());
 </script>
 
-<div class="approximate" class:off={!earKind} title={earKind ? HELP : NO_EARS_REASON}>
+<div class="list-row approximate" class:off={!earKind} title={earKind ? HELP : NO_EARS_REASON}>
 	<span class="label">{LABEL}</span>
 	<InfoButton title="Approximate or exact">
 		{#if earKind}
@@ -32,23 +32,20 @@
 			<p>{NO_EARS_REASON}</p>
 		{/if}
 	</InfoButton>
-	<span class="spacer"></span>
-	<Switch label={LABEL} checked={library.approximate} disabled={!earKind} onchange={(on) => library.setApproximate(on)} />
+	<span class="end toggle"><Switch label={LABEL} checked={library.approximate} disabled={!earKind} onchange={(on) => library.setApproximate(on)} /></span>
 </div>
 
 <style>
+	/* Its label lines up with the fields' labels, and its switch ends where their controls do. */
 	.approximate {
-		display: flex;
-		align-items: center;
-		gap: 4px;
-		min-height: 28px;
-		margin-top: 4px;
+		gap: var(--gap);
+		padding-right: 0;
 		color: var(--text-quiet);
 	}
 	.off .label {
 		color: var(--text-off);
 	}
-	.spacer {
-		flex: 1;
+	.toggle {
+		display: flex;
 	}
 </style>

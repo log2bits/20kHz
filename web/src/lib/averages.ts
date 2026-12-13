@@ -18,6 +18,9 @@ export interface Bounds {
 	lower: number[];
 }
 
+/** The kinds the database has products of. */
+export const PRODUCT_KINDS: readonly HeadphoneKind[] = ['over_ear', 'iem'];
+
 /** One measurement on the display grid, DF off and leveled, with what it came from. */
 interface Leveled {
 	info: MeasurementInfo;
@@ -70,6 +73,79 @@ export class Averages {
 			this.bounds.set(kind, upper && lower ? { upper, lower } : null);
 		}
 		return this.bounds.get(kind)!;
+	}
+
+	/** The middle of the kind's preference bounds, which vs preference draws every curve against. */
+	middleFor(kind: HeadphoneKind): number[] | null {
+		const bounds = this.boundsFor(kind);
+		return bounds && bounds.upper.map((upper, index) => (upper + bounds.lower[index]) / 2);
+	}
+
+	/** The bounds vs preference draws when it shows every kind: each kind's half-width averaged,
+	 *  around 0, since every curve sits against its own kind's middle there. Null without both. */
+	sharedBounds(): Bounds | null {
+		const all = PRODUCT_KINDS.map((kind) => this.boundsFor(kind));
+		if (all.some((bounds) => !bounds)) return null;
+		const half = DISPLAY_GRID.map((_, index) => all.reduce((sum, bounds) => sum + Math.abs(bounds!.upper[index] - bounds!.lower[index]) / 2, 0) / all.length);
+		return { upper: half, lower: half.map((value) => -value) };
+	}
+
+	/** A brand's products of every kind as one curve, each against its own kind's preference
+	 *  middle, robust to the few far off as brandAverageOf is, with the shared bounds' widths. */
+	acrossKindsAverageOf(relative: number[][]): number[] {
+		const bounds = this.sharedBounds();
+		if (!bounds) return averageOf(relative);
+		return robustAverageOf(relative, bounds.upper.map((upper, index) => boundsHalfWidth(upper, bounds.lower[index])));
+	}
+
+	/** Each of a brand's products of `kinds` as its compensated average, converted to the 5128, with
+	 *  its kind. What the brand's percentile among every brand is scored from. */
+	async productAveragesAcrossKinds(brand: string, kinds: readonly HeadphoneKind[]): Promise<{ kind: HeadphoneKind; values: number[] }[]> {
+		const all = await Promise.all(kinds.map(async (kind) => (await this.brandGroups(brand, kind, true)).map(({ curves }) => ({ kind, values: averageOf(curves.map((curve) => curve.values)) }))));
+		return all.flat();
+	}
+
+	/** A brand's products of every kind it makes, as adding it vs preference draws it: each
+	 *  product against its own kind's preference middle, then averaged. The line is put on
+	 *  `onto`'s middle, so it's an item of that kind and sits on 0 like the rest. */
+	async brandItemAcrossKinds(brand: string, kinds: readonly HeadphoneKind[], onto: HeadphoneKind): Promise<NewItem> {
+		const groups = await this.relativeGroups(brand, kinds, onto);
+		const middle = this.middleFor(onto);
+		const note = `The average of ${plural(groups.length, 'product')} of every kind, each against its own kind's preference middle, leaning at each frequency toward where most of them agree`;
+		return this.item(brand, groups.map(({ curves }) => curves), groups.length, (products) => shiftOnto(this.acrossKindsAverageOf(products.map((values) => subtract(values, middle ?? zeros()))), middle), note);
+	}
+
+	/** A brand's products of every kind, as hovering it vs preference draws them. */
+	async brandPreviewAcrossKinds(brand: string, kinds: readonly HeadphoneKind[], onto: HeadphoneKind): Promise<AveragePreview> {
+		return this.kept(`brand-all-${kinds.join('-')}-${onto}-${brand}`, async () => {
+			const middle = this.middleFor(onto) ?? zeros();
+			const curves = (await this.relativeGroups(brand, kinds, onto)).map(({ product, curves }) => ({
+				values: smoothed(averageOf(curves.map(({ values }) => values))),
+				label: productName(product),
+				measurement: null,
+				product,
+			}));
+			const average = shiftOnto(this.acrossKindsAverageOf(curves.map(({ values }) => subtract(values, middle))), middle);
+			return { curves, average, of: plural(curves.length, 'product') };
+		});
+	}
+
+	/** A brand's products of `kinds`, each curve moved from its own kind's preference middle onto
+	 *  `onto`'s, `onto`'s products first so the item takes its rig and kind. */
+	private async relativeGroups(brand: string, kinds: readonly HeadphoneKind[], onto: HeadphoneKind): Promise<{ product: ProductDetail; curves: Leveled[] }[]> {
+		const ordered = [onto, ...kinds.filter((kind) => kind !== onto)].filter((kind) => kinds.includes(kind));
+		const target = this.middleFor(onto);
+		const all = await Promise.all(
+			ordered.map(async (kind) => {
+				const own = this.middleFor(kind);
+				const gap = own && target && kind !== onto ? subtract(target, own) : null;
+				return (await this.brandGroups(brand, kind)).map(({ product, curves }) => ({
+					product,
+					curves: gap ? curves.map((curve) => ({ ...curve, values: leveled(curve.values.map((value, index) => value + gap[index])) })) : curves,
+				}));
+			}),
+		);
+		return all.flat();
 	}
 
 	/** A brand's products as one curve, robust to the few far off at each frequency, so an odd
@@ -178,7 +254,7 @@ export class Averages {
 
 	/** One line from groups of curves: each group averaged, then the groups by `combine`. For a
 	 *  product each group is one measurement. */
-	private async item(name: string, groups: Leveled[][], products: number | null, combine = averageOf): Promise<NewItem> {
+	private async item(name: string, groups: Leveled[][], products: number | null, combine = averageOf, ownNote?: string): Promise<NewItem> {
 		const curves = groups.flat();
 		if (curves.length === 0) throw new Error('none of its measurements has a DF');
 		// Its rig, kind and coupling come from its first measurement, read in full.
@@ -195,7 +271,7 @@ export class Averages {
 		const what = products === null ? plural(curves.length, 'measurement') : plural(products, 'product');
 		const convertedNote = convertedDfs.length ? `, ${convertedDfs.length} of them converted to the B&K 5128` : '';
 		const leaning = products === null ? '' : ', leaning at each frequency toward where most of them agree';
-		const note = `The average of ${what}${leaning}, each measurement with its own DF off${convertedNote}`;
+		const note = ownNote ?? `The average of ${what}${leaning}, each measurement with its own DF off${convertedNote}`;
 		const compensated: Curve = { frequencies: [...DISPLAY_GRID], values: combine(groupAverages), meta, history: [] };
 		const df = mostCommonDf(curves);
 		const source: LoadedCurve = { curve: df ? this.library.withDfOn(compensated, df, convert) : compensated, note, warnings: [] };
@@ -210,6 +286,20 @@ function mostCommonDf(curves: Leveled[]): string | null {
 	let best: string | null = null;
 	for (const [df, count] of counts) if (best === null || count > counts.get(best)!) best = df;
 	return best;
+}
+
+/** Moved onto another middle, a curve is leveled again, as every curve is. */
+function leveled(values: number[]): number[] {
+	return shift(values, -levelOf(values));
+}
+
+function zeros(): number[] {
+	return DISPLAY_GRID.map(() => 0);
+}
+
+/** A curve against a middle, put back on it. */
+function shiftOnto(relative: number[], middle: number[] | null): number[] {
+	return middle ? relative.map((value, index) => value + middle[index]) : relative;
 }
 
 function smoothed(values: number[]): number[] {

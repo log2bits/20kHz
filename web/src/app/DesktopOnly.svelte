@@ -12,8 +12,8 @@
 		min-height: 100dvh;
 		display: grid;
 		place-content: center;
-		gap: 8px;
-		padding: 16px;
+		gap: var(--paragraph);
+		padding: var(--group);
 		text-align: center;
 	}
 	h1 {
@@ -24,6 +24,6 @@
 		max-width: 36ch;
 		margin: 0;
 		color: var(--text-quiet);
-		line-height: 1.45;
+		line-height: var(--line);
 	}
 </style>

@@ -30,8 +30,6 @@
 		nodeCount,
 		level,
 		onstepremoved,
-		onopeneq,
-		onopendb,
 	}: {
 		node: ProjectNode | undefined;
 		library: Library;
@@ -43,11 +41,9 @@
 		nodeCount: number;
 		level: 'audio' | 'eq' | 'library';
 		onstepremoved: (itemId: string, step: StepKind) => void;
-		onopeneq: () => void;
-		onopendb: () => void;
 	} = $props();
 
-	const SHOW_CHOICES: { value: Display; label: string }[] = (['solid', 'faint', 'hidden'] as Display[]).map((value) => ({ value, label: DISPLAY_LABELS[value] }));
+	const SHOW_CHOICES: { value: Display; label: string }[] = (['solid', 'hidden'] as Display[]).map((value) => ({ value, label: DISPLAY_LABELS[value] }));
 
 	const item = $derived(node?.itemId ? library.find(node.itemId) : undefined);
 	const kind = $derived(node ? NODE_KINDS[node.kind] : undefined);
@@ -64,7 +60,7 @@
 	}
 </script>
 
-<aside class="inspector" aria-label="Inspector">
+<aside class="inspector side-panel panel" aria-label="Inspector">
 	{#if !node || !kind}
 		<Section title="Inspector">
 			{#if level === 'audio'}
@@ -77,8 +73,8 @@
 		</Section>
 	{:else}
 		<Section label={node.name}>
-			<p class="overline kind" style:color={NODE_GROUP_COLORS[kind.group]}>{kind.label} node</p>
-			<h3 class="section-title title">{node.name}</h3>
+			<p class="caption-row overline" style:color={NODE_GROUP_COLORS[kind.group]}>{kind.label} node</p>
+			<h3 class="title-row"><span class="node-name">{node.name}</span></h3>
 			<p class="note">{kind.help}</p>
 			{#if node.problem}<p class="note problem">{node.problem}</p>{/if}
 		</Section>
@@ -86,16 +82,16 @@
 		{#if step && item}
 			<Section>
 				<StepSettings {step} {item} {library} {compensations} />
-				<div class="actions"><button class="text-button" onclick={takeOut}>Take this step out</button></div>
+				<div class="inline"><button class="control quiet" onclick={takeOut}>Take this step out</button></div>
 			</Section>
 		{:else if item}
 			<Section><CurvePopover {item} {library} {sources} {compensations} /></Section>
 		{:else if node.kind === 'graph'}
 			<Section>
 				{#each library.items as each (each.id)}
-					<div class="graph-row">
+					<div class="list-row graph-row">
 						<Swatch color={library.colorOf(each)} dashed={each.dashed} band={each.kind === 'bounds'} />
-						<span class="name" title={each.name}>{each.name}</span>
+						<span class="label name" title={each.name}>{each.name}</span>
 						<Segmented value={each.display} choices={SHOW_CHOICES} label="Show {each.name}" onchange={(display: Display) => library.change(each.id, { display })} />
 					</div>
 				{:else}
@@ -107,12 +103,11 @@
 				<GoalSection {library} {goals} />
 				<SoftwareSection {studio} {setup} />
 				<ResultSection {studio} />
-				<Section><div class="actions"><button class="text-button" onclick={onopeneq}>Open in EQ</button></div></Section>
 			</div>
 		{:else if node.kind === 'export'}
 			<Section>
-				<div class="actions">
-					<button bind:this={exportButton} class="main-button" disabled={!studio.solution} onclick={() => (showExport = !showExport)}>Export</button>
+				<div class="inline">
+					<button bind:this={exportButton} class="control primary" disabled={!studio.solution} onclick={() => (showExport = !showExport)}>Export</button>
 				</div>
 				{#if !studio.solution}<p class="note">Solve the EQ first, in the Auto EQ node.</p>{/if}
 			</Section>
@@ -120,10 +115,10 @@
 
 		{#if item}
 			<Section title="Output">
-				<div class="output">
+				<div class="list-row">
 					<Swatch color={library.colorOf(item)} dashed={item.dashed} band={item.kind === 'bounds'} />
-					<span class="name">c{item.tag}, {item.name}</span>
-					<span class="quiet">{library.shownAs(item) === 'hidden' ? 'hidden' : 'on graph'}</span>
+					<span class="label name">c{item.tag}, {item.name}</span>
+					<span class="hint">{library.shownAs(item) === 'hidden' ? 'hidden' : 'on graph'}</span>
 				</div>
 			</Section>
 		{/if}
@@ -133,56 +128,29 @@
 <ExportPopover {studio} anchor={exportButton} bind:open={showExport} />
 
 <style>
+	/* On the right, so it sits a margin in from the window's right edge too. It scrolls as one. */
 	.inspector {
-		width: 330px;
-		flex: none;
-		display: flex;
-		flex-direction: column;
+		margin: var(--margin) var(--margin) var(--margin) 0;
 		overflow-y: auto;
-		background: var(--surface-1);
-		--field-label-width: 74px;
 	}
-	.kind {
-		margin-bottom: var(--space-2);
-	}
-	.title {
-		margin-bottom: var(--space-3);
-		overflow-wrap: anywhere;
-	}
-	.note {
+	h3 {
 		margin: 0;
 	}
+	.node-name {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
 	.note + .note {
-		margin-top: 8px;
+		margin-top: calc(var(--paragraph) - var(--gap));
 	}
-	.problem {
-		margin: 6px 0 0;
-	}
-	.actions {
-		display: flex;
-		gap: 4px;
-		margin: 6px -8px 0;
-	}
-	.actions .main-button {
-		margin-left: 8px;
-	}
-	.graph-row,
-	.output {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		min-height: 32px;
+	/* The switch between ways to show a curve fills the row's height and end. */
+	.graph-row {
+		padding-top: 0;
+		padding-bottom: 0;
+		padding-right: 0;
 	}
 	.name {
 		flex: 1;
-		min-width: 0;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.quiet {
-		color: var(--text-quiet);
-		font-size: var(--size-small);
 	}
 	.eq {
 		display: contents;

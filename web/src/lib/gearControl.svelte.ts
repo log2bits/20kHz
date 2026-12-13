@@ -1,6 +1,6 @@
-// What picking, adding and removing your gear does to the rest of the app. Picking a piece of
-// gear shows its kind, puts its curve on the graph and makes it the headphone the EQ works on,
-// so each workspace shows its own part of it.
+// What picking, adding and removing your gear does to the rest of the app. EQ picks a piece of
+// gear as the headphone it works on, which shows its kind and puts its curve on the graph. The
+// Library only puts its curve on the graph, and leaves EQ alone.
 
 import { getContext, setContext } from 'svelte';
 import { deviceMode, type DeviceMode } from './deviceMode.svelte';
@@ -12,6 +12,7 @@ import { productName } from './database.svelte';
 import { productOfEntryId, type Sources } from './sources.svelte';
 import type { Workspaces } from './workspaces.svelte';
 import { gearDevice, type GearCurve, type GearItem, type MyGear } from './gear.svelte';
+import { fileIdOf, type MyFile } from './myFiles.svelte';
 import { loadGear, saveGear } from './gearStorage';
 
 /** How long saving waits after a change, so a drag saves once when it settles. */
@@ -69,6 +70,19 @@ export class GearControl {
 		if (this.gear.pickedId === id) this.library.setEq({ measurementId: curveId });
 	}
 
+	/** Puts the gear's curve on the graph, in its kind, without touching what EQ works on. */
+	async show(id: string): Promise<void> {
+		const item = this.gear.find(id);
+		if (!item) return;
+		if (item.mode !== deviceMode.current) this.workspaces.switchTo(item.mode);
+		await this.curveOf(item);
+	}
+
+	/** After its curve changes: EQ moves to the new one if it's working on this gear. */
+	async curveChanged(id: string): Promise<void> {
+		if (this.gear.pickedId === id) await this.pick(id);
+	}
+
 	/** Back to browsing a kind, with no gear picked. */
 	unpick(): void {
 		this.gear.pickedId = null;
@@ -88,6 +102,10 @@ export class GearControl {
 			const detail = this.sources.database.product(curve.product);
 			return detail ? await this.sources.addProduct(detail) : undefined;
 		}
+		if (curve.kind === 'file') {
+			const file = this.sources.myFiles.find(curve.file);
+			return file ? this.sources.addFile(file) : undefined;
+		}
 		if (curve.kind === 'saved') {
 			const source = structuredClone(curve.source);
 			return this.library.add({ kind: 'curve', name, source, ...(curve.df !== null && { df: curve.df }) });
@@ -95,38 +113,54 @@ export class GearControl {
 		return undefined;
 	}
 
-	/** Adds a database product as gear, picks it and returns it. */
-	async addProduct(product: ProductSummary): Promise<GearItem> {
-		const added = this.gear.add({ name: productName(product), mode: product.category, curve: { kind: 'product', product: product.product } });
-		await this.pick(added.id);
-		return added;
+	/** Adds a database product as gear and returns it. */
+	addProduct(product: ProductSummary): GearItem {
+		return this.gear.add({ name: productName(product), mode: product.category, curve: { kind: 'product', product: product.product } });
 	}
 
-	/** Adds gear by name, with a curve from a file or none yet, picks it and returns it. */
-	async addNamed(name: string, mode: DeviceMode, source: LoadedCurve | null): Promise<GearItem> {
-		const curve: GearCurve = source ? { kind: 'saved', source, df: null } : { kind: 'none' };
-		const added = this.gear.add({ name, mode, curve });
-		await this.pick(added.id);
-		return added;
+	/** Adds one of your files as gear, of the kind its fingerprint says, and returns it. */
+	addFile(file: MyFile): GearItem {
+		return this.gear.add({ name: file.name, mode: this.sources.guessMode(file.source), curve: { kind: 'file', file: file.id } });
 	}
 
-	/** Makes a curve on the graph your gear, with the presets it already has. */
-	async addFromGraph(item: LibraryItem): Promise<GearItem | undefined> {
-		if (item.kind !== 'curve') return undefined;
+	/** Adds gear by name with no curve yet, for EQ by hand, and returns it. */
+	addNamed(name: string, mode: DeviceMode): GearItem {
+		return this.gear.add({ name, mode, curve: { kind: 'none' } });
+	}
+
+	/** Whether a database product or one of your files is gear already. */
+	owns(curve: { product: number } | { file: string }): boolean {
+		return this.gear.items.some((item) => ('product' in curve ? item.curve.kind === 'product' && item.curve.product === curve.product : item.curve.kind === 'file' && item.curve.file === curve.file));
+	}
+
+	/** Where a curve on the graph comes from, as gear keeps it: its product, its file, or a copy. */
+	private gearCurveOf(item: LibraryItem & { kind: 'curve' }): GearCurve {
 		const product = productOfEntryId(item.catalogId);
-		const curve: GearCurve = product !== null ? { kind: 'product', product } : { kind: 'saved', source: $state.snapshot(item.source) as LoadedCurve, df: item.df ?? null };
-		const detail = product !== null ? this.sources.database.product(product) : null;
+		if (product !== null) return { kind: 'product', product };
+		const file = fileIdOf(item.catalogId);
+		if (file !== null && this.sources.myFiles.find(file)) return { kind: 'file', file };
+		return { kind: 'saved', source: $state.snapshot(item.source) as LoadedCurve, df: item.df ?? null };
+	}
+
+	/** Makes a curve on the graph your gear. When EQ is on that curve, the loose preset it's on
+	 *  goes with it, so it's kept. */
+	async addFromGraph(item: LibraryItem, pick = true): Promise<GearItem | undefined> {
+		if (item.kind !== 'curve') return undefined;
+		const curve = this.gearCurveOf(item);
+		const detail = curve.kind === 'product' ? this.sources.database.product(curve.product) : null;
 		const added = this.gear.add({ name: detail ? productName(detail) : item.name, mode: deviceMode.current, curve });
 		this.gear.curveIds[added.id] = item.id;
-		for (const preset of this.presets.all.filter((each) => each.device === item.name)) preset.device = gearDevice(added.id);
-		await this.pick(added.id);
+		const current = this.presets.find(this.presets.selectedId);
+		if (current?.device === null && this.library.eq.measurementId === item.id) current.device = gearDevice(added.id);
+		// EQ adds the headphone it's on, so it stays picked there. The Library leaves EQ alone.
+		if (pick) await this.pick(added.id);
 		return added;
 	}
 
 	/** Makes a curve on the graph the gear's curve, saved with it. */
 	useCurve(id: string, item: LibraryItem): void {
 		if (item.kind !== 'curve') return;
-		this.gear.setCurve(id, { kind: 'saved', source: $state.snapshot(item.source) as LoadedCurve, df: item.df ?? null });
+		this.gear.setCurve(id, this.gearCurveOf(item));
 		this.gear.curveIds[id] = item.id;
 		if (this.gear.pickedId === id) this.library.setEq({ measurementId: item.id });
 	}

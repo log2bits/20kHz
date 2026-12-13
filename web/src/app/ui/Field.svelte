@@ -8,22 +8,23 @@
 
 <div class="field" {title}>
 	<span class="name"><span class="label">{label}</span>{#if info}{@render info()}{/if}</span>
-	<div class="control">{@render children()}</div>
+	<div class="setting">{@render children()}</div>
 </div>
 
 <style>
 	.field {
 		display: grid;
-		grid-template-columns: var(--field-label-width, 84px) minmax(0, 1fr);
+		grid-template-columns: var(--field-label-width) minmax(0, 1fr);
 		align-items: center;
-		column-gap: 10px;
-		min-height: 32px;
+		column-gap: var(--icon-gap);
+		min-height: var(--control);
 	}
 	.name {
 		display: flex;
 		align-items: center;
-		gap: 4px;
+		gap: var(--gap);
 		min-width: 0;
+		padding-left: var(--inset);
 	}
 	.label {
 		color: var(--text-quiet);
@@ -31,18 +32,19 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
-	.control {
+	.setting {
 		display: flex;
 		align-items: center;
-		gap: 6px;
+		gap: var(--gap);
 		min-width: 0;
 	}
-	.control > :global(*) {
+	.setting > :global(*) {
 		flex: 1;
 		min-width: 0;
 	}
-	.control > :global(.bare-icon),
-	.control > :global(.switch) {
+	.setting > :global(.bare-icon),
+	.setting > :global(.switch),
+	.setting > :global(.square) {
 		flex: none;
 	}
 </style>

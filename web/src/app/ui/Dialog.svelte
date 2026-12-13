@@ -17,48 +17,34 @@
 	}
 </script>
 
-<dialog use:open oncancel={cancel} aria-label={heading}>
-	<div class="heading"><Icon name={icon} size={16} /><span class="title">{heading}</span></div>
-	<div class="body">{@render children()}</div>
-	<div class="actions">{@render actions()}</div>
+<dialog class="panel floating" use:open oncancel={cancel} aria-label={heading}>
+	<div class="title-row"><Icon name={icon} size={16} /><span class="label">{heading}</span></div>
+	<div class="note">{@render children()}</div>
+	<div class="inline actions">{@render actions()}</div>
 </dialog>
 
 <style>
 	dialog {
-		width: min(400px, calc(100vw - 32px));
-		padding: 16px 18px 14px;
-		background: var(--surface-1);
-		color: var(--text-main);
-		border: 1px solid var(--line-strong);
-		border-radius: var(--radius-floating);
-		box-shadow: var(--shadow-floating);
-		font-size: var(--size-body);
-		line-height: 1.45;
+		width: min(400px, calc(100vw - 4 * var(--margin)));
+		border: 0;
+	}
+	dialog:not([open]) {
+		display: none;
 	}
 	dialog::backdrop {
 		background: rgb(0 0 0 / 0.35);
 	}
-	.heading {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		font-weight: 600;
+	.title-row {
+		gap: var(--icon-gap);
 	}
-	.title {
+	.label {
 		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	.body {
-		margin-top: 6px;
-		color: var(--text-quiet);
-	}
 	.actions {
-		display: flex;
 		flex-wrap: wrap;
 		justify-content: flex-end;
-		gap: 4px;
-		margin-top: 14px;
 	}
 </style>

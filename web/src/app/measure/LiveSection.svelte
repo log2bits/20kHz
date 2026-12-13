@@ -42,12 +42,12 @@
 		<Field label="Detail">
 			<Select ariaLabel="RTA resolution" value={String(measurer.rtaFraction)} choices={RESOLUTIONS} onchange={(fraction) => (measurer.rtaFraction = Number(fraction))} />
 		</Field>
-		{#if measurer.rtaAveraging === 'steady'}<button class="text-button reset" onclick={() => measurer.resetRta()}>Start the average again</button>{/if}
+		{#if measurer.rtaAveraging === 'steady'}<div class="inline"><button class="control quiet" onclick={() => measurer.resetRta()}>Start the average again</button></div>{/if}
 	{/if}
 	<Field label="Sound level">
 		<span class="level">
 			<span class="numbers reading">{measurer.meterDb === null ? '-' : measurer.meterDb.toFixed(1)}</span>
-			<span class="quiet">{unit}</span>
+			<span class="unit">{unit}</span>
 		</span>
 	</Field>
 	<Field label="Weighting">
@@ -71,7 +71,7 @@
 			/>
 		</Field>
 	{:else}
-		<button class="text-button" title="Match the meter to one you trust, or to a calibrator" onclick={() => (calibrating = true)}>{measurer.offsetDb === null ? 'Set it to read dB SPL' : 'Match it to another meter'}</button>
+		<div class="inline"><button class="control quiet" title="Match the meter to one you trust, or to a calibrator" onclick={() => (calibrating = true)}>{measurer.offsetDb === null ? 'Set it to read dB SPL' : 'Match it to another meter'}</button></div>
 	{/if}
 	{#if measurer.offsetDb === null}<p class="note">Reads dBFS, the input's own scale, until a calibration file or another meter sets it to dB SPL.</p>{/if}
 </Section>
@@ -80,15 +80,13 @@
 	.level {
 		display: flex;
 		align-items: baseline;
-		gap: var(--space-3);
+		gap: var(--gap);
+		padding-left: var(--inset);
 	}
 	.reading {
 		font-size: var(--size-heading);
 	}
-	.quiet {
+	.unit {
 		color: var(--text-quiet);
-	}
-	.reset {
-		align-self: flex-start;
 	}
 </style>

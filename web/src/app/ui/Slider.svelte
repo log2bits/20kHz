@@ -16,27 +16,28 @@
 		cursor: pointer;
 	}
 	.slider::-webkit-slider-runnable-track {
-		height: 3px;
-		border-radius: 2px;
+		height: 4px;
+		border-radius: 999px;
 		background: linear-gradient(to right, var(--text-quiet) var(--filled), var(--surface-picked) var(--filled));
 	}
 	.slider::-moz-range-track {
-		height: 3px;
-		border-radius: 2px;
+		height: 4px;
+		border-radius: 999px;
 		background: linear-gradient(to right, var(--text-quiet) var(--filled), var(--surface-picked) var(--filled));
 	}
+	/* The knob is centered on the track, so it hangs half its extra height above it. */
 	.slider::-webkit-slider-thumb {
 		appearance: none;
-		width: 11px;
-		height: 11px;
-		margin-top: -4px;
+		width: 12px;
+		height: 12px;
+		margin-top: calc(-1 * var(--gap));
 		border: 0;
 		border-radius: 50%;
 		background: var(--text-main);
 	}
 	.slider::-moz-range-thumb {
-		width: 11px;
-		height: 11px;
+		width: 12px;
+		height: 12px;
 		border: 0;
 		border-radius: 50%;
 		background: var(--text-main);

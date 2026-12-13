@@ -99,19 +99,20 @@
 <div bind:this={element} class="tooltip" popover="manual" role="tooltip">{text}</div>
 
 <style>
+	/* Small enough to sit by the cursor: a level 1 box with a gap around a line of text. */
 	.tooltip {
 		position: fixed;
 		inset: auto;
 		margin: 0;
 		max-width: 280px;
-		padding: 4px 8px;
-		border: 1px solid var(--line-strong);
+		padding: var(--gap) var(--icon-gap);
+		border: 0;
 		border-radius: var(--radius-control);
 		background: var(--surface-1);
-		box-shadow: var(--shadow-floating);
+		box-shadow: var(--edge), var(--shadow-floating);
 		color: var(--text-main);
 		font-size: var(--size-small);
-		line-height: 1.4;
+		line-height: var(--line);
 		pointer-events: none;
 		overflow-wrap: break-word;
 	}

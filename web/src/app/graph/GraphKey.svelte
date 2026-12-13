@@ -1,23 +1,40 @@
 <script lang="ts" module>
-	export const KEY_ROW_HEIGHT = 20;
+	import { CONTROL, ICON_GAP, PILL_INSET } from '../ui/geometry';
+
+	// The key is a compact floating panel built like a column of pills (docs/ui-system.md):
+	// rows as tall as a pill, touching, a pill inset inside the panel, so a row's corner nests
+	// in the panel's. Its first row's middle is a control's middle, so it lines up with the
+	// toolbar's buttons. It's drawn in SVG so a saved picture has it, so the numbers come from
+	// code.
+	export const KEY_ROW_HEIGHT = CONTROL - 2 * PILL_INSET;
+	/** From one row's top to the next one's. */
+	export const KEY_ROW_STEP = KEY_ROW_HEIGHT;
+	/** A row's box reaches this far past its text on each side. */
+	const ROW_PAD_X = ICON_GAP;
+	/** The panel reaches this far past the rows' text: the row's padding, then the inset. */
+	export const KEY_PANEL_PAD = { x: PILL_INSET + ROW_PAD_X, y: PILL_INSET };
+	/** How tall that many rows stand. */
+	export const keyRowsHeight = (count: number) => count * KEY_ROW_STEP;
 </script>
 
 <script lang="ts">
 	// A graph's key, drawn on the plot itself so a saved picture has it: a swatch and a name per
-	// line, with no box behind it. Names get a rim in the graph's color, so they read where a
+	// line. Its panel is drawn by the graph, behind the lines' canvas and this, so it's a real
+	// level 1 card with the lit edge, and a saved picture leaves it out. Names get a rim in the graph's color, so they read where a
 	// line runs under them. Rows can still be clicked, and only show it under the pointer, where
 	// the row's line stands out and an x to remove it shows.
 	import Swatch from '../ui/Swatch.svelte';
+	import { RADIUS_PILL } from '../ui/geometry';
 	import { resolvedColor } from '../../lib/canvasColor';
 	import { theme } from '../../lib/theme.svelte';
 	import type { KeyRow } from './Graph.svelte';
 
 	const SWATCH_HEIGHT = 8;
-	const NAME_X = 26;
+	const SWATCH_WIDTH = 18;
+	const NAME_X = SWATCH_WIDTH + ICON_GAP;
 	const NOTE_GAP = 6;
-	/** The hover shade reaches this far past the row's swatch and text. */
-	const HOVER_PAD_X = 6;
-	const FONT_SIZE = 12;
+	/** The body text size, --size-body. */
+	const FONT_SIZE = 13.5;
 	const RIM_WIDTH = 3;
 	/** Off rows stay listed, this faint, so they can be turned back on. */
 	const OFF_OPACITY = 0.35;
@@ -28,6 +45,7 @@
 	let {
 		rows,
 		openId = null,
+		litId = null,
 		/** Rows from the bottom up, for a key in a bottom corner, so rows added later go on top. */
 		fromBottom = false,
 		width = $bindable(0),
@@ -39,6 +57,8 @@
 	}: {
 		rows: KeyRow[];
 		openId?: string | null;
+		/** The row of the line under the pointer on the graph, shaded like it's hovered. */
+		litId?: string | null;
 		fromBottom?: boolean;
 		width?: number;
 		onSwatch?: (id: string) => void;
@@ -84,15 +104,16 @@
 	}
 </script>
 
-<g class="key" data-stack={KEY_ROW_HEIGHT} data-stack-from={fromBottom ? 'bottom' : 'top'} font-size={FONT_SIZE}>
+<g class="key" data-stack={KEY_ROW_STEP} data-stack-from={fromBottom ? 'bottom' : 'top'} font-size={FONT_SIZE}>
 	{#each rows as row, index (row.id)}
 		<g
 			class="key-row"
 			class:open={row.id === openId}
+			class:lit={row.id === litId}
 			data-key-row={row.id}
 			data-stack-row
 			data-leave-out={row.off ? '' : undefined}
-			transform="translate(0,{index * KEY_ROW_HEIGHT})"
+			transform="translate(0,{index * KEY_ROW_STEP})"
 			opacity={row.off ? OFF_OPACITY : 1}
 			role="button"
 			tabindex="0"
@@ -108,10 +129,10 @@
 			onpointerenter={() => onHover?.(row.id)}
 			onpointerleave={() => onHover?.(null)}
 		>
-			<rect class="shade" data-leave-out x={-HOVER_PAD_X} width={width + 2 * HOVER_PAD_X} height={KEY_ROW_HEIGHT} rx="4" fill-opacity="0" />
+			<rect class="shade" data-leave-out x={-ROW_PAD_X} width={width + 2 * ROW_PAD_X} height={KEY_ROW_HEIGHT} rx={RADIUS_PILL} fill-opacity="0" />
 			<g data-part="swatch" transform="translate(0,{(KEY_ROW_HEIGHT - SWATCH_HEIGHT) / 2})">
 				<Swatch color={colorOf(row.color)} dashed={row.dashed} thick={row.thick} band={row.band} opacity={row.swatchOpacity ?? 1} />
-				<rect x={-HOVER_PAD_X} y={-(KEY_ROW_HEIGHT - SWATCH_HEIGHT) / 2} width={NAME_X} height={KEY_ROW_HEIGHT} fill="transparent" data-leave-out />
+				<rect x={-ROW_PAD_X} y={-(KEY_ROW_HEIGHT - SWATCH_HEIGHT) / 2} width={NAME_X + ROW_PAD_X} height={KEY_ROW_HEIGHT} fill="transparent" data-leave-out />
 			</g>
 			<text
 				bind:this={texts[index]}
@@ -122,7 +143,7 @@
 				stroke-width={RIM_WIDTH}
 				stroke-linejoin="round"
 				style:fill="var(--text-main)"
-				style:stroke="var(--surface-0)"
+				style:stroke="var(--surface-1)"
 			>
 				{row.name}{#if row.note}<tspan dx={NOTE_GAP} style:fill="var(--text-quiet)">{row.note}</tspan>{/if}
 			</text>
@@ -142,6 +163,9 @@
 		outline: none;
 	}
 	.shade {
+		fill: var(--surface-hover);
+	}
+	.open .shade {
 		fill: var(--surface-picked);
 	}
 	.remove {
@@ -156,6 +180,7 @@
 		stroke: var(--text-main);
 	}
 	.key-row:hover .shade,
+	.lit .shade,
 	.key-row:focus-visible .shade,
 	.open .shade {
 		fill-opacity: 1;

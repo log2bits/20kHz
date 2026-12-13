@@ -6,10 +6,12 @@ import { BRAND_PERCENTILES } from '../../lib/brandPercentiles';
 import type { MeasurementDb, ProductSummary } from '../../lib/database.svelte';
 import { DEVICE_KINDS, type DeviceMode } from '../../lib/deviceMode.svelte';
 import type { DeviceKind, HeadphoneKind } from '../../lib/types';
+import { CONTROL, GAP } from '../ui/geometry';
 
 /** Products found per query. Brands the query names list all their products on top. */
-/** A brand row's height, as .brand-row sets it in BrandGroup. Lists build a screenful of these at a time. */
-export const BRAND_ROW_PX = 34;
+/** A brand row's height and the gap under it, as the kit's .list-row and .stack set them. Lists
+ *  build a screenful of these at a time. */
+export const BRAND_ROW_PX = CONTROL + GAP;
 
 export const PRODUCT_LIMIT = 60;
 const ENTRY_LIMIT = 12;
@@ -20,8 +22,73 @@ export interface BrandGroup {
 	brand: string;
 	/** Every product of the brand when it's listed whole, or just the ones the query found. */
 	products: ProductSummary[];
-	/** How many products the brand has in all. */
+	/** How many products the brand has in all, of every kind. */
 	total: number;
+	/** The kinds it makes, most products first. Its average is of one kind, the first unless
+	 *  the graph shows only another. */
+	kinds: HeadphoneKind[];
+}
+
+/** The kinds the database has products of. */
+export { PRODUCT_KINDS } from '../../lib/averages';
+import { PRODUCT_KINDS } from '../../lib/averages';
+/** The kind of headphone a product's category names. */
+export const KIND_OF_CATEGORY: Record<ProductSummary['category'], HeadphoneKind> = { headphones: 'over_ear', iem: 'iem' };
+
+interface MergedBrand {
+	brand: string;
+	total: number;
+	kinds: HeadphoneKind[];
+	counts: Map<HeadphoneKind, number>;
+	percentile: number;
+}
+
+/** The brands as one kind's list shows them: only those that make it, counting only its products.
+ *  With every kind shown, each brand once with all of them. */
+function brandsFor(database: MeasurementDb, kinds: readonly HeadphoneKind[]): MergedBrand[] {
+	return mergedBrands(database).flatMap((brand) => {
+		const shown = brand.kinds.filter((kind) => kinds.includes(kind));
+		if (shown.length === 0) return [];
+		if (shown.length === brand.kinds.length) return [brand];
+		const total = shown.reduce((sum, kind) => sum + (brand.counts.get(kind) ?? 0), 0);
+		const percentile = Math.max(...shown.map((kind) => BRAND_PERCENTILES[kind][brand.brand] ?? -1));
+		return [{ ...brand, kinds: shown, total, percentile }];
+	});
+}
+
+/** Every brand once, with its products of every kind counted together. Kept per database,
+ *  since browsing and every search ask for it. */
+const merged = new WeakMap<MeasurementDb, MergedBrand[]>();
+function mergedBrands(database: MeasurementDb): MergedBrand[] {
+	const kept = merged.get(database);
+	if (kept && kept.length > 0) return kept;
+	const result = mergeBrands(database);
+	merged.set(database, result);
+	return result;
+}
+
+function mergeBrands(database: MeasurementDb): MergedBrand[] {
+	const byName = new Map<string, { brand: string; counts: Map<HeadphoneKind, number>; percentile: number }>();
+	for (const kind of PRODUCT_KINDS) {
+		for (const { brand, products } of database.brands(kind)) {
+			const merged = byName.get(brand) ?? { brand, counts: new Map(), percentile: -1 };
+			merged.counts.set(kind, products);
+			merged.percentile = Math.max(merged.percentile, BRAND_PERCENTILES[kind][brand] ?? -1);
+			byName.set(brand, merged);
+		}
+	}
+	return [...byName.values()].map(({ brand, counts, percentile }) => ({
+		brand,
+		total: [...counts.values()].reduce((sum, count) => sum + count, 0),
+		kinds: [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([kind]) => kind),
+		counts,
+		percentile: BRAND_PERCENTILES.all[brand] ?? percentile,
+	}));
+}
+
+/** Every product of a brand, of every kind it makes. */
+export function brandProductsOfEveryKind(database: MeasurementDb, brand: string, kinds: HeadphoneKind[]): ProductSummary[] {
+	return kinds.flatMap((kind) => database.brandProducts(brand, kind));
 }
 
 export interface EntrySection {
@@ -45,31 +112,34 @@ export function entriesForKind(entries: CatalogEntry[], mode: DeviceMode): Catal
 	return entries.filter((entry) => (entry.deviceKind ?? kind) === kind && entry.kind !== 'ear' && entry.roomTarget === undefined);
 }
 
-/** Every brand, most products first, then best sound percentile, then A to Z, with its products
- *  listed once it's opened. Among brands of one size, those with no percentile go last. */
-export function allBrands(database: MeasurementDb, kind: HeadphoneKind): BrandGroup[] {
-	const percentiles = BRAND_PERCENTILES[kind];
-	return database
-		.brands(kind)
-		.map((brand) => ({ brand: brand.brand, products: [], total: brand.products }))
-		.sort((a, b) => b.total - a.total || (percentiles[b.brand] ?? -1) - (percentiles[a.brand] ?? -1));
+/** Every brand, of every kind, most products first, then best sound percentile, then A to Z,
+ *  with its products listed once it's opened. Among brands of one size, those with no
+ *  percentile go last. */
+export function allBrands(database: MeasurementDb, kinds: readonly HeadphoneKind[] = PRODUCT_KINDS): BrandGroup[] {
+	return brandsFor(database, kinds)
+		.sort((a, b) => b.total - a.total || b.percentile - a.percentile)
+		.map(({ brand, total, kinds }) => ({ brand, products: [], total, kinds }));
 }
 
-export function productGroups(database: MeasurementDb, text: string, kind: DeviceKind): BrandGroup[] {
-	const brands = database.brands(kind);
+/** What a query finds among `kinds`: brands it names, with all their products, then the
+ *  products it matches under their brands. */
+export function productGroups(database: MeasurementDb, text: string, kinds: readonly HeadphoneKind[] = PRODUCT_KINDS): BrandGroup[] {
+	const brands = brandsFor(database, kinds);
 	const named = brands
 		.map((brand) => ({ brand, match: nameMatch(brand.brand, text) }))
 		.filter(({ match }) => match >= WORD_START_MATCH)
 		.sort((a, b) => b.match - a.match || a.brand.brand.length - b.brand.brand.length)
 		.slice(0, MAX_NAMED_BRANDS)
 		.map(({ brand }) => brand);
-	const groups: BrandGroup[] = named.map((brand) => ({ brand: brand.brand, products: [...database.brandProducts(brand.brand, kind)], total: brand.products }));
-	const totals = new Map(brands.map((brand) => [brand.brand, brand.products]));
+	const groups: BrandGroup[] = named.map(({ brand, total, kinds }) => ({ brand, products: brandProductsOfEveryKind(database, brand, kinds), total, kinds }));
+	const byName = new Map(brands.map((brand) => [brand.brand, brand]));
+	const kind = kinds.length === 1 ? kinds[0] : null;
 	for (const product of database.search(text, PRODUCT_LIMIT, kind)) {
 		if (named.some((brand) => brand.brand === product.brand)) continue;
 		let group = groups.find((each) => each.brand === product.brand);
 		if (!group) {
-			group = { brand: product.brand, products: [], total: totals.get(product.brand) ?? 0 };
+			const merged = byName.get(product.brand);
+			group = { brand: product.brand, products: [], total: merged?.total ?? 0, kinds: merged?.kinds ?? [KIND_OF_CATEGORY[product.category]] };
 			groups.push(group);
 		}
 		group.products.push(product);
@@ -83,19 +153,7 @@ export function entrySections(entries: CatalogEntry[], text: string): EntrySecti
 	);
 }
 
-/** Products of another kind that a query finds, and the mode that lists them. */
-export interface OtherMatch {
-	mode: DeviceMode;
-	count: number;
-}
 
 export const MODE_OF_KIND: Record<DeviceKind, DeviceMode> = { over_ear: 'headphones', iem: 'iem', speaker: 'speakers' };
 
-/** The other kinds of product the query finds, most matches first. */
-export function otherMatches(database: MeasurementDb, text: string, current: DeviceKind | null): OtherMatch[] {
-	const kinds = (Object.keys(MODE_OF_KIND) as DeviceKind[]).filter((kind) => kind !== current);
-	return kinds
-		.map((kind) => ({ mode: MODE_OF_KIND[kind], count: database.search(text, PRODUCT_LIMIT, kind).length }))
-		.filter((match) => match.count > 0)
-		.sort((a, b) => b.count - a.count);
-}
+

@@ -6,6 +6,10 @@
 		/** How long the analyser's window is. After a pause it's full of silence until this
 		 *  much sound has come in. */
 		windowSeconds: number;
+		/** Goes up whenever the EQ changes. */
+		eqChanges: () => number;
+		/** What the EQ does at each frequency, in dB. */
+		eqResponse: (frequencies: Float64Array, out: Float32Array) => void;
 	}
 </script>
 
@@ -14,7 +18,8 @@
 	// shape in the bottom part of the plot, so it stays clear of most filters. It shares the
 	// graph's frequencies, but its levels are on a scale of their own, since music swings far
 	// wider than the few dB a headphone's curve does. It has a point per device pixel, smoothed
-	// only a little, so it moves with the beat but doesn't flicker.
+	// only a little, so it moves with the beat but doesn't flicker. Paused, the last frame stays,
+	// and moving the EQ reshapes it: the EQ it was heard through comes off and the new one goes on.
 	import { glColor, resolvedColor } from '../../lib/canvasColor';
 	import { theme } from '../../lib/theme.svelte';
 	import type { ScaleLogarithmic } from 'd3-scale';
@@ -23,6 +28,8 @@
 		read,
 		paused,
 		windowSeconds,
+		eqChanges,
+		eqResponse,
 		x,
 		width,
 		height,
@@ -30,6 +37,8 @@
 		read: LiveSpectrumFeed['read'];
 		paused: boolean;
 		windowSeconds: number;
+		eqChanges: LiveSpectrumFeed['eqChanges'];
+		eqResponse: LiveSpectrumFeed['eqResponse'];
 		x: ScaleLogarithmic<number, number>;
 		width: number;
 		height: number;
@@ -75,6 +84,10 @@
 		const levels = new Float32Array(points.length);
 		const shown = new Float32Array(points.length).fill(FLOOR_DBFS);
 		const smoothed = new Float32Array(points.length);
+		/** While paused: the held frame without the EQ it was heard through, and the EQ now. */
+		const dry = new Float32Array(points.length);
+		const eqNow = new Float32Array(points.length);
+		let heldEq: number | null = null;
 		const kernel = gaussian(SMOOTH_PIXELS * pixelRatio);
 		const style = getComputedStyle(canvas!);
 		const color = resolvedColor('var(--accent)', style);
@@ -92,11 +105,23 @@
 			if (paused) {
 				filling = true;
 				soundSince = null;
-				// The last frame drawn stays as it is, drawn again only if the canvas was cleared.
-				if (!heldFrame && hasLevels) repaint();
+				// The last frame drawn stays, drawn again only if the canvas was cleared or the EQ moved.
+				if (!hasLevels) return;
+				if (heldEq === null) {
+					eqResponse(points, eqNow);
+					for (let point = 0; point < points.length; point++) dry[point] = shown[point] - eqNow[point];
+					heldEq = eqChanges();
+				} else if (heldEq !== eqChanges()) {
+					heldEq = eqChanges();
+					eqResponse(points, eqNow);
+					for (let point = 0; point < points.length; point++) shown[point] = Math.max(FLOOR_DBFS, dry[point] + eqNow[point]);
+					heldFrame = false;
+				}
+				if (!heldFrame) repaint();
 				heldFrame = true;
 				return;
 			}
+			heldEq = null;
 			if (!read(points, levels)) return;
 			if (filling) {
 				if (soundSince === null && loudest(levels) < SOUND_DBFS) return;

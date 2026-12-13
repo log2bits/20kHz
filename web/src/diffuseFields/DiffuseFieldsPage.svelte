@@ -241,7 +241,7 @@
 		padding: 12px 14px;
 		background: var(--surface-1);
 		border: 1px solid var(--grid);
-		border-radius: var(--radius-floating);
+		border-radius: var(--radius-panel);
 	}
 	h3 {
 		display: flex;
@@ -267,7 +267,7 @@
 		font-family: var(--font-numbers);
 		font-size: var(--size-small);
 		padding: 1px 6px;
-		background: var(--field);
+		background: var(--surface-2);
 		border-radius: 4px;
 	}
 	.source {

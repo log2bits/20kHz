@@ -4,9 +4,10 @@
 import type { DeviceMode } from './deviceMode.svelte';
 import type { LoadedCurve } from './loading';
 
-/** Where a piece of gear's curve comes from: a product in the measurement database, a curve
- *  saved with it (from a file, a measurement, or a curve on the graph), or none yet. */
-export type GearCurve = { kind: 'product'; product: number } | { kind: 'saved'; source: LoadedCurve; df: string | null } | { kind: 'none' };
+/** Where a piece of gear's curve comes from: a product in the measurement database, one of
+ *  your files, a curve saved with it (gear added before My files, or from a curve on the graph
+ *  that isn't a file), or none yet. */
+export type GearCurve = { kind: 'product'; product: number } | { kind: 'file'; file: string } | { kind: 'saved'; source: LoadedCurve; df: string | null } | { kind: 'none' };
 
 export interface GearItem {
 	id: string;
@@ -26,7 +27,7 @@ export function gearDevice(id: string): string {
 
 export class MyGear {
 	items = $state<GearItem[]>([]);
-	/** The gear picked in the frame header, or null while browsing a kind. */
+	/** The gear picked in the Library's My gear, or null while browsing a kind. */
 	pickedId = $state<string | null>(null);
 	/** Set while picked gear's curve loads, so the EQ moving to it on its own doesn't unpick it. */
 	loading = $state(false);

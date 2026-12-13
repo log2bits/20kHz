@@ -1,11 +1,11 @@
 // Draws the graph's curves and bands with WebGL 2. Everything comes in CSS pixels from the
 // plot's top left, except a line's levels, which stay in dB and the GPU places on the scale.
-// So when the scale moves, no line has to be sent again. Bands go first, then lines in order,
-// so later lines sit on top. A run of stacked lines adds up where they overlap, so many lines
-// in one place show brighter than a few. Each line's segments stay on the GPU while its points
+// So when the scale moves, no line has to be sent again. The scene comes in layers, each its
+// bands then its lines in order, so later ones sit on top. A run of stacked lines is drawn together, the most solid one winning
+// where they overlap, then laid over the plot. Each line's segments stay on the GPU while its points
 // are the same arrays, so a fade only changes a few numbers per line.
 
-import { FILL_SHADERS, LAYER_SHADERS, LINE_SHADERS } from './plotShaders';
+import { FILL_SHADERS, LAYER_SHADERS, LINE_SHADERS, MOST_GRID_LINES } from './plotShaders';
 import { compiled, type Program } from './program';
 
 /** Red, green and blue, 0 to 1. */
@@ -21,7 +21,8 @@ export interface PlotLine {
 	width: number;
 	/** How dashed, from 0 for solid to 1. Between, the gaps are partway open. */
 	dash: number;
-	/** Added to the stacked lines next to it rather than laid over them. */
+	/** Drawn with the stacked lines next to it, laid over the plot together as one layer, no
+	 *  brighter where they overlap. */
 	stacked: boolean;
 }
 export interface PlotBand {
@@ -30,20 +31,20 @@ export interface PlotBand {
 	lowers: number[];
 	color: Rgb;
 	opacity: number;
-	/** How far it's split into diagonal stripes, from 0 for flat color to 1, where the stripes
-	 *  are as wide as the gaps between them. */
-	hatch: number;
-	/** The stripes' width at full hatching. */
-	hatchWidth: number;
+	/** The plot's grid drawn over its fill, in CSS pixels, for a band that would hide it. */
+	grid?: { xs: number[]; ys: number[]; color: Rgb };
+}
+/** Bands, then lines over them. */
+export interface PlotLayer {
+	bands: PlotBand[];
+	lines: PlotLine[];
 }
 export interface PlotScene {
 	/** The plot's size in CSS pixels. */
 	width: number;
 	height: number;
-	bands: PlotBand[];
-	lines: PlotLine[];
-	/** How opaque stacked lines get, however many overlap. */
-	stackCeiling: number;
+	/** Drawn in order, each over the one before, so a band can sit over some lines. */
+	layers: PlotLayer[];
 	levelScale: LevelScale;
 }
 /** A level's y is (top - level) * pixelsPerDb, with the level held from lowest to highest. */
@@ -108,11 +109,8 @@ export class PlotRenderer {
 	private uploaded = new Map<number[], Uploaded>();
 	private readonly fillShape: WebGLVertexArrayObject;
 	private readonly layerShape: WebGLVertexArrayObject;
-	/** Where a run of stacked lines adds up before it's laid over the plot. Half floats, when
-	 *  the browser can draw into them, so a dense stack runs past 1 without clipping one color
-	 *  before the others and shifting its hue. */
+	/** Where a run of stacked lines is drawn before it's laid over the plot. */
 	private stackTarget: Target | null = null;
-	private readonly stackPrecise: boolean;
 
 	/** Null when the browser has no WebGL 2. */
 	static on(canvas: HTMLCanvasElement): PlotRenderer | null {
@@ -125,7 +123,6 @@ export class PlotRenderer {
 		this.fill = compiled(gl, FILL_SHADERS);
 		this.line = compiled(gl, LINE_SHADERS);
 		this.layer = compiled(gl, LAYER_SHADERS);
-		this.stackPrecise = gl.getExtension('EXT_color_buffer_float') !== null;
 		this.stripBuffer = gl.createBuffer();
 
 		this.fillShape = gl.createVertexArray();
@@ -151,11 +148,17 @@ export class PlotRenderer {
 		gl.enable(gl.BLEND);
 		gl.blendEquation(gl.FUNC_ADD);
 		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-		for (const band of scene.bands) this.drawBand(scene, band);
-		const { lines } = scene;
-		const stillDrawn = new Map(lines.map((line) => [line.levels, this.uploadedFor(line, scene.levelScale.pixelsPerDb)]));
+		const allLines = scene.layers.flatMap((layer) => layer.lines);
+		const stillDrawn = new Map(allLines.map((line) => [line.levels, this.uploadedFor(line, scene.levelScale.pixelsPerDb)]));
 		for (const [levels, gone] of this.uploaded) if (!stillDrawn.has(levels)) this.release(gone);
 		this.uploaded = stillDrawn;
+		for (const layer of scene.layers) {
+			for (const band of layer.bands) this.drawBand(scene, band);
+			this.drawLines(scene, layer.lines);
+		}
+	}
+
+	private drawLines(scene: PlotScene, lines: PlotLine[]): void {
 		for (let index = 0; index < lines.length; ) {
 			if (!lines[index].stacked) {
 				this.drawLine(scene, lines[index++]);
@@ -169,14 +172,15 @@ export class PlotRenderer {
 
 	private drawStack(scene: PlotScene, stack: PlotLine[]): void {
 		const { gl } = this;
-		this.stackTarget = this.targetSized(this.stackTarget, gl.drawingBufferWidth, gl.drawingBufferHeight, this.stackPrecise);
+		this.stackTarget = this.targetSized(this.stackTarget, gl.drawingBufferWidth, gl.drawingBufferHeight);
 		gl.bindFramebuffer(gl.FRAMEBUFFER, this.stackTarget.framebuffer);
 		gl.clear(gl.COLOR_BUFFER_BIT);
-		gl.blendFunc(gl.ONE, gl.ONE);
+		// Each pixel keeps the most solid line over it, so overlaps don't build up.
+		gl.blendEquation(gl.MAX);
 		for (const line of stack) this.drawLine(scene, line);
-		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+		gl.blendEquation(gl.FUNC_ADD);
 		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-		this.layOver(this.stackTarget, scene.stackCeiling);
+		this.layOver(this.stackTarget);
 	}
 
 	private drawBand(scene: PlotScene, band: PlotBand): void {
@@ -188,11 +192,15 @@ export class PlotRenderer {
 		gl.useProgram(program.program);
 		gl.uniform2f(program.uniform('size'), scene.width, scene.height);
 		gl.uniform4f(program.uniform('color'), ...premultiplied(band.color, band.opacity));
-		// At full hatching a stripe and the gap after it are the same width. Partway, the stripes
-		// are wider, and with no hatching they close up into flat color.
-		const period = band.hatchWidth * 2;
-		gl.uniform1f(program.uniform('hatchPeriod'), band.hatch > 0 ? period : 0);
-		gl.uniform1f(program.uniform('hatchWidth'), mix(period + ANTIALIAS_PX, band.hatchWidth, band.hatch));
+		const grid = band.grid;
+		const gridXs = (grid?.xs ?? []).slice(0, MOST_GRID_LINES);
+		const gridYs = (grid?.ys ?? []).slice(0, MOST_GRID_LINES);
+		gl.uniform4f(program.uniform('gridColor'), ...premultiplied(grid?.color ?? band.color, band.opacity));
+		gl.uniform1i(program.uniform('gridXCount'), gridXs.length);
+		gl.uniform1i(program.uniform('gridYCount'), gridYs.length);
+		if (gridXs.length) gl.uniform1fv(program.uniform('gridXs[0]'), gridXs);
+		if (gridYs.length) gl.uniform1fv(program.uniform('gridYs[0]'), gridYs);
+		gl.uniform1f(program.uniform('pixelRatio'), gl.drawingBufferWidth / Math.max(1, scene.width));
 		this.drawStrips(this.fillShape, strips);
 	}
 
@@ -248,13 +256,12 @@ export class PlotRenderer {
 		gl.bindVertexArray(null);
 	}
 
-	private layOver(target: Target, ceiling: number): void {
-		const { gl } = this;
-		gl.useProgram(this.layer.program);
+	private layOver(target: Target): void {
+		const { gl, layer: program } = this;
+		gl.useProgram(program.program);
 		gl.activeTexture(gl.TEXTURE0);
 		gl.bindTexture(gl.TEXTURE_2D, target.texture);
-		gl.uniform1i(this.layer.uniform('layer'), 0);
-		gl.uniform1f(this.layer.uniform('ceiling'), ceiling);
+		gl.uniform1i(program.uniform('layer'), 0);
 		gl.bindVertexArray(this.layerShape);
 		gl.drawArrays(gl.TRIANGLE_STRIP, 0, QUAD_CORNERS);
 		gl.bindVertexArray(null);
@@ -270,7 +277,7 @@ export class PlotRenderer {
 	}
 
 	/** The target as it is when it's the drawing's size, or a new one that is. */
-	private targetSized(target: Target | null, width: number, height: number, precise = false): Target {
+	private targetSized(target: Target | null, width: number, height: number): Target {
 		const { gl } = this;
 		if (target?.width === width && target.height === height) return target;
 		if (target) {
@@ -279,8 +286,7 @@ export class PlotRenderer {
 		}
 		const texture = gl.createTexture();
 		gl.bindTexture(gl.TEXTURE_2D, texture);
-		if (precise) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, width, height, 0, gl.RGBA, gl.HALF_FLOAT, null);
-		else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
 		const framebuffer = gl.createFramebuffer();

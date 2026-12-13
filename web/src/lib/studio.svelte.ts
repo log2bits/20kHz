@@ -544,20 +544,15 @@ export class Studio {
 		this.selectedSlot = selected;
 	}
 
-	/** Where a new EQ starts a slot's filter, flat at 0 dB. */
-	startingFilter(slot: number): Filter | undefined {
-		return this.inputs.profile ? defaultFilters(slotsOf(this.inputs.profile))[slot] : undefined;
-	}
-
-	/** Puts one filter back where a new EQ starts it, unpinned. With Auto EQ on, the others
-	 *  settle and may take it up again. */
+	/** Sets one filter's gain to 0 dB, unpinned, keeping its type, frequency and Q. With Auto EQ
+	 *  on, the others settle and may take it up again. */
 	resetFilter(slot: number): void {
-		const start = this.startingFilter(slot);
-		if (!this.shown || !start) return;
+		const filter = this.shown?.filters[slot];
+		if (!this.shown || !filter) return;
 		this.solver.cancel();
 		this.locks = this.locks.filter((lock) => lock.slot !== slot);
 		const filters = [...this.shown.filters];
-		filters[slot] = start;
+		filters[slot] = { ...($state.snapshot(filter) as Filter), gain: 0 };
 		this.show(this.aligned({ ...($state.snapshot(this.shown) as Progress), filters }));
 		if (this.byHand) this.finishByHand();
 		else this.settleFromShown();

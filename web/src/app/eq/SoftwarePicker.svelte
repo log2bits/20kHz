@@ -34,7 +34,7 @@
 
 <div class="pick">
 	<Select ariaLabel="EQ software" value={choosing ? NO_SOFTWARE : setup.profileName} choices={softwareChoices} onchange={(name) => setup.chooseProfile(name)} />
-	<button bind:this={settingsButton} class="bare-icon" class:open={showSettings} aria-label="Software settings" title="Every setting: filters, their limits, volume and the fit" disabled={!setup.profile} onclick={() => (showSettings = !showSettings)}>
+	<button bind:this={settingsButton} class="control quiet square" class:open={showSettings} aria-label="Software settings" title="Every setting: filters, their limits, volume and the fit" disabled={!setup.profile} onclick={() => (showSettings = !showSettings)}>
 		<Icon name="sliders" size={15} />
 	</button>
 	{#if setup.profile?.notes}
@@ -51,7 +51,7 @@
 		min-width: 0;
 		display: flex;
 		align-items: center;
-		gap: 6px;
+		gap: var(--gap);
 	}
 	.pick > :global(.select) {
 		flex: 1;
@@ -59,8 +59,5 @@
 	}
 	.open {
 		color: var(--text-main);
-	}
-	.problem {
-		margin: 4px 0 0;
 	}
 </style>

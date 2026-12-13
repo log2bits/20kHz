@@ -12,7 +12,9 @@
 	import type { Sources } from '../../lib/sources.svelte';
 	import { frequencyText } from '../../lib/numberText';
 
-	let { digitizer, sources, onadded }: { digitizer: Digitizer; sources: Sources; onadded: () => void } = $props();
+	let { digitizer, sources }: { digitizer: Digitizer; sources: Sources } = $props();
+	/** Says where the last curve went, since Digitize stays open after saving it. */
+	let saved = $state('');
 
 	const TOLERANCE_CHOICES = (Object.keys(TOLERANCES) as Tolerance[]).map((value) => ({ value, label: value[0].toUpperCase() + value.slice(1) }));
 	const TOOLS: { value: Tool; label: string; hint: string }[] = [
@@ -61,8 +63,8 @@
 	function add() {
 		const loaded = digitizer.asLoadedCurve();
 		if (!loaded) return;
-		sources.addRawCurve(loaded);
-		onadded();
+		sources.addOwn(loaded, 'digitized');
+		saved = `${loaded.curve.meta.name} is saved to My files, and on the graph in Curves.`;
 	}
 	const curve = $derived(digitizer.curve);
 </script>
@@ -83,14 +85,14 @@
 		loadFirstPicture(event.dataTransfer?.files);
 	}}
 >
-	<aside class="column" aria-label="Digitize steps">
-		<div class="scroll">
+	<aside class="side-panel panel" aria-label="Digitize steps">
+		<div class="sections">
 			<Section title="Picture">
 				{#snippet actions()}
-					<button class="text-button" onclick={() => fileInput?.click()}>{digitizer.picture ? 'Replace' : 'Open'}</button>
+					<button class="control quiet" onclick={() => fileInput?.click()}>{digitizer.picture ? 'Replace' : 'Open'}</button>
 				{/snippet}
 				{#if digitizer.picture}
-					<Field label="File"><span class="file" title={digitizer.picture.name}>{digitizer.picture.name}</span></Field>
+					<Field label="File"><span class="file value" title={digitizer.picture.name}>{digitizer.picture.name}</span></Field>
 				{:else}
 					<p class="note">A screenshot of a frequency response graph, like one from a review. Drop it on the right, or paste it with Ctrl+V.</p>
 				{/if}
@@ -117,7 +119,7 @@
 					<p class="note">{digitizer.color ? 'Fix any part that traced wrong with Draw or Erase.' : 'Click the line on the picture to pick its color. It traces itself.'}</p>
 					{#if digitizer.color}
 						{@const { red, green, blue } = digitizer.color}
-						<Field label="Color"><span class="color"><span class="swatch" style:background="rgb({red} {green} {blue})"></span>From the picture</span></Field>
+						<Field label="Color"><span class="color value"><span class="swatch" style:background="rgb({red} {green} {blue})"></span>From the picture</span></Field>
 						<Field label="Tolerance" title="How far a pixel's color can be from the line's and still count. Loosen it for a faint or blurry line, tighten it when it picks up other lines.">
 							<Segmented label="Tolerance" value={digitizer.tolerance} choices={TOLERANCE_CHOICES} onchange={(tolerance: Tolerance) => (digitizer.tolerance = tolerance)} />
 						</Field>
@@ -125,19 +127,20 @@
 					<Field label="Tool">
 						<Segmented label="Tool" value={digitizer.tool} choices={TOOLS} onchange={(tool: Tool) => (digitizer.tool = tool)} />
 					</Field>
-					{#if digitizer.hasFixes}<button class="text-button undo" onclick={() => digitizer.clearFixes()}>Undo the fixes</button>{/if}
-					{#if gapNote}<p class="note warning">{gapNote}</p>{/if}
+					{#if digitizer.hasFixes}<div class="inline"><button class="control quiet" onclick={() => digitizer.clearFixes()}>Undo the fixes</button></div>{/if}
+					{#if gapNote}<p class="note problem">{gapNote}</p>{/if}
 				</Section>
 				<Section title="Result">
 					<Field label="Name">
 						<NumberInput kind="text" value={digitizer.name} label="Name" onchange={(text) => (digitizer.name = text.trim())} />
 					</Field>
 					<Field label="Points">
-						<span class="numbers">{curve ? `${curve.frequencies.length}, ${frequencyText(curve.frequencies[0])} to ${frequencyText(curve.frequencies.at(-1)!)}` : '-'}</span>
+						<span class="numbers value">{curve ? `${curve.frequencies.length}, ${frequencyText(curve.frequencies[0])} to ${frequencyText(curve.frequencies.at(-1)!)}` : '-'}</span>
 					</Field>
-					<div class="go">
-						<button class="main-button" disabled={!curve} title="Adds it as a raw curve, so you pick its DF like any file" onclick={add}>Add to library</button>
+					<div class="inline">
+						<button class="control primary end" disabled={!curve} title="Saves it to My files as a raw curve, so you pick its DF like any file" onclick={add}>Save to My files</button>
 					</div>
+					{#if saved}<p class="note" role="status">{saved}</p>{/if}
 				</Section>
 			{/if}
 		</div>
@@ -164,18 +167,13 @@
 		min-width: 0;
 		display: flex;
 	}
-	.column {
-		width: var(--dock-width);
-		flex: none;
-		display: flex;
-		flex-direction: column;
-		background: var(--surface-1);
-	}
-	.scroll {
+	/* The sections scroll inside the panel, a group apart. */
+	.sections {
 		flex: 1;
 		min-height: 0;
 		display: flex;
 		flex-direction: column;
+		gap: var(--group);
 		overflow-y: auto;
 	}
 	.center {
@@ -188,6 +186,10 @@
 		outline: 1px dashed var(--accent);
 		outline-offset: -12px;
 	}
+	/* Plain text in a field's place starts where a control's text would. */
+	.value {
+		padding-left: var(--inset);
+	}
 	.file {
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -196,27 +198,17 @@
 	.pair {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
-		gap: var(--space-3);
+		gap: var(--gap);
 	}
 	.color {
 		display: flex;
 		align-items: center;
-		gap: var(--space-3);
+		gap: var(--icon-gap);
 	}
 	.swatch {
-		width: 14px;
-		height: 14px;
-		border-radius: 3px;
-	}
-	.warning {
-		color: var(--warning-text);
-	}
-	.undo {
-		align-self: flex-start;
-	}
-	.go {
-		display: flex;
-		justify-content: flex-end;
-		margin-top: var(--space-4);
+		width: 12px;
+		height: 12px;
+		flex: none;
+		border-radius: 50%;
 	}
 </style>

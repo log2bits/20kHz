@@ -3,9 +3,9 @@
 	// since only people who know what a DF is will want to change it. Which curve the EQ fits and
 	// aims for is picked on the EQ page.
 	import Select from '../ui/Select.svelte';
+	import Field from '../ui/Field.svelte';
 	import Switch from '../ui/Switch.svelte';
 	import Segmented from '../ui/Segmented.svelte';
-	import Swatch from '../ui/Swatch.svelte';
 	import DfMark from '../ui/DfMark.svelte';
 	import DfGuide from '../ui/DfGuide.svelte';
 	import CurveKindFields from '../ui/CurveKindFields.svelte';
@@ -17,14 +17,15 @@
 	import { isMeasurementEntryId, type Sources } from '../../lib/sources.svelte';
 	import type { NamedCurve } from '../../lib/types';
 	import { deviceMode } from '../../lib/deviceMode.svelte';
+	import { graphScale } from '../../lib/graphScale.svelte';
+	import { preferenceBoundsOf } from './scene';
 	import { curveText } from '../../lib/curveExport';
 	import { saveText } from '../../lib/imageExport';
 	import { tagList } from '../../lib/expression';
 	import type { Workspaces } from '../../lib/workspaces.svelte';
 
 	const SHOW_CHOICES: { value: Display; label: string }[] = [
-		{ value: 'solid', label: 'Normal' },
-		{ value: 'faint', label: 'Faint' },
+		{ value: 'solid', label: 'Visible' },
 		{ value: 'hidden', label: 'Hidden' },
 	];
 	type LineStyle = 'solid' | 'dashed';
@@ -38,10 +39,14 @@
 	}: { item: LibraryItem; library: Library; sources: Sources; compensations: NamedCurve[]; workspaces?: Workspaces } = $props();
 
 	const isBounds = $derived(item.kind === 'bounds');
-	const styleChoices = $derived<{ value: LineStyle; label: string }[]>([
-		{ value: 'solid', label: isBounds ? 'Shaded' : 'Solid' },
-		{ value: 'dashed', label: isBounds ? 'Hatched' : 'Dashed' },
-	]);
+	/** Vs preference, the bounds whose middle the graph is drawn against when no curve is picked. */
+	const isReference = $derived(graphScale.versusPreference && preferenceBoundsOf(library)?.id === item.id);
+	/** And whether they are what it's drawn against now. */
+	const reference = $derived(isReference && (library.flatId === null || library.flatId === item.id));
+	const styleChoices: { value: LineStyle; label: string }[] = [
+		{ value: 'solid', label: 'Solid' },
+		{ value: 'dashed', label: 'Dashed' },
+	];
 
 	/** A file or one database measurement says what it is through its kind and DF, since either
 	 *  could be filed wrong. A target or an average, or a curve in a view that can't move it to
@@ -66,155 +71,82 @@
 	}
 </script>
 
-<div class="title">
-	<Swatch color={library.colorOf(item)} dashed={item.dashed} band={isBounds} />
-	<span class="name">{item.name}</span>
-</div>
-
-{#if item.kind === 'expression'}
-	{@const expression = item}
-	<label class="field">
-		<span class="label">Expression</span>
-		<input class="numbers field-box expression" value={expression.expression} spellcheck="false" onchange={(event) => library.change(expression.id, { expression: event.currentTarget.value })} />
-	</label>
-	{#if drawn?.error}<p class="note problem">{drawn.error}</p>{/if}
-	<div class="stone">
-		<button class="text-button" disabled={!!drawn?.error} onclick={() => library.freeze(expression.id)}>Freeze</button>
+<div class="stack">
+	{#if item.kind === 'expression'}
+		{@const expression = item}
+		<Field label="Expression">
+			<input class="numbers field-box" value={expression.expression} spellcheck="false" onchange={(event) => library.change(expression.id, { expression: event.currentTarget.value })} />
+		</Field>
+		{#if drawn?.error}<p class="note problem">{drawn.error}</p>{/if}
 		<p class="note">
-			Keeps the current curve and stops following {inputs.length > 0 ? tagList(inputs.map((input) => input.tag)) : 'its inputs'}, so you can remove them. Removing one freezes it automatically.
+			Freezing keeps the current curve and stops following {inputs.length > 0 ? tagList(inputs.map((input) => input.tag)) : 'its inputs'}, so you can remove them. Removing one freezes it automatically.
 		</p>
-	</div>
-{/if}
+		<button class="list-row action" disabled={!!drawn?.error} onclick={() => library.freeze(expression.id)}><span class="label">Freeze</span></button>
+	{/if}
 
-<div class="field">
-	<span class="label">Show</span>
-	<Segmented value={item.display} choices={SHOW_CHOICES} label="Show" onchange={(display: Display) => library.change(item.id, { display })} />
-</div>
-<div class="field">
-	<span class="label">{isBounds ? 'Fill' : 'Line'}</span>
-	<Segmented value={item.dashed ? 'dashed' : 'solid'} choices={styleChoices} label={isBounds ? 'Fill' : 'Line'} onchange={(style: LineStyle) => library.change(item.id, { dashed: style === 'dashed' })} />
-</div>
-<div class="field">
-	<span class="label">Smoothing</span>
-	<Select ariaLabel="Smoothing" value={String(item.smoothing)} choices={SMOOTHING_MENU} onchange={(value) => library.change(item.id, { smoothing: smoothingOf(value) })} />
-</div>
-<div class="field" title="Draws every other curve relative to this one, so this one lies flat at 0 dB">
-	<span class="label">Flat</span>
-	<Switch label="Others relative to this" checked={library.flatId === item.id} onchange={() => library.toggleFlat(item.id)}>Others relative to this</Switch>
-</div>
+	<Field label="Show">
+		<Segmented value={item.display} choices={SHOW_CHOICES} label="Show" onchange={(display: Display) => library.change(item.id, { display })} />
+	</Field>
+	{#if !isBounds}
+		<Field label="Line">
+			<Segmented value={item.dashed ? 'dashed' : 'solid'} choices={styleChoices} label="Line" onchange={(style: LineStyle) => library.change(item.id, { dashed: style === 'dashed' })} />
+		</Field>
+	{/if}
+	<Field label="Smoothing">
+		<Select ariaLabel="Smoothing" value={String(item.smoothing)} choices={SMOOTHING_MENU} onchange={(value) => library.change(item.id, { smoothing: smoothingOf(value) })} />
+	</Field>
+	<!-- Vs preference, the graph is drawn against the middle of these bounds unless another curve
+	     is picked, so for them it's on, and stays on. -->
+	{#if isReference}
+		<Switch label="Others relative to this" checked={reference} disabled={reference} title={reference ? 'Vs preference draws every curve against the middle of these bounds, so this stays on. Pick another view in the vs menu to turn it off.' : 'Draws every curve against the middle of these bounds again'} onchange={() => (library.flatId = null)}>Others relative to this</Switch>
+	{:else}
+		<Switch label="Others relative to this" checked={library.flatId === item.id} title="Draws every other curve relative to this one, so this one lies flat at 0 dB" onchange={() => library.toggleFlat(item.id)}>Others relative to this</Switch>
+	{/if}
 
-{#if item.kind === 'curve' && byRig}
-	<div class="advanced">
+	{#if item.kind === 'curve' && byRig}
+		<div class="divider"></div>
 		<CurveKindFields {item} {library} {sources} onmove={(mode) => workspaces?.moveCurve(item.id, mode)} />
 		<!-- A guessed DF's note would repeat the fingerprint's line. -->
 		{#if item.dfStatus && item.dfStatus.df === item.df && item.dfStatus.kind !== 'guessed'}
-			<p class="note"><DfMark status={item.dfStatus} /><span>{item.dfStatus.text}</span></p>
+			<p class="note status"><DfMark status={item.dfStatus} /><span>{item.dfStatus.text}</span></p>
 		{/if}
-	</div>
-{:else if item.kind === 'curve' && !deviceMode.drawsRaw}
-	<div class="advanced">
-		<div class="field with-info">
-			<span class="label">DF</span>
+	{:else if item.kind === 'curve' && !deviceMode.drawsRaw}
+		<div class="divider"></div>
+		<Field label="DF">
 			<Select ariaLabel="DF" value={item.df} choices={dfMenu(compensations)} onchange={(df) => library.chooseDf(item.id, df)} />
-			<button bind:this={guideButton} class="bare-icon" class:open={showGuide} aria-label="Which DF to use" title="Which DF to use" onclick={() => (showGuide = !showGuide)}><Icon name="info" size={15} /></button>
-		</div>
-		<Popover bind:open={showGuide} anchor={guideButton} label="Which DF to use" width={380}>
+			<button bind:this={guideButton} class="control quiet square" class:open={showGuide} aria-label="Which DF to use" title="Which DF to use" onclick={() => (showGuide = !showGuide)}><Icon name="info" size={14} /></button>
+		</Field>
+		<Popover bind:open={showGuide} anchor={guideButton} label="Which DF to use" title="Which DF to use" width={380}>
 			<DfGuide current={item.df} />
 		</Popover>
 		{#if item.average && item.df === NO_COMPENSATION}
 			<p class="note">Already compensated. Each measurement had its DF off before averaging.</p>
 		{:else if item.dfStatus && item.dfStatus.df === item.df}
-			<p class="note"><DfMark status={item.dfStatus} /><span>{item.dfStatus.text}</span></p>
+			<p class="note status"><DfMark status={item.dfStatus} /><span>{item.dfStatus.text}</span></p>
 		{/if}
-	</div>
-{/if}
-
-<div class="actions">
-	{#if item.link}
-		<a class="bare-icon" href={item.link.url} target="_blank" rel="noreferrer" aria-label="Open on {item.link.label}" title="Open on {item.link.label}"><Icon name="link" size={15} /></a>
 	{/if}
-	<button bind:this={similarButton} class="bare-icon" class:open={showSimilar} disabled={!drawn || !!drawn.error || item.kind === 'bounds'} aria-label="Similar products" title="Products in the database that sound closest to this" onclick={() => (showSimilar = !showSimilar)}><Icon name="similar" size={15} /></button>
-	<button class="bare-icon" disabled={!drawn || !!drawn.error} aria-label="Download as .txt" title="Download the curve as drawn, as a .txt file" onclick={download}><Icon name="download" size={15} /></button>
-	<span class="spacer"></span>
-	<button class="bare-icon remove" aria-label="Remove" title="Remove from the graph" onclick={() => library.remove(item.id)}><Icon name="trash" size={15} /></button>
+
+	<div class="divider"></div>
+	<div class="inline">
+		{#if item.link}
+			<a class="control quiet square" href={item.link.url} target="_blank" rel="noreferrer" aria-label="Open on {item.link.label}" title="Open on {item.link.label}"><Icon name="link" size={14} /></a>
+		{/if}
+		<button bind:this={similarButton} class="control quiet square" class:open={showSimilar} disabled={!drawn || !!drawn.error || item.kind === 'bounds'} aria-label="Similar products" title="Products in the database that sound closest to this" onclick={() => (showSimilar = !showSimilar)}><Icon name="similar" size={14} /></button>
+		<button class="control quiet square" disabled={!drawn || !!drawn.error} aria-label="Download as .txt" title="Download the curve as drawn, as a .txt file" onclick={download}><Icon name="download" size={14} /></button>
+		<button class="control quiet square end" aria-label="Remove" title="Remove from the graph" onclick={() => library.remove(item.id)}><Icon name="trash" size={14} /></button>
+	</div>
 </div>
 
 <SimilarPopover {library} {sources} {item} anchor={similarButton} bind:open={showSimilar} />
 
 <style>
-	.title {
+	.status {
 		display: flex;
+		gap: var(--icon-gap);
+	}
+	.inline > a {
+		display: inline-flex;
 		align-items: center;
-		gap: 8px;
-	}
-	.name {
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.field {
-		display: grid;
-		grid-template-columns: 74px minmax(0, 1fr);
-		align-items: center;
-		column-gap: 10px;
-		min-height: 32px;
-	}
-	.with-info {
-		grid-template-columns: 74px minmax(0, 1fr) auto;
-	}
-	.label {
-		color: var(--text-quiet);
-	}
-	.advanced {
-		margin-top: 8px;
-		padding-top: 6px;
-		border-top: 1px solid var(--line-strong);
-	}
-	.note {
-		display: flex;
-		gap: 8px;
-		margin: 6px 0 0;
-	}
-	.actions {
-		display: flex;
-		align-items: center;
-		gap: 2px;
-		margin-top: 12px;
-	}
-	/* Icons line up with the text above, their hover boxes reaching past it. */
-	.actions .bare-icon {
-		width: 28px;
-		height: 28px;
-		border-radius: var(--radius-control);
-	}
-	.actions .bare-icon:first-child {
-		margin-left: -7px;
-	}
-	.actions .bare-icon:last-child {
-		margin-right: -7px;
-	}
-	.actions .bare-icon:hover:not(:disabled),
-	.actions .open {
-		background: var(--surface-hover);
-		color: var(--text-main);
-	}
-	.spacer {
-		flex: 1;
-	}
-	.expression {
-		height: 26px;
-	}
-	.stone {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		margin: 4px 0 8px;
-	}
-	.stone .text-button {
-		margin-left: -8px;
-		color: var(--accent);
-	}
-	.stone .note {
-		margin-top: 0;
+		justify-content: center;
 	}
 </style>

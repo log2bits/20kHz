@@ -1,89 +1,65 @@
 <script lang="ts">
-	// An on and off switch drawn by the app, for any setting that's either on or off. Given text,
-	// it's a row with the text on the left, which clicks the switch too.
+	// An on and off setting drawn like the app's other pickers: a pair of pills, an x and a tick,
+	// with the picked one's highlight sliding between them. Given text, it's a row with the text
+	// on the left, and clicking the text flips it.
+	import Icon from './Icon.svelte';
+	import { slidingHighlight } from './slidingHighlight';
 	import type { Snippet } from 'svelte';
 
 	let {
 		checked,
 		label,
 		disabled = false,
+		title,
 		onchange,
 		children,
-	}: { checked: boolean; label: string; disabled?: boolean; onchange: (checked: boolean) => void; children?: Snippet } = $props();
+	}: { checked: boolean; label: string; disabled?: boolean; /** Shown on hover, like why it can't be changed. */ title?: string; onchange: (checked: boolean) => void; children?: Snippet } = $props();
 </script>
 
 {#snippet toggle()}
-	<button type="button" class="switch" class:on={checked} role="switch" aria-checked={checked} aria-label={label} {disabled} onclick={() => onchange(!checked)}></button>
+	<div class="switch pills" role="radiogroup" aria-label={label} {title} use:slidingHighlight>
+		<button type="button" class="pill" class:on={!checked} role="radio" aria-checked={!checked} aria-label="Off" {disabled} onclick={() => checked && onchange(false)}><Icon name="close" size={12} /></button>
+		<button type="button" class="pill" class:on={checked} role="radio" aria-checked={checked} aria-label="On" {disabled} onclick={() => !checked && onchange(true)}><Icon name="check" size={14} /></button>
+	</div>
 {/snippet}
 
 {#if children}
-	<label class="row" class:disabled>
+	<!-- Anywhere in the row flips it, like a label. The pills are the control for keys, and a
+	     click on them picks the one clicked. -->
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+	<div class="list-row switch-row" class:disabled {title} onclick={(event) => !disabled && !(event.target as Element).closest('.switch') && onchange(!checked)}>
 		<span class="text">{@render children()}</span>
 		{@render toggle()}
-	</label>
+	</div>
 {:else}
 	{@render toggle()}
 {/if}
 
 <style>
-	.row {
-		display: flex;
-		align-items: center;
+	.switch-row {
 		justify-content: space-between;
-		gap: 10px;
-		min-height: 26px;
 		cursor: pointer;
 	}
-	.row.disabled {
-		cursor: default;
+	.switch-row.disabled {
 		color: var(--text-off);
 	}
 	.text {
 		min-width: 0;
 	}
+	.switch-row.disabled {
+		cursor: default;
+	}
+	/* Two square pills, no wider than they need. */
 	.switch {
-		position: relative;
 		flex: none;
-		width: 30px;
-		height: 16px;
+	}
+	.pill {
+		width: 32px;
+		flex: none;
 		padding: 0;
-		border: 0;
-		border-radius: 8px;
-		background: var(--surface-picked);
-		transition: background 120ms ease-out;
 	}
-	.switch::after {
-		content: '';
-		position: absolute;
-		top: 3px;
-		left: 3px;
-		width: 10px;
-		height: 10px;
-		border-radius: 50%;
-		background: var(--text-quiet);
-		transition:
-			left 120ms ease-out,
-			background 120ms ease-out;
-	}
-	.switch:hover:not(:disabled)::after {
-		background: var(--text-main);
-	}
-	.on {
-		background: var(--accent);
-	}
-	.on::after,
-	.on:hover:not(:disabled)::after {
-		left: 17px;
-		background: var(--on-accent);
-	}
-	.switch:disabled {
+	.pill:disabled {
 		cursor: default;
 		opacity: 0.45;
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.switch,
-		.switch::after {
-			transition: none;
-		}
 	}
 </style>

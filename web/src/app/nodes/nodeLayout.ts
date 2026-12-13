@@ -3,7 +3,8 @@
 import type { ProjectGraph, ProjectNode } from './projectGraph';
 
 export const NODE_WIDTH = 168;
-const NODE_HEIGHT = 62;
+/** Three lines of text, a gap of padding over and under them. */
+const NODE_HEIGHT = 68;
 const COLUMN_GAP = 44;
 const ROW_GAP = 26;
 const CANVAS_PADDING = 36;

@@ -22,6 +22,7 @@
 
 <script lang="ts">
 	import DfMark from './DfMark.svelte';
+	import { MARGIN } from './geometry';
 
 	// A dropdown drawn by the app rather than the browser, so it looks the same everywhere. A
 	// native select's list is the system's own in most browsers and flashes its own colors as it
@@ -43,8 +44,8 @@
 	} = $props();
 
 	/** Space between the box and its list, and the least room the list keeps from the window's edge. */
-	const LIST_GAP = 4;
-	const EDGE = 8;
+	const LIST_GAP = MARGIN;
+	const EDGE = MARGIN;
 	/** The list scrolls past this height. */
 	const LIST_MAX_HEIGHT = 320;
 	/** Typed letters within this long of each other search together, like "lo" for Logitech. */
@@ -178,16 +179,17 @@
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -->
 	<div
 		id={optionId(index)}
-		class="option"
-		title={choice.hint}
-		class:active={index === active}
+		class="option list-row"
+		title={[choice.detail, choice.hint].filter(Boolean).join('. ') || undefined}
+		class:hovered={index === active}
+		class:picked={choice.value === String(value)}
 		role="option"
 		aria-selected={choice.value === String(value)}
 		aria-disabled={choice.disabled}
 		onclick={() => choose(index)}
 		onpointermove={() => !choice.disabled && (active = index)}
 	>
-		<span class="label">{choice.label}{#if choice.detail}<span class="detail">{choice.detail}</span>{/if}</span>
+		<span class="label">{choice.label}</span>
 		{#if choice.dfStatus}<DfMark status={choice.dfStatus} />{/if}
 	</div>
 {/snippet}
@@ -195,7 +197,7 @@
 <button
 	bind:this={button}
 	type="button"
-	class="select"
+	class="select control"
 	class:open
 	{title}
 	aria-label={ariaLabel}
@@ -205,13 +207,13 @@
 	onkeydown={buttonKey}
 >
 	<span class="value" class:placeholder={picked?.disabled}>{picked?.label ?? ''}</span>
-	<svg class="chevron" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+	<svg class="chevron" width="12" height="12" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
 </button>
 
 <div
 	bind:this={list}
 	id="{id}-list"
-	class="list"
+	class="list panel floating tight"
 	popover="auto"
 	role="listbox"
 	tabindex="-1"
@@ -224,7 +226,7 @@
 >
 	{#each choices as entry, entryIndex (entryIndex)}
 		{#if 'group' in entry}
-			<div class="group" role="presentation">{entry.group}</div>
+			<div class="caption-row" role="presentation">{entry.group}</div>
 			{#each entry.choices as choice (choice.value)}{@render option(choice, options.indexOf(choice))}{/each}
 		{:else}
 			{@render option(entry, options.indexOf(entry))}
@@ -235,26 +237,13 @@
 <style>
 	.select {
 		display: flex;
-		align-items: center;
-		gap: 6px;
-		height: 26px;
 		min-width: 0;
 		max-width: 100%;
-		padding: 0 6px 0 8px;
-		border: 1px solid transparent;
-		border-radius: var(--radius-control);
-		background: var(--field);
-		color: var(--text-main);
-		font: inherit;
 		text-align: left;
-	}
-	.select:hover,
-	.select.open {
-		border-color: var(--line-strong);
 	}
 	.select:focus-visible {
 		outline: none;
-		border-color: var(--accent);
+		box-shadow: var(--edge-focus);
 	}
 	/* A long pick ends in an ellipsis before the chevron, instead of running under it. */
 	.value {
@@ -279,59 +268,29 @@
 	.open .chevron {
 		transform: rotate(180deg);
 	}
-	/* The list floats like the app's popovers, placed by script under or over the box. */
+	/* The list floats like the app's menus, placed by script under or over the box. */
 	.list {
 		max-width: 420px;
 		position: fixed;
 		inset: auto;
 		margin: 0;
-		padding: 4px;
 		overflow-y: auto;
-		background: var(--surface-1);
-		border: 1px solid var(--line-strong);
-		border-radius: var(--radius-floating);
-		box-shadow: var(--shadow-floating);
-		color: var(--text-main);
-		font-size: var(--size-body);
 		outline: none;
 		scrollbar-width: thin;
 		scrollbar-color: var(--line-strong) transparent;
+	}
+	.option {
+		justify-content: space-between;
+		white-space: nowrap;
+		cursor: pointer;
 	}
 	.option .label {
 		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
-	.detail {
-		display: block;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		color: var(--text-quiet);
-		font-size: var(--size-small);
-	}
-	.option {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 12px;
-		padding: 4px 8px;
-		border-radius: var(--radius-control);
-		white-space: nowrap;
-		cursor: pointer;
-	}
-	.option.active {
-		background: var(--surface-picked);
-	}
-	.option[aria-selected='true'] {
-		color: var(--accent);
-	}
 	.option[aria-disabled='true'] {
 		color: var(--text-off);
 		cursor: default;
-	}
-	.group {
-		padding: 8px 8px 2px;
-		color: var(--text-quiet);
-		font-size: var(--size-small);
 	}
 </style>

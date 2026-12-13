@@ -8,7 +8,7 @@
 	let { library }: { library: Library } = $props();
 
 	const WIDTH = 300;
-	const HEIGHT = 130;
+	const HEIGHT = 128;
 	const DOMAIN_STEP_DB = 5;
 	const SMALLEST_SPAN_DB = 20;
 	const LARGEST_SPAN_DB = 40;
@@ -29,7 +29,7 @@
 			if (!drawn || display === 'hidden' || drawn.error) return [];
 			const relative = (values: number[]) => (flat ? values.map((value, index) => value - flat[index]) : values);
 			const traces = drawn.upper && drawn.lower ? [drawn.upper, drawn.lower] : [drawn.values];
-			return traces.map((values, index) => ({ key: `${item.id}:${index}`, values: relative(values), color: library.colorOf(item), faint: display === 'faint' || item.kind === 'bounds', dashed: item.dashed }));
+			return traces.map((values, index) => ({ key: `${item.id}:${index}`, values: relative(values), color: library.colorOf(item), faint: item.kind === 'bounds', dashed: item.dashed }));
 		});
 	});
 
@@ -61,8 +61,8 @@
 	}
 </script>
 
-<div class="preview">
-	<div class="title">Graph preview</div>
+<div class="preview panel floating tight">
+	<div class="caption-row overline">Graph preview</div>
 	<svg viewBox="0 0 {WIDTH} {HEIGHT}" preserveAspectRatio="none" aria-label="The curves on the graph">
 		<line class="zero" x1="0" x2={WIDTH} y1={yOf(0)} y2={yOf(0)} />
 		{#each lines as line (line.key)}
@@ -72,30 +72,18 @@
 </div>
 
 <style>
+	/* Floats in the canvas's corner, a margin in from its edges. */
 	.preview {
 		position: absolute;
-		right: 16px;
-		bottom: 16px;
+		right: var(--margin);
+		bottom: var(--margin);
 		width: 320px;
-		--preview-height: 130px;
-		padding: 8px 10px 10px;
-		background: var(--surface-1);
-		border: 1px solid var(--line-strong);
-		border-radius: var(--radius-floating);
 		pointer-events: none;
-	}
-	.title {
-		margin-bottom: 6px;
-		color: var(--text-quiet);
-		font-size: var(--size-caption);
-		font-weight: 600;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
 	}
 	svg {
 		display: block;
 		width: 100%;
-		height: var(--preview-height);
+		height: 128px;
 	}
 	path {
 		fill: none;

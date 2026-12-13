@@ -1,24 +1,44 @@
-/* The new layout's look. Two text colors, one blue accent that means "the active thing" and
-   marks what's on the graph from the search, data colors only on curves, and hairlines and
-   spacing instead of boxes. Dark mode is built for OLED screens: the graph and page are pure
-   black, and panels sit one step above it. */
+/* The look. Two text colors, one blue accent for the main action and the active thing, data
+   colors only on curves. Dark mode is built for OLED screens: the graph and page are pure black.
+   Backgrounds come in four flat levels, spaced evenly by eye:
+   0. Black, the page and graph, and nothing else.
+   1. Panels: the sidebar, popups, hover cards and the graph's key.
+   2. Controls with an outline: fields, buttons, dropdowns and switches, in a panel or over the graph.
+   3. Whatever is picked.
+   Every box with an edge has the same lit edge: a faint see-through ring, and a second light
+   line along its top, so the top catches the most light. */
 :root {
 	--surface-0: #000000;
-	--surface-1: #0a0a0b;
+	/* Controls sit just 3 a channel above panels: their lit edge sets them apart, not their fill. */
+	--surface-1: #0e0e10;
 	--surface-2: #111113;
-	--surface-hover: #141416;
-	--surface-picked: #1f1f23;
-	--line-soft: #18181b;
-	--line-strong: #27272c;
+	--surface-3: #202024;
+	/* Under the pointer: see-through white over whatever is there, so it lightens a row, a
+	   control or the black page by the same amount. A row takes it as its fill. A control
+	   lays it over its own, with --hover-layer. */
+	--surface-hover: rgb(255 255 255 / 0.05);
+	--hover-layer: linear-gradient(var(--surface-hover), var(--surface-hover));
+	--surface-picked: var(--surface-3);
+	--line-soft: #1a1a1d;
+	--line-strong: #2b2b2f;
+	/* An edge is see-through white, so it lightens whatever it's on by the same amount and reads
+	   the same on black, a panel or a control. */
+	--edge-ring: rgb(255 255 255 / 0.065);
+	/* The ring as it shows on a panel, solid, for things drawn without see-through color, like
+	   the graph's bounds outlined as a panel. */
+	--panel-ring: #1e1e20;
+	--edge-ring-hover: rgb(255 255 255 / 0.1);
+	/* The lit top: one see-through white line over whatever it's on, the same everywhere. */
+	--edge-light: rgb(255 255 255 / 0.07);
+	--panel-1: var(--surface-1);
 	--text-main: #ededee;
 	--text-quiet: #8b8b92;
 	--text-off: #4a4a51;
 	/* A filter at 0 dB, which does nothing, drawn this much fainter. */
 	--idle-opacity: 0.4;
 	--accent: #4f8cff;
-	--on-accent: #000000;
-	/* The inside of a box to type or pick in. */
-	--field: #141416;
+	--on-accent: #ffffff;
+	/* A box to type or pick in: a level 2 control with the lit edge. */
 	/* A sound percentile's color runs through these, worst to best, mixed in OKLab. */
 	--percentile-0: #ff6b6b;
 	--percentile-1: #ff9f5a;
@@ -35,25 +55,31 @@
 	--node-shape: #8b8b92;
 	--node-math: #2dd4bf;
 	--node-out: #f5d061;
-	--shadow-floating: 0 8px 28px rgb(0 0 0 / 0.7);
+	--shadow-floating: 0 18px 48px rgb(0 0 0 / 0.75);
 	color-scheme: dark;
 }
 
 :root[data-theme='light'],
 [data-theme='light'] {
 	--surface-0: #ffffff;
-	--surface-1: #f6f6f7;
-	--surface-2: #ededef;
-	--surface-hover: #ededef;
-	--surface-picked: #e2e2e6;
-	--line-soft: #ebebed;
-	--line-strong: #dadadf;
+	--surface-1: #f3f3f5;
+	--surface-2: #ffffff;
+	--surface-3: #e1e1e5;
+	--surface-hover: rgb(0 0 0 / 0.04);
+	--hover-layer: linear-gradient(var(--surface-hover), var(--surface-hover));
+	--surface-picked: var(--surface-3);
+	--line-soft: #e4e4e8;
+	--line-strong: #d0d0d6;
+	--edge-ring: rgb(0 0 0 / 0.1);
+	--panel-ring: #dbdbdd;
+	--edge-ring-hover: rgb(0 0 0 / 0.2);
+	--edge-light: rgb(255 255 255 / 0.9);
+	--panel-1: var(--surface-1);
 	--text-main: #111114;
 	--text-quiet: #63636b;
 	--text-off: #a6a6ae;
 	--accent: #2563eb;
 	--on-accent: #ffffff;
-	--field: #ebebee;
 	--percentile-0: #dc2626;
 	--percentile-1: #ea580c;
 	--percentile-2: #ca8a04;
@@ -78,8 +104,9 @@
 	/* What the search shows on the graph is the curve + adds, so it takes the accent. */
 	--preview: var(--accent);
 	/* The graph's lines. Faint on the black, so the curves carry the picture. */
-	--grid: color-mix(in srgb, var(--text-main) 5%, transparent);
-	--grid-major: color-mix(in srgb, var(--text-main) 9%, transparent);
+	/* Every grid line, one color. */
+	/* Solid, so grid lines don't get brighter where they cross. */
+	--grid: color-mix(in srgb, var(--text-main) 7%, var(--surface-0));
 	--font-ui: 'Geist Sans', system-ui, sans-serif;
 	--font-numbers: 'Geist Mono', ui-monospace, monospace;
 	/* The type scale. Every text size in the app is one of these. Small caps labels and the
@@ -88,34 +115,68 @@
 	--size-small: 12px;
 	--size-body: 13.5px;
 	--size-heading: 14.5px;
-	/* The spacing scale, for padding, gaps and margins in new pieces. */
-	--space-1: 2px;
-	--space-2: 4px;
-	--space-3: 6px;
-	--space-4: 8px;
-	--space-5: 12px;
-	--space-6: 16px;
-	--space-7: 24px;
-	--row-height: 30px;
-	/* The percentile and measurement columns in the library, and their header. */
-	--number-column: 28px;
+	/* One big letter or number, like the blind test's X and Y. */
+	--size-display: 40px;
+	/* The geometry. Every size in the app comes from these. See docs/ui-system.md. */
+	/* Every control and row is this tall: buttons, fields, dropdowns, list rows, menu items,
+	   legend rows and titles. */
+	--control: 32px;
+	/* From a panel's edge to the boxes in it. */
+	--gutter: 8px;
+	/* Between boxes stacked or side by side. */
+	--gap: 4px;
+	/* Between groups of boxes, like a panel's sections. */
+	--group: 16px;
+	/* From a box's edge to its text, so text in boxes and titles over them line up. */
+	--inset: 12px;
+	/* Each level a nested row's text moves in. */
+	--indent: 16px;
+	/* Between an icon and its text in a box. */
+	--icon-gap: 8px;
+	/* From the window's edge to a panel, and from the graph's edge to what floats on it. */
+	--margin: 8px;
+	/* A field's name column. A panel may set its own. */
+	--field-label-width: 96px;
+	/* Between paragraphs of a note. */
+	--paragraph: 8px;
+	/* The line height of text that wraps, and the height of a caption row. */
+	--line: 20px;
+	--caption: 24px;
+	/* A pill sits this far inside the control that holds it. */
+	--pill-inset: 4px;
+	/* Corners. A row sits a gutter inside a panel and a pill sits a pill inset inside a
+	   control, so taking those off the outer radius makes each pair of curves share a center. */
+	--radius-control: 12px;
+	--radius-panel: calc(var(--radius-control) + var(--gutter));
+	--radius-pill: calc(var(--radius-control) - var(--pill-inset));
+	/* The fixed parts of the layout. */
 	--rail-width: 56px;
 	/* The sidebar with its labels out, while the pointer is on it. */
 	--sidebar-open-width: 184px;
 	--sidebar-ms: 160ms;
-	/* The space around the frame the kind workspaces sit in. */
-	--frame-gap: 8px;
-	--frame-radius: 12px;
 	--frame-header-height: 48px;
 	/* The left column every workspace has: the library, the EQ panel or the node list. */
-	--dock-width: 330px;
+	--dock-width: 332px;
 	--status-height: 24px;
-	--radius-control: 3px;
-	--radius-floating: 6px;
+	/* The lit edge every box has, whatever its level. Both lines are see-through, so along the
+	   top they add up and that edge reads brightest. They're inset shadows, not borders, so the
+	   top line follows the rounded corners down and fades out along them. */
+	--edge: inset 0 0 0 1px var(--edge-ring), inset 0 1px 0 var(--edge-light);
+	--edge-hover: inset 0 0 0 1px var(--edge-ring-hover), inset 0 1px 0 var(--edge-light);
+	/* A picked box keeps only the lit top. Its fill sets it apart. */
+	--edge-picked: inset 0 1px 0 var(--edge-light);
+	/* A box being typed in, or picked by the accent. */
+	--edge-focus: inset 0 0 0 1px var(--accent);
+	/* Just the ring. A level 2 control on a level 1 panel is too close in shade to light. */
+	--edge-flat: inset 0 0 0 1px var(--edge-ring);
+	--edge-flat-hover: inset 0 0 0 1px var(--edge-ring-hover);
+	/* A control's edge: lit where it sits on black, and set to the flat ring by every panel. */
+	--edge-control: var(--edge);
+	--edge-control-hover: var(--edge-hover);
 
 	font-family: var(--font-ui);
 	font-size: var(--size-body);
-	line-height: 1.4;
+	line-height: var(--line);
 	color: var(--text-main);
 	background: var(--surface-0);
 }
@@ -156,32 +217,38 @@ a {
 	font-variant-numeric: tabular-nums;
 }
 
-/* Text styles. Like Apple's, a screen picks one of these by name, not a size and color.
-   Margins are left to where they're used. */
-/* A line or two that says more about what's near it. */
+/* ---------------------------------------------------------------------------------------
+   The kit. Every screen is built from these, and their sizes all come from the geometry
+   tokens, so nothing else in the app sets padding, gaps, heights or corners. See
+   docs/ui-system.md, and geometry.test.ts, which holds every component to it.
+   --------------------------------------------------------------------------------------- */
+
+/* Hidden is hidden, whatever display a kit class gives. */
+[hidden] {
+	display: none !important;
+}
+
+/* Text styles. A screen picks one of these by name, not a size and color. Margins are the
+   layout's job. */
+/* A line or more that says more about what's near it, its text in line with the boxes'. */
 .note {
 	margin: 0;
+	padding: 0 var(--inset);
 	color: var(--text-quiet);
 	font-size: var(--size-small);
-	line-height: 1.45;
+	line-height: var(--line);
 }
 /* Something wrong, or that needs doing, said the same way as a note. */
 .problem {
 	color: var(--warning-text);
 }
-/* A small caps label over a group, like the node palette's groups. */
+/* A small caps label. */
 .overline {
 	margin: 0;
 	font-size: var(--size-caption);
 	font-weight: 600;
 	letter-spacing: 0.08em;
 	text-transform: uppercase;
-}
-/* A title over a section or a floating panel. */
-.section-title {
-	margin: 0;
-	font-size: var(--size-heading);
-	font-weight: 600;
 }
 /* A table or grid's column names. */
 .column-heading {
@@ -190,59 +257,255 @@ a {
 	font-weight: 400;
 }
 
-/* A plain text button, like the ones in a toolbar. */
-.text-button {
+/* A level 1 card: the sidebar, a popover, a menu, a hover card, the legend. Its boxes sit a
+   gutter in from its edge, and its groups stack a group apart. Controls in it lose the lit
+   top, since they're too close to it in shade for one. */
+.panel {
+	display: flex;
+	flex-direction: column;
+	gap: var(--group);
+	padding: var(--gutter);
+	background: var(--surface-1);
+	border-radius: var(--radius-panel);
+	box-shadow: var(--edge);
+	color: var(--text-main);
+	--edge-control: var(--edge-flat);
+	--edge-control-hover: var(--edge-flat-hover);
+}
+/* The browser draws a popover with a solid border in the text color, white in dark mode, and
+   its own padding and colors. Ours draw their own edge, so that's taken off. */
+[popover] {
+	border: none;
+}
+/* A panel that's a popover is hidden until it opens. */
+.panel[popover]:not(:popover-open) {
+	display: none;
+}
+/* One over the page, which casts a shadow. */
+.panel.floating {
+	box-shadow: var(--edge), var(--shadow-floating);
+}
+/* A panel whose boxes are its rows, like a menu: one gap apart, not a group. */
+.panel.tight {
+	gap: var(--gap);
+}
+
+/* A panel's title belongs to what's under it, so it sits a gap above it, not a group. */
+.panel > .title-row:first-child + * {
+	margin-top: calc(var(--gap) - var(--group));
+}
+/* A line between groups of rows, like a menu's. */
+.divider {
+	height: 1px;
+	margin: 0 var(--inset);
+	background: var(--line-soft);
+	flex: none;
+}
+
+/* The panel down the left of a workspace, beside the rail. It sits a margin in from the
+   window's top and bottom, and the graph runs right up to its edge. */
+.side-panel {
+	width: var(--dock-width);
+	flex: none;
+	min-height: 0;
+	margin: var(--margin) 0;
+	overflow: hidden;
+}
+
+/* Boxes in a column, or side by side, a gap apart. */
+.stack {
+	display: flex;
+	flex-direction: column;
+	gap: var(--gap);
+	min-width: 0;
+}
+.inline {
+	display: flex;
+	align-items: center;
+	gap: var(--gap);
+	min-width: 0;
+}
+/* Pushes what follows it in a row to the far end. */
+.end {
+	margin-left: auto;
+}
+
+/* One line of a list, a menu or the legend. Nested rows move their text in by --depth, not
+   their box, so picked rows always span the panel and stack a gap apart. */
+.list-row {
+	min-height: var(--control);
+	display: flex;
+	align-items: center;
+	gap: var(--icon-gap);
+	padding: var(--gap) var(--inset) var(--gap) calc(var(--inset) + var(--depth, 0) * var(--indent));
 	border: 0;
+	border-radius: var(--radius-control);
 	background: none;
-	color: var(--text-quiet);
-	padding: 4px 8px;
-	border-radius: var(--radius-control);
-}
-.text-button:hover {
 	color: var(--text-main);
+	text-align: left;
+	min-width: 0;
 }
-.text-button.on {
-	color: var(--accent);
-	background: var(--accent-soft);
+button.list-row {
+	width: 100%;
 }
-/* The one main action in a place. */
-.main-button {
-	border: 0;
-	background: var(--accent);
-	color: var(--on-accent);
-	font-weight: 600;
-	padding: 4px 10px;
-	border-radius: var(--radius-control);
+button.list-row:hover:not(:disabled),
+.list-row.action:hover,
+.list-row.hovered {
+	background: var(--surface-hover);
 }
-
-/* A button that can't be used yet fades back, and its title says why. */
-.text-button:disabled,
-.main-button:disabled,
-.bare-icon:disabled {
+.list-row.picked,
+.list-row.picked:hover {
+	background: var(--surface-picked);
+	box-shadow: var(--edge-picked);
+}
+.list-row:disabled {
+	color: var(--text-off);
 	cursor: default;
-	opacity: 0.45;
+}
+/* A control in a row, like a number box in a table, stands as tall as the row, not inside
+   its padding. */
+.list-row :is(.control, .pills, .field-box, .number-input) {
+	margin-block: calc(-1 * var(--gap));
+}
+/* And at the row's end it reaches the row's edge, in line with the controls above and below
+   it, rather than stopping at the text's inset. */
+.list-row > :is(.control, .pills, .field-box):last-child {
+	margin-right: calc(-1 * var(--inset));
+}
+/* Plain text standing where a control would, like a reading in a field: its text lines up
+   with the controls' text. */
+.value {
+	min-height: var(--control);
+	display: flex;
+	align-items: center;
+	padding-left: var(--inset);
+}
+/* A row's main text, which gives way when the row is narrow. */
+.list-row .label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
-/* A box to type in. It looks like the dropdowns: a line only on hover, and the accent while
-   typing. NumberInput and Select draw the same box themselves. */
+/* A title over a group, in a row's height, its text where the rows' text is. Its actions go
+   in an .end at the right. */
+.title-row {
+	min-height: var(--control);
+	display: flex;
+	align-items: center;
+	gap: var(--gap);
+	padding: 0 0 0 var(--inset);
+	font-size: var(--size-heading);
+	font-weight: 600;
+	min-width: 0;
+}
+.title-row .aside {
+	color: var(--text-quiet);
+	font-weight: 400;
+}
+/* Text at a title row's end sits an inset from its edge, like a row's. Buttons there don't:
+   their own boxes reach the edge. */
+.title-row > .aside:last-child,
+.title-row > .end:not(:has(button)) {
+	padding-right: var(--inset);
+}
+/* A quiet small label over rows, like "Measured by". */
+.caption-row {
+	min-height: var(--caption);
+	display: flex;
+	align-items: flex-end;
+	padding: 0 var(--inset) 0 calc(var(--inset) + var(--depth, 0) * var(--indent));
+	color: var(--text-quiet);
+	font-size: var(--size-caption);
+}
+
+/* A level 2 box: a button, a field to type in, a dropdown. On the black page it has the lit
+   edge, and in a panel just the ring. */
+.control,
 .field-box {
-	padding: 4px 8px;
-	background: var(--field);
-	border: 1px solid transparent;
+	min-height: var(--control);
+	display: inline-flex;
+	align-items: center;
+	gap: var(--icon-gap);
+	padding: 0 var(--inset);
+	border: 0;
 	border-radius: var(--radius-control);
+	background: var(--surface-2);
+	box-shadow: var(--edge-control);
 	color: var(--text-main);
+	white-space: nowrap;
 	outline: none;
 }
+.control:hover:not(:disabled),
+.control.open {
+	background-image: var(--hover-layer);
+	box-shadow: var(--edge-control-hover);
+}
 .field-box:hover {
-	border-color: var(--line-strong);
+	box-shadow: var(--edge-control-hover);
+}
+/* A focused box draws its own blue edge, so the page's focus outline stays off it. */
+.field-box:focus,
+.field-box:focus-visible {
+	box-shadow: var(--edge-focus);
+	outline: none;
 }
 /* The browser's own clear button doesn't match, and Escape clears the box anyway. */
 .field-box::-webkit-search-cancel-button {
 	appearance: none;
 }
-.field-box:focus,
-.field-box:focus-visible {
-	border-color: var(--accent);
+.control.picked {
+	background: var(--surface-3);
+	box-shadow: var(--edge-picked);
+}
+/* An icon button: a square control. */
+.control.square {
+	width: var(--control);
+	justify-content: center;
+	padding: 0;
+}
+/* A control with no box until it's under the pointer, like a toolbar's. */
+.control.quiet {
+	min-height: var(--control);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--icon-gap);
+	padding: 0 var(--inset);
+	border: 0;
+	border-radius: var(--radius-control);
+	background: none;
+	box-shadow: none;
+	color: var(--text-quiet);
+}
+.control.quiet:hover:not(:disabled) {
+	color: var(--text-main);
+	background: var(--surface-hover);
+}
+/* The one main action in a place. */
+.control.primary {
+	min-height: var(--control);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--icon-gap);
+	padding: 0 var(--inset);
+	border: 0;
+	border-radius: var(--radius-control);
+	background: var(--accent);
+	box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25);
+	color: var(--on-accent);
+	font-weight: 600;
+}
+.control.primary:hover:not(:disabled) {
+	background-image: var(--hover-layer);
+}
+/* A button that can't be used yet fades back, and its title says why. */
+.control:disabled,
+.bare-icon:disabled {
+	cursor: default;
+	opacity: 0.45;
 }
 
 /* An icon with no box around it, in any state. */
@@ -259,12 +522,43 @@ a {
 	color: var(--text-main);
 }
 
+/* A control holding pills, like a switch between choices. The picked one slides; see
+   slidingHighlight.ts. */
+.pills {
+	height: var(--control);
+	display: flex;
+	gap: var(--gap);
+	padding: var(--pill-inset);
+	background: var(--surface-2);
+	border-radius: var(--radius-control);
+	box-shadow: var(--edge-control);
+}
+.pill {
+	flex: 1;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--icon-gap);
+	padding: 0 var(--inset);
+	border: 0;
+	border-radius: var(--radius-pill);
+	background: none;
+	color: var(--text-quiet);
+	white-space: nowrap;
+}
+.pill:hover:not(:disabled) {
+	color: var(--text-main);
+}
+.pill.on {
+	color: var(--text-main);
+}
+
 :focus-visible {
 	outline: 1px solid var(--accent);
 	outline-offset: 1px;
 }
 
-/* A row of choices whose highlight slides to the one that's on. See slidingHighlight.ts. */
+/* A row of choices whose highlight slides to the one that's on. */
 .sliding-highlight {
 	position: relative;
 	isolation: isolate;
@@ -277,8 +571,9 @@ a {
 	top: var(--highlight-top);
 	width: var(--highlight-width);
 	height: var(--highlight-height);
-	border-radius: var(--highlight-radius, var(--radius-control));
+	border-radius: var(--radius-pill);
 	background: var(--surface-picked);
+	box-shadow: var(--edge-picked);
 }
 .sliding-highlight-ready::before {
 	transition:
@@ -292,4 +587,10 @@ a {
 	.sliding-highlight-ready::before {
 		transition: none;
 	}
+}
+
+/* A quiet control that's picked still shows it. */
+.control.quiet.picked {
+	background: var(--surface-3);
+	box-shadow: var(--edge-picked);
 }

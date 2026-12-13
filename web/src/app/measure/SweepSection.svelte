@@ -29,20 +29,8 @@
 	<Field label="Level" title="How loud the sweep plays, before your volume knob. Turn the volume up until the mic's level reads well over the noise">
 		<Select ariaLabel="Sweep level" value={String(measurer.sweepLevelDb)} choices={LEVELS} onchange={(db) => (measurer.sweepLevelDb = Number(db))} />
 	</Field>
-	<div class="go">
+	<div class="inline">
 		<span class="note">{busy ? (measurer.phase === 'sweeping' ? 'Keep quiet for a few seconds' : 'Working it out') : `${measurer.nextName} next`}</span>
-		<button class="main-button" disabled={busy} onclick={() => void measurer.measure()}>{buttonText}</button>
+		<button class="control primary end" disabled={busy} onclick={() => void measurer.measure()}>{buttonText}</button>
 	</div>
 </Section>
-
-<style>
-	.go {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		margin-top: var(--space-4);
-	}
-	.go .note {
-		margin: 0;
-	}
-</style>

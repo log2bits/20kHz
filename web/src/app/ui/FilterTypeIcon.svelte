@@ -18,8 +18,8 @@
 <style>
 	svg {
 		display: block;
-		width: 15px;
-		height: 10px;
+		width: 16px;
+		height: 12px;
 		fill: none;
 		stroke: currentColor;
 		stroke-width: 1.6;

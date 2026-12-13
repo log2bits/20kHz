@@ -1,10 +1,10 @@
 <script lang="ts">
 	// A brand and its products. Found by a query, it lists what matched under a heading. Browsing
 	// with nothing typed, it's one row that opens to list all its products. Products list best sound
-	// percentile first, once every one is ranked. Hovering the brand
-	// previews all its products as one average, and + adds that.
+	// percentile first, once every one is ranked. It lists every kind it makes. Hovering the brand
+	// previews its products as an average, and + adds that: vs preference of every kind it makes,
+	// each against its own kind's middle, and in a DF view or raw of the one kind shown.
 	import Icon from '../ui/Icon.svelte';
-	import { contextMenu } from '../ui/contextMenu.svelte';
 	import ProductRow from './ProductRow.svelte';
 	import BrandStats from './BrandStats.svelte';
 	import { StatsHover } from './statsHover.svelte';
@@ -12,14 +12,15 @@
 	import type { MeasurementDb } from '../../lib/database.svelte';
 	import type { Library } from '../../lib/library.svelte';
 	import { brandEntryId, type Sources } from '../../lib/sources.svelte';
-	import type { HeadphoneKind } from '../../lib/types';
-	import type { BrandGroup } from './results';
+	import { graphScale } from '../../lib/graphScale.svelte';
+	import { deviceMode } from '../../lib/deviceMode.svelte';
+	import { followKind } from './followKind';
+	import { brandProductsOfEveryKind, type BrandGroup } from './results';
 	import { brandKey, type Preview } from './preview.svelte';
 
 	let {
 		group,
 		browsing,
-		deviceKind,
 		database,
 		library,
 		sources,
@@ -28,7 +29,6 @@
 	}: {
 		group: BrandGroup;
 		browsing: boolean;
-		deviceKind: HeadphoneKind;
 		database: MeasurementDb;
 		library: Library;
 		sources: Sources;
@@ -38,119 +38,137 @@
 	} = $props();
 
 	let open = $state(false);
-	const listed = $derived(browsing ? (open ? database.brandProducts(group.brand, deviceKind) : []) : group.products);
+	const listed = $derived(browsing ? (open ? brandProductsOfEveryKind(database, group.brand, group.kinds) : []) : group.products);
+	/** Its average is of one kind: the one the graph shows when it shows only one this brand
+	 *  makes, else the one it makes most of. */
+	const deviceKind = $derived(
+		graphScale.dfKind !== null && group.kinds.includes(graphScale.dfKind)
+			? graphScale.dfKind
+			: deviceMode.headphoneKind !== null && group.kinds.includes(deviceMode.headphoneKind)
+				? deviceMode.headphoneKind
+				: group.kinds[0],
+	);
+	/** Vs preference, every kind counts, and it ranks among every brand. */
+	const acrossKinds = $derived(graphScale.current === 'preference');
+	const every = $derived(acrossKinds ? group.kinds : null);
 	const products = $derived(sources.scores.ranked(listed));
-	const entryId = $derived(brandEntryId(group.brand, deviceKind));
+	const entryId = $derived(brandEntryId(group.brand, acrossKinds ? 'all' : deviceKind));
 	const added = $derived(library.isAdded(entryId));
 	const loading = $derived(sources.loading.includes(entryId));
 	const addLabel = $derived(`Add the average of every ${group.brand} product`);
 	// An opened brand stays on the graph until it's closed or leaves the list. A search shows
 	// brands as headings that don't open, so none is open then.
 	$effect(() => {
-		if (browsing && open && active) return preview.pinBrand(group.brand, deviceKind);
+		if (browsing && open && active) return preview.pinBrand(group.brand, deviceKind, every);
 	});
 	const stats = new StatsHover();
 	let statsAnchor = $state<HTMLElement | null>(null);
 	const previewing = $derived(preview.shown?.target.key === brandKey(group.brand));
+
+	function hover(): void {
+		if (!acrossKinds) followKind(deviceKind, sources);
+		preview.hoverBrand(group.brand, deviceKind, every);
+		stats.enter();
+	}
+
+	function add(): void {
+		preview.dismiss();
+		if (acrossKinds) return void sources.addBrandAcrossKinds(group.brand, group.kinds, deviceKind);
+		followKind(deviceKind, sources);
+		void sources.addBrand(group.brand, deviceKind);
+	}
 </script>
 
 {#snippet addBrand()}
 	{#if added}
 		<span class="add-space"></span>
 	{:else}
-		<button class="bare-icon add" disabled={loading} aria-label={addLabel} onclick={() => { preview.dismiss(); sources.addBrand(group.brand, deviceKind); }}><Icon name="plus" size={14} /></button>
+		<button class="bare-icon add" disabled={loading} aria-label={addLabel} onclick={add}><Icon name="plus" size={14} /></button>
 	{/if}
 {/snippet}
 
-{#if browsing}
-	<div
-		bind:this={statsAnchor}
-		class="brand-row"
-		class:previewing
-		role="listitem"
-		onpointerenter={() => {
-			preview.hoverBrand(group.brand, deviceKind);
-			stats.enter();
-		}}
-		onpointerleave={stats.leave}
-		onfocusin={stats.enter}
-		onfocusout={stats.leave}
-		oncontextmenu={(event) =>
-			contextMenu.open(event, [
-				[{ label: 'Add the average of every product', disabled: loading || added, run: () => { preview.dismiss(); sources.addBrand(group.brand, deviceKind); } }],
-				[{ label: open ? 'Close' : 'Show products', run: () => (open = !open) }],
-			])}
-	>
-		<button class="toggle" aria-expanded={open} onclick={() => (open = !open)}>
-			<span class="chevron"><Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} /></span>
-			<span class="brand" class:open>{group.brand}</span>
-		</button>
-		{@render addBrand()}
-	</div>
-{:else}
-	<div
-		bind:this={statsAnchor}
-		class="heading"
-		class:previewing
-		role="listitem"
-		onpointerenter={() => {
-			preview.hoverBrand(group.brand, deviceKind);
-			stats.enter();
-		}}
-		onpointerleave={stats.leave}
-		onfocusin={stats.enter}
-		onfocusout={stats.leave}
-	>
-		<h3 class="section-title">{group.brand}</h3>
-		{@render addBrand()}
-	</div>
-{/if}
-<BrandStats brand={group.brand} kind={deviceKind} total={group.total} loadTone={() => sources.scores.brandTone(group.brand, deviceKind)} anchor={statsAnchor} hover={stats} />
-{#if !products}
-	<p class="ranking" class:indented={browsing}>Ranking {plural(listed.length, 'product')}...</p>
-{:else if products.length > 0}
-	<div role="list" class:indented={browsing}>
-		{#each products as product (product.product)}
-			<ProductRow {product} {database} {library} {sources} {preview} />
-		{/each}
-	</div>
-{/if}
+<!-- Browsing, an open brand's products sit under it a gap apart. Found by a query, it's a
+     section: the brand as its title, then what matched. -->
+<svelte:element this={browsing ? 'div' : 'section'} class="stack">
+	{#if browsing}
+		<div
+			bind:this={statsAnchor}
+			class="list-row action brand-row"
+			class:hovered={previewing}
+			class:picked={open}
+			role="listitem"
+			onpointerenter={hover}
+			onpointerleave={stats.leave}
+			onfocusin={stats.enter}
+			onfocusout={stats.leave}
+		>
+			<button class="toggle" aria-expanded={open} onclick={() => (open = !open)}>
+				<span class="chevron"><Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} /></span>
+				<span class="label" class:open>{group.brand}</span>
+			</button>
+			{@render addBrand()}
+		</div>
+	{:else}
+		<div
+			bind:this={statsAnchor}
+			class="title-row heading"
+			class:hovered={previewing}
+			role="listitem"
+			onpointerenter={hover}
+			onpointerleave={stats.leave}
+			onfocusin={stats.enter}
+			onfocusout={stats.leave}
+		>
+			<h3 class="label">{group.brand}</h3>
+			<span class="inline end">{@render addBrand()}</span>
+		</div>
+	{/if}
+	{#if !products}
+		<p class="list-row ranking" style:--depth={browsing ? 1 : 0}>Ranking {plural(listed.length, 'product')}...</p>
+	{:else if products.length > 0}
+		<div class="stack" role="list">
+			{#each products as product (product.product)}
+				<ProductRow {product} depth={browsing ? 1 : 0} {database} {library} {sources} {preview} />
+			{/each}
+		</div>
+	{/if}
+</svelte:element>
+<BrandStats
+	brand={group.brand}
+	ranking={acrossKinds ? 'all' : deviceKind}
+	total={group.total}
+	loadTone={() => (acrossKinds ? sources.scores.brandToneAcrossKinds(group.brand, group.kinds) : sources.scores.brandTone(group.brand, deviceKind))}
+	anchor={statsAnchor}
+	hover={stats}
+/>
 
 <style>
-	/* Laid out like .brand-row, so names and + line up. */
-	.heading {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) 16px;
-		align-items: end;
-		column-gap: 8px;
-		margin: 0 6px;
-		padding: 18px 16px 6px 10px;
-	}
 	.brand-row {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) 16px;
-		align-items: center;
-		column-gap: 8px;
-		height: 34px;
-		margin: 0 6px;
-		padding: 0 16px 0 10px;
-		border-radius: var(--radius-control);
 		font-size: var(--size-heading);
 	}
-	.brand-row:hover {
-		background: var(--surface-hover);
-	}
+	/* The toggle fills the row's height, so all of it opens the brand. */
 	.toggle {
+		flex: 1;
 		min-width: 0;
+		align-self: stretch;
 		display: flex;
 		align-items: center;
-		gap: 8px;
-		height: 100%;
+		gap: var(--icon-gap);
+		margin: calc(-1 * var(--gap)) 0;
 		padding: 0;
 		border: 0;
 		background: none;
 		font: inherit;
 		text-align: left;
+	}
+	h3 {
+		margin: 0;
+		font: inherit;
+	}
+	/* A title's + sits where a row's does, an inset in from the end. */
+	.heading {
+		padding-right: var(--inset);
+		border-radius: var(--radius-control);
 	}
 	.add,
 	.add-space {
@@ -169,36 +187,22 @@
 		color: var(--accent);
 	}
 	.chevron {
+		display: flex;
 		color: var(--text-quiet);
 	}
-	.brand {
+	.brand-row .label {
 		font-weight: 500;
 	}
-	.brand.open {
+	.brand-row .label.open {
 		font-weight: 600;
-		color: var(--accent);
 	}
-	/* The brand whose products are on the graph, tinted like them. */
-	.brand-row.previewing,
-	.heading.previewing {
+	/* The brand whose products are on the graph, as under the pointer. */
+	.heading.hovered {
 		background: var(--surface-hover);
 	}
 	.ranking {
-		height: var(--row-height);
-		margin: 0 6px;
-		padding: 0 0 0 30px;
+		margin: 0;
 		color: var(--text-quiet);
 		font-size: var(--size-small);
-		line-height: var(--row-height);
-	}
-	.ranking.indented {
-		padding-left: 50px;
-	}
-	.indented :global(.product) {
-		padding-left: 20px;
-	}
-	/* The guide line under an open product, moved in with it. */
-	.indented :global(.measurements) {
-		margin-left: 41px;
 	}
 </style>

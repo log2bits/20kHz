@@ -1,83 +1,47 @@
 <script lang="ts">
-	// A graph's controls in the frame's header: how the graph draws its curves, on graphs that
-	// offer it, and a View menu with the live spectrum, ear-shift smoothing and saving the graph
-	// as a picture.
-	import EarShiftSwitch from './EarShiftSwitch.svelte';
-	import Switch from '../ui/Switch.svelte';
-	import Segmented from '../ui/Segmented.svelte';
+	// A graph's controls floating over its top right: on the EQ's graph a switch for the live
+	// spectrum of what's playing, and a download button that saves the graph as a picture. The
+	// mode, which picks what the graph draws against, is in the frame's header.
 	import Popover from '../ui/Popover.svelte';
 	import Icon from '../ui/Icon.svelte';
 	import { savePng, saveSvg } from '../../lib/imageExport';
-	import { GRAPH_SCALE_CHOICES, graphScale } from '../../lib/graphScale.svelte';
 	import type { Player } from '../../lib/audio/player.svelte';
+	import type { Snippet } from 'svelte';
 
-	let { plot, filename, player, scaled = false }: { plot: HTMLElement | null; filename: string; player: Player; scaled?: boolean } = $props();
+	let {
+		plot,
+		filename,
+		player,
+		before,
+	}: { plot: HTMLElement | null; filename: string; player?: Player; before?: Snippet } = $props();
 
-	const VIEW_WIDTH = 260;
+	const SAVE_WIDTH = 220;
 
-	let viewButton = $state<HTMLButtonElement | null>(null);
-	let viewOpen = $state(false);
+	let saveButton = $state<HTMLButtonElement | null>(null);
+	let saveOpen = $state(false);
 </script>
 
-<div class="graph-corner">
-	{#if scaled && graphScale.offered}
-		<Segmented label="How the graph draws curves" value={graphScale.current} choices={GRAPH_SCALE_CHOICES} onchange={(scale) => graphScale.set(scale)} />
+<div class="graph-corner inline">
+	{@render before?.()}
+	{#if player}
+		<button class="control square" class:picked={player.spectrumShown} aria-pressed={player.spectrumShown} aria-label="Live spectrum" title="Live spectrum of the audio after the EQ" onclick={() => player.showSpectrum(!player.spectrumShown)}><Icon name="wave" size={16} /></button>
 	{/if}
-	<button bind:this={viewButton} class="view" class:open={viewOpen} onclick={() => (viewOpen = !viewOpen)}>View <Icon name="chevronDown" size={12} /></button>
+	<button bind:this={saveButton} class="control square" class:open={saveOpen} aria-label="Save the graph" title="Save the graph as a picture" onclick={() => (saveOpen = !saveOpen)}><Icon name="download" size={16} /></button>
 </div>
 
-<Popover bind:open={viewOpen} anchor={viewButton} side="below" label="View" width={VIEW_WIDTH}>
-	<div class="options">
-		<Switch checked={player.spectrumShown} label="Live spectrum" onchange={(on) => player.showSpectrum(on)}>
-			<span title="Live spectrum of the audio after the EQ">Live spectrum</span>
-		</Switch>
-		<EarShiftSwitch />
-	</div>
-	<div class="saves">
-		<button class="text" disabled={!plot} title="A picture of the graph as it looks now, at twice the size" onclick={() => plot && void savePng(plot, filename)}>Save as PNG</button>
-		<button class="text" disabled={!plot} title="The graph as a drawing you can scale and edit" onclick={() => plot && saveSvg(plot, filename)}>Save as SVG</button>
+<Popover bind:open={saveOpen} anchor={saveButton} side="below" label="Save the graph" width={SAVE_WIDTH} closable={false}>
+	<div class="stack">
+		<button class="list-row" disabled={!plot} title="A picture of the graph as it looks now, at twice the size" onclick={() => plot && void savePng(plot, filename)}><span class="label">Save as PNG</span></button>
+		<button class="list-row" disabled={!plot} title="The graph as a drawing you can scale and edit" onclick={() => plot && saveSvg(plot, filename)}><span class="label">Save as SVG</span></button>
 	</div>
 </Popover>
 
 <style>
-	.graph-corner {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-	}
-	.view {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-		border: 0;
-		background: none;
-		color: var(--text-quiet);
-		font-size: var(--size-body);
-	}
-	.view:hover,
-	.view.open {
-		color: var(--text-main);
-	}
-	.options {
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-	}
-	.saves {
-		display: flex;
-		gap: 16px;
-		margin-top: 12px;
-		padding-top: 10px;
-		border-top: 1px solid var(--line-soft);
-	}
-	.text {
-		border: 0;
-		padding: 0;
-		background: none;
-		color: var(--accent);
-		font-size: var(--size-body);
-	}
-	.text:disabled {
+	.list-row:disabled {
 		color: var(--text-off);
+	}
+	.list-row :global(svg) {
+		flex: none;
+		color: var(--text-quiet);
 	}
 </style>

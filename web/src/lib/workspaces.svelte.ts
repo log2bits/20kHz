@@ -1,8 +1,12 @@
 // The mode is a filter on one shared list of curves. In-ear, Headphones and Speakers each show
 // their own kind. A mode's first visit puts its preference bounds on.
-// Each mode keeps its own EQ picks, so switching never EQs a curve of the wrong kind.
+// Each mode keeps its own EQ picks, so switching never EQs a curve of the wrong kind. In
+// Preference, headphones and in-ears share the graph, so the target carries from one kind to the
+// other, and so does the headphone when it's of the kind switched to. That's how a headphone
+// can aim at an in-ear and back.
 
 import { deviceMode, type DeviceMode } from './deviceMode.svelte';
+import { graphScale } from './graphScale.svelte';
 import { isLine, type EqChoice, type Library } from './library.svelte';
 import type { Sources } from './sources.svelte';
 
@@ -22,10 +26,15 @@ export class Workspaces {
 	switchTo(mode: DeviceMode): void {
 		if (mode === deviceMode.current) return;
 		this.sources.upload = null;
-		this.#eqByMode.set(deviceMode.current, { ...this.library.eq });
+		const carry = graphScale.versusPreference && mode !== 'speakers';
+		const now = { ...this.library.eq };
+		this.#eqByMode.set(deviceMode.current, now);
 		deviceMode.set(mode);
+		const saved = this.eqFor(mode);
+		const measurement = this.library.find(now.measurementId);
+		const measurementFits = isLine(measurement) && this.library.inMode(measurement);
 		// This also syncs, which Speakers need since they hand the EQ curves with no DF.
-		this.library.setEq(this.eqFor(mode));
+		this.library.setEq(carry ? { measurementId: measurementFits ? now.measurementId : saved.measurementId, targetId: now.targetId } : saved);
 		this.start();
 	}
 
@@ -44,9 +53,10 @@ export class Workspaces {
 	moveUpload(mode: DeviceMode): void {
 		const upload = this.sources.upload;
 		if (!upload) return;
+		const catalogId = this.library.find(upload.itemId)?.catalogId ?? null;
 		this.library.remove(upload.itemId);
 		this.switchTo(mode);
-		this.sources.addUpload(upload.source, true);
+		this.sources.addUpload(upload.source, true, catalogId);
 	}
 
 	/** Reads a curve again as `mode`'s kind of headphone, for when it was filed as the wrong

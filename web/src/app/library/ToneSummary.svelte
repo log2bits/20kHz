@@ -16,27 +16,37 @@
 	const profile = $derived(tone ? soundProfile(tone) : null);
 </script>
 
+<!-- In a card's text column: the graph is `width` wide, inside the text's inset. -->
 {#if tone === undefined}
-	<div class="waiting">Working out how it sounds...</div>
+	<div class="tone waiting">Working out how it sounds...</div>
 {:else if tone && profile}
-	<ToneGraph {tone} bands={profile.bands} {width} />
-	<div class="label">{profile.label}</div>
-	<p class="line">{profile.line}</p>
+	<div class="tone">
+		<ToneGraph {tone} bands={profile.bands} {width} />
+		<div class="label">{profile.label}</div>
+		<p class="line">{profile.line}</p>
+	</div>
 {/if}
 
 <style>
+	.tone {
+		display: flex;
+		flex-direction: column;
+		gap: var(--gap);
+		padding: 0 var(--inset);
+	}
+	/* Holds the graph and its caption's space until the tone is worked out. */
 	.waiting {
-		height: 74px;
+		height: 76px;
 		color: var(--text-quiet);
 		font-size: var(--size-small);
 	}
 	.label {
-		margin-top: 6px;
 		font-weight: 600;
 	}
 	/* Drawn like the percentile line under the card's name. */
 	.line {
-		margin: 2px 0 0;
+		margin: 0;
 		color: var(--text-quiet);
+		font-size: var(--size-small);
 	}
 </style>

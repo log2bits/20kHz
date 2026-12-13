@@ -5,7 +5,8 @@
 	import type { Snippet } from 'svelte';
 	import { decibelText } from '../../lib/numberText';
 	import { deviceMode } from '../../lib/deviceMode.svelte';
-	import { MODE_WORDS } from '../library/modeWords';
+	import { MODE_WORDS, PREFERENCE_PICK } from '../library/modeWords';
+	import { graphScale } from '../../lib/graphScale.svelte';
 	import { STAGE_LABELS, type Studio } from '../../lib/studio.svelte';
 
 	let { studio, actions }: { studio: Studio; actions?: Snippet } = $props();
@@ -31,40 +32,23 @@
 	{#if studio.status === 'error'}
 		<p class="note problem">{studio.message}</p>
 	{:else if report}
-		<div class="numbers-table">
-			{#each rows as row (row.label)}
-				<span class="label" title={row.title}>{row.label}</span>
-				<span class="value numbers">{row.value}</span>
-			{/each}
-		</div>
+		{#each rows as row (row.label)}
+			<div class="list-row">
+				<span class="label quiet" title={row.title}>{row.label}</span>
+				<span class="numbers value end">{row.value}</span>
+			</div>
+		{/each}
 	{:else}
-		<p class="note">{studio.inputs.measurement ? studio.message : `${MODE_WORDS[deviceMode.current].pick} to see the EQ.`}</p>
+		<p class="note">{studio.inputs.measurement ? studio.message : `${graphScale.versusPreference ? PREFERENCE_PICK : MODE_WORDS[deviceMode.current].pick} to see the EQ.`}</p>
 	{/if}
-	{#if actions}<div class="actions">{@render actions()}</div>{/if}
+	{#if actions}<div class="inline">{@render actions()}</div>{/if}
 </Section>
 
 <style>
-	.numbers-table {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
-		align-items: baseline;
-		gap: 6px 16px;
-	}
-	.label {
+	.quiet {
 		color: var(--text-quiet);
 	}
 	.value {
-		text-align: right;
 		white-space: nowrap;
-	}
-	.actions {
-		display: flex;
-		align-items: center;
-		gap: 4px;
-		margin-top: 12px;
-	}
-	.note,
-	.problem {
-		margin: 0;
 	}
 </style>

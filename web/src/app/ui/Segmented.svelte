@@ -10,36 +10,14 @@
 	}: { value: Value; choices: { value: Value; label: string; hint?: string }[]; label: string; onchange: (value: Value) => void; disabled?: boolean } = $props();
 </script>
 
-<div class="segmented" role="radiogroup" aria-label={label} use:slidingHighlight>
+<div class="segmented pills" role="radiogroup" aria-label={label} use:slidingHighlight>
 	{#each choices as choice (choice.value)}
-		<button role="radio" {disabled} aria-checked={choice.value === value} class:on={choice.value === value} title={choice.hint} onclick={() => onchange(choice.value)}>{choice.label}</button>
+		<button class="pill" role="radio" {disabled} aria-checked={choice.value === value} class:on={choice.value === value} title={choice.hint} onclick={() => onchange(choice.value)}>{choice.label}</button>
 	{/each}
 </div>
 
 <style>
-	.segmented {
-		display: flex;
-		height: 26px;
-		gap: 2px;
-		padding: 2px;
-		background: var(--field);
-		border-radius: var(--radius-control);
-	}
-	button {
-		flex: 1;
-		border: 0;
-		background: none;
-		color: var(--text-quiet);
-		font-size: var(--size-body);
-		white-space: nowrap;
-	}
-	button:hover:not(:disabled) {
-		color: var(--text-main);
-	}
-	button:disabled {
+	.pill:disabled {
 		color: var(--text-off);
-	}
-	.on {
-		color: var(--text-main);
 	}
 </style>

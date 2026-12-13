@@ -8,40 +8,41 @@
 	import { MODE_OF_KIND } from './results';
 	import { percentileColor } from '../ui/percentileColor';
 	import { plural } from '../../lib/numberText';
-	import { BRAND_PERCENTILES, BRAND_SPREADS } from '../../lib/brandPercentiles';
-	import type { DeviceKind, HeadphoneKind } from '../../lib/types';
+	import { GUTTER, INSET } from '../ui/geometry';
+	import { BRAND_PERCENTILES, BRAND_SPREADS, type BrandRanking } from '../../lib/brandPercentiles';
+
 	import type { ToneCurve } from '../../lib/soundPercentile';
 	import type { StatsHover } from './statsHover.svelte';
 
 	let {
 		brand,
-		kind,
+		ranking,
 		total,
 		loadTone,
 		anchor,
 		hover,
-	}: { brand: string; kind: HeadphoneKind; total: number; loadTone: () => Promise<ToneCurve | null>; anchor: HTMLElement | null; hover: StatsHover } = $props();
+	}: { brand: string; ranking: BrandRanking; total: number; loadTone: () => Promise<ToneCurve | null>; anchor: HTMLElement | null; hover: StatsHover } = $props();
 
-	const CARD_WIDTH = 220;
-	/** The card's padding on each side, as HoverCard sets it. */
-	const CARD_PADDING_PX = 14;
-	const INNER_WIDTH = CARD_WIDTH - 2 * CARD_PADDING_PX;
+	const CARD_WIDTH = 240;
+	/** The graphs' width: the card's, less its gutter and the inset its text starts at. */
+	const INNER_WIDTH = CARD_WIDTH - 2 * (GUTTER + INSET);
 	const SPREAD_HEIGHT = 20;
 
-	const percentile = $derived(BRAND_PERCENTILES[kind][brand]);
-	const spread = $derived(BRAND_SPREADS[kind][brand]);
+	const percentile = $derived(BRAND_PERCENTILES[ranking][brand]);
+	const spread = $derived(BRAND_SPREADS[ranking][brand]);
+	const among = $derived(ranking === 'all' ? 'other brands' : `${MODE_WORDS[MODE_OF_KIND[ranking]].one} brands`);
 </script>
 
 <HoverCard {anchor} open={hover.open} width={CARD_WIDTH} label="{brand}'s stats" interactive onpointerenter={hover.enter} onpointerleave={hover.leave}>
-	<div class="heading">
-		<span class="title">{brand}</span>
-		<span class="count">{plural(total, 'product')}</span>
+	<div class="title-row">
+		<span>{brand}</span>
+		<span class="aside end count">{plural(total, 'product')}</span>
 	</div>
-	<p class="summary">
+	<p class="note">
 		{#if percentile === undefined}
 			No sound percentile, since none of its products could be ranked.
 		{:else}
-			Sounds better than <span style:color={percentileColor(percentile)}>{percentile}%</span> of {MODE_WORDS[MODE_OF_KIND[kind]].one} brands.
+			Sounds better than <span style:color={percentileColor(percentile)}>{percentile}%</span> of {among}.
 		{/if}
 	</p>
 	{#if spread}
@@ -50,40 +51,27 @@
 			<div class="ends"><span>Worse</span><span>Better</span></div>
 		</div>
 	{/if}
-	{#if percentile !== undefined}<div class="tone"><ToneSummary load={loadTone} width={INNER_WIDTH} /></div>{/if}
+	{#if percentile !== undefined}<ToneSummary load={loadTone} width={INNER_WIDTH} />{/if}
 </HoverCard>
 
 <style>
-	.heading {
-		display: flex;
-		justify-content: space-between;
-		align-items: baseline;
-		gap: 8px;
-	}
-	.title {
-		font-weight: 600;
-	}
-	.count,
-	.ends {
-		color: var(--text-quiet);
-		font-size: var(--size-small);
-	}
+	/* Quiet text at a title's end sits an inset in, like a row's. */
 	.count {
+		padding-right: var(--inset);
+		font-size: var(--size-small);
 		white-space: nowrap;
 	}
-	.summary {
-		margin: 2px 0 0;
-		color: var(--text-quiet);
-	}
+	/* In the text's column. */
 	.spread {
-		margin-top: 8px;
+		display: flex;
+		flex-direction: column;
+		gap: var(--gap);
+		padding: 0 var(--inset);
 	}
 	.ends {
 		display: flex;
 		justify-content: space-between;
-		margin-top: 2px;
-	}
-	.tone {
-		margin-top: 12px;
+		color: var(--text-quiet);
+		font-size: var(--size-small);
 	}
 </style>

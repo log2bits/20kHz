@@ -49,11 +49,11 @@
 	<Field label="DF">
 		<Select ariaLabel="DF" value={item.df} choices={dfMenu(compensations)} onchange={(df) => library.chooseDf(item.id, df)} />
 	</Field>
-	<div class="check" title={conversion ? 'Reads the curve as a B&K 5128 would' : "This DF has no conversion to the 5128"}>
+	<div title={conversion ? 'Reads the curve as a B&K 5128 would' : "This DF has no conversion to the 5128"}>
 		<Switch label="Then read as 5128" checked={item.convert && conversion !== null} disabled={!conversion} onchange={(convert) => library.change(item.id, { convert })}>Then read as 5128</Switch>
 	</div>
 	{#if item.dfStatus && item.dfStatus.df === item.df}
-		<p class="note"><DfMark status={item.dfStatus} /><span>{item.dfStatus.text}</span></p>
+		<p class="note with-mark"><DfMark status={item.dfStatus} /><span>{item.dfStatus.text}</span></p>
 	{/if}
 {:else if step === 'smooth'}
 	<Field label="Smoothing">
@@ -77,12 +77,8 @@
 {/if}
 
 <style>
-	.check {
-		padding: 3px 0;
-	}
-	.note {
+	.with-mark {
 		display: flex;
-		gap: 8px;
-		margin: 4px 0 0;
+		gap: var(--icon-gap);
 	}
 </style>

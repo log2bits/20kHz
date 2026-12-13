@@ -4,7 +4,7 @@
 // dips first, so a sharp treble peak that lands somewhere else in most ears isn't overcounted.
 
 import { SvelteMap } from 'svelte/reactivity';
-import { DISPLAY_GRID } from './curveMath';
+import { DISPLAY_GRID, subtract } from './curveMath';
 import { averagedOverShifts } from './earShifts';
 import { EAR_SHIFT_SD_STEPS, EDGE_FIT_STEPS } from './earShiftTable';
 import { distanceFromMiddle, levelsAgainstMiddle, soundPercentile, toneAgainstMiddle, type ToneCurve } from './soundPercentile';
@@ -87,6 +87,33 @@ export class Scores {
 		return this.keptTone(`product-${product.product}`, async () => {
 			const average = await this.averages.compensatedAverage(product.measurement_list);
 			return average && this.toneOf(average, KIND_OF_CATEGORY[product.category]);
+		});
+	}
+
+	/** A brand's products of every kind as one curve as most people hear it, each against its
+	 *  own kind's preference middle. What its percentile among every brand comes from. Null when
+	 *  none can be scored. */
+	async brandAcrossKinds(brand: string, kinds: readonly HeadphoneKind[]): Promise<number[] | null> {
+		const products = await this.averages.productAveragesAcrossKinds(brand, kinds);
+		const relative = products.flatMap(({ kind, values }) => {
+			const middle = this.averages.middleFor(kind);
+			return middle ? [subtract(averagedOverShifts(values, EAR_SHIFT_SD_STEPS[kind], EDGE_FIT_STEPS), middle)] : [];
+		});
+		return relative.length > 0 ? this.averages.acrossKindsAverageOf(relative) : null;
+	}
+
+	/** How far a brand's curve of every kind sits from 0, inside the shared bounds. */
+	distanceAcrossKinds(relative: number[]): number | null {
+		const bounds = this.averages.sharedBounds();
+		return bounds && distanceFromMiddle(relative, bounds.upper, bounds.lower, DISPLAY_GRID);
+	}
+
+	/** A brand's tone among every brand, from the same curve its percentile comes from. */
+	brandToneAcrossKinds(brand: string, kinds: readonly HeadphoneKind[]): Promise<ToneCurve | null> {
+		return this.keptTone(`brand-all-${brand}`, async () => {
+			const relative = await this.brandAcrossKinds(brand, kinds);
+			const bounds = this.averages.sharedBounds();
+			return relative && bounds && toneAgainstMiddle(relative, bounds.upper, bounds.lower, DISPLAY_GRID);
 		});
 	}
 

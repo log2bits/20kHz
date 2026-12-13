@@ -35,7 +35,7 @@
 	ondblclick={() => node.opens && onopen()}
 	onkeydown={(event) => event.key === 'Enter' && node.opens && onopen()}
 >
-	<div class="kind">{kind.label}{#if node.opens}<span class="opens" title="A group. Double-click to open it.">Open<Icon name="chevronRight" size={11} /></span>{/if}</div>
+	<div class="kind">{kind.label}{#if node.opens}<span class="opens" title="A group. Double-click to open it.">Open<Icon name="chevronRight" size={12} /></span>{/if}</div>
 	<div class="name" class:mono={node.kind === 'expression' || node.kind === 'smooth'} title={node.name}>
 		{#if node.color}<span class="swatch" style:background={node.color}></span>{/if}{node.name}
 		{#if node.kind === 'player'}
@@ -66,28 +66,29 @@
 <style>
 	.node {
 		position: absolute;
-		padding: 8px 12px;
+		padding: var(--gap) var(--inset);
 		background: var(--surface-1);
-		border: 1px solid var(--line-strong);
-		border-radius: var(--radius-floating);
+		border: 0;
+		box-shadow: var(--edge);
+		border-radius: var(--radius-control);
 		cursor: grab;
 		user-select: none;
 		touch-action: none;
 	}
 	.node:hover {
-		border-color: var(--text-off);
+		box-shadow: var(--edge-hover);
 	}
 	.lit {
-		border-color: var(--text-off);
+		box-shadow: var(--edge-hover);
 	}
 	.picked,
 	.picked:hover {
-		border-color: var(--accent);
-		box-shadow: 0 0 0 1px var(--accent);
+		box-shadow: inset 0 0 0 2px var(--accent);
 	}
 	.desktop-only {
 		background: none;
-		border-style: dashed;
+		border: 1px dashed var(--line-strong);
+		box-shadow: none;
 		color: var(--text-off);
 	}
 	.kind {
@@ -109,8 +110,7 @@
 	.name {
 		display: flex;
 		align-items: center;
-		gap: 6px;
-		margin-top: 1px;
+		gap: var(--icon-gap);
 	}
 	.mono {
 		font-family: var(--font-numbers);
@@ -121,15 +121,15 @@
 		font-size: var(--size-small);
 	}
 	.play {
-		width: 22px;
-		height: 22px;
+		width: 20px;
+		height: 20px;
 		margin-left: auto;
 		flex: none;
 		display: flex;
 		align-items: center;
 		justify-content: center;
 		border: 0;
-		border-radius: 11px;
+		border-radius: 999px;
 		background: var(--text-main);
 		color: var(--surface-0);
 		cursor: pointer;
@@ -145,11 +145,11 @@
 	}
 	.port-label {
 		position: absolute;
-		left: 14px;
-		right: 10px;
+		left: var(--inset);
+		right: var(--inset);
 		display: flex;
 		align-items: center;
-		gap: 6px;
+		gap: var(--icon-gap);
 		transform: translateY(-50%);
 		font-size: var(--size-small);
 		white-space: nowrap;
@@ -158,18 +158,18 @@
 	}
 	.port {
 		position: absolute;
-		width: 9px;
-		height: 9px;
-		margin-top: -5px;
+		width: 8px;
+		height: 8px;
+		margin-top: calc(-1 * var(--gap));
 		border: 1.5px solid var(--text-quiet);
 		border-radius: 50%;
 		background: var(--surface-0);
 	}
 	.input {
-		left: -5px;
+		left: -4px;
 	}
 	.output {
-		right: -5px;
+		right: -4px;
 	}
 	.picked .port {
 		border-color: var(--accent);
@@ -178,7 +178,7 @@
 		float: right;
 		display: inline-flex;
 		align-items: center;
-		gap: 2px;
+		gap: var(--gap);
 		color: var(--text-quiet);
 		text-transform: none;
 		letter-spacing: 0;

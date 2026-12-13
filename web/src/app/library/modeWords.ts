@@ -17,6 +17,10 @@ interface ModeWords {
 	add: string;
 }
 
+/** EQ's question in Preference, where it takes a headphone or an in-ear. */
+export const PREFERENCE_QUESTION = 'Which product?';
+export const PREFERENCE_PICK = 'Pick a product';
+
 export const MODE_WORDS: Record<DeviceMode, ModeWords> = {
 	headphones: {
 		noun: 'headphones',

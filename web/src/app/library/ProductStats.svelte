@@ -7,6 +7,7 @@
 	import { percentileColor } from '../ui/percentileColor';
 	import { deviceMode } from '../../lib/deviceMode.svelte';
 	import { plural } from '../../lib/numberText';
+	import { GUTTER, INSET } from '../ui/geometry';
 	import type { ToneCurve } from '../../lib/soundPercentile';
 	import type { StatsHover } from './statsHover.svelte';
 
@@ -29,16 +30,14 @@
 		hover: StatsHover;
 	} = $props();
 
-	const CARD_WIDTH = 220;
-	/** The card's padding on each side, as HoverCard sets it. */
-	const CARD_PADDING_PX = 14;
+	const CARD_WIDTH = 240;
 	const words = $derived(MODE_WORDS[deviceMode.current]);
 	const counts = $derived([plural(measurements, 'measurement'), variations > 0 ? plural(variations, 'variation') : ''].filter(Boolean).join(', '));
 </script>
 
 <HoverCard {anchor} open={hover.open} width={CARD_WIDTH} label="{name}'s stats" interactive onpointerenter={hover.enter} onpointerleave={hover.leave}>
-	<div class="title">{name}</div>
-	<p class="summary">
+	<div class="title-row">{name}</div>
+	<p class="note">
 		{#if percentile === null}
 			No sound percentile, since none of its measurements has a DF.
 		{:else if percentile === undefined}
@@ -47,21 +46,7 @@
 			Sounds better than <span style:color={percentileColor(percentile)}>{percentile}%</span> of {words.products}.
 		{/if}
 	</p>
-	{#if percentile !== null}<ToneSummary load={loadTone} width={CARD_WIDTH - 2 * CARD_PADDING_PX} />{/if}
-	<p class="counts">{counts}</p>
+	<!-- The graph in the text's column: the card's width less its gutter and the text's inset. -->
+	{#if percentile !== null}<ToneSummary load={loadTone} width={CARD_WIDTH - 2 * (GUTTER + INSET)} />{/if}
+	<p class="note">{counts}</p>
 </HoverCard>
-
-<style>
-	.title {
-		font-weight: 600;
-	}
-	.summary {
-		margin: 2px 0 8px;
-		color: var(--text-quiet);
-	}
-	.counts {
-		margin: 8px 0 0;
-		color: var(--text-quiet);
-		font-size: var(--size-small);
-	}
-</style>

@@ -13,60 +13,44 @@
 	const hidden = $derived(rows.length - shown.length);
 </script>
 
-<div class="list">
+<div class="stack">
 	{#each shown as row (row.key)}
-		<div class="row" class:current={row.key === current} title={row.similar.length ? `${row.label}, or ${row.similar.join(', ')}` : row.label}>
+		<div class="list-row" class:picked={row.key === current} title={row.similar.length ? `${row.label}, or ${row.similar.join(', ')}` : row.label}>
 			<span class="mark">
 				{#if row.key === current}<Icon name="check" size={14} />{:else if row.category}<Icon name={row.category === 'iem' ? 'inEar' : 'headphones'} device size={14} />{/if}
 			</span>
 			<span class="label">{row.label}{#if row.similar.length}<span class="similar">+{row.similar.length}</span>{/if}</span>
-			<span class="chance numbers">{chanceText(row.probability)}</span>
+			<span class="chance numbers end">{chanceText(row.probability)}</span>
 		</div>
 	{/each}
 	{#if hidden > 0}
-		<button class="more text-button" onclick={() => (showAll = true)}>{hidden} under 1%</button>
+		<button class="list-row action more" onclick={() => (showAll = true)}>{hidden} under 1%</button>
 	{/if}
 </div>
 
 <style>
-	.list {
-		display: flex;
-		flex-direction: column;
-		margin: 0 -6px;
-	}
-	.row {
-		display: grid;
-		grid-template-columns: 14px minmax(0, 1fr) auto;
-		align-items: center;
-		column-gap: 8px;
-		height: 24px;
-		padding: 0 6px;
-		border-radius: var(--radius-control);
+	.list-row {
 		color: var(--text-quiet);
-		font-size: var(--size-small);
 	}
-	.row.current {
-		background: var(--accent-soft);
-		color: var(--accent);
+	.list-row.picked {
+		color: var(--text-main);
 	}
 	.mark {
 		display: flex;
+		flex: none;
+		width: 16px;
 	}
 	.label {
+		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 	.similar {
-		margin-left: 0.4em;
+		margin-left: var(--gap);
 		color: var(--text-off);
 	}
-	.chance {
-		text-align: right;
-	}
 	.more {
-		align-self: flex-start;
-		margin-left: 0;
-		font-size: var(--size-small);
+		color: var(--text-quiet);
 	}
 </style>

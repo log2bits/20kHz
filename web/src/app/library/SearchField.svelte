@@ -21,7 +21,7 @@
 
 <svelte:window onkeydown={globalKey} />
 
-<label class="search">
+<label class="field-box search">
 	<Icon name="search" />
 	<input bind:this={input} bind:value={query} {placeholder} aria-label="Search the library" spellcheck="false" autocomplete="off" onkeydown={key} />
 	{#if query}
@@ -32,28 +32,23 @@
 </label>
 
 <style>
+	/* A field-box that holds the input, so it fills its row and lights up while typing. */
 	.search {
-		height: 32px;
 		display: flex;
-		align-items: center;
-		gap: 8px;
-		padding: 0 10px 0 8px;
-		background: var(--field);
-		border: 1px solid transparent;
-		border-radius: var(--radius-control);
 		color: var(--text-quiet);
 	}
 	.search:focus-within {
-		border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+		box-shadow: var(--edge-focus);
 	}
 	input {
 		flex: 1;
 		min-width: 0;
 		border: 0;
+		padding: 0;
 		background: none;
 		outline: none;
 		color: var(--text-main);
-		font-size: var(--size-heading);
+		font-size: var(--size-body);
 	}
 	input::placeholder {
 		color: var(--text-quiet);

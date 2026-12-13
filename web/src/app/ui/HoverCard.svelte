@@ -1,11 +1,13 @@
 <script lang="ts">
 	// A card of details beside the thing under the pointer or the keyboard focus, past the edge
 	// of the panel it's in. It lives at the end of the page, so no panel's overflow clips it.
+	import { MARGIN } from './geometry';
 	import type { Snippet } from 'svelte';
 
-	const GAP_PX = 10;
+	/** Out from the panel's edge, as far as the graph's legend sits from it. */
+	const GAP_PX = MARGIN;
 	/** How close the card may come to the window's edge. */
-	const EDGE_PX = 8;
+	const EDGE_PX = MARGIN;
 
 	let {
 		anchor,
@@ -15,6 +17,8 @@
 		interactive = false,
 		onpointerenter,
 		onpointerleave,
+		onuse,
+		element = $bindable(null),
 		children,
 	}: {
 		anchor: HTMLElement | null;
@@ -25,10 +29,11 @@
 		interactive?: boolean;
 		onpointerenter?: () => void;
 		onpointerleave?: () => void;
+		/** Told when something inside it is clicked or focused, for a card that stays once used. */
+		onuse?: () => void;
+		element?: HTMLDivElement | null;
 		children: Snippet;
 	} = $props();
-
-	let element = $state<HTMLDivElement | null>(null);
 	let position = $state({ left: 0, top: 0 });
 
 	$effect(() => {
@@ -50,7 +55,7 @@
 </script>
 
 {#if open}
-	<div bind:this={element} use:portal class="card" class:interactive role="tooltip" aria-label={label} style:left="{position.left}px" style:top="{position.top}px" style:width="{width}px" {onpointerenter} {onpointerleave}>
+	<div bind:this={element} use:portal class="card panel floating" class:interactive role={interactive ? 'dialog' : 'tooltip'} aria-label={label} style:left="{position.left}px" style:top="{position.top}px" style:width="{width}px" {onpointerenter} {onpointerleave} onpointerdowncapture={onuse} onfocusin={onuse}>
 		{@render children()}
 	</div>
 {/if}
@@ -59,12 +64,6 @@
 	.card {
 		position: fixed;
 		z-index: 50;
-		padding: 12px 14px;
-		background: var(--surface-1);
-		border: 1px solid var(--line-strong);
-		border-radius: var(--radius-floating);
-		box-shadow: var(--shadow-floating);
-		font-size: var(--size-body);
 		pointer-events: none;
 	}
 	.card.interactive {

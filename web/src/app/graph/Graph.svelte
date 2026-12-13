@@ -11,22 +11,24 @@
 		/** Under 1 for a curve that sits back, like one that goes into an average. */
 		opacity?: number;
 		hidden?: boolean;
-		/** Added up with the stacked series next to it, so overlaps show brighter. */
+		/** Drawn with the stacked series next to it and laid over the plot together at one
+		 *  opacity, no brighter where they overlap. */
 		stacked?: boolean;
+		/** Drawn on top with a gap cut around it, like the line under the pointer, so it reads
+		 *  through the others. */
+		knockout?: boolean;
 	}
 
 	/** A shaded area between two curves, like a pair of bounds. */
 	export interface Band {
 		id: string;
-		/** Named, it's read out in the hover box as its middle plus or minus its half width. */
+		/** What the key and a saved picture call it. */
 		label?: string;
 		upper: number[];
 		lower: number[];
 		color: string;
 		hidden?: boolean;
 		opacity?: number;
-		/** How far its shade has split into diagonal lines, from 0 for a flat shade to 1. */
-		hatch?: number;
 	}
 
 	/** One filter's own curve. The graph draws just its top, fading out toward 0 dB. */
@@ -48,10 +50,6 @@
 
 	export type DragPhase = 'start' | 'move' | 'end';
 
-	/** What a right-click on the graph landed on. On the plot, `lineId` is the line under the
-	 *  pointer when lines are pickable. */
-	export type GraphSpot = { kind: 'key'; id: string } | { kind: 'handle'; slot: number } | { kind: 'plot'; frequency: number; gain: number; lineId: string | null };
-
 	/** One line in the graph's key. Its id is its series' or band's, so the key can stay off it. */
 	export interface KeyRow {
 		id: string;
@@ -61,7 +59,7 @@
 		dashed?: boolean;
 		thick?: boolean;
 		band?: boolean;
-		/** Under 1 for a line that sits back, like a faint one. */
+		/** Under 1 for a line that sits back, like one dimmed under a preview. */
 		swatchOpacity?: number;
 		/** Turned off. It stays listed, faded, so it can be turned back on, but a saved picture
 		 *  leaves it out. */
@@ -73,15 +71,19 @@
 </script>
 
 <script lang="ts">
+	import { pressCloses } from '../ui/pressDismiss';
 	import { untrack, type Snippet } from 'svelte';
-	import GraphKey, { KEY_ROW_HEIGHT } from './GraphKey.svelte';
+	import GraphKey, { KEY_PANEL_PAD, keyRowsHeight } from './GraphKey.svelte';
+	import { MARGIN } from '../ui/geometry';
 	import GraphNote, { NOTE_LINE_HEIGHT } from './GraphNote.svelte';
+	import Swatch from '../ui/Swatch.svelte';
 	import { bestCorner, cornerBox, CORNERS, type Box, type Corner, type Point, type Span } from '../../lib/keyPlacement';
 	import { glColor, resolvedColor } from '../../lib/canvasColor';
-	import { PlotRenderer, type PlotLine, type PlotScene, type Rgb } from '../../lib/gl/plotRenderer';
+	import { PlotRenderer, type PlotBand, type PlotLayer, type PlotLine, type PlotScene, type Rgb } from '../../lib/gl/plotRenderer';
 	import { theme } from '../../lib/theme.svelte';
-	import { FREQUENCY_GRID, FREQUENCY_RANGE, FREQUENCY_REGIONS, FREQUENCY_TICKS, COLORS, formatFrequency, frequencyScale, levelScale, nearestIndex } from '../../lib/plot';
+	import { FREQUENCY_GRID, FREQUENCY_RANGE, FREQUENCY_TICKS, COLORS, formatFrequency, frequencyScale, levelScale, nearestIndex } from '../../lib/plot';
 	import { frequencyText } from '../../lib/numberText';
+	import { useFrameControls } from '../shell/frameControls.svelte';
 	import LiveSpectrum, { type LiveSpectrumFeed } from './LiveSpectrum.svelte';
 
 	interface Props {
@@ -96,8 +98,6 @@
 		handles?: Handle[];
 		selectedSlot?: number | null;
 		yDomain: [number, number];
-		/** Names the frequency regions, like Bass and Presence, in a strip above or below the plot. */
-		regionNames?: 'above' | 'below' | null;
 		/** Floats beside the selected handle, like the picked filter's knobs. */
 		handlePopover?: Snippet<[number]>;
 		onHandleDrag?: (slot: number, phase: DragPhase, frequency: number, gain: number) => void;
@@ -108,8 +108,6 @@
 		/** A click on open plot while no handle is picked, like adding a filter there. Returns the
 		 *  slot it made, whose panel then opens. */
 		onPlotClick?: (frequency: number, gain: number) => number | null;
-		/** A right-click on the graph, with what's under the pointer. */
-		onContextMenu?: (event: MouseEvent, spot: GraphSpot) => void;
 		/** Holds every layer of the graph, to save it as an image. */
 		plotElement?: HTMLDivElement | null;
 		/** The series drawn bolder, like the curve picked in the list. */
@@ -147,10 +145,8 @@
 		handles = [],
 		selectedSlot = null,
 		yDomain,
-		regionNames = null,
 		handlePopover,
 		onPlotClick,
-		onContextMenu,
 		onHandleDrag,
 		onHandleWheel,
 		onSelect,
@@ -172,12 +168,8 @@
 
 	const uid = $props.id();
 	const clipId = `plot-${uid}`;
-	const edgeFadeId = `edge-fade-${uid}`;
-	/** The plot runs to the graph's edges on every side. Handles at the edges hang over them. */
 	/** How far the axis numbers sit in from the plot's edges. */
 	const AXIS_INSET = 8;
-	/** Level lines fade out over this many pixels at each side, so they don't run into the card's border. */
-	const EDGE_FADE_PX = 24;
 	/** The filter popover is at least this wide, and wider if its content needs it. Until it's
 	 *  drawn and measured, its size is taken as this. */
 	const POPOVER_MIN_WIDTH = 248;
@@ -189,25 +181,20 @@
 	/** Rough width of one character of the axis numbers, to keep neighbors from overlapping. */
 	const AXIS_CHARACTER_PX = 7;
 	const AXIS_LABEL_GAP_PX = 6;
-	const REGION_ROW = 20;
-	const REGION_GAP = 4;
-	/** Every other region is shaded lighter, so neighbors read apart. */
-	const REGION_FILLS = [0.45, 0.8];
-	const HOVERED_REGION_FILL = 'color-mix(in srgb, var(--text-main) 15%, transparent)';
-	const BAND_OPACITY = 0.14;
-	/** However many stacked lines overlap, they stay this far under a solid line. */
-	const STACK_CEILING = 0.6;
-	/** Hatching covers about half the area, so its lines are drawn this much stronger. */
-	const HATCH_OPACITY_BOOST = 1.5;
-	/** Hatching's lines are this wide, with gaps as wide between them. */
-	const HATCH_WIDTH_PX = 2.6;
-	const BAND_OUTLINE_OPACITY = 0.5;
-	const BAND_OUTLINE_WIDTH = 1;
+	/** Around every curve wider than 1px, the curves under it are cut away this far each side. */
+	const KNOCKOUT_PX = 2;
+	/** A band is filled like a panel, and its edges are 1px lines in the panel outline color,
+	 *  drawn under the curves. Highlighted from the key, its edges are this color and this much
+	 *  wider. */
+	const BAND_FILL = 'var(--panel-1)';
+	const BAND_EDGE = 'var(--panel-ring)';
+	const BAND_EDGE_WIDTH = 1;
+	const HIGHLIGHTED_BAND_EDGE = 'var(--text-main)';
+	const HIGHLIGHTED_BAND_EXTRA_WIDTH = 0.5;
 	/** Lines are drawn this far past the plot's edges at most, so a wild value stays drawable. */
 	const OFF_PLOT_DB = 50;
 	const DEFAULT_LINE_WIDTH = 2.6;
 	/** Below this many pixels a region's name is left out rather than overlap its neighbors. */
-	const MIN_PX_PER_CHARACTER = 7.5;
 	const HANDLE_RADIUS = 8;
 	/** Level lines are this many dB apart, the first that leaves at least MIN_LEVEL_LINE_PX between them. */
 	const LEVEL_STEPS_DB = [5, 10, 20, 40];
@@ -216,7 +203,7 @@
 	const MIN_PLOT_HEIGHT = 160;
 	/** The plot fills its room, but on a tall, narrow window it stops at this width per height,
 	 *  past which the curves' slopes look too steep to read. */
-	const MIN_WIDTH_PER_HEIGHT = 1.25;
+	const MIN_WIDTH_PER_HEIGHT = 1;
 	/** Filters smaller than this (dB) aren't drawn. */
 	const MIN_FILTER_DB = 0.1;
 	/** A filter's shape is drawn where it's at least this share of its peak. */
@@ -229,8 +216,10 @@
 	const PICKED_FILTER_OUTLINE = 0.95;
 	const FILTER_OUTLINE_WIDTH = 1.2;
 	const PICKED_FILTER_OUTLINE_WIDTH = 2;
-	const MIN_HOVER_BOX_WIDTH = 100;
-	const HOVER_BOX_PADDING = 8;
+	/** The reading sits this far from the dot on the line, beside it and above it. */
+	const READOUT_GAP = 12;
+	const READOUT_HEIGHT = 24;
+	const DOT_RADIUS = 4.5;
 	const WHEEL_Q_STEP = 1.08;
 	/** A handle has to move this far, in pixels, before a press counts as a drag. */
 	const DRAG_THRESHOLD_PX = 5;
@@ -245,7 +234,8 @@
 	let availableWidth = $state(600);
 	let availableHeight = $state(0);
 	let hoverIndex = $state<number | null>(null);
-	/** The line under the pointer, when lines are pickable. */
+	/** The line under the pointer. It lights up and is read out, and when lines are pickable a
+	 *  click picks it. */
 	let nearId = $state<string | null>(null);
 	/** The handle held by the pointer, if any. */
 	let dragging = $state<number | null>(null);
@@ -253,25 +243,18 @@
 	let dragMoved = $state(false);
 	/** The handle whose panel is open. Only a click opens it, never a drag. */
 	let popoverSlot = $state<number | null>(null);
-	/** Where a press on the plot began, and whether a handle was picked then. A click that only
-	 *  closes a handle's panel doesn't add anything. */
+	/** Where a press on the plot began, and whether a handle was picked or a panel was open then.
+	 *  A click that only closes a handle's panel, or any other panel or menu, doesn't add anything. */
 	let plotPress: { clientX: number; clientY: number; hadPick: boolean } | null = null;
 	let grabStart: { clientX: number; clientY: number; frequency: number; gain: number } = { clientX: 0, clientY: 0, frequency: 0, gain: 0 };
-	let hoverText = $state<SVGGElement | null>(null);
-	/** The hover box fits its longest line, measured once it's drawn. */
-	let hoverTextWidth = $state(0);
-	$effect(() => {
-		if (hoverIndex === null || !hoverText) return;
-		hoverTextWidth = hoverText.getBBox().width;
-	});
-	const hoverBoxWidth = $derived(Math.max(MIN_HOVER_BOX_WIDTH, hoverTextWidth + 2 * HOVER_BOX_PADDING));
+	let readoutWidth = $state(0);
 	/** Pointer minus handle position at the grab, so a handle grabbed off-center doesn't jump. */
 	let grabOffset: [number, number] = [0, 0];
 
 	/** Room the region strip takes above or below the plot. */
-	const regionSpace = REGION_ROW + REGION_GAP;
-	const plotTop = $derived(regionNames === 'above' ? regionSpace : 0);
-	const bottomSpace = $derived(regionNames === 'below' ? regionSpace : 0);
+	/** Nothing sits above or below the plot. */
+	const plotTop = 0;
+	const bottomSpace = 0;
 	const plotWidth = $derived(Math.max(MIN_PLOT_WIDTH, Math.floor(availableWidth)));
 	const plotHeight = $derived(Math.round(Math.max(MIN_PLOT_HEIGHT, Math.min(availableHeight - plotTop - bottomSpace, plotWidth / MIN_WIDTH_PER_HEIGHT))));
 	const width = $derived(plotWidth);
@@ -279,7 +262,6 @@
 	/** The most height the graph uses at this width. Capped there, whatever sits under the
 	 *  graph moves up against it instead of leaving a gap. */
 	const tallestHeight = $derived(Math.ceil(plotTop + Math.max(MIN_PLOT_HEIGHT, plotWidth / MIN_WIDTH_PER_HEIGHT) + bottomSpace));
-	const edgeFadeShare = $derived(Math.min(0.5, EDGE_FADE_PX / plotWidth));
 	const x = $derived(frequencyScale(plotWidth));
 	const y = $derived(levelScale(yDomain, plotHeight));
 	const yTicks = $derived.by(() => {
@@ -314,7 +296,6 @@
 	});
 	const onPlot = (value: number) => y(Math.max(yDomain[0] - OFF_PLOT_DB, Math.min(yDomain[1] + OFF_PLOT_DB, value)));
 	const visibleBands = $derived(bands.filter((band) => !band.hidden && band.upper.length === frequencies.length));
-	const labeledBands = $derived(visibleBands.filter((band) => band.label));
 
 	// Curves and bands are drawn on the GPU rather than as SVG paths, since
 	// dozens of long paths made the graph slow to redraw.
@@ -354,43 +335,54 @@
 		return {
 			width: plotWidth,
 			height: plotHeight,
-			bands: visibleBands.map((band) => ({
-				xs,
-				uppers: band.upper.map(onPlot),
-				lowers: band.lower.map(onPlot),
-				color: colorOf(band.color),
-				opacity: BAND_OPACITY * (1 + (HATCH_OPACITY_BOOST - 1) * (band.hatch ?? 0)) * (band.opacity ?? 1),
-				hatch: band.hatch ?? 0,
-				hatchWidth: HATCH_WIDTH_PX,
-			})),
-			lines: [...bandOutlines(colorOf), ...seriesLines(colorOf)],
-			stackCeiling: STACK_CEILING,
+			layers: layersOf(colorOf),
 			levelScale: { top: yDomain[1], pixelsPerDb: plotHeight / (yDomain[1] - yDomain[0]), lowest: yDomain[0] - OFF_PLOT_DB, highest: yDomain[1] + OFF_PLOT_DB },
 		};
 	}
 
-	/** A faint line along each edge of a band, under the curves. */
-	function bandOutlines(colorOf: (color: string) => Rgb): PlotLine[] {
+	const gridFrequencies = FREQUENCY_GRID.filter((frequency) => frequency > FREQUENCY_RANGE[0] && frequency < FREQUENCY_RANGE[1]);
+	const gridXs = $derived(gridFrequencies.map((frequency) => x(frequency)));
+
+	/** Bands' fills and edges, then the curves over them, then the lines that stand out on top
+	 *  of everything. */
+	function layersOf(colorOf: (color: string) => Rgb): PlotLayer[] {
+		const { under, top } = seriesLines(colorOf);
+		// The fill is opaque, so it would hide the grid: it carries the grid itself.
+		const grid = { xs: gridXs, ys: yTicks.map((tick) => y(tick)), color: colorOf(BAND_EDGE) };
+		const fills: PlotBand[] = visibleBands.map((band) => ({ xs, uppers: band.upper.map(onPlot), lowers: band.lower.map(onPlot), color: colorOf(BAND_FILL), opacity: band.opacity ?? 1, grid }));
+		return [
+			{ bands: fills, lines: [...bandEdges(colorOf), ...under] },
+			{ bands: [], lines: top },
+		];
+	}
+
+	/** A 1px line along each edge of each band, in the panel outline color, under the curves. */
+	function bandEdges(colorOf: (color: string) => Rgb): PlotLine[] {
 		return visibleBands.flatMap((band) =>
-			[band.upper, band.lower].map((edge) => ({
-				xs,
-				levels: edge,
-				color: colorOf(band.color),
-				opacity: band.id === highlightId ? 1 : BAND_OUTLINE_OPACITY * (band.opacity ?? 1),
-				width: BAND_OUTLINE_WIDTH + (band.id === highlightId ? PICKED_EXTRA_WIDTH : 0),
-				dash: 0,
-				stacked: false,
-			})),
+			[band.upper, band.lower].map((levels) => {
+				const highlighted = band.id === highlightId;
+				return {
+					xs,
+					levels,
+					color: colorOf(highlighted ? HIGHLIGHTED_BAND_EDGE : BAND_EDGE),
+					opacity: band.opacity ?? 1,
+					width: BAND_EDGE_WIDTH + (highlighted ? HIGHLIGHTED_BAND_EXTRA_WIDTH : 0),
+					dash: 0,
+					stacked: false,
+				};
+			}),
 		);
 	}
 
-	function seriesLines(colorOf: (color: string) => Rgb): PlotLine[] {
+	/** The curves, and apart from them the ones that stand out on top of everything. */
+	function seriesLines(colorOf: (color: string) => Rgb): { under: PlotLine[]; top: PlotLine[] } {
 		const lines = visibleSeries
 			.filter((series) => series.values.length === frequencies.length)
 			.map((series) => {
 				const standsOut = series.id === nearId || series.id === pickedId || series.id === highlightId;
 				const faded = highlightId !== null && series.id !== highlightId;
 				return {
+					id: series.id,
 					xs,
 					levels: series.values,
 					color: colorOf(series.color),
@@ -405,24 +397,45 @@
 		const lifted = lines.filter((line) => line.lifted);
 		const rest = lines.filter((line) => !line.lifted);
 		const afterStack = rest.reduce((after, line, index) => (line.stacked ? index + 1 : after), 0);
-		return [...rest.slice(0, afterStack), ...lifted, ...rest.slice(afterStack)];
+		const ordered = [...rest.slice(0, afterStack), ...lifted, ...rest.slice(afterStack)];
+		// Every curve but the 1px ones, like a preview's crowd, sits on a wider line of the plot's
+		// own color, so it cuts through the ones drawn before it with a gap each side. The gap is
+		// as solid as the curve, so a faded curve cuts faintly. The line under the pointer, one
+		// highlighted and any marked to, are drawn last, so they cut through everything.
+		const onTop = (line: (typeof ordered)[number]) => line.id === nearId || line.id === highlightId || knockoutIds.has(line.id);
+		const background = colorOf('var(--surface-0)');
+		const cutOut = (line: (typeof ordered)[number], always: boolean): PlotLine[] =>
+			always || (!line.stacked && line.width > 1)
+				? [{ ...line, color: background, opacity: always ? 1 : line.opacity, dash: 0, stacked: false, width: line.width + 2 * KNOCKOUT_PX }, line]
+				: [line];
+		return { under: ordered.filter((line) => !onTop(line)).flatMap((line) => cutOut(line, false)), top: ordered.filter(onTop).flatMap((line) => cutOut(line, true)) };
 	}
-	/** Every region gets its stretch of the strip. Its name shows when it fits. */
-	const hoveredFrequency = $derived(hoverIndex === null ? null : frequencies[hoverIndex]);
-	const regions = $derived(
-		FREQUENCY_REGIONS.map((region) => {
-			const left = x(region.from);
-			const right = x(region.to);
-			const fits = (name: string) => right - left >= name.length * MIN_PX_PER_CHARACTER;
-			const hovered = hoveredFrequency !== null && hoveredFrequency >= region.from && hoveredFrequency < region.to;
-			const name = [region.name, region.short].find(fits) ?? '';
-			return { name, left, width: right - left, center: (left + right) / 2, hovered };
-		}),
-	);
-	const regionTop = $derived(regionNames === 'above' ? 0 : plotTop + plotHeight + REGION_GAP);
 	const visibleSeries = $derived(series.filter((s) => !s.hidden));
-	/** Stacked lines can number in the hundreds, so the hover box names only the one nearest. */
-	const hoverRows = $derived(visibleSeries.filter((s) => !s.stacked || s.id === nearId));
+	const knockoutIds = $derived(new Set(visibleSeries.filter((s) => s.knockout).map((s) => s.id)));
+	/** The line under the pointer and where on it the pointer is, for its dot and reading. */
+	const reading = $derived.by(() => {
+		if (hoverIndex === null || nearId === null || dragMoved) return null;
+		const line = visibleSeries.find((s) => s.id === nearId);
+		const value = line?.values[hoverIndex];
+		if (!line || value === undefined || !Number.isFinite(value)) return null;
+		return { line, value, frequency: frequencies[hoverIndex], x: x(frequencies[hoverIndex]), y: y(value) };
+	});
+	/** Beside the dot and above it, or on the other side of it near the plot's right or top. */
+	const readoutPlace = $derived.by(() => {
+		if (!reading) return null;
+		const fitsRight = reading.x + READOUT_GAP + readoutWidth <= plotWidth;
+		const fitsAbove = reading.y - READOUT_GAP - READOUT_HEIGHT >= 0;
+		return {
+			left: fitsRight ? reading.x + READOUT_GAP : reading.x - READOUT_GAP - readoutWidth,
+			top: plotTop + (fitsAbove ? reading.y - READOUT_GAP - READOUT_HEIGHT : reading.y + READOUT_GAP),
+		};
+	});
+	/** A saved picture can't look up CSS variables, so the reading's swatch color is looked up. */
+	const readoutColor = $derived.by(() => {
+		void theme.current;
+		const style = getComputedStyle(document.documentElement);
+		return (color: string) => resolvedColor(color, style);
+	});
 	/** Set on each element rather than in CSS, so a saved image draws them the same. */
 	const outlineWidth = (picked: boolean) => (picked ? PICKED_FILTER_OUTLINE_WIDTH : FILTER_OUTLINE_WIDTH);
 	/** A handle's ring and number take its filter's outline at the peak, so the two read as one. */
@@ -482,9 +495,16 @@
 		}),
 	);
 
-	/** In line with the level numbers on the left, which give way to the key, and clear of the
-	 *  frequency numbers along the bottom. */
-	const KEY_INSETS = { left: AXIS_INSET, right: 14, top: 12, bottom: 26 };
+	/** The key's panel sits a margin in from the plot's edges, like the frame's floating
+	 *  buttons, so at the top its first row lines up with them. Along the bottom it stays clear
+	 *  of the frequency numbers. */
+	const FREQUENCY_LABELS_HEIGHT = 24;
+	const KEY_INSETS = {
+		left: MARGIN + KEY_PANEL_PAD.x,
+		right: MARGIN + KEY_PANEL_PAD.x,
+		top: MARGIN + KEY_PANEL_PAD.y,
+		bottom: FREQUENCY_LABELS_HEIGHT + KEY_PANEL_PAD.y,
+	};
 	/** A level number's text reaches about this far above where it's drawn. */
 	const LEVEL_LABEL_HEIGHT = 12;
 	/** A handle under the key is hard to grab, so the key stays well clear of them. */
@@ -506,7 +526,7 @@
 	const keyAvoids = $derived(new Set(settledKeyRows.map((row) => row.id)));
 	const avoidedSeries = $derived(visibleSeries.filter((s) => keyAvoids.has(s.id) && !s.stacked && s.values.length === frequencies.length));
 	const avoidedBands = $derived(visibleBands.filter((band) => keyAvoids.has(band.id)));
-	const keySize = $derived({ width: keyWidth, height: settledKeyRows.length * KEY_ROW_HEIGHT });
+	const keySize = $derived({ width: keyWidth, height: keyRowsHeight(settledKeyRows.length) });
 	const keyBoxes = $derived(cornerBoxes(keySize));
 
 	let noteWidth = $state(0);
@@ -514,13 +534,20 @@
 	const noteBoxes = $derived(cornerBoxes({ width: noteWidth, height: notes.length * NOTE_LINE_HEIGHT }));
 
 	/** How tall the controls on the top right corner are, which that corner's key or note goes under. */
-	let controlsHeight = $state(0);
-	let controlsWidth = $state(0);
+	let ownControlsHeight = $state(0);
+	let ownControlsWidth = $state(0);
+	/** The frame's floating buttons over the top right, when this graph has none of its own. */
+	const frameControls = useFrameControls();
+	const controlsHeight = $derived(corner ? ownControlsHeight : Math.max(0, (frameControls?.reach ?? 0) - plotTop));
+	const controlsWidth = $derived(corner ? ownControlsWidth : (frameControls?.span ?? 0));
 
 	function cornerBoxes(size: { width: number; height: number }): Record<Corner, Box> {
 		const plot = { width: plotWidth, height: plotHeight };
 		const belowControls = { ...KEY_INSETS, top: KEY_INSETS.top + controlsHeight };
-		return Object.fromEntries(CORNERS.map((each) => [each, cornerBox(each, size, plot, each === 'top-right' ? belowControls : KEY_INSETS)])) as Record<Corner, Box>;
+		// Along the top, anything that would reach the floating buttons goes under them.
+		const reachesControls = KEY_INSETS.left + size.width + KEY_INSETS.right > plotWidth - controlsWidth;
+		const insetsAt = (corner: Corner) => (corner === 'top-right' || (corner === 'top-left' && reachesControls) ? belowControls : KEY_INSETS);
+		return Object.fromEntries(CORNERS.map((each) => [each, cornerBox(each, size, plot, insetsAt(each))])) as Record<Corner, Box>;
 	}
 	/** Changes when the key's rows change, or what's under it moves enough to matter. */
 	const keySignature = $derived.by(() => {
@@ -582,12 +609,12 @@
 	const keyFromBottom = $derived(keyCorner.startsWith('bottom'));
 	const keyShownRows = $derived(keyFromBottom ? [...passingKeyRows, ...settledKeyRows] : [...settledKeyRows, ...passingKeyRows]);
 	const keyLeft = $derived(keyBoxes[keyCorner].left);
-	const keyTop = $derived(keyBoxes[keyCorner].top - (keyFromBottom ? passingKeyRows.length * KEY_ROW_HEIGHT : 0));
+	const keyTop = $derived(keyBoxes[keyCorner].top - (keyFromBottom ? keyRowsHeight(keyShownRows.length) - keyRowsHeight(settledKeyRows.length) : 0));
 
 	/** Level numbers, less any the key or note covers on the left. */
 	const uncoveredLevelLabels = $derived.by(() => {
 		const covering: { top: number; bottom: number }[] = [];
-		if (keyRows.length > 0 && keyCorner.endsWith('left')) covering.push({ top: keyTop, bottom: keyTop + keyShownRows.length * KEY_ROW_HEIGHT });
+		if (keyRows.length > 0 && keyCorner.endsWith('left')) covering.push({ top: keyTop - KEY_PANEL_PAD.y, bottom: keyTop + keyRowsHeight(keyShownRows.length) + KEY_PANEL_PAD.y });
 		if (notes.length > 0 && noteCorner.endsWith('left')) covering.push({ top: noteBoxes[noteCorner].top, bottom: noteBoxes[noteCorner].top + noteBoxes[noteCorner].height });
 		return levelLabels.filter(({ y: labelBottom }) => !covering.some((box) => labelBottom > box.top && labelBottom - LEVEL_LABEL_HEIGHT < box.bottom));
 	});
@@ -601,7 +628,7 @@
 		if (frequencies.length === 0) return;
 		const [px, py] = pointerPosition(event, event.currentTarget as Element);
 		hoverIndex = px < 0 || px > plotWidth ? null : nearestIndex(frequencies, x.invert(px));
-		nearId = onPick && hoverIndex !== null && dragging === null ? nearestSeries(hoverIndex, py) : null;
+		nearId = hoverIndex !== null && dragging === null ? nearestSeries(hoverIndex, py) : null;
 	}
 
 	/** The visible line closest to `py` at this point, if one is close enough. */
@@ -622,29 +649,17 @@
 
 	function pointerDown(event: PointerEvent) {
 		if (event.button !== 0) return;
-		plotPress = { clientX: event.clientX, clientY: event.clientY, hadPick: selectedSlot !== null || popoverSlot !== null };
+		plotPress = { clientX: event.clientX, clientY: event.clientY, hadPick: selectedSlot !== null || pressCloses(event) };
 		popoverSlot = null;
 		onSelect?.(null);
 		onPick?.(nearId);
 	}
 
-	/** Right-click: a key row, a handle, or a spot on the plot with the line under it. */
-	function menuOn(svg: SVGSVGElement) {
-		const listener = (event: MouseEvent) => {
-			if (!onContextMenu) return;
-			const target = event.target as Element;
-			const keyRow = target.closest('[data-key-row]');
-			if (keyRow) return onContextMenu(event, { kind: 'key', id: keyRow.getAttribute('data-key-row')! });
-			const handle = target.closest('[data-slot]');
-			if (handle) return onContextMenu(event, { kind: 'handle', slot: Number(handle.getAttribute('data-slot')) });
-			const box = svg.getBoundingClientRect();
-			const [px, py] = [event.clientX - box.left, event.clientY - box.top - plotTop];
-			if (px < 0 || px > plotWidth || py < 0 || py > plotHeight) return;
-			onContextMenu(event, { kind: 'plot', frequency: x.invert(px), gain: y.invert(py), lineId: nearId });
-		};
-		svg.addEventListener('contextmenu', listener);
-		return () => svg.removeEventListener('contextmenu', listener);
-	}
+	// A handle's panel closed some other way, like its X, is closed here too, so the next click
+	// on the plot adds a filter again.
+	$effect(() => {
+		if (selectedSlot === null) popoverSlot = null;
+	});
 
 	function plotClick(event: PointerEvent) {
 		if (event.button !== 0) return;
@@ -663,7 +678,7 @@
 
 	function startDrag(event: PointerEvent, handle: Handle) {
 		event.stopPropagation();
-		// Right-click opens the menu, not a drag.
+		// Only the main button drags.
 		if (event.button !== 0) return;
 		event.preventDefault();
 		(event.currentTarget as Element).setPointerCapture(event.pointerId);
@@ -724,46 +739,12 @@
 	<div class="plot" bind:this={plotElement} style:width="{width}px" style:height="{svgHeight}px">
 	<svg class="back" {width} height={svgHeight} aria-hidden="true" style:font-family="var(--font-ui)">
 		<rect {width} height={svgHeight} style:fill="var(--surface-0)" />
-		<defs>
-			<linearGradient id={edgeFadeId} gradientUnits="userSpaceOnUse" x1="0" x2={plotWidth} y1="0" y2="0">
-				<stop offset="0" style:stop-color="var(--grid)" stop-opacity="0" />
-				<stop offset={edgeFadeShare} style:stop-color="var(--grid)" />
-				<stop offset={1 - edgeFadeShare} style:stop-color="var(--grid)" />
-				<stop offset="1" style:stop-color="var(--grid)" stop-opacity="0" />
-			</linearGradient>
-		</defs>
-		{#if regionNames}
-			<g class="regions" transform="translate(0,{regionTop})" pointer-events="none">
-				{#each regions as region, index (region.left)}
-					<rect
-						x={region.left}
-						width={Math.max(region.width - 1, 0)}
-						height={REGION_ROW}
-						style:fill={region.hovered ? HOVERED_REGION_FILL : 'var(--grid)'}
-						fill-opacity={region.hovered ? 1 : REGION_FILLS[index % REGION_FILLS.length]}
-					/>
-					{#if region.name}
-						<text
-							x={region.center}
-							y={REGION_ROW / 2}
-							dy="0.35em"
-							text-anchor="middle"
-							style:fill={region.hovered ? 'var(--text-main)' : 'var(--text-quiet)'}
-							font-size="10"
-							font-weight="500"
-							letter-spacing="0.1em">{region.name.toUpperCase()}</text
-						>
-					{/if}
-				{/each}
-			</g>
-		{/if}
 		<g transform="translate(0,{plotTop})">
 			{#each yTicks as tick (tick)}
-				<line x1="0" x2={plotWidth} y1={y(tick)} y2={y(tick)} stroke="url(#{edgeFadeId})" />
+				<line x1="0" x2={plotWidth} y1={y(tick)} y2={y(tick)} style:stroke="var(--grid)" />
 			{/each}
-			{#each FREQUENCY_GRID.filter((frequency) => frequency > FREQUENCY_RANGE[0] && frequency < FREQUENCY_RANGE[1]) as frequency (frequency)}
-				{@const labeled = FREQUENCY_TICKS.includes(frequency)}
-				<line x1={x(frequency)} x2={x(frequency)} y1="0" y2={plotHeight} style:stroke={labeled ? 'var(--grid-major)' : 'var(--grid)'} />
+			{#each gridFrequencies as frequency (frequency)}
+				<line x1={x(frequency)} x2={x(frequency)} y1="0" y2={plotHeight} style:stroke="var(--grid)" />
 			{/each}
 			<g class="axis-labels" font-size="11" pointer-events="none" style:font-family="var(--font-numbers)">
 				{#each uncoveredLevelLabels as label (label.tick)}
@@ -781,19 +762,28 @@
 		</g>
 	</svg>
 	<div class="canvases" style:left="0" style:top="{plotTop}px" style:width="{plotWidth}px" style:height="{plotHeight}px">
-		{#if liveSpectrum}<LiveSpectrum read={liveSpectrum.read} paused={liveSpectrum.paused} windowSeconds={liveSpectrum.windowSeconds} {x} width={plotWidth} height={plotHeight} />{/if}
+		{#if liveSpectrum}<LiveSpectrum read={liveSpectrum.read} paused={liveSpectrum.paused} windowSeconds={liveSpectrum.windowSeconds} eqChanges={liveSpectrum.eqChanges} eqResponse={liveSpectrum.eqResponse} {x} width={plotWidth} height={plotHeight} />{/if}
 		<canvas bind:this={plotCanvas} width={Math.round(plotWidth * pixelRatio)} height={Math.round(plotHeight * pixelRatio)}></canvas>
 		{#if plotCanvas && !renderer}
 			<p class="no-gpu">This graph needs WebGL 2, which this browser has turned off.</p>
 		{/if}
 	</div>
+	{#if keyRows.length > 0 && keyWidth > 0}
+		<div
+			class="key-panel"
+			style:left="{keyLeft - KEY_PANEL_PAD.x}px"
+			style:top="{plotTop + keyTop - KEY_PANEL_PAD.y}px"
+			style:width="{keyWidth + 2 * KEY_PANEL_PAD.x}px"
+			style:height="{keyRowsHeight(keyShownRows.length) + 2 * KEY_PANEL_PAD.y}px"
+		></div>
+	{/if}
 	<svg
 		class="front"
 		{width}
 		height={svgHeight}
 		role="img"
 		aria-label={title}
-		class:over-line={nearId !== null}
+		class:over-line={onPick && nearId !== null}
 		onpointermove={hover}
 		onpointerleave={() => {
 			hoverIndex = null;
@@ -801,7 +791,6 @@
 		}}
 		onpointerdown={pointerDown}
 		onpointerup={plotClick}
-		{@attach menuOn}
 		style:font-family="var(--font-ui)"
 	>
 		<defs>
@@ -839,6 +828,7 @@
 						onSwatch={onKeySwatch}
 						onName={onKeyName}
 						onHover={onKeyHover}
+						litId={nearId}
 						onRemove={onKeyRemove}
 						onPointerOver={() => {
 							hoverIndex = null;
@@ -880,31 +870,8 @@
 					</text>
 				</g>
 			{/each}
-			{#if hoverIndex !== null && !dragMoved && frequencies.length > 0}
-				{@const hx = x(frequencies[hoverIndex])}
-				{@const flip = hx > plotWidth - hoverBoxWidth - 8}
-				{@const boxLeft = flip ? hx - 8 - hoverBoxWidth : hx + 8}
-				{@const underControls = boxLeft + hoverBoxWidth > plotWidth - controlsWidth}
-				<line x1={hx} x2={hx} y1="0" y2={plotHeight} style:stroke="var(--text-quiet)" stroke-width="1" pointer-events="none" />
-				<g transform="translate({boxLeft},{underControls ? controlsHeight + 4 : 4})" pointer-events="none">
-					<rect width={hoverBoxWidth} height={18 + 15 * (hoverRows.length + labeledBands.length)} rx="4" style:fill="var(--surface-1)" style:stroke="var(--line-strong)" />
-					<g bind:this={hoverText}>
-						<text x={HOVER_BOX_PADDING} y="14" style:fill="var(--text-main)" font-size="10.5" font-weight="700">
-							{frequencyText(frequencies[hoverIndex])}
-						</text>
-						{#each hoverRows as s, row (s.id)}
-							<text x={HOVER_BOX_PADDING} y={29 + 15 * row} style:fill={s.color} font-size="10.5">
-								{s.label}: {readout(s.values[hoverIndex] ?? NaN)}
-							</text>
-						{/each}
-						{#each labeledBands as band, row (band.id)}
-							{@const middle = (band.upper[hoverIndex] + band.lower[hoverIndex]) / 2}
-							<text x={HOVER_BOX_PADDING} y={29 + 15 * (hoverRows.length + row)} style:fill={band.color} font-size="10.5">
-								{band.label}: {readout(middle)} +/- {(band.upper[hoverIndex] - middle).toFixed(1)}
-							</text>
-						{/each}
-					</g>
-				</g>
+			{#if reading}
+				<circle cx={reading.x} cy={reading.y} r={DOT_RADIUS} style:fill={reading.line.color} style:stroke="var(--surface-0)" stroke-width="3" pointer-events="none" />
 			{/if}
 		</g>
 	</svg>
@@ -920,8 +887,15 @@
 			{@render handlePopover(selectedHandle.slot)}
 		</div>
 	{/if}
+	{#if reading && readoutPlace}
+		<div class="readout" bind:offsetWidth={readoutWidth} style:left="{readoutPlace.left}px" style:top="{readoutPlace.top}px">
+			<Swatch color={readoutColor(reading.line.color)} dashed={(reading.line.dash ?? 0) > 0} />
+			<span class="numbers reading-value">{readout(reading.value)} dB</span>
+			<span class="numbers reading-frequency">{frequencyText(reading.frequency)}</span>
+		</div>
+	{/if}
 	{#if corner}
-		<div class="controls" style:top="{plotTop}px" bind:offsetHeight={controlsHeight} bind:offsetWidth={controlsWidth}>{@render corner()}</div>
+		<div class="controls" style:top="{plotTop}px" bind:offsetHeight={ownControlsHeight} bind:offsetWidth={ownControlsWidth}>{@render corner()}</div>
 	{/if}
 	</div>
 	</div>
@@ -956,6 +930,14 @@
 		position: absolute;
 		inset: 0;
 	}
+	/* The key's floating panel, over the lines and under the key's names. */
+	.key-panel {
+		position: absolute;
+		border-radius: var(--radius-control);
+		background: var(--surface-1);
+		box-shadow: var(--edge), var(--shadow-floating);
+		pointer-events: none;
+	}
 	svg {
 		display: block;
 		overflow: visible;
@@ -968,7 +950,7 @@
 	}
 	.no-gpu {
 		margin: 0;
-		padding: 16px;
+		padding: var(--group);
 		color: var(--text-quiet);
 	}
 	.canvases canvas {
@@ -993,17 +975,35 @@
 	.handle.idle:hover {
 		opacity: 1;
 	}
-	/* Drawn like a floating panel, placed by the graph beside the picked handle. */
-	/* As wide as its content needs, so nothing in it is ever cut off. Clip rather than hidden,
-	   so focusing a field can't scroll the content sideways. */
+	/* Placed by the graph beside the picked handle. What's in it is the floating panel. As
+	   wide as its content needs, so nothing in it is ever cut off. */
+	/* The reading of the line under the pointer: a small pill beside its dot, a level-1 floating
+	   piece like the key. */
+	.readout {
+		position: absolute;
+		z-index: 1;
+		height: calc(var(--control) - 2 * var(--pill-inset));
+		display: flex;
+		align-items: center;
+		gap: var(--icon-gap);
+		padding: 0 var(--icon-gap);
+		border-radius: var(--radius-pill);
+		background: var(--surface-1);
+		box-shadow: var(--edge), var(--shadow-floating);
+		font-size: var(--size-caption);
+		white-space: nowrap;
+		pointer-events: none;
+	}
+	.reading-value {
+		font-weight: 600;
+	}
+	.reading-frequency {
+		color: var(--text-quiet);
+	}
 	.handle-popover {
 		position: absolute;
 		z-index: 2;
 		width: max-content;
-		overflow: clip;
-		border: 1px solid var(--line-soft);
-		border-radius: var(--radius-floating);
-		background: var(--surface-1);
-		box-shadow: var(--shadow-floating);
+		border: 0;
 	}
 </style>

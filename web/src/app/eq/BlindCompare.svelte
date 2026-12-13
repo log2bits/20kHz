@@ -85,6 +85,7 @@
 </script>
 
 <dialog
+	class="panel floating"
 	use:open
 	aria-label="Blind compare"
 	onkeydown={keyDown}
@@ -93,59 +94,56 @@
 		close(null);
 	}}
 >
-	<div class="heading">
-		<span class="title">Blind compare</span>
-		{#if ranking}<span class="progress numbers">{result ? 'Done' : `Pick ${answered + 1} of ${totalPicks > 1 ? "about " : ""}${totalPicks}`}</span>{/if}
+	<div class="title-row">
+		<span>Blind compare</span>
+		{#if ranking}<span class="aside end numbers">{result ? 'Done' : `Pick ${answered + 1} of ${totalPicks > 1 ? "about " : ""}${totalPicks}`}</span>{/if}
 	</div>
 	{#if !ranking}
 		<p class="note">Switch on two or more to compare. They play as X and Y in a random order, at the same loudness.</p>
-		<div class="choices">
+		<div class="choices stack">
 			{#each choices as choice (choice.id)}
 				<Switch checked={chosen.includes(choice.id)} label={choice.name} onchange={(on) => toggle(choice.id, on)}>{choice.name}</Switch>
 			{/each}
 		</div>
-		<div class="actions">
-			<span class="spacer"></span>
-			<button class="text-button" onclick={() => close(null)}>Cancel</button>
-			<button class="main-button" disabled={chosen.length < 2} onclick={start}>Start</button>
+		<div class="inline">
+			<button class="control quiet end" onclick={() => close(null)}>Cancel</button>
+			<button class="control primary" disabled={chosen.length < 2} onclick={start}>Start</button>
 		</div>
 	{:else if question}
 		<p class="note">Switch between X and Y as often as you like, then pick the one that sounds better.</p>
 		<div class="sides" role="radiogroup" aria-label="Which one plays">
 			{#each ['x', 'y'] as const as side (side)}
-				<button class="side" class:on={hearing === side} role="radio" aria-checked={hearing === side} onclick={() => (hearing = side)}>
+				<button class="control side" class:on={hearing === side} role="radio" aria-checked={hearing === side} onclick={() => (hearing = side)}>
 					<span class="letter">{side.toUpperCase()}</span>
 					<span class="hint">{hearing === side ? 'Playing' : `Press ${side.toUpperCase()}`}</span>
 				</button>
 			{/each}
 		</div>
-		<div class="transport">
-			<button class="bare-icon" aria-label="Back {SKIP_SECONDS} seconds" title="Back {SKIP_SECONDS} s" disabled={!position.length} onclick={() => player.skip(-SKIP_SECONDS)}><Icon name="back" size={14} /></button>
-			<button class="bare-icon" aria-label={player.playing ? 'Pause' : 'Play'} onclick={() => player.toggle()}><Icon name={player.playing ? 'pause' : 'play'} size={14} /></button>
-			<button class="bare-icon" aria-label="Forward {SKIP_SECONDS} seconds" title="Forward {SKIP_SECONDS} s" disabled={!position.length} onclick={() => player.skip(SKIP_SECONDS)}><Icon name="forward" size={14} /></button>
+		<div class="inline">
+			<button class="control quiet square" aria-label="Back {SKIP_SECONDS} seconds" title="Back {SKIP_SECONDS} s" disabled={!position.length} onclick={() => player.skip(-SKIP_SECONDS)}><Icon name="back" size={14} /></button>
+			<button class="control quiet square" aria-label={player.playing ? 'Pause' : 'Play'} onclick={() => player.toggle()}><Icon name={player.playing ? 'pause' : 'play'} size={14} /></button>
+			<button class="control quiet square" aria-label="Forward {SKIP_SECONDS} seconds" title="Forward {SKIP_SECONDS} s" disabled={!position.length} onclick={() => player.skip(SKIP_SECONDS)}><Icon name="forward" size={14} /></button>
 			{#if position.length}
 				<span class="numbers time">{clock(position.now)}</span>
 				<Slider value={Math.min(position.now, position.length)} min={0} max={position.length} step={SCRUB_STEP_SECONDS} label="Position" onchange={(seconds) => player.seek(seconds)} />
 				<span class="numbers time">{clock(position.length)}</span>
 			{/if}
 		</div>
-		<div class="actions">
-			<button class="text-button" onclick={() => close(null)}>Stop</button>
-			<span class="spacer"></span>
-			<button class="main-button" onclick={() => pick('x')}>X sounds better</button>
-			<button class="main-button" onclick={() => pick('y')}>Y sounds better</button>
+		<div class="inline">
+			<button class="control quiet" onclick={() => close(null)}>Stop</button>
+			<button class="control primary end" onclick={() => pick('x')}>X sounds better</button>
+			<button class="control primary" onclick={() => pick('y')}>Y sounds better</button>
 		</div>
 	{:else if result}
 		<p class="note">Best first, from your picks.</p>
-		<ol class="ranking">
+		<ol class="ranking stack">
 			{#each result as contender, index (contender.id)}
-				<li><span class="place numbers">{index + 1}</span>{contender.name}</li>
+				<li class="list-row"><span class="place numbers">{index + 1}</span><span class="label">{contender.name}</span></li>
 			{/each}
 		</ol>
-		<div class="actions">
-			<span class="spacer"></span>
-			<button class="text-button" onclick={() => close(null)}>Close</button>
-			<button class="main-button" onclick={() => close(result[0])}>{result[0].id === NO_EQ.id ? 'Turn the EQ off' : `Use ${result[0].name}`}</button>
+		<div class="inline">
+			<button class="control quiet end" onclick={() => close(null)}>Close</button>
+			<button class="control primary" onclick={() => close(result[0])}>{result[0].id === NO_EQ.id ? 'Turn the EQ off' : `Use ${result[0].name}`}</button>
 		</div>
 	{/if}
 </dialog>
@@ -153,58 +151,37 @@
 <style>
 	dialog {
 		width: min(460px, calc(100vw - 32px));
-		padding: var(--space-6) var(--space-6) var(--space-5);
-		background: var(--surface-1);
-		color: var(--text-main);
-		border: 1px solid var(--line-strong);
-		border-radius: var(--radius-floating);
-		box-shadow: var(--shadow-floating);
+		border: 0;
 		font-size: var(--size-body);
+	}
+	dialog:not([open]) {
+		display: none;
 	}
 	dialog::backdrop {
 		background: rgb(0 0 0 / 0.5);
 	}
-	.heading {
-		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-		margin-bottom: var(--space-4);
-	}
-	.title {
-		font-size: var(--size-heading);
-		font-weight: 600;
-	}
-	.progress {
-		color: var(--text-quiet);
-		font-size: var(--size-small);
-	}
 	.sides {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
-		gap: var(--space-5);
-		margin: var(--space-6) 0;
+		gap: var(--gap);
 	}
+	/* A big tile per side, its letter large enough to read from across the room. */
 	.side {
 		height: 120px;
 		display: flex;
 		flex-direction: column;
-		align-items: center;
 		justify-content: center;
-		gap: var(--space-3);
-		border: 1px solid var(--line-strong);
-		border-radius: var(--radius-floating);
-		background: var(--surface-0);
 		color: var(--text-quiet);
 	}
 	.side:hover {
 		color: var(--text-main);
 	}
 	.side.on {
-		border-color: var(--accent);
+		box-shadow: var(--edge-focus);
 		color: var(--text-main);
 	}
 	.letter {
-		font-size: 40px;
+		font-size: var(--size-display);
 		font-weight: 600;
 		line-height: 1;
 	}
@@ -215,49 +192,20 @@
 		color: var(--accent);
 	}
 	.choices {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
 		max-height: 320px;
 		overflow-y: auto;
-		margin: var(--space-5) 0;
-	}
-	.transport {
-		display: flex;
-		align-items: center;
-		gap: var(--space-4);
-		margin-bottom: var(--space-5);
-	}
-	.transport .bare-icon {
-		width: 24px;
-		height: 24px;
 	}
 	.time {
 		color: var(--text-quiet);
-		font-size: var(--size-small);
-	}
-	.actions {
-		display: flex;
-		align-items: center;
-		gap: var(--space-3);
-		margin-top: var(--space-5);
-	}
-	.spacer {
-		flex: 1;
 	}
 	.ranking {
-		margin: var(--space-5) 0 0;
+		margin: 0;
 		padding: 0;
 		list-style: none;
 	}
-	.ranking li {
-		display: flex;
-		gap: var(--space-5);
-		padding: var(--space-3) 0;
-		border-bottom: 1px solid var(--line-soft);
-	}
 	.place {
 		width: 16px;
+		flex: none;
 		color: var(--text-quiet);
 	}
 	.ranking li:first-child .place {

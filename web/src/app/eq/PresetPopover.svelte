@@ -1,14 +1,21 @@
 <script lang="ts">
-	// One preset's settings, opened beside its row over the graph. A preset aims at a target,
+	// One preset's settings, in a card beside its row past the panel's edge like the Library's,
+	// shown while the row or card is under the pointer and kept once it's used. A preset aims at a target,
 	// which Auto EQ fits toward, or is Manual, with the filters moved by hand. Each keeps its own
 	// target and EQ software, so two presets of one headphone can aim at different sounds.
 	import Field from '../ui/Field.svelte';
 	import Icon from '../ui/Icon.svelte';
-	import Popover from '../ui/Popover.svelte';
-	import Select, { type Choice, type ChoiceGroup } from '../ui/Select.svelte';
+	import HoverCard from '../ui/HoverCard.svelte';
+	import SearchPicker, { type PickerGroup, type PickerAction } from '../ui/SearchPicker.svelte';
+	import type { ChoiceGroup } from '../ui/Select.svelte';
+	import { productName, type ProductSummary } from '../../lib/database.svelte';
+	import { MODE_WORDS } from '../library/modeWords';
+	import { deviceMode } from '../../lib/deviceMode.svelte';
+	import { graphScale } from '../../lib/graphScale.svelte';
 	import SoftwarePicker from './SoftwarePicker.svelte';
 	import TargetFit from './TargetFit.svelte';
 	import { NOTHING, type GoalChoices } from './goalChoices.svelte';
+	import { markClosingPress } from '../ui/pressDismiss';
 	import { decibelText } from '../../lib/numberText';
 	import { curveFromFiles } from '../../lib/loading';
 	import { isIdle, type Studio } from '../../lib/studio.svelte';
@@ -29,6 +36,8 @@
 		sources,
 		goals,
 		onexport,
+		hover,
+		pinned,
 	}: {
 		open?: boolean;
 		anchor: Element | null;
@@ -39,26 +48,62 @@
 		library: Library;
 		sources: Sources;
 		goals: GoalChoices;
+		/** The pointer coming and going, and the card being used, which keeps it. */
+		hover: { enter: () => void; leave: () => void; use: () => void };
+		/** Kept open once used, until a click outside it or Escape. */
+		pinned: boolean;
 		onexport: (anchor: HTMLElement) => void;
 	} = $props();
 
 	const WIDTH = 340;
+	let card = $state<HTMLDivElement | null>(null);
+
+	/** Kept, it closes on a click past it and its row, but not in a picker that opened from it. */
+	function pointerDown(event: PointerEvent) {
+		const target = event.target as Element | null;
+		if (!open || !pinned || !target || card?.contains(target) || anchor?.contains(target) || target.closest('[data-popover]')) return;
+		markClosingPress(event);
+		open = false;
+	}
+
+	/** Escape closes a picker that opened from it first, then the card. */
+	function keyDown(event: KeyboardEvent) {
+		const inPicker = event.target instanceof Element && event.target.closest('[data-popover]');
+		if (open && event.key === 'Escape' && !inPicker && !document.querySelector('[data-popover]')) open = false;
+	}
 	const MANUAL = 'manual';
-	const OWN_FILE = 'file';
 
 	/** A new preset asks for its target, and a Manual one has none. */
 	const targetValue = $derived(preset.target === undefined ? NOTHING : (library.eq.targetId ?? MANUAL));
-	const targetChoices = $derived.by((): (Choice | ChoiceGroup)[] => {
-		const onGraph = goals.lines.filter((line) => line.id !== library.eq.measurementId);
+	const PRODUCT = 'product:';
+	/** Products found in the database, as headphones to sound like. */
+	const FOUND_LIMIT = 12;
+	const EVERY_PRODUCT = 100_000;
+	const targetGroups = $derived.by((): PickerGroup[] => {
+		const onGraph = goals.aimLines.filter((line) => line.id !== library.eq.measurementId);
 		const fromCatalog = goals.targetChoices.find((choice): choice is ChoiceGroup => 'group' in choice && choice.group === 'Targets');
 		return [
-			...(preset.target === undefined ? [{ value: NOTHING, label: 'Pick a target', disabled: true }] : []),
-			{ value: MANUAL, label: 'Manual', hint: 'No target. Move the filters by hand.' },
-			...(onGraph.length > 0 ? [{ group: 'On the graph', choices: onGraph.map((line) => ({ value: line.id, label: line.name, dfStatus: line.dfStatus })) }] : []),
-			...(fromCatalog ? [fromCatalog] : []),
-			{ group: 'Other', choices: [{ value: OWN_FILE, label: 'Your own target file' }] },
+			{ group: 'No target', choices: [{ value: MANUAL, label: 'Manual', hint: 'No target. Move the filters by hand.' }] },
+			{ group: 'On the graph', choices: onGraph.map((line) => ({ value: line.id, label: line.name })) },
+			{ group: 'Targets', choices: (fromCatalog?.choices ?? []).map((choice) => ('group' in choice ? [] : [{ value: choice.value, label: choice.label }])).flat() },
 		];
 	});
+	let found = new Map<number, ProductSummary>();
+	/** Another headphone of this kind to sound like, from the whole database. In Preference, a
+	 *  headphone can sound like an in-ear and the other way around, so both kinds are found. */
+	function findProducts(text: string): PickerGroup[] {
+		const database = sources.database;
+		const kind = deviceMode.deviceKind;
+		if (database.status !== 'ready' || !kind) return [];
+		const acrossKinds = graphScale.versusPreference;
+		// Nothing typed lists every product, most measured first, a page at a time.
+		const products = database.search(text, text ? FOUND_LIMIT : EVERY_PRODUCT, acrossKinds ? null : kind);
+		found = new Map(products.map((product) => [product.product, product]));
+		const words = MODE_WORDS[deviceMode.current];
+		const group = acrossKinds ? 'Sound like a headphone or in-ear' : `Sound like another ${words.product}`;
+		return [{ group, choices: products.map((product) => ({ value: PRODUCT + product.product, label: productName(product), icon: MODE_WORDS[product.category].icon })) }];
+	}
+	const targetActions: PickerAction[] = [{ label: 'Add your own target file', icon: 'upload', run: () => fileInput?.click() }];
 	const activeFilters = $derived(studio.heard?.filters.filter((filter) => !isIdle(filter)).length ?? 0);
 
 	let renaming = $state(false);
@@ -69,7 +114,12 @@
 
 	async function chooseTarget(value: string) {
 		problem = '';
-		if (value === OWN_FILE) return fileInput?.click();
+		if (value.startsWith(PRODUCT)) {
+			const product = found.get(Number(value.slice(PRODUCT.length)));
+			const item = product ? await sources.addProduct(product) : undefined;
+			if (item) editor.aim(item.id);
+			return;
+		}
 		editor.aim(value === MANUAL ? null : await goals.targetIdOf(value));
 	}
 
@@ -77,7 +127,8 @@
 		if (!files || files.length === 0) return;
 		try {
 			const source = await curveFromFiles(files);
-			const added = library.add({ kind: 'curve', name: source.curve.meta.name || files[0].name.replace(/\.[^.]+$/, ''), source });
+			const file = sources.myFiles.add(source, 'file', { name: source.curve.meta.name || files[0].name.replace(/\.[^.]+$/, ''), target: true });
+			const added = sources.addFile(file);
 			editor.aim(added.id);
 		} catch (error) {
 			problem = error instanceof Error ? error.message : String(error);
@@ -99,81 +150,76 @@
 	}
 </script>
 
-<Popover bind:open {anchor} side="right" label="{preset.name}'s settings" width={WIDTH}>
-	{#snippet actions()}
-		<button class="bare-icon" aria-label="Rename" title="Rename" onclick={startRename}><Icon name="pencil" size={14} /></button>
-		<button class="bare-icon" aria-label="Duplicate" title="A copy to change without losing this one" onclick={() => editor.duplicate(preset.id)}><Icon name="copy" size={14} /></button>
-		<button
-			class="bare-icon"
-			aria-label="Delete"
-			title="Delete this preset"
-			onclick={() => {
-				open = false;
-				editor.remove(preset.id);
-			}}><Icon name="trash" size={14} /></button
-		>
-	{/snippet}
-	{#if renaming}
-		<input class="field-box name-input" aria-label="Preset name" bind:value={nameInput} {@attach focus} onblur={finishRename} onkeydown={(event) => event.key === 'Enter' && finishRename()} />
-	{:else}
-		<h3 class="title">{preset.name}</h3>
-	{/if}
+<svelte:window onpointerdowncapture={pointerDown} onkeydown={keyDown} />
 
-	<Field label="Target">
-		<Select ariaLabel="Target" value={targetValue} choices={targetChoices} onchange={(value) => void chooseTarget(value)} />
-	</Field>
-	{#if problem}<p class="note problem">{problem}</p>{/if}
-	{#if targetValue === MANUAL}
-		<p class="note">Drag the filters on the graph, or click it to add one.</p>
-	{:else if targetValue !== NOTHING}
-		<TargetFit {studio} {library} scores={sources.scores} />
-	{/if}
+<HoverCard {open} anchor={anchor as HTMLElement | null} bind:element={card} interactive label="{preset.name}'s settings" width={WIDTH} onpointerenter={hover.enter} onpointerleave={hover.leave} onuse={hover.use}>
+	<!-- Like the Library card's title: the name, then what can be done to it. -->
+	<div class="title-row">
+		{#if renaming}
+			<input class="field-box name-input" aria-label="Preset name" bind:value={nameInput} {@attach focus} onblur={finishRename} onkeydown={(event) => event.key === 'Enter' && finishRename()} />
+		{:else}
+			<span class="label">{preset.name}</span>
+		{/if}
+		<span class="end inline">
+			<button class="control quiet square" aria-label="Rename" title="Rename" onclick={startRename}><Icon name="pencil" size={14} /></button>
+			<button class="control quiet square" aria-label="Duplicate" title="A copy to change without losing this one" onclick={() => editor.duplicate(preset.id)}><Icon name="copy" size={14} /></button>
+			<button
+				class="control quiet square"
+				aria-label="Delete"
+				title="Delete this preset"
+				onclick={() => {
+					// Closing lets go of the preset shown, so its id is taken first.
+					const id = preset.id;
+					open = false;
+					editor.remove(id);
+				}}><Icon name="trash" size={14} /></button
+			>
+		</span>
+	</div>
 
-	<div class="rule"></div>
-	<Field label="Software">
-		<SoftwarePicker {studio} {setup} />
-	</Field>
-	<Field label="Filters">
-		<span class="numbers value">{activeFilters} of {setup.slots.length}</span>
-	</Field>
-	{#if studio.inputs.profile?.preamp && studio.heard}
-		<Field label="Preamp" title="What to set the software's preamp to">
-			<span class="numbers value">{decibelText(studio.heard.preamp)}</span>
+	<div class="stack">
+		<Field label="Sound like">
+			<SearchPicker label="Sound like" value={targetValue === NOTHING ? null : targetValue} placeholder="Pick a target" groups={targetGroups} find={findProducts} browse actions={targetActions} onpick={(value) => void chooseTarget(value)} width={320} />
 		</Field>
-	{/if}
-	<div class="export">
-		<button bind:this={exportButton} class="main-button" disabled={!studio.heard} title="Copy or download it for your EQ software" onclick={() => exportButton && onexport(exportButton)}>Export</button>
+		{#if problem}<p class="note problem">{problem}</p>{/if}
+		{#if targetValue === MANUAL}
+			<p class="note">Drag the filters on the graph, or click it to add one.</p>
+		{:else if targetValue !== NOTHING}
+			<TargetFit {studio} {library} />
+		{/if}
+		<Field label="Software">
+			<SoftwarePicker {studio} {setup} />
+		</Field>
+		<Field label="Filters">
+			<span class="numbers value">{activeFilters} of {setup.slots.length}</span>
+		</Field>
+		{#if studio.inputs.profile?.preamp && studio.heard}
+			<Field label="Preamp" title="What to set the software's preamp to">
+				<span class="numbers value">{decibelText(studio.heard.preamp)}</span>
+			</Field>
+		{/if}
+	</div>
+	<div class="inline">
+		<button bind:this={exportButton} class="control primary end" disabled={!studio.heard} title="Copy or download it for your EQ software" onclick={() => exportButton && onexport(exportButton)}>Export</button>
 	</div>
 	<input bind:this={fileInput} type="file" hidden onchange={(event) => void chooseFile(event.currentTarget.files)} />
-</Popover>
+</HoverCard>
 
 <style>
-	.title {
-		margin: 0 0 8px;
-		padding-right: 90px;
-		font-size: var(--size-heading);
+	.label {
+		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
+	/* Renaming, the name's text stays where the title's was. */
 	.name-input {
-		width: calc(100% - 100px);
-		margin-bottom: 8px;
-	}
-	.note {
-		margin: 4px 0;
-	}
-	.rule {
-		height: 1px;
-		margin: 10px 0 6px;
-		background: var(--line-soft);
+		flex: 1;
+		min-width: 0;
+		margin-left: calc(-1 * var(--inset));
+		font: inherit;
 	}
 	.value {
 		color: var(--text-main);
-	}
-	.export {
-		display: flex;
-		justify-content: flex-end;
-		margin-top: 8px;
 	}
 </style>

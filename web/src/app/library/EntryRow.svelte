@@ -13,52 +13,42 @@
 		library,
 		sources,
 		highlighted = false,
+		depth = 0,
 		onhover,
-	}: { entry: CatalogEntry; library: Library; sources: Sources; highlighted?: boolean; onhover?: () => void } = $props();
+	}: { entry: CatalogEntry; library: Library; sources: Sources; highlighted?: boolean; depth?: number; onhover?: () => void } = $props();
 	const added = $derived(library.items.find((item) => item.catalogId === entry.id));
 	const loading = $derived(sources.loading.includes(entry.id));
 </script>
 
-<div class="row" class:highlighted role="listitem" onpointerenter={onhover}>
+<div class="list-row action entry" class:picked={highlighted} style:--depth={depth} role="listitem" onpointerenter={onhover}>
 	<span class="lead">{#if added}<Swatch color={library.colorOf(added)} dashed={entry.kind === 'target'} />{:else if highlighted}<Swatch color="var(--preview)" thick />{/if}</span>
-	<span class="name" title={entry.source ? `${entry.name}, from ${entry.source}` : entry.name}>{entry.name}</span>
-	{#if entry.dfStatus}<DfMark status={entry.dfStatus} />{:else}<span></span>{/if}
+	<span class="label" title={entry.source ? `${entry.name}, from ${entry.source}` : entry.name}>{entry.name}</span>
+	{#if entry.dfStatus}<DfMark status={entry.dfStatus} />{/if}
 	{#if added}
-		<span></span>
+		<span class="add-space"></span>
 	{:else}
 		<button class="bare-icon add" disabled={loading} aria-label="Add {entry.name}" onclick={() => sources.addEntry(entry)}><Icon name="plus" size={14} /></button>
 	{/if}
 </div>
 
 <style>
-	.row {
-		display: grid;
-		grid-template-columns: 18px minmax(0, 1fr) 16px 16px;
-		align-items: center;
-		column-gap: 10px;
-		height: var(--row-height);
-		margin: 0 6px;
-		padding: 0 16px 0 10px;
-		border-radius: var(--radius-control);
-	}
-	.row:hover {
-		background: var(--surface-hover);
-	}
-	.row.highlighted {
-		background: var(--surface-hover);
-	}
 	.lead {
+		width: 16px;
 		display: flex;
+		flex: none;
 	}
-	.name {
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
+	.label {
+		flex: 1;
+	}
+	.add,
+	.add-space {
+		width: 16px;
+		flex: none;
 	}
 	.add {
 		color: var(--text-off);
 	}
-	.row:hover .add {
+	.entry:hover .add {
 		color: var(--text-main);
 	}
 	/* + puts the curve on the graph, so it turns the accent under the pointer. */

@@ -22,14 +22,14 @@
 
 	let added = $state('');
 	function add(measurement: Measurement) {
-		sources.addRawCurve(asLoadedCurve(measurement, measurer.inputLabel));
-		added = `${measurement.name} is in the library.`;
+		sources.addOwn(asLoadedCurve(measurement, measurer.inputLabel), 'measured');
+		added = `${measurement.name} is on the graph, and saved to My files.`;
 	}
 </script>
 
 <div class="measure-workspace">
-	<aside class="column" aria-label="Measure">
-		<div class="scroll">
+	<aside class="side-panel panel" aria-label="Measure">
+		<div class="sections">
 			<MicSection {measurer} />
 			<SweepSection {measurer} />
 			<SignalSection {measurer} />
@@ -49,18 +49,13 @@
 		min-width: 0;
 		display: flex;
 	}
-	.column {
-		width: var(--dock-width);
-		flex: none;
-		display: flex;
-		flex-direction: column;
-		background: var(--surface-1);
-	}
-	.scroll {
+	/* The sections scroll inside the panel, a group apart. */
+	.sections {
 		flex: 1;
 		min-height: 0;
 		display: flex;
 		flex-direction: column;
+		gap: var(--group);
 		overflow-y: auto;
 	}
 	.center {
@@ -70,7 +65,6 @@
 		min-height: 0;
 		display: flex;
 		flex-direction: column;
-		padding: 0 12px 0 0;
 		overflow: hidden;
 	}
 	.added {

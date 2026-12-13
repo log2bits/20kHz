@@ -29,61 +29,55 @@
 	};
 </script>
 
-<section class="measurement-table" aria-label="Measurements">
-	<header>
-		<h2 class="section-title">Measurements</h2>
-		{#if measurer.measurements.length}<span class="quiet">{measurer.measurements.length}</span>{/if}
-		<button class="text-button average" disabled={shownCount < 2} title="Average the measurements on show in power, for one curve of several seats" onclick={() => measurer.averageShown()}>Average {shownCount >= 2 ? shownCount : ''} on show</button>
+<section class="measurement-table stack" aria-label="Measurements">
+	<header class="title-row">
+		<h2 class="label">Measurements</h2>
+		{#if measurer.measurements.length}<span class="aside">{measurer.measurements.length}</span>{/if}
+		<button class="control quiet end" disabled={shownCount < 2} title="Average the measurements on show in power, for one curve of several seats" onclick={() => measurer.averageShown()}>Average {shownCount >= 2 ? shownCount : ''} on show</button>
 	</header>
 	{#if measurer.measurements.length}
-		<table>
-			<thead>
-				<tr>
-					<th class="name">Name</th>
-					<th class="taken">Taken</th>
-					<th class="number" title="Its level from 500 Hz to 2 kHz">Level</th>
-					<th class="number" title={DISTORTION_TITLE}>Distortion</th>
-					<th class="number" title="How far the sweep sat over the room's noise. Under {LOW_SIGNAL_TO_NOISE_DB} dB, turn it up or quiet the room">Over noise</th>
-					<th class="tools"></th>
-				</tr>
-			</thead>
-			<tbody>
-				{#each measurer.measurements as measurement (measurement.id)}
-					{@const distortion = typicalDistortion(measurement)}
-					{@const overNoise = signalToNoise(measurement)}
-					<tr class:hidden={measurement.hidden}>
-						<td class="name">
-							{#if renaming === measurement.id}
-								<NumberInput
-									kind="text"
-									value={measurement.name}
-									label="Name"
-									onchange={(text) => {
-										if (text.trim()) measurer.rename(measurement.id, text.trim());
-										renaming = null;
-									}}
-								/>
-							{:else}
-								<span class="name-cell">
-								<button class="swatch" aria-label={measurement.hidden ? `Show ${measurement.name}` : `Hide ${measurement.name}`} onclick={() => measurer.toggleHidden(measurement.id)}>
-									<Swatch color={colors.get(measurement.id) ?? 'var(--text-quiet)'} thick={measurement.averageOf !== null} />
-								</button>
-								<button class="label" title="Double-click to rename" ondblclick={() => (renaming = measurement.id)}>{measurement.name}</button>
-								</span>
-							{/if}
-						</td>
-						<td class="taken quiet">{time(measurement.takenAt)}</td>
-						<td class="number numbers">{levelText(measurement)}</td>
-						<td class="number numbers" class:warn={distortion > HIGH_DISTORTION_PERCENT}>{Number.isFinite(distortion) ? `${distortion.toFixed(distortion < 1 ? 2 : 1)}%` : NO_VALUE}</td>
-						<td class="number numbers" class:warn={overNoise < LOW_SIGNAL_TO_NOISE_DB}>{measurement.averageOf ? NO_VALUE : `${overNoise.toFixed(0)} dB`}</td>
-						<td class="tools">
-							<button class="text-button" onclick={() => onadd(measurement)}>Add to library</button>
-							<button class="bare-icon tool" aria-label="Remove {measurement.name}" onclick={() => measurer.remove(measurement.id)}><Icon name="close" size={14} /></button>
-						</td>
-					</tr>
-				{/each}
-			</tbody>
-		</table>
+		<div class="stack" role="table" aria-label="Measurements">
+			<div class="list-row heading" role="row">
+				<span class="cell name" role="columnheader">Name</span>
+				<span class="cell taken" role="columnheader">Taken</span>
+				<span class="cell number" role="columnheader" title="Its level from 500 Hz to 2 kHz">Level</span>
+				<span class="cell number" role="columnheader" title={DISTORTION_TITLE}>Distortion</span>
+				<span class="cell number" role="columnheader" title="How far the sweep sat over the room's noise. Under {LOW_SIGNAL_TO_NOISE_DB} dB, turn it up or quiet the room">Over noise</span>
+				<span class="cell tools" role="columnheader"></span>
+			</div>
+			{#each measurer.measurements as measurement (measurement.id)}
+				{@const distortion = typicalDistortion(measurement)}
+				{@const overNoise = signalToNoise(measurement)}
+				<div class="list-row action" class:hidden={measurement.hidden} role="row">
+					<span class="cell name" role="cell">
+						{#if renaming === measurement.id}
+							<NumberInput
+								kind="text"
+								value={measurement.name}
+								label="Name"
+								onchange={(text) => {
+									if (text.trim()) measurer.rename(measurement.id, text.trim());
+									renaming = null;
+								}}
+							/>
+						{:else}
+							<button class="swatch bare-icon" aria-label={measurement.hidden ? `Show ${measurement.name}` : `Hide ${measurement.name}`} onclick={() => measurer.toggleHidden(measurement.id)}>
+								<Swatch color={colors.get(measurement.id) ?? 'var(--text-quiet)'} thick={measurement.averageOf !== null} />
+							</button>
+							<button class="label" title="Double-click to rename" ondblclick={() => (renaming = measurement.id)}>{measurement.name}</button>
+						{/if}
+					</span>
+					<span class="cell taken quiet" role="cell">{time(measurement.takenAt)}</span>
+					<span class="cell number numbers" role="cell">{levelText(measurement)}</span>
+					<span class="cell number numbers" role="cell" class:warn={distortion > HIGH_DISTORTION_PERCENT}>{Number.isFinite(distortion) ? `${distortion.toFixed(distortion < 1 ? 2 : 1)}%` : NO_VALUE}</span>
+					<span class="cell number numbers" role="cell" class:warn={overNoise < LOW_SIGNAL_TO_NOISE_DB}>{measurement.averageOf ? NO_VALUE : `${overNoise.toFixed(0)} dB`}</span>
+					<span class="cell tools" role="cell">
+						<button class="bare-icon" onclick={() => onadd(measurement)}>Add to library</button>
+						<button class="bare-icon tool" aria-label="Remove {measurement.name}" onclick={() => measurer.remove(measurement.id)}><Icon name="close" size={14} /></button>
+					</span>
+				</div>
+			{/each}
+		</div>
 	{/if}
 </section>
 
@@ -91,65 +85,38 @@
 	.measurement-table {
 		flex: 0 1 auto;
 		max-height: 40%;
+		min-height: 0;
 		overflow-y: auto;
-		padding: 8px 12px 12px 16px;
-	}
-	header {
-		display: flex;
-		align-items: baseline;
-		gap: var(--space-4);
-		padding: 0 8px var(--space-3);
+		padding: 0 var(--margin) var(--margin);
 	}
 	h2 {
 		margin: 0;
+		font: inherit;
 	}
-	.average {
-		margin-left: auto;
-	}
-	table {
-		width: 100%;
-		border-collapse: collapse;
-		table-layout: fixed;
-	}
-	th {
-		height: var(--row-height);
-		padding: 0 8px;
-		border-bottom: 1px solid var(--line-soft);
-		color: var(--text-quiet);
-		font-weight: 400;
-		text-align: left;
-	}
-	td {
-		height: var(--row-height);
-		padding: 0 8px;
-		white-space: nowrap;
+	/* The rows are a table: the name takes what's left, and the other cells keep their
+	   column's width. */
+	.cell {
+		flex: none;
+		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
-	tbody tr:hover {
-		background: var(--surface-hover);
+	.heading {
+		color: var(--text-quiet);
+		font-size: var(--size-small);
 	}
-	.name {
-		width: 34%;
-	}
-	.name-cell {
+	.cell.name {
+		flex: 1;
 		display: flex;
 		align-items: center;
-		gap: var(--space-4);
+		gap: var(--icon-gap);
 	}
-	.swatch,
 	.label {
 		padding: 0;
 		border: 0;
 		background: none;
 		color: inherit;
-	}
-	.swatch {
-		display: flex;
-	}
-	.label {
-		overflow: hidden;
-		text-overflow: ellipsis;
 		text-align: left;
 	}
 	.taken {
@@ -160,18 +127,22 @@
 		text-align: right;
 	}
 	.tools {
-		width: 150px;
-		text-align: right;
+		width: 152px;
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: var(--icon-gap);
 	}
 	.tool {
 		visibility: hidden;
-		vertical-align: middle;
 	}
-	tr:hover .tool,
-	tr:focus-within .tool {
+	.list-row:hover .tool,
+	.list-row:focus-within .tool {
 		visibility: visible;
 	}
-	.hidden td {
+	.hidden,
+	.hidden .quiet,
+	.hidden .warn {
 		color: var(--text-off);
 	}
 	.quiet {

@@ -1,4 +1,4 @@
-// The curves on the graph. Any curve can be shown solid, faint or hidden, DF compensated,
+// The curves on the graph. Any curve can be shown or hidden, DF compensated,
 // converted to read like a B&K 5128, smoothed, or made the flat reference the others are
 // drawn against. Expression curves do
 // math on the others. The EQ picks one as its measurement and another as its target.
@@ -30,15 +30,15 @@ export const SMOOTHING_CHOICES: Smoothing[] = [0, 3, 6, 12, 24, 48, PSYCHOACOUST
 export const DEFAULT_SMOOTHING = 24;
 
 /** Bounds pull the EQ toward their middle. */
-export type Display = 'solid' | 'faint' | 'hidden';
+export type Display = 'solid' | 'hidden';
 /** Clicking a curve's swatch steps through these. */
-const DISPLAY_CYCLE: Display[] = ['solid', 'faint', 'hidden'];
+const DISPLAY_CYCLE: Display[] = ['solid', 'hidden'];
 
 /** The display a click on a curve's swatch moves to. */
 export function nextDisplay(display: Display): Display {
 	return DISPLAY_CYCLE[(DISPLAY_CYCLE.indexOf(display) + 1) % DISPLAY_CYCLE.length];
 }
-export const DISPLAY_LABELS: Record<Display, string> = { solid: 'Solid', faint: 'Faint', hidden: 'Hidden' };
+export const DISPLAY_LABELS: Record<Display, string> = { solid: 'Visible', hidden: 'Hidden' };
 
 interface ItemCommon {
 	id: string;
@@ -56,6 +56,9 @@ interface ItemCommon {
 	convert: boolean;
 	/** A measurement of a headphone, so it carries measurement error even as a target. */
 	measured: boolean;
+	/** Added as a target, from a target's entry or a target file, so it's drawn under the
+	 *  other curves. */
+	target: boolean;
 	/** For a product's or brand's average, what it was made from. */
 	average: AverageOf | null;
 	smoothing: Smoothing;
@@ -360,9 +363,19 @@ export class Library {
 		return kind === null || kind === deviceMode.deviceKind;
 	}
 
-	/** How the item is drawn right now: as set, or hidden when the mode leaves it out. */
+	/** Whether the graph shows this item now. The vs choice picks the kinds of curve shown, and
+	 *  only the kind in use gets its bounds, since bounds are drawn against that kind's middle. */
+	inView(item: LibraryItem): boolean {
+		const kind = this.kindOf(item);
+		// Preference bounds are what listeners like with the DF off, so vs raw, where every DF
+		// stays on, they'd be in the wrong place and are left out.
+		if (item.kind === 'bounds') return kind === deviceMode.deviceKind && graphScale.shows(kind) && !(graphScale.measured && item.catalogId !== null && !isEarId(item.catalogId));
+		return graphScale.shows(kind);
+	}
+
+	/** How the item is drawn right now: as set, or hidden when the vs choice leaves it out. */
 	shownAs(item: LibraryItem): Display {
-		return this.inMode(item) ? item.display : 'hidden';
+		return this.inView(item) ? item.display : 'hidden';
 	}
 
 	/** What kind of headphone an item is for. An expression mixes others, so it has none. */
@@ -475,15 +488,22 @@ export class Library {
 		return this.needsDf(item) ? null : this.drawSource(item);
 	}
 
+	/** A file or database curve with its DF taken off, as it would be once added, for ranking it
+	 *  without putting it on the graph. Null when it still needs a DF. */
+	compensatedPreviewOf(fields: NewItem & { kind: 'curve' }): number[] | null {
+		const item = this.itemFrom(fields, -1) as CurveItem;
+		return this.needsDf(item) ? null : this.compensatedValuesOf(item);
+	}
+
 	private itemFrom(fields: NewItem, tag: number): LibraryItem {
-		const isBounds = fields.kind === 'bounds';
 		return {
-			display: isBounds ? 'faint' : 'solid',
-			dashed: isBounds,
+			display: 'solid',
+			dashed: false,
 			df: NO_COMPENSATION,
 			customDf: null,
 			convert: true,
 			measured: false,
+			target: false,
 			average: null,
 			smoothing: fields.kind === 'expression' ? 0 : DEFAULT_SMOOTHING,
 			leveled: true,
@@ -582,7 +602,7 @@ export class Library {
 		this.sync();
 	}
 
-	/** Solid, then faint, then hidden, then solid again. */
+	/** Shown, then hidden, then shown again. */
 	cycleDisplay(id: string): void {
 		const item = this.find(id);
 		if (!item) return;
@@ -624,9 +644,36 @@ export class Library {
 		this.flatId = this.flatId === id ? null : id;
 	}
 
-	private fittedCurveOf(item: LineItem): Curve {
+	private fittedCurveOf(item: LineItem, gap: number[] | null = null): Curve {
 		const meta = $state.snapshot(this.curveOf(item).meta) as CurveMeta;
-		return { frequencies: [...DISPLAY_GRID], values: this.fittedValuesOf(item), meta: { ...meta, domain: 'compensated' }, history: [] };
+		const values = this.fittedValuesOf(item);
+		return { frequencies: [...DISPLAY_GRID], values: gap ? values.map((value, point) => value + gap[point]) : values, meta: { ...meta, domain: 'compensated' }, history: [] };
+	}
+
+	/** In Preference, a target of the other kind, like an in-ear for a headphone, is aimed at as
+	 *  it sits against its own kind's preference middle: this moves it by the gap from that
+	 *  middle to the middle of the kind in use. Null for a target of the kind in use, outside
+	 *  Preference, or without both kinds' bounds on the graph. */
+	kindGapOf(item: LineItem): number[] | null {
+		const kind = this.kindOf(item);
+		const inUse = deviceMode.deviceKind;
+		if (!graphScale.versusPreference || kind === null || kind === inUse) return null;
+		const middleOf = (of: DeviceKind) => {
+			const bounds = this.items.find((each) => each.kind === 'bounds' && each.catalogId !== null && !isEarId(each.catalogId) && this.kindOf(each) === of);
+			const values = bounds && this.drawn.get(bounds.id)?.values;
+			return values ? fillGaps(values) : null;
+		};
+		const own = middleOf(kind);
+		const target = middleOf(inUse);
+		return own && target ? subtract(target, own) : null;
+	}
+
+	/** Whether the EQ can aim at the item: one of the kind in use, or in Preference, of any
+	 *  headphone kind. */
+	aimable(item: LibraryItem): boolean {
+		const kind = this.kindOf(item);
+		if (this.inMode(item)) return true;
+		return graphScale.versusPreference && kind !== null && isHeadphoneKind(kind) && this.inView(item);
 	}
 
 	/** Hands the EQ's picks to the solver. */
@@ -640,7 +687,7 @@ export class Library {
 		const change: Partial<Inputs> = {
 			measurement: measurement ? this.fittedCurveOf(measurement) : null,
 			measurementDf: null,
-			target: goal ? this.fittedCurveOf(goal) : null,
+			target: goal ? this.fittedCurveOf(goal, this.kindGapOf(goal)) : null,
 			goalDf: null,
 		};
 		this.studio.update(change);

@@ -116,18 +116,17 @@
 
 <NodePalette {groups} />
 <main class="center">
-	<div class="bar">
-		<nav class="breadcrumb" aria-label="Groups">
-			<button class="crumb" class:here={view.level === 'audio'} onclick={() => view.open('audio')}>Audio</button>
+	<div class="bar title-row">
+		<nav class="inline" aria-label="Groups">
+			<button class="control quiet crumb" class:here={view.level === 'audio'} onclick={() => view.open('audio')}>Audio</button>
 			{#if view.level !== 'audio'}
 				<Icon name="chevronRight" size={12} />
 				<span class="crumb here">{view.level === 'eq' && openedEqName ? openedEqName : LEVEL_NAMES[view.level]}</span>
 			{/if}
 		</nav>
-		<span class="spacer"></span>
-		<span class="quiet">{graph.nodes.length} nodes</span>
-		<button class="text-button" title="Put every node back in its column and reset the zoom" onclick={() => view.tidy()}>Tidy</button>
-		<span class="numbers quiet zoom">{Math.round(view.zoom * PERCENT)}%</span>
+		<span class="end aside small">{graph.nodes.length} nodes</span>
+		<button class="control quiet small" title="Put every node back in its column and reset the zoom" onclick={() => view.tidy()}>Tidy</button>
+		<span class="aside small numbers zoom">{Math.round(view.zoom * PERCENT)}%</span>
 	</div>
 	<div class="canvas">
 		<NodeCanvas {graph} {view} {player} onopen={open} />
@@ -138,9 +137,9 @@
 	</div>
 </main>
 {#if view.level === 'audio' && pickedAudioNode}
-	<AudioNodeInspector node={pickedAudioNode} {audioGraph} {presets} onopen={() => open({ ...picked!, opens: 'eq' })} onopenEqScreen={() => onworkspace('eq')} />
+	<AudioNodeInspector node={pickedAudioNode} {audioGraph} {presets} onopen={() => open({ ...picked!, opens: 'eq' })} />
 {:else}
-<NodeInspector node={picked} {library} level={view.level} {sources} {studio} {setup} {goals} compensations={setup.compensations} nodeCount={graph.nodes.length} onstepremoved={stepRemoved} onopeneq={() => onworkspace('eq')} onopendb={() => onworkspace('curves')} />
+<NodeInspector node={picked} {library} level={view.level} {sources} {studio} {setup} {goals} compensations={setup.compensations} nodeCount={graph.nodes.length} onstepremoved={stepRemoved} />
 {/if}
 <input bind:this={fileInput} type="file" multiple hidden onchange={(event) => sources.addFiles(event.currentTarget.files ?? [])} />
 
@@ -151,25 +150,30 @@
 		display: flex;
 		flex-direction: column;
 	}
+	/* The toolbar over the canvas, a margin in from its edges. */
 	.bar {
 		flex: none;
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		height: 36px;
-		padding: 0 8px 0 16px;
-		border-bottom: 1px solid var(--line-soft);
+		padding: var(--margin) var(--margin) 0;
 		color: var(--text-quiet);
 	}
-	.spacer {
-		flex: 1;
-	}
-	.quiet {
-		color: var(--text-quiet);
+	.small {
+		font-size: var(--size-small);
+		font-weight: 400;
 	}
 	.zoom {
 		min-width: 40px;
+		padding-right: var(--inset);
 		text-align: right;
+	}
+	.crumb {
+		font-weight: 600;
+	}
+	/* The level you're in, which isn't a button, has its text where a button's would be. */
+	span.crumb {
+		padding: 0 var(--inset);
+	}
+	.crumb.here {
+		color: var(--text-main);
 	}
 	.canvas {
 		position: relative;
@@ -185,25 +189,5 @@
 		margin: 0;
 		color: var(--text-quiet);
 		pointer-events: none;
-	}
-	.breadcrumb {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		color: var(--text-quiet);
-	}
-	.crumb {
-		padding: var(--space-1) var(--space-3);
-		border: 0;
-		border-radius: var(--radius-control);
-		background: none;
-		color: var(--text-quiet);
-	}
-	button.crumb:hover {
-		background: var(--surface-hover);
-		color: var(--text-main);
-	}
-	.crumb.here {
-		color: var(--text-main);
 	}
 </style>

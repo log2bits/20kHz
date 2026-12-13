@@ -46,8 +46,8 @@
 	}
 </script>
 
-<div class="player-dock" bind:this={dock} role="region" aria-label="Player">
-	<button class="now" class:open={pickerOpen} onclick={() => (pickerOpen = !pickerOpen)}>
+<div class="player-dock stack" bind:this={dock} role="region" aria-label="Player">
+	<button class="now list-row" class:hovered={pickerOpen} onclick={() => (pickerOpen = !pickerOpen)}>
 		{#if sound?.cover}
 			<img class="art" src={sound.cover} alt="" />
 		{:else}
@@ -64,14 +64,12 @@
 		<Slider value={Math.min(now, length)} min={0} max={length} step={SCRUB_STEP_SECONDS} label="Position" onchange={(seconds) => player.seek(seconds)} />
 	{/if}
 
-	<div class="controls">
+	<div class="controls inline">
 		<span class="numbers quiet time">{length ? clock(now) : ''}</span>
 		<button class="bare-icon" aria-label="Previous" onclick={() => step(-1)}><Icon name="previous" size={14} /></button>
-		<button class="bare-icon" aria-label="Back {SKIP_SECONDS} seconds" title="Back {SKIP_SECONDS} s (Left arrow)" disabled={!length} onclick={() => player.skip(-SKIP_SECONDS)}><Icon name="back" size={14} /></button>
 		<button class="play" aria-label={player.playing ? 'Pause' : 'Play'} onclick={() => player.toggle()}>
 			<Icon name={player.playing ? 'pause' : 'play'} size={14} />
 		</button>
-		<button class="bare-icon" aria-label="Forward {SKIP_SECONDS} seconds" title="Forward {SKIP_SECONDS} s (Right arrow)" disabled={!length} onclick={() => player.skip(SKIP_SECONDS)}><Icon name="forward" size={14} /></button>
 		<button class="bare-icon" aria-label="Next" onclick={() => step(1)}><Icon name="next" size={14} /></button>
 		<span class="numbers quiet time end">{length ? clock(length) : ''}</span>
 		<OutputPicker {player} />
@@ -96,55 +94,45 @@
 <SoundPicker {player} bind:open={pickerOpen} anchor={dock} onaddfile={() => fileInput?.click()} />
 
 <style>
+	/* The player at the foot of a panel: what plays, where it's at, and the buttons. */
 	.player-dock {
 		flex: none;
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-		padding: 10px 12px 12px;
-		border-top: 1px solid var(--line-soft);
-		background: var(--surface-1);
-		font-size: var(--size-body);
 	}
 	.now {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		margin: -4px -6px 0;
-		padding: 4px 6px;
-		border: 0;
-		border-radius: var(--radius-control);
-		background: none;
 		color: var(--text-quiet);
 		font: inherit;
-		text-align: left;
-	}
-	.now:hover,
-	.now.open {
-		background: var(--surface-hover);
 	}
 	.art {
-		width: 44px;
-		height: 44px;
+		width: var(--control);
+		height: var(--control);
 		flex: none;
-		border-radius: 4px;
+		border-radius: var(--radius-pill);
 		object-fit: cover;
 	}
 	.art.icon {
 		display: grid;
 		place-items: center;
-		background: var(--field);
+		background: var(--surface-2);
 	}
+	/* The title, then the artist after it on the same line, quieter. The artist gives way first
+	   when the row is narrow. */
 	.words {
 		flex: 1;
 		min-width: 0;
 		display: flex;
-		flex-direction: column;
+		align-items: baseline;
+		gap: var(--icon-gap);
 	}
 	.words span {
+		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+	/* The title keeps its width, up to the whole row, and the artist takes what's left. */
+	.words span:first-child {
+		flex-shrink: 0;
+		max-width: 100%;
 	}
 	.name {
 		color: var(--text-main);
@@ -154,10 +142,9 @@
 		font-size: var(--size-small);
 	}
 	.controls {
-		display: flex;
-		align-items: center;
 		justify-content: center;
-		gap: 10px;
+		min-height: var(--control);
+		padding: 0 var(--inset);
 	}
 	.time {
 		flex: 1;
@@ -166,8 +153,8 @@
 		text-align: right;
 	}
 	.play {
-		width: 30px;
-		height: 30px;
+		width: var(--control);
+		height: var(--control);
 		flex: none;
 		display: grid;
 		place-items: center;

@@ -6,47 +6,32 @@
 	let { groups }: { groups: PaletteGroup[] } = $props();
 </script>
 
-<aside class="palette" aria-label="Add node">
-	<h2 class="section-title">Add node</h2>
-	{#each groups as group (group.label)}
-		<h3 class="overline" style:color={group.group === 'template' ? 'var(--text-quiet)' : NODE_GROUP_COLORS[group.group]}>{group.label}</h3>
-		{#each group.entries as entry (entry.label)}
-			<button class="entry" disabled={entry.disabled} title={entry.title} onclick={entry.run}>{entry.label}</button>
+<aside class="side-panel panel" aria-label="Add node">
+	<header class="title-row"><h2>Add node</h2></header>
+	<div class="groups">
+		{#each groups as group (group.label)}
+			<section class="stack" aria-label={group.label}>
+				<h3 class="caption-row overline" style:color={group.group === 'template' ? 'var(--text-quiet)' : NODE_GROUP_COLORS[group.group]}>{group.label}</h3>
+				{#each group.entries as entry (entry.label)}
+					<button class="list-row" disabled={entry.disabled} title={entry.title} onclick={entry.run}><span class="label">{entry.label}</span></button>
+				{/each}
+			</section>
 		{/each}
-	{/each}
+	</div>
 </aside>
 
 <style>
-	.palette {
-		width: var(--dock-width);
-		flex: none;
+	h2 {
+		margin: 0;
+		font: inherit;
+	}
+	/* The groups scroll under the title, a group apart. */
+	.groups {
+		flex: 1;
+		min-height: 0;
 		display: flex;
 		flex-direction: column;
-		min-height: 0;
+		gap: var(--group);
 		overflow-y: auto;
-		padding-bottom: 16px;
-		background: var(--surface-1);
-	}
-	h2 {
-		margin: 10px 16px 2px;
-	}
-	h3 {
-		margin: 12px 16px 2px;
-	}
-	.entry {
-		display: block;
-		margin: 0 8px;
-		padding: 0 8px;
-		height: 28px;
-		border: 0;
-		border-radius: var(--radius-control);
-		background: none;
-		text-align: left;
-	}
-	.entry:hover:not(:disabled) {
-		background: var(--surface-hover);
-	}
-	.entry:disabled {
-		color: var(--text-off);
 	}
 </style>

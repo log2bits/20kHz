@@ -1,7 +1,9 @@
 // Ties the saved presets to the EQ on screen. Picking a preset aims at its target again and
 // loads it into the studio as it was saved, pins included. A preset with a target has Auto EQ
-// on, and a Manual one has it off. The studio's settled changes save back into it. Your gear's
-// presets are found by the gear, and other headphones' by name.
+// on, and a Manual one has it off. The studio's settled changes save back into it. A preset
+// belongs to a piece of your gear, and is saved with it, or it's loose: not saved, and listed
+// for whatever headphone EQ has open. Adding the headphone to your gear takes the loose preset
+// you're on with it.
 
 import { untrack } from 'svelte';
 import { exportPreset } from './core';
@@ -13,6 +15,7 @@ import type { Sources } from './sources.svelte';
 import { gearDevice, type MyGear } from './gear.svelte';
 import { isIdle, type Studio } from './studio.svelte';
 import type { Filter } from './types';
+import { fileIdOf } from './myFiles.svelte';
 
 const NEW_NAME = 'My EQ';
 const NUMBERED_NAME = 'Preset';
@@ -21,7 +24,8 @@ const IMPORTED_NAME = 'Imported';
 /** How a target on the graph is kept between visits. */
 export function targetRefOf(item: LibraryItem | undefined): TargetRef | null {
 	if (!item) return null;
-	if (item.catalogId) return { name: item.name, catalogId: item.catalogId };
+	// Your files are kept whole, so the target comes back even once the file's removed.
+	if (item.catalogId && !fileIdOf(item.catalogId)) return { name: item.name, catalogId: item.catalogId };
 	if (item.kind !== 'curve') return null;
 	return { name: item.name, source: $state.snapshot(item.source) as LoadedCurve, df: item.df ?? null };
 }
@@ -54,7 +58,7 @@ export class PresetEditor {
 		this.device = $derived.by(() => {
 			const picked = gear.picked;
 			const owned = gear.ofCurve(library.eq.measurementId) ?? (picked?.curve.kind === 'none' ? picked : undefined);
-			return owned ? gearDevice(owned.id) : (library.measurement?.name ?? null);
+			return owned ? gearDevice(owned.id) : null;
 		});
 		this.list = $derived(presets.forDevice(this.device));
 		this.selected = $derived(presets.selected);
@@ -191,6 +195,15 @@ export class PresetEditor {
 	private openDevice(device: string | null): void {
 		const own = this.presets.all.filter((preset) => preset.device === device);
 		const newest = own.reduce<Preset | null>((latest, preset) => (latest && latest.createdAt > preset.createdAt ? latest : preset), null);
+		// The loose preset you're on carries on with its target, so picking a target and then a
+		// headphone fits the EQ to it once its curve is in. Gear with presets of its own opens
+		// its newest instead.
+		const current = this.presets.find(this.presets.selectedId);
+		const onLoose = current?.device === null && current.id === this.loadedId;
+		if (onLoose && (device === null || !newest)) {
+			this.makeFirstPreset = false;
+			return;
+		}
 		this.previousId = null;
 		this.makeFirstPreset = newest === null;
 		if (newest) void this.switchTo(newest);

@@ -24,41 +24,38 @@
 	const matches = $derived(open && drawn && !drawn.error ? sources.database.similarToCurve(DISPLAY_GRID, drawn.values, category, MATCH_COUNT, ownMeasurement) : []);
 </script>
 
-<Popover bind:open {anchor} label="Sounds like {item.name}" width={WIDTH}>
-	<div class="title">Sounds like {item.name}</div>
+<Popover bind:open {anchor} label="Sounds like {item.name}" title="Sounds like {item.name}" width={WIDTH}>
 	{#if sources.database.status !== 'ready'}
 		<p class="note">The database isn't loaded yet.</p>
 	{:else if matches.length === 0}
 		<p class="note">Nothing to compare yet.</p>
 	{:else}
 		<div class="table">
-			<span class="heading">Product</span><span class="heading end" title="Measurements">Count</span><span class="heading end" title="RMS difference from 20 Hz to 10 kHz">Off by</span><span></span>
+			<span class="column-heading first">Product</span><span class="column-heading end" title="Measurements">Count</span><span class="column-heading end" title="RMS difference from 20 Hz to 10 kHz">Off by</span><span></span>
 			{#each matches as match (match.product)}
 				{@const adding = sources.loading.includes(`average-${match.product}`)}
-				<span class="name" title={productName(match)}>{productName(match)}</span>
+				<span class="name first" title={productName(match)}>{productName(match)}</span>
 				<span class="numbers end quiet">{match.measurements}</span>
 				<span class="numbers end">{match.distance_db.toFixed(1)} dB</span>
-				<button class="text-button" disabled={adding} title={match.measurements > 1 ? 'Add its average, with each measurement faint' : 'Add its measurement'} onclick={() => sources.addProduct(match)}>{adding ? 'Adding' : 'Add'}</button>
+				<button class="control quiet" disabled={adding} title={match.measurements > 1 ? 'Add its average' : 'Add its measurement'} onclick={() => sources.addProduct(match)}>{adding ? 'Adding' : 'Add'}</button>
 			{/each}
 		</div>
 	{/if}
 </Popover>
 
 <style>
-	.note {
-		margin: 0;
-	}
+	/* A table of rows a control tall, its first column's text an inset in like a list's. */
 	.table {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto auto auto;
+		grid-auto-rows: var(--control);
 		align-items: center;
-		gap: 2px 12px;
+		column-gap: var(--inset);
 		max-height: min(60vh, 420px);
 		overflow-y: auto;
 	}
-	.heading {
-		color: var(--text-quiet);
-		font-size: var(--size-small);
+	.first {
+		padding-left: var(--inset);
 	}
 	.end {
 		text-align: right;
@@ -70,8 +67,5 @@
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
-	}
-	.text-button {
-		color: var(--accent);
 	}
 </style>

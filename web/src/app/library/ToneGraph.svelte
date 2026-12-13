@@ -89,7 +89,6 @@
 		display: flex;
 		justify-content: space-between;
 		height: 16px;
-		margin-top: 2px;
 		color: var(--text-quiet);
 		font-size: var(--size-small);
 	}

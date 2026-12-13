@@ -1,17 +1,14 @@
 <script lang="ts">
 	// The Library workspace's graph: every curve on the graph, a search preview over them, and a
-	// key on the plot whose names open each curve's settings, as the table's names do.
-	import type { Player } from '../../lib/audio/player.svelte';
-	import Graph, { type GraphSpot, type KeyRow } from './Graph.svelte';
-	import { contextMenu } from '../ui/contextMenu.svelte';
-	import { curveMenu } from './curveMenu';
-	import CurveTable from './CurveTable.svelte';
+	// key on the plot whose names open each curve's settings.
+	import Graph, { type KeyRow } from './Graph.svelte';
 	import GraphCorner from './GraphCorner.svelte';
 	import { showInFrame } from '../shell/frameControls.svelte';
 	import CurvePopover from './CurvePopover.svelte';
 	import { drawingNotes } from './drawingNotes';
 	import Popover from '../ui/Popover.svelte';
-	import { BASE_DOMAIN_DB, compareScene, curveLooks, curveShapes, FAINT_OPACITY, fittedDomain, flatReference, lookFadingIn, preferenceBoundsOf, previewCurveIndex, type Hearing, type ShownPreview } from './scene';
+	import Swatch from '../ui/Swatch.svelte';
+	import { BASE_DOMAIN_DB, compareScene, curveLooks, curveShapes, fittedDomain, flatReference, lookFadingIn, preferenceBoundsOf, previewCurveIndex, shownName, type Hearing, type ShownPreview } from './scene';
 	import { earShiftSmoothed, earShiftSmoothing } from '../../lib/earShiftSmoothing.svelte';
 	import { EasedNumbers } from '../../lib/eased.svelte';
 	import { DISPLAY_GRID } from '../../lib/curveMath';
@@ -35,7 +32,7 @@
 	const EMPTY_NOUNS: Record<DeviceKind, string> = { over_ear: 'a headphone', iem: 'an in-ear', speaker: 'a speaker' };
 	/** A hidden curve's swatch stays, faint enough to read as off, so it can be clicked back on. */
 	const HIDDEN_SWATCH_OPACITY = 0.18;
-	const SWATCH_OPACITY: Record<Display, number> = { solid: 1, faint: FAINT_OPACITY, hidden: HIDDEN_SWATCH_OPACITY };
+	const SWATCH_OPACITY: Record<Display, number> = { solid: 1, hidden: HIDDEN_SWATCH_OPACITY };
 	/** The preview's curves sit back behind their average, so their swatch does too. */
 	const DIMMED_PREVIEW_OPACITY = 0.35;
 	const SETTINGS_WIDTH = 320;
@@ -45,20 +42,15 @@
 		sources,
 		preview,
 		compensations,
-		player,
 		workspaces,
-		table = true,
 		hoveredId = $bindable(null),
 	}: {
 		library: Library;
 		sources: Sources;
 		preview: Preview;
 		compensations: NamedCurve[];
-		player: Player;
 		workspaces: Workspaces;
-		/** The curve table under the graph. Compare lists the curves in its side panel instead. */
-		table?: boolean;
-		/** The curve under the pointer in the key, the table or a side panel, drawn standing out. */
+		/** The curve under the pointer in the key or the Library's list, drawn standing out. */
 		hoveredId?: string | null;
 	} = $props();
 
@@ -141,15 +133,6 @@
 
 	/** A click on a preview's line opens that product, or picks out that measurement. Anything
 	 *  else lets a picked measurement go and picks a curve on the graph, or nothing. */
-	/** Right-click on a curve's key row or its line opens its menu, with its settings beside the key row. */
-	function openMenu(event: MouseEvent, spot: GraphSpot) {
-		const id = spot.kind === 'key' ? spot.id : spot.kind === 'plot' ? spot.lineId : null;
-		const item = library.find(id);
-		if (!item) return;
-		const row = compareElement?.querySelector(`[data-key-row="${item.id}"]`) ?? compareElement?.querySelector(`[data-item="${item.id}"]`);
-		contextMenu.open(event, curveMenu(library, item, () => row && toggleSettings(item.id, row)));
-	}
-
 	function pick(id: string | null) {
 		const index = previewCurveIndex(id);
 		const curve = index === null ? undefined : preview.shown?.curves.curves[index];
@@ -167,17 +150,18 @@
 	});
 	/** The curves this mode draws, then the search preview's lines, which come and go. */
 	const keyRows = $derived.by((): KeyRow[] => {
-		const curves = library.items.filter((item) => library.inMode(item)).map((item): KeyRow => {
+		const curves = library.items.filter((item) => library.inView(item)).map((item): KeyRow => {
 			const next = DISPLAY_LABELS[nextDisplay(item.display)].toLowerCase();
+			const name = shownName(item, library);
 			return {
 				id: item.id,
-				name: item.name,
+				name,
 				color: library.colorOf(item),
 				dashed: item.dashed || item.id === library.eq.targetId,
 				band: item.kind === 'bounds',
 				swatchOpacity: SWATCH_OPACITY[item.display],
 				off: item.display === 'hidden',
-				title: `${item.name}. Click the line for ${next}, or the name for its settings.`,
+				title: `${name}. Click the line for ${next}, or the name for its settings.`,
 			};
 		});
 		return [...curves, ...previewKeyRows(shown)];
@@ -203,8 +187,7 @@
 	let settingsAnchor = $state<Element | null>(null);
 	let settingsOpen = $state(false);
 	const settingsItem = $derived(library.items.find((item) => item.id === settingsId));
-	// A table row sits low on the page, so its settings open above it, and a key row's beside it.
-	const settingsSide = $derived(settingsAnchor?.closest('tr') ? 'above' : 'right');
+	const settingsSide = 'right';
 	$effect(() => {
 		if (!settingsOpen) settingsId = null;
 	});
@@ -231,7 +214,7 @@
 	$effect(() => {
 		const id = library.settingsRequest;
 		if (!id || !compareElement) return;
-		const row = compareElement.querySelector(`[data-key-row="${id}"]`) ?? compareElement.querySelector(`[data-item="${id}"] td.name button`);
+		const row = compareElement.querySelector(`[data-key-row="${id}"]`);
 		if (!row) return;
 		library.settingsRequest = null;
 		settingsId = id;
@@ -244,7 +227,7 @@
 	const title = $derived(library.items.length === 0 ? 'Nothing on the graph yet' : library.items.length === 1 ? `Showing ${library.items[0].name}` : `Comparing ${library.items.length} curves`);
 </script>
 
-{#snippet corner()}<GraphCorner {plot} {player} scaled filename={library.items.length === 1 ? library.items[0].name : '20kHz graph'} />{/snippet}
+{#snippet corner()}<GraphCorner {plot} filename={library.items.length === 1 ? library.items[0].name : '20kHz graph'} />{/snippet}
 
 <main class="compare" bind:this={compareElement}>
 	<Graph
@@ -253,7 +236,6 @@
 		series={scene.series}
 		bands={scene.bands}
 		yDomain={domain.current}
-		regionNames="below"
 		pickedId={library.selectedId}
 		highlightId={hoveredId}
 		onKeyHover={(id) => (hoveredId = id)}
@@ -263,13 +245,13 @@
 		openKeyId={settingsOpen ? settingsId : null}
 		onKeySwatch={(id) => library.cycleDisplay(id)}
 		onKeyName={toggleSettings}
-		onContextMenu={openMenu}
 		{notes}
-		liveSpectrum={player.liveSpectrum}
 		bind:plotElement={plot}
 	/>
-	{#if table}<CurveTable {library} {sources} bind:hoveredId openId={settingsOpen ? settingsId : null} onOpenSettings={toggleSettings} />{/if}
 	<Popover bind:open={settingsOpen} anchor={settingsAnchor} side={settingsSide} label="Curve settings" width={SETTINGS_WIDTH}>
+		{#snippet heading()}
+			{#if settingsItem}<Swatch color={library.colorOf(settingsItem)} dashed={settingsItem.dashed} band={settingsItem.kind === 'bounds'} /><span class="label">{shownName(settingsItem, library)}</span>{/if}
+		{/snippet}
 		{#if settingsItem}<CurvePopover item={settingsItem} {library} {sources} {compensations} {workspaces} />{/if}
 	</Popover>
 	{#if library.items.length === 0 && !shown}
@@ -285,7 +267,6 @@
 		min-height: 0;
 		display: flex;
 		flex-direction: column;
-		padding: 0 12px 0 0;
 		overflow: hidden;
 	}
 	.empty {

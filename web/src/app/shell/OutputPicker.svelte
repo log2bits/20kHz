@@ -26,15 +26,14 @@
 	<Icon name="speakers" device size={16} />
 </button>
 
-<Popover bind:open anchor={button} side="right-up" width={PANEL_WIDTH} label="Output">
-	<div class="title">Plays through</div>
+<Popover bind:open anchor={button} side="right-up" width={PANEL_WIDTH} label="Output" title="Plays through">
 	{#if player.canPickOutput}
-		<div class="list" role="listbox" aria-label="Outputs">
+		<div class="stack" role="listbox" aria-label="Outputs">
 			{#each choices as choice (choice.id)}
 				{@const on = choice.id === player.outputId}
-				<button class="choice" class:on role="option" aria-selected={on} onclick={() => pick(choice.id)}>
-					<span class="name">{choice.label}</span>
-					{#if on}<Icon name="check" size={13} />{/if}
+				<button class="list-row" class:picked={on} role="option" aria-selected={on} onclick={() => pick(choice.id)}>
+					<span class="label">{choice.label}</span>
+					{#if on}<span class="end"><Icon name="check" size={14} /></span>{/if}
 				</button>
 			{/each}
 		</div>
@@ -46,37 +45,5 @@
 <style>
 	.open {
 		color: var(--text-main);
-	}
-	.list {
-		margin: 4px -8px 0;
-	}
-	.choice {
-		width: 100%;
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		padding: 6px 8px;
-		border: 0;
-		border-radius: var(--radius-control);
-		background: none;
-		color: var(--text-main);
-		font: inherit;
-		text-align: left;
-	}
-	.choice:hover {
-		background: var(--surface-hover);
-	}
-	.choice.on {
-		color: var(--accent);
-	}
-	.name {
-		flex: 1;
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.note {
-		margin: 4px 0 0;
 	}
 </style>

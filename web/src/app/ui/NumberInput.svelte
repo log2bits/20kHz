@@ -52,20 +52,21 @@
 	.number-input {
 		display: flex;
 		align-items: center;
-		height: 26px;
+		gap: var(--gap);
+		height: var(--control);
 		min-width: 0;
-		padding: 0 7px;
-		background: var(--field);
-		border: 1px solid transparent;
+		padding: 0 var(--inset);
+		background: var(--surface-2);
+		border: 0;
+		box-shadow: var(--edge-control);
 		border-radius: var(--radius-control);
 		cursor: text;
 	}
-	/* Like the dropdowns: a line only on hover, and the accent while typing. */
 	.number-input:hover {
-		border-color: var(--line-strong);
+		box-shadow: var(--edge-control-hover);
 	}
 	.number-input:focus-within {
-		border-color: var(--accent);
+		box-shadow: var(--edge-focus);
 	}
 	input {
 		flex: 1;
@@ -81,7 +82,6 @@
 		text-align: left;
 	}
 	.unit {
-		margin-left: 4px;
 		color: var(--text-quiet);
 		font-size: var(--size-small);
 	}

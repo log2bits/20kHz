@@ -6,7 +6,7 @@
 import type { Band, Handle, Series, ThinLine } from '../graph/Graph.svelte';
 import { DISPLAY_GRID, fillGaps, levelOf, resample, shift, subtract } from '../../lib/curveMath';
 import type { Library } from '../../lib/library.svelte';
-import { flatReference, opacityOf, type Hearing } from '../graph/scene';
+import { averageBandOf, flatReference, SHARED_BAND_NAME, type Hearing } from '../graph/scene';
 import { COLORS } from '../../lib/plot';
 import { isIdle, type Studio } from '../../lib/studio.svelte';
 
@@ -107,8 +107,11 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines, hea
 	// doesn't change them.
 	const playingEq = curves ? onDisplayGrid(curves.eq) : null;
 	const eq = playingEq && bypassed ? playingEq.map(() => 0) : playingEq;
-	const drawnTarget = target ? fillGaps(library.drawn.get(target.id)?.values ?? NOTHING) : null;
-	const fullTarget = target ? (library.compensatedValuesOf(target) ?? drawnTarget) : null;
+	// A target of the other kind, in Preference, sits on the kind in use's middle, as it's aimed at.
+	const gap = target ? library.kindGapOf(target) : null;
+	const moved = (values: number[] | null) => (values && gap ? values.map((value, point) => value + gap[point]) : values);
+	const drawnTarget = target ? moved(fillGaps(library.drawn.get(target.id)?.values ?? NOTHING)) : null;
+	const fullTarget = target ? (moved(library.compensatedValuesOf(target)) ?? drawnTarget) : null;
 	// The solver's levels all share one frame. Moving every line by the one amount that puts the
 	// target where the Library draws it keeps each lined up with the others.
 	const levelShift = report && drawnTarget && fullTarget ? levelOf(drawnTarget) - levelOf(fullTarget) : 0;
@@ -132,14 +135,17 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines, hea
 	};
 
 	// The preference bounds the Library shows in this mode, as it draws them, shade and level
-	// alike. Its levels are the frame every line here is placed in.
+	// alike. Its levels are the frame every line here is placed in. In Preference that's the
+	// average of every kind's, as wide as they are on average.
 	const bands: Band[] = [];
-	const bounds = library.items.find((item) => item.kind === 'bounds' && library.shownAs(item) !== 'hidden');
-	const drawnBounds = bounds && library.drawn.get(bounds.id);
+	const average = averageBandOf(library, library.drawn);
+	const bounds = average?.item ?? library.items.find((item) => item.kind === 'bounds' && library.shownAs(item) !== 'hidden');
+	const drawnBounds = average ?? (bounds && library.drawn.get(bounds.id));
 	if (bounds && drawnBounds?.upper && drawnBounds.lower) {
 		const color = library.colorOf(bounds);
-		rows.push({ key: 'bounds', name: bounds.name, note: '', title: 'The range most listeners prefer', color, dashed: false, thick: false, band: true });
-		if (shown.lines.bounds) bands.push({ id: eqSeriesId('bounds'), label: bounds.name, upper: placedOnGraph(fillGaps(drawnBounds.upper)), lower: placedOnGraph(fillGaps(drawnBounds.lower)), color, opacity: opacityOf(library.shownAs(bounds)), hatch: bounds.dashed ? 1 : 0 });
+		const name = average ? SHARED_BAND_NAME : bounds.name;
+		rows.push({ key: 'bounds', name, note: '', title: 'The range most listeners prefer', color, dashed: false, thick: false, band: true });
+		if (shown.lines.bounds) bands.push({ id: eqSeriesId('bounds'), label: name, upper: placedOnGraph(fillGaps(drawnBounds.upper)), lower: placedOnGraph(fillGaps(drawnBounds.lower)), color });
 	}
 
 	if (target && drawnTarget) {
@@ -180,8 +186,7 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines, hea
 		.map((filter, slot): Handle => ({ slot, label: String(slot + 1), frequency: filter.frequency, gain: filter.gain, locked: studio.isLocked(slot), idle: isIdle(filter) }))
 		.filter((handle) => byHand || !isIdle(filters[handle.slot]) || handle.slot === studio.selectedSlot);
 
-	// Dashed targets go over the solid lines, so a close fit doesn't hide them.
-	series.sort((a, b) => (a.dash ?? 0) - (b.dash ?? 0));
+	// The target is added first, so it's drawn under the other lines.
 	return { series, bands, thinLines, handles, rows };
 }
 

@@ -128,7 +128,7 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		padding: 24px;
+		padding: calc(var(--group) + var(--margin));
 	}
 	svg {
 		max-width: 100%;

@@ -28,17 +28,17 @@
 	{:else}
 		<Field label="Calibration" title="The file that came with your mic, like a UMIK's .txt, which evens out its response and gives its sensitivity">
 			{#if measurer.calibration}
-				<span class="calibration">
+				<span class="calibration value">
 					<span class="name" title={measurer.calibrationName}>{calibrationText}</span>
 					<button class="bare-icon" aria-label="Remove the calibration" onclick={() => measurer.clearCalibration()}><Icon name="close" size={13} /></button>
 				</span>
 			{:else}
-				<button class="text-button" onclick={() => fileInput?.click()}>Add its file</button>
+				<button class="control" onclick={() => fileInput?.click()}>Add its file</button>
 			{/if}
 		</Field>
 	{/if}
 	<Field label="Level">
-		<span class="meter">
+		<span class="meter value">
 			<span class="bar" class:loud={level !== null && level > LOUD_INPUT_DBFS}><span style:width="{share * 100}%"></span></span>
 			<span class="numbers">{level === null ? '-' : `${Math.round(level)} dBFS`}</span>
 		</span>
@@ -60,11 +60,15 @@
 />
 
 <style>
+	/* Plain text in a field's place starts where a control's text would. */
+	.value {
+		padding-left: var(--inset);
+	}
 	.calibration {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: var(--space-3);
+		gap: var(--icon-gap);
 		min-width: 0;
 	}
 	.name {
@@ -76,15 +80,15 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) 64px;
 		align-items: center;
-		column-gap: var(--space-5);
+		column-gap: var(--icon-gap);
 	}
 	.meter .numbers {
 		text-align: right;
 	}
 	.bar {
-		height: 6px;
-		border-radius: 3px;
-		background: var(--field);
+		height: 4px;
+		border-radius: 999px;
+		background: var(--surface-2);
 		overflow: hidden;
 	}
 	.bar span {

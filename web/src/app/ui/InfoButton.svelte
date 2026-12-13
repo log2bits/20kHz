@@ -12,9 +12,8 @@
 
 <button bind:this={button} class="bare-icon info" class:open aria-label="About {title.toLowerCase()}" onclick={() => (open = !open)}><Icon name="info" size={14} /></button>
 
-<Popover bind:open anchor={button} label={title} {width}>
-	<div class="title">{title}</div>
-	<div class="body">{@render children()}</div>
+<Popover bind:open anchor={button} label={title} {title} {width}>
+	<div class="note body">{@render children()}</div>
 </Popover>
 
 <style>
@@ -24,13 +23,13 @@
 	.open {
 		color: var(--text-main);
 	}
-	.body :global(p) {
-		margin: 0 0 8px;
-		color: var(--text-quiet);
-		line-height: 1.45;
+	.body {
+		display: flex;
+		flex-direction: column;
+		gap: var(--paragraph);
 	}
-	.body :global(p:last-child) {
-		margin-bottom: 0;
+	.body :global(p) {
+		margin: 0;
 	}
 	.body :global(b) {
 		color: var(--text-main);

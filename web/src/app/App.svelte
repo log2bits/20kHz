@@ -3,18 +3,15 @@
 	// workspaces that show one kind of product sit in the frame with the kind tabs.
 	import Sidebar, { KIND_WORKSPACES, type Workspace } from './shell/Sidebar.svelte';
 	import KindFrame from './shell/KindFrame.svelte';
-	import LibraryDock from './library/LibraryDock.svelte';
+	import LibraryDock, { type LibraryView } from './library/LibraryDock.svelte';
 	import CurvesView from './graph/CurvesView.svelte';
-	import CompareWorkspace from './compare/CompareWorkspace.svelte';
 	import EqWorkspace from './eq/EqWorkspace.svelte';
 	import { DEFAULT_SHOWN, type ShownLines } from './eq/eqLines';
-	import NodesWorkspace from './nodes/NodesWorkspace.svelte';
 	import MeasureWorkspace from './measure/MeasureWorkspace.svelte';
 	import { Measurer } from '../lib/measure/measurer.svelte';
 	import DigitizeWorkspace from './digitize/DigitizeWorkspace.svelte';
 	import UpdatesWorkspace from './updates/UpdatesWorkspace.svelte';
 	import { Digitizer } from '../lib/digitize/digitizer.svelte';
-	import { NodeView } from './nodes/nodeView.svelte';
 	import { Preview } from './library/preview.svelte';
 	import { builtinCompensations, builtinProfiles, loadCore } from '../lib/core';
 	import { loadCatalog } from '../lib/catalog';
@@ -23,11 +20,12 @@
 	import { DEFAULT_PROFILE, Setup } from '../lib/setup.svelte';
 	import { Studio } from '../lib/studio.svelte';
 	import { deviceMode } from '../lib/deviceMode.svelte';
+	import { graphScale } from '../lib/graphScale.svelte';
+	import { MODE_OF_KIND } from './library/results';
 	import { Workspaces } from '../lib/workspaces.svelte';
 	import { Player, type PlayingEq } from '../lib/audio/player.svelte';
 	import BlindCompare from './eq/BlindCompare.svelte';
 	import { Presets } from '../lib/presets.svelte';
-	import { AudioGraph } from '../lib/audioGraph.svelte';
 	import PresetKeys from './shell/PresetKeys.svelte';
 	import { PresetEditor } from '../lib/presetEditor.svelte';
 	import { MyGear } from '../lib/gear.svelte';
@@ -38,7 +36,6 @@
 	import { fly } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
 	import CursorTooltip from './ui/CursorTooltip.svelte';
-	import ContextMenu from './ui/ContextMenu.svelte';
 	import PerformancePanel from './shell/PerformancePanel.svelte';
 
 	/** A workspace fades in, rising this far, as it's switched to. */
@@ -52,12 +49,42 @@
 	const sources = new Sources(library, setup);
 	const preview = new Preview(sources);
 	const workspaces = new Workspaces(library, sources);
-	const nodeView = new NodeView();
+	// The vs choice and the kind in use follow each other. Picking a kind's DF switches to that
+	// kind, and switching kind while on a DF moves to the new kind's DF. Speakers have nothing to
+	// draw against but raw.
+	$effect(() => {
+		const kind = graphScale.dfKind;
+		if (kind) untrack(() => deviceMode.deviceKind !== kind && workspaces.switchTo(MODE_OF_KIND[kind]));
+	});
+	$effect(() => {
+		const kind = deviceMode.deviceKind;
+		untrack(() => {
+			if (kind === 'speaker') graphScale.set('raw');
+			else if (graphScale.dfKind && graphScale.dfKind !== kind) graphScale.set(kind);
+		});
+	});
+	// Only Preference aims the EQ across kinds, so leaving it lets go of a target of the other
+	// kind. Staying, the gap between the kinds' middles the target is moved by may change.
+	$effect(() => {
+		void graphScale.current;
+		untrack(() => {
+			const target = library.target;
+			if (target && !library.aimable(target)) library.setEq({ targetId: null });
+			else library.sync();
+		});
+	});
+	// Vs preference draws every kind against its own middle, in one band whose spread is theirs
+	// averaged, so each kind's bounds go on.
+	$effect(() => {
+		if (graphScale.current !== 'preference' || sources.database.status !== 'ready') return;
+		untrack(() => {
+			for (const category of ['headphones', 'iem'] as const) sources.addPreferenceBounds(category);
+		});
+	});
 	const player = new Player();
 	const measurer = new Measurer(() => player.pause());
 	const digitizer = new Digitizer();
 	const presets = new Presets();
-	const audioGraph = new AudioGraph();
 	const myGear = new MyGear();
 	const gearControl = provideGear(new GearControl(myGear, library, sources, workspaces, presets));
 	const editor = new PresetEditor(presets, studio, setup, library, sources, myGear);
@@ -75,8 +102,11 @@
 	/** The Measure graph's smoothing and distortion lines, kept while switching workspaces. */
 	let measureSmoothing = $state(12);
 	let measureDistortion = $state(false);
-	/** The library search, kept while switching workspaces. */
+	/** The library search, and whether it shows the database or what's on the graph, kept while switching workspaces. */
 	let query = $state('');
+	let libraryView = $state<LibraryView>('database');
+	/** The curve under the pointer in the Library's list or the graph's key. */
+	let hoveredCurve = $state<string | null>(null);
 	let loadFailed = $state('');
 	let draggingFile = $state(false);
 
@@ -93,6 +123,7 @@
 		.catch((error) => (loadFailed = String(error)));
 
 	void gearControl.restore();
+	void sources.myFiles.restore();
 	$effect(() => gearControl.saveOnChange());
 	// Gear stays picked while the EQ works on it. Picking another headphone there leaves it.
 	$effect(() => {
@@ -121,20 +152,9 @@
 		return heard && { key: presets.selectedId ?? 'studio', filters: $state.snapshot(heard.filters), preamp: heard.preamp };
 	});
 
-	// The player goes the way the node graph sends it: through each EQ node in turn, which
-	// stack as one longer chain of filters, and each gain node.
+	// The player plays the picked EQ while EQ is on.
 	$effect(() => {
-		const path = audioGraph.playerPath;
-		player.setRoute(path.reachesOutput ? path.gainDb : null);
-		const parts = path.eqs.flatMap((presetId): PlayingEq[] => {
-			if (presetId === null) return pickedEq ? [pickedEq] : [];
-			const preset = presets.find(presetId);
-			return preset ? [{ key: preset.id, filters: $state.snapshot(preset.filters), preamp: preset.preamp }] : [];
-		});
-		const playing =
-			player.eqOn && parts.length > 0
-				? { key: parts.map((part) => part.key).join('+'), filters: parts.flatMap((part) => part.filters), preamp: parts.reduce((sum, part) => sum + part.preamp, 0) }
-				: null;
+		const playing = player.eqOn ? pickedEq : null;
 		player.setEq(playing);
 		// The Measure tab's test signal can go through the same EQ.
 		measurer.setEq(playing);
@@ -151,14 +171,6 @@
 		else if (event.code === 'KeyZ' && !event.shiftKey) history.undo();
 		else if ((event.code === 'KeyZ' && event.shiftKey) || event.code === 'KeyY') history.redo();
 		else return;
-		event.preventDefault();
-	}
-
-	/** The app has its own right-click menus, so the browser's never shows, except in a text
-	 *  box, where it has copy, paste and spelling. */
-	function blockBrowserMenu(event: MouseEvent) {
-		const target = event.target;
-		if (target instanceof HTMLElement && (target.isContentEditable || TYPING_TAGS.includes(target.tagName))) return;
 		event.preventDefault();
 	}
 
@@ -194,13 +206,11 @@
 	<Sidebar bind:workspace />
 	<div class="main">
 		{#if KIND_WORKSPACES.has(workspace)}
-			<KindFrame {workspaces} {library} {sources} onmeasure={() => (workspace = 'measure')} oneq={() => (workspace = 'eq')}>{@render shown()}</KindFrame>
+			<KindFrame {workspaces} {library} {sources}>{@render shown()}</KindFrame>
 		{:else}
 			{@render shown()}
 		{/if}
-		{#if workspace !== 'nodes'}
-			<PresetKeys {editor} {player} />
-		{/if}
+		<PresetKeys {editor} {player} />
 		{#if status || draggingFile}
 			<footer class:error={status !== ''}>
 				<span>{status || 'Drop to add the file'}</span>
@@ -213,28 +223,23 @@
 	{#key workspace}
 		<div class="body" in:fly={{ y: WORKSPACE_RISE_PX, duration: reducedMotion ? 0 : WORKSPACE_IN_MS, easing: cubicOut }}>
 			{#if workspace === 'curves'}
-				<LibraryDock {library} {sources} {preview} {workspaces} bind:query />
-				<CurvesView {library} {sources} {preview} {player} {workspaces} compensations={setup.compensations} />
-			{:else if workspace === 'compare'}
-				<CompareWorkspace {library} {sources} {preview} {workspaces} {player} compensations={setup.compensations} onlibrary={() => (workspace = 'curves')} />
+				<LibraryDock {library} {sources} {preview} {workspaces} bind:query bind:view={libraryView} />
+				<CurvesView {library} {sources} {preview} {workspaces} compensations={setup.compensations} bind:hoveredId={hoveredCurve} />
 			{:else if workspace === 'eq'}
-				<EqWorkspace {studio} {setup} {library} {sources} {workspaces} {player} {editor} {goals} bind:shown={eqShown} onopendb={() => (workspace = 'curves')} onblind={() => (blindComparing = true)} />
+				<EqWorkspace {studio} {setup} {library} {sources} {workspaces} {player} {editor} {goals} bind:shown={eqShown} onblind={() => (blindComparing = true)} />
 			{:else if workspace === 'digitize'}
-				<DigitizeWorkspace {digitizer} {sources} onadded={() => (workspace = 'curves')} />
+				<DigitizeWorkspace {digitizer} {sources} />
 			{:else if workspace === 'updates'}
 				<UpdatesWorkspace database={sources.database} />
-			{:else if workspace === 'measure'}
-				<MeasureWorkspace {measurer} {sources} bind:smoothing={measureSmoothing} bind:showDistortion={measureDistortion} />
 			{:else}
-				<NodesWorkspace {library} {sources} {studio} {setup} {goals} {audioGraph} {presets} {player} view={nodeView} onworkspace={(next) => (workspace = next)} />
+				<MeasureWorkspace {measurer} {sources} bind:smoothing={measureSmoothing} bind:showDistortion={measureDistortion} />
 			{/if}
 		</div>
 	{/key}
 {/snippet}
 
 <CursorTooltip />
-<ContextMenu />
-<svelte:window onkeydown={shortcuts} oncontextmenu={blockBrowserMenu} />
+<svelte:window onkeydown={shortcuts} />
 
 {#if showingPerformance}
 	<PerformancePanel {player} {studio} {library} {workspace} onclose={() => (showingPerformance = false)} />
@@ -275,7 +280,7 @@
 		flex: none;
 		display: flex;
 		align-items: center;
-		padding: 0 10px;
+		padding: 0 var(--inset);
 		background: var(--surface-1);
 		color: var(--text-quiet);
 		font-size: var(--size-small);

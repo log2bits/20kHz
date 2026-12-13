@@ -44,40 +44,29 @@
 	}
 </script>
 
-<Popover bind:open {anchor} label="Export the EQ" width={380}>
-	<div class="title">Export</div>
-	<Field label="For">
-		<Select ariaLabel="Format" value={format} choices={FORMATS} onchange={(value) => (format = value as ExportFormat)} />
-	</Field>
-	{#if text}
-		<textarea class="numbers field-box" readonly rows="9" value={text} aria-label="The EQ as text"></textarea>
-		<div class="actions">
-			<button class="text-button" onclick={copy}><Icon name={copied ? 'check' : 'copy'} size={14} />{copied ? 'Copied' : 'Copy'}</button>
-			<button class="text-button" onclick={download}><Icon name="download" size={14} />Download</button>
-		</div>
-	{:else}
-		<p class="note">Solve the EQ first, then export it here.</p>
-	{/if}
+<Popover bind:open {anchor} label="Export the EQ" title="Export" width={380}>
+	<div class="stack">
+		<Field label="For">
+			<Select ariaLabel="Format" value={format} choices={FORMATS} onchange={(value) => (format = value as ExportFormat)} />
+		</Field>
+		{#if text}
+			<textarea class="numbers field-box" readonly rows="9" value={text} aria-label="The EQ as text"></textarea>
+			<div class="inline">
+				<button class="control quiet" onclick={copy}><Icon name={copied ? 'check' : 'copy'} size={14} />{copied ? 'Copied' : 'Copy'}</button>
+				<button class="control quiet" onclick={download}><Icon name="download" size={14} />Download</button>
+			</div>
+		{:else}
+			<p class="note">Solve the EQ first, then export it here.</p>
+		{/if}
+	</div>
 </Popover>
 
 <style>
 	textarea {
 		width: 100%;
-		margin-top: 6px;
+		/* Its first line sits where a one-line field's text would. */
+		padding: calc((var(--control) - var(--line)) / 2) var(--inset);
 		white-space: pre;
 		resize: vertical;
-	}
-	.actions {
-		display: flex;
-		gap: 4px;
-		margin: 6px -8px 0;
-	}
-	.actions .text-button {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-	}
-	.note {
-		margin: 6px 0 0;
 	}
 </style>

@@ -12,7 +12,7 @@
 	import type { AudioGraph } from '../../lib/audioGraph.svelte';
 	import type { Presets } from '../../lib/presets.svelte';
 
-	let { node, audioGraph, presets, onopen, onopenEqScreen }: { node: AudioNodeData; audioGraph: AudioGraph; presets: Presets; onopen: () => void; onopenEqScreen: () => void } = $props();
+	let { node, audioGraph, presets, onopen }: { node: AudioNodeData; audioGraph: AudioGraph; presets: Presets; onopen: () => void } = $props();
 
 	const FOLLOWS_PICK = '';
 	const NOWHERE = '';
@@ -30,9 +30,9 @@
 	]);
 </script>
 
-<aside class="inspector" aria-label="Inspector">
+<aside class="inspector side-panel panel" aria-label="Inspector">
 	<Section label={node.name}>
-		<p class="overline kind" style:color={NODE_GROUP_COLORS[kind.group]}>{kind.label} node</p>
+		<p class="caption-row overline" style:color={NODE_GROUP_COLORS[kind.group]}>{kind.label} node</p>
 		<NumberInput kind="text" label="Node name" value={node.name} onchange={(name) => name && audioGraph.change(node.id, { name })} />
 		<p class="note">{kind.help}</p>
 		{#if DESKTOP_ONLY_KINDS.has(node.kind)}<p class="note problem">This runs in the desktop app. In the browser it's part of the plan, and no sound goes through it.</p>{/if}
@@ -41,9 +41,8 @@
 	{#if node.kind === 'eq'}
 		<Section title="Preset">
 			<Select ariaLabel="Preset" value={node.presetId ?? FOLLOWS_PICK} choices={presetChoices} onchange={(id) => audioGraph.change(node.id, { presetId: id || null })} />
-			<div class="actions">
-				<button class="text-button" onclick={onopen}>Open the group<Icon name="chevronRight" size={12} /></button>
-				<button class="text-button" onclick={onopenEqScreen}>Edit on the EQ screen</button>
+			<div class="inline">
+				<button class="control quiet" onclick={onopen}>Open the group<Icon name="chevronRight" size={12} /></button>
 			</div>
 		</Section>
 	{:else if node.kind === 'gain'}
@@ -65,9 +64,9 @@
 	{#if !INPUT_KINDS.has(node.kind)}
 		<Section title="Takes sound from">
 			{#each takesFrom as source (source.id)}
-				<div class="wire">
-					<span class="name">{source.name}</span>
-					<button class="bare-icon" aria-label="Disconnect {source.name}" title="Disconnect" onclick={() => audioGraph.disconnect(source.id, node.id)}><Icon name="close" size={12} /></button>
+				<div class="list-row">
+					<span class="label">{source.name}</span>
+					<button class="bare-icon end" aria-label="Disconnect {source.name}" title="Disconnect" onclick={() => audioGraph.disconnect(source.id, node.id)}><Icon name="close" size={12} /></button>
 				</div>
 			{:else}
 				<p class="note">Nothing yet. Pick another node and send its sound here.</p>
@@ -77,9 +76,9 @@
 	{#if node.kind !== 'output'}
 		<Section title="Sends sound to">
 			{#each sendsTo as destination (destination.id)}
-				<div class="wire">
-					<span class="name">{destination.name}</span>
-					<button class="bare-icon" aria-label="Disconnect {destination.name}" title="Disconnect" onclick={() => audioGraph.disconnect(node.id, destination.id)}><Icon name="close" size={12} /></button>
+				<div class="list-row">
+					<span class="label">{destination.name}</span>
+					<button class="bare-icon end" aria-label="Disconnect {destination.name}" title="Disconnect" onclick={() => audioGraph.disconnect(node.id, destination.id)}><Icon name="close" size={12} /></button>
 				</div>
 			{/each}
 			{#if destinations.length > 0}
@@ -94,45 +93,17 @@
 	{/if}
 
 	<Section>
-		<div class="actions"><button class="text-button" onclick={() => audioGraph.remove(node.id)}>Remove this node</button></div>
+		<div class="inline"><button class="control quiet" onclick={() => audioGraph.remove(node.id)}>Remove this node</button></div>
 	</Section>
 </aside>
 
 <style>
+	/* On the right, so it sits a margin in from the window's right edge too. It scrolls as one. */
 	.inspector {
-		width: 330px;
-		flex: none;
-		display: flex;
-		flex-direction: column;
+		margin: var(--margin) var(--margin) var(--margin) 0;
 		overflow-y: auto;
-		background: var(--surface-1);
-		--field-label-width: 74px;
-	}
-	.kind {
-		margin-bottom: var(--space-3);
-	}
-	.wire {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		height: 26px;
-	}
-	.name {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.actions {
-		display: flex;
-		gap: var(--space-2);
-		margin: var(--space-3) calc(-1 * var(--space-4)) 0;
-	}
-	.actions .text-button {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-2);
 	}
 	.note + .note {
-		margin-top: var(--space-3);
+		margin-top: calc(var(--paragraph) - var(--gap));
 	}
 </style>

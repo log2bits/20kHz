@@ -61,8 +61,8 @@ export class Preview {
 		this.hover(this.productTarget(product), measurement);
 	}
 
-	hoverBrand(brand: string, kind: HeadphoneKind): void {
-		this.hover(this.brandTarget(brand, kind));
+	hoverBrand(brand: string, kind: HeadphoneKind, every: readonly HeadphoneKind[] | null = null): void {
+		this.hover(this.brandTarget(brand, kind, every));
 	}
 
 	/** A target, bounds or DF curve from the results. */
@@ -84,8 +84,8 @@ export class Preview {
 		return this.pin(this.productTarget(product));
 	}
 
-	pinBrand(brand: string, kind: HeadphoneKind): () => void {
-		return this.pin(this.brandTarget(brand, kind));
+	pinBrand(brand: string, kind: HeadphoneKind, every: readonly HeadphoneKind[] | null = null): () => void {
+		return this.pin(this.brandTarget(brand, kind, every));
 	}
 
 	/** Shows a product clicked among a brand's lines and opens its row, which keeps it on the
@@ -157,8 +157,11 @@ export class Preview {
 		return { key: productKey(product.product), name: productName(product), load: () => this.sources.averages.productPreview(product, graphScale.measured) };
 	}
 
-	private brandTarget(brand: string, kind: HeadphoneKind): PreviewTarget {
-		return { key: brandKey(brand), name: brand, load: () => this.sources.averages.brandPreview(brand, kind, graphScale.measured) };
+	/** A brand's products of `kind`, or with `every`, of each of those kinds against its own
+	 *  kind's preference middle, put on `kind`'s. */
+	private brandTarget(brand: string, kind: HeadphoneKind, every: readonly HeadphoneKind[] | null): PreviewTarget {
+		const load = every ? () => this.sources.averages.brandPreviewAcrossKinds(brand, every, kind) : () => this.sources.averages.brandPreview(brand, kind, graphScale.measured);
+		return { key: brandKey(brand), name: brand, load };
 	}
 
 	private earsTarget(group: EarGroup): PreviewTarget {

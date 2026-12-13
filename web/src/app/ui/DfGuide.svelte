@@ -35,73 +35,53 @@
 	});
 </script>
 
-<p class="intro">
-		A rig's ear and head shape the sound before its mic hears it. That shaping is its DF. Taking it off leaves the headphone, so pick your rig's DF.
-	</p>
-<input class="find field-box" type="search" placeholder="Find your rig, like 711 or 5128" bind:value={query} aria-label="Find a rig" />
-<div class="list">
-	{#each shown as { field, groups } (field.id)}
-		<section class:current={field.id === current}>
-			<div class="name">{field.name}</div>
-			{#each groups as group (group.label)}
-				<div class="group-label">{group.label}</div>
-				<ul>
-					{#each group.rigs as rig (rig.id)}
-						<li>{rig.name}{#if rig.also_called.length}{' '}<span class="also">({rig.also_called.join(', ')})</span>{/if}</li>
-					{/each}
-				</ul>
-			{/each}
-			{#if field.note}<p class="source">{field.note}</p>{/if}
-		</section>
-	{:else}
-		<p class="note">No DF lists a rig by that name. If your rig isn't here, the app has no DF made for it yet.</p>
-	{/each}
+<div class="stack">
+	<p class="note">A rig's ear and head shape the sound before its mic hears it. That shaping is its DF. Taking it off leaves the headphone, so pick your rig's DF.</p>
+	<input class="find field-box" type="search" placeholder="Find your rig, like 711 or 5128" bind:value={query} aria-label="Find a rig" />
+	<div class="list">
+		{#each shown as { field, groups } (field.id)}
+			<section class="stack" class:current={field.id === current}>
+				<div class="title-row">{field.name}</div>
+				{#each groups as group (group.label)}
+					<div class="caption-row">{group.label}</div>
+					<ul class="note">
+						{#each group.rigs as rig (rig.id)}
+							<li>{rig.name}{#if rig.also_called.length}{' '}<span class="also">({rig.also_called.join(', ')})</span>{/if}</li>
+						{/each}
+					</ul>
+				{/each}
+				{#if field.note}<p class="note source">{field.note}</p>{/if}
+			</section>
+		{:else}
+			<p class="note">No DF lists a rig by that name. If your rig isn't here, the app has no DF made for it yet.</p>
+		{/each}
+	</div>
 </div>
 
 <style>
-	/* Only the list scrolls, out to the panel's right edge. The intro wraps around the close
-	   button. A scrolling box can't, so one beside it would lose that width all the way down. */
+	/* Only the list scrolls, its DFs a group apart. */
 	.list {
+		display: flex;
+		flex-direction: column;
+		gap: var(--group);
 		max-height: min(60vh, 480px);
 		overflow-y: auto;
-		margin-right: -14px;
-		padding-right: 14px;
-	}
-	.intro,
-	.note {
-		margin: 0 0 8px;
 	}
 	.find {
-		clear: both;
 		width: 100%;
 		box-sizing: border-box;
-		margin-bottom: 10px;
 		font: inherit;
 	}
-	section {
-		padding: 8px 0;
-		border-top: 1px solid var(--line-soft);
-	}
-	.name {
-		font-weight: 600;
-	}
-	.current .name {
+	.current .title-row {
 		color: var(--accent);
 	}
 	.source {
-		margin: 6px 0 0;
 		color: var(--text-quiet);
 		font-size: var(--size-small);
-		line-height: 1.4;
-	}
-	.group-label {
-		margin-top: 4px;
-		font-size: var(--size-small);
-		color: var(--text-quiet);
 	}
 	ul {
-		margin: 2px 0 0;
-		padding-left: 16px;
+		margin: 0;
+		list-style-position: inside;
 	}
 	.also {
 		color: var(--text-quiet);

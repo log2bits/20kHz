@@ -45,7 +45,7 @@
 
 <Section title="Test signal">
 	{#snippet actions()}
-		<button class="text-button play" class:on={measurer.signalPlaying} aria-label={measurer.signalPlaying ? 'Stop the test signal' : 'Play the test signal'} onclick={() => (measurer.signalPlaying ? measurer.stopSignal() : void measurer.playSignal())}>
+		<button class={measurer.signalPlaying ? 'control picked' : 'control quiet'} aria-label={measurer.signalPlaying ? 'Stop the test signal' : 'Play the test signal'} onclick={() => (measurer.signalPlaying ? measurer.stopSignal() : void measurer.playSignal())}>
 			<Icon name={measurer.signalPlaying ? 'pause' : 'play'} size={13} />{measurer.signalPlaying ? 'Stop' : 'Play'}
 		</button>
 	{/snippet}
@@ -75,11 +75,3 @@
 	<Switch checked={measurer.throughEq} label="Through the EQ" onchange={(on) => change(() => (measurer.throughEq = on))}>Through the EQ</Switch>
 	{#if measurer.signalPlaying && measurer.signal === 'glide'}<p class="note numbers">Now at {frequencyText(glideHz)}</p>{/if}
 </Section>
-
-<style>
-	.play {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-2);
-	}
-</style>

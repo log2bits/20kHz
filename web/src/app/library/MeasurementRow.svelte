@@ -21,7 +21,8 @@
 		sources,
 		preview,
 		variant = '',
-	}: { product: ProductDetail; info: MeasurementInfo; library: Library; sources: Sources; preview: Preview; variant?: string } = $props();
+		depth = 0,
+	}: { product: ProductDetail; info: MeasurementInfo; library: Library; sources: Sources; preview: Preview; variant?: string; depth?: number } = $props();
 
 	const CARD_WIDTH = 280;
 
@@ -56,8 +57,9 @@
 
 <div
 	bind:this={row}
-	class="row"
-	class:highlighted
+	class="list-row action measurement"
+	class:picked={highlighted}
+	style:--depth={depth}
 	role="listitem"
 	onpointerenter={() => {
 		preview.hoverProduct(product, info.measurement);
@@ -75,7 +77,7 @@
 	</button>
 	<DfMark {status} />
 	{#if added}
-		<span></span>
+		<span class="add-space"></span>
 	{:else}
 		<button class="bare-icon add" disabled={loading} aria-label={addLabel} onclick={add}>
 			<Icon name="plus" size={14} />
@@ -84,57 +86,45 @@
 </div>
 
 <HoverCard anchor={row} open={details.open} width={CARD_WIDTH} label="About this measurement" interactive onpointerenter={details.enter} onpointerleave={details.leave}>
-	<div class="title">{info.measurer || info.site}</div>
-	<dl>
+	<div class="title-row">{info.measurer || info.site}</div>
+	<dl class="facts">
 		<dt>Site</dt><dd>{info.site}</dd>
 		<dt>Rig</dt><dd>{info.rig}</dd>
 		{#if info.sample}<dt>Unit</dt><dd>{info.sample}</dd>{/if}
 		<dt>Channels</dt><dd>{channels}</dd>
 		<dt>Listed as</dt><dd>{info.label}</dd>
 	</dl>
-	<p class="df"><DfMark {status} /><span>{status.text}</span></p>
-	{#if fingerprint?.rows.length}
-		{@const top = fingerprint.rows[0]}
-		{@const statedChance = chanceText(fingerprint.rows.find((row) => row.key === inUse)?.probability ?? 0)}
-		{#if stated}
-			<p class="fingerprint" class:disagrees={top.key !== inUse}>
+	<div class="note">
+		<p class="with-icon"><DfMark {status} /><span>{status.text}</span></p>
+		{#if fingerprint?.rows.length && stated}
+			{@const top = fingerprint.rows[0]}
+			{@const statedChance = chanceText(fingerprint.rows.find((row) => row.key === inUse)?.probability ?? 0)}
+			<p class="with-icon" class:problem={top.key !== inUse}>
 				<Icon name="fingerprint" size={14} />
 				<span>
 					{#if top.key === inUse}Graph agrees, {statedChance}.{:else}Graph looks more like {top.label}, {chanceText(top.probability)}.{/if}
 				</span>
 			</p>
-		{:else}
-			<FingerprintList rows={fingerprint.rows} current={inUse} />
 		{/if}
+	</div>
+	{#if fingerprint?.rows.length && !stated}
+		<FingerprintList rows={fingerprint.rows} current={inUse} />
 	{/if}
-	{#if info.url}<a href={info.url} target="_blank" rel="noreferrer">Open on {info.site}</a>{/if}
+	{#if info.url}<p class="note"><a href={info.url} target="_blank" rel="noreferrer">Open on {info.site}</a></p>{/if}
 </HoverCard>
 
 <style>
-	.row {
-		display: grid;
-		grid-template-columns: 18px minmax(0, 1fr) 16px 16px;
-		align-items: center;
-		column-gap: 10px;
-		height: var(--row-height);
-		margin: 0 6px;
-		padding: 0 16px 0 4px;
-		border-radius: var(--radius-control);
-		font-size: var(--size-body);
-	}
-	.row:hover {
-		background: var(--surface-hover);
-	}
-	/* The measurement drawn in the average's place, tinted like it. */
-	.row.highlighted {
-		background: var(--surface-hover);
-	}
 	.lead {
+		width: 16px;
 		display: flex;
+		flex: none;
 	}
+	/* Fills the row's height, so all of it adds the measurement. */
 	.name {
+		flex: 1;
 		min-width: 0;
-		height: 100%;
+		align-self: stretch;
+		margin: calc(-1 * var(--gap)) 0;
 		padding: 0;
 		border: 0;
 		background: none;
@@ -149,29 +139,32 @@
 		cursor: default;
 	}
 	.variant {
-		margin-left: 0.3em;
+		margin-left: var(--gap);
 		color: var(--text-quiet);
+	}
+	.add,
+	.add-space {
+		width: 16px;
+		flex: none;
 	}
 	.add {
 		color: var(--text-off);
 	}
-	.row:hover .add:enabled {
+	.measurement:hover .add:enabled {
 		color: var(--text-main);
 	}
 	/* + puts the accent curve on the graph, so it turns the accent under the pointer. */
 	.add:enabled:hover {
 		color: var(--accent);
 	}
-	.title {
-		margin-bottom: 8px;
-		font-weight: 600;
-	}
-	dl {
+	/* Name and value, the names quiet, in the note's column. */
+	.facts {
 		display: grid;
 		grid-template-columns: 76px minmax(0, 1fr);
-		row-gap: 4px;
-		column-gap: 10px;
+		row-gap: var(--gap);
+		column-gap: var(--icon-gap);
 		margin: 0;
+		padding: 0 var(--inset);
 	}
 	dt {
 		color: var(--text-quiet);
@@ -179,23 +172,14 @@
 	dd {
 		margin: 0;
 	}
-	.fingerprint {
-		display: flex;
-		gap: 8px;
-		margin: 0 0 8px;
-		color: var(--text-quiet);
-		line-height: 1.4;
+	.note p {
+		margin: 0;
 	}
-	.fingerprint.disagrees {
-		color: var(--warning-text);
+	.note p + p {
+		margin-top: var(--paragraph);
 	}
-	.df {
+	.with-icon {
 		display: flex;
-		gap: 8px;
-		margin: 10px 0 8px;
-		padding-top: 8px;
-		border-top: 1px solid var(--line-strong);
-		color: var(--text-quiet);
-		line-height: 1.4;
+		gap: var(--icon-gap);
 	}
 </style>

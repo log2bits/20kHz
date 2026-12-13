@@ -5,7 +5,7 @@
 // sound after a click.
 
 import eqProcessorUrl from '../../workers/eqProcessor.ts?worker&url';
-import { coefficientsOf } from '../biquad.ts';
+import { coefficientsOf, responseDb } from '../biquad.ts';
 import { loudnessChangeDb } from '../loudness.ts';
 import type { Filter } from '../types';
 import { TRACKS, loadTrackFiles, trackUrl, type TrackFiles } from './tracks.ts';
@@ -85,6 +85,8 @@ export class Player {
 					read: (frequencies: Float64Array, levels: Float32Array) => this.spectrum(frequencies, levels),
 					paused: !this.playing,
 					windowSeconds: this.spectrumWindowSeconds(),
+					eqChanges: () => this.eqChanges,
+					eqResponse: (frequencies: Float64Array, out: Float32Array) => this.eqResponseDb(frequencies, out),
 				} : null,
 	);
 	readonly canPickOutput = typeof AudioContext !== 'undefined' && 'setSinkId' in AudioContext.prototype;
@@ -96,6 +98,8 @@ export class Player {
 	private engine: Promise<Engine> | null = null;
 	private ready: Engine | null = null;
 	private eq: PlayingEq | null = null;
+	/** Counts changes to what the EQ does, so a paused spectrum knows to redraw. */
+	private eqChanges = 0;
 	private activeChain = 0;
 	private eqKey = OFF_KEY;
 	private sourceNode: AudioBufferSourceNode | null = null;
@@ -238,6 +242,7 @@ export class Player {
 
 	setLevelMatched(on: boolean): void {
 		this.levelMatched = on;
+		this.eqChanges++;
 		this.applyEq(true);
 	}
 
@@ -260,7 +265,26 @@ export class Player {
 
 	setEq(eq: PlayingEq | null): void {
 		this.eq = eq;
+		this.eqChanges++;
 		this.applyEq(false);
+	}
+
+	/** What the EQ does at each of `frequencies`, in dB, its gain and level match included, as
+	 *  the spectrum hears it. */
+	eqResponseDb(frequencies: Float64Array, out: Float32Array): void {
+		const eq = this.eq;
+		if (!eq) {
+			out.fill(0);
+			return;
+		}
+		const sampleRate = this.ready?.context.sampleRate ?? FALLBACK_SAMPLE_RATE;
+		const gain = eq.preamp + (this.levelMatched ? -loudnessChangeDb(eq.filters, eq.preamp) : 0);
+		const chain = eq.filters.map((filter) => coefficientsOf(filter, sampleRate));
+		for (let point = 0; point < frequencies.length; point++) {
+			let level = gain;
+			for (const coefficients of chain) level += responseDb(coefficients, frequencies[point], sampleRate);
+			out[point] = level;
+		}
 	}
 
 	async chooseOutput(id: string): Promise<void> {

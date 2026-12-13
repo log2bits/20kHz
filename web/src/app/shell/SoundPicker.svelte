@@ -45,13 +45,13 @@
 	}
 </script>
 
-<Popover bind:open {anchor} side="right-up" width={PANEL_WIDTH} label="What plays">
-	<div class="title">What plays</div>
-	<input bind:this={searchInput} class="search" type="search" placeholder="Search sounds" aria-label="Search sounds" bind:value={query} />
+<Popover bind:open {anchor} side="right-up" width={PANEL_WIDTH} label="Player" title="Player">
+	<div class="stack">
+	<input bind:this={searchInput} class="search field-box" type="search" placeholder="Search sounds" aria-label="Search sounds" bind:value={query} />
 	<div class="filters"><Segmented value={filter} choices={FILTERS} label="Show" onchange={(value) => (filter = value)} /></div>
-	<div class="list" role="listbox" aria-label="Sounds">
+	<div class="list stack" role="listbox" aria-label="Sounds">
 		{#each groups as group (group)}
-			<div class="group">
+			<div class="caption-row group">
 				<span>{GROUP_NAMES[group]}</span>
 				{#if group === 'music' && player.tracks.length > 0}
 					<Switch checked={player.lossless} label="Lossless" onchange={(on) => player.setLossless(on)}>
@@ -60,15 +60,16 @@
 				{/if}
 			</div>
 			{#each shown.filter((sound) => sound.group === group) as sound (sound.key)}
-				<button class="sound" class:on={sound.key === playingKey} role="option" aria-selected={sound.key === playingKey} disabled={!sound.source} onclick={() => pick(sound)}>
+				<button class="sound list-row" class:picked={sound.key === playingKey} role="option" aria-selected={sound.key === playingKey} disabled={!sound.source} title={sound.unavailable ? sound.subtitle : undefined} onclick={() => pick(sound)}>
 					{#if sound.cover}
 						<img class="art" src={sound.cover} alt="" />
 					{:else}
-						<span class="art icon"><Icon name={sound.icon} size={14} /></span>
+						<span class="art icon"><Icon name={sound.icon} size={13} /></span>
 					{/if}
 					<span class="words">
 						<span class="name">{sound.title}</span>
-						<span class="quiet">{sound.subtitle}</span>
+						<!-- A row that can't play here has its tag instead, with this in its tooltip. -->
+						{#if !sound.unavailable}<span class="quiet">{sound.subtitle}</span>{/if}
 					</span>
 					{#if sound.unavailable}
 						<span class="tag">{sound.unavailable}</span>
@@ -78,8 +79,8 @@
 				</button>
 			{/each}
 			{#if group === 'files'}
-				<button class="sound" onclick={onaddfile}>
-					<span class="art icon"><Icon name="plus" size={14} /></span>
+				<button class="sound list-row" onclick={onaddfile}>
+					<span class="art icon"><Icon name="plus" size={13} /></span>
 					<span class="words"><span class="name">Add a sound file</span><span class="quiet">Or drop one anywhere</span></span>
 				</button>
 			{/if}
@@ -88,87 +89,74 @@
 			<p class="note">Nothing matches "{query.trim()}".</p>
 		{/if}
 	</div>
+	</div>
 </Popover>
 
 <style>
 	.search {
 		width: 100%;
-		height: 28px;
-		padding: 0 8px;
-		border: 1px solid transparent;
-		border-radius: var(--radius-control);
-		background: var(--field);
-		color: var(--text-main);
-		font: inherit;
-	}
-	.search:focus {
-		outline: none;
-		border-color: var(--line-strong);
+		flex: none;
 	}
 	.filters {
-		margin: 8px 0 4px;
 		font-size: var(--size-small);
 	}
 	.list {
 		max-height: min(420px, calc(100vh - 180px));
 		overflow-y: auto;
-		margin: 0 -8px;
 	}
+	/* A caption with the Lossless switch is as tall as the switch, so the switch doesn't reach
+	   over the rows around it. */
 	.group {
-		display: flex;
-		align-items: center;
 		justify-content: space-between;
-		height: 28px;
-		padding: 8px 8px 0;
-		color: var(--text-quiet);
-		font-size: var(--size-small);
-	}
-	.sound {
-		width: 100%;
-		display: flex;
 		align-items: center;
-		gap: 10px;
-		padding: 5px 8px;
-		border: 0;
-		border-radius: var(--radius-control);
-		background: none;
-		color: var(--text-main);
-		font: inherit;
-		text-align: left;
+		padding-right: 0;
 	}
-	.sound:hover:not(:disabled) {
-		background: var(--surface-hover);
+	.group:has(:global(.switch)) {
+		min-height: var(--control);
+		margin-bottom: var(--gap);
 	}
-	.sound.on {
-		background: var(--surface-picked);
+	/* Its switch sits at the caption's foot, so its row isn't padded twice. */
+	.group :global(.list-row) {
+		min-height: var(--line);
+		padding-block: 0;
 	}
 	.sound:disabled {
 		cursor: default;
 		opacity: 0.6;
 	}
+	/* A cover as tall as a line of text, so the row reads as its words, not its picture. */
 	.art {
-		width: 32px;
-		height: 32px;
+		width: var(--line);
+		height: var(--line);
 		flex: none;
-		border-radius: 3px;
+		border-radius: calc(var(--radius-pill) / 2);
 		object-fit: cover;
 	}
 	.art.icon {
 		display: grid;
 		place-items: center;
-		background: var(--field);
+		background: var(--surface-2);
 		color: var(--text-quiet);
 	}
+	/* The title, then the artist after it on the same line, quieter. The artist gives way first
+	   when the row is narrow. */
 	.words {
 		flex: 1;
 		min-width: 0;
 		display: flex;
-		flex-direction: column;
+		align-items: baseline;
+		gap: var(--icon-gap);
 	}
 	.words span {
+		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+	/* The title keeps its width, up to the whole row, and the artist takes what's left. */
+	.words span:first-child {
+		flex-shrink: 0;
+		max-width: 100%;
 	}
 	.quiet {
 		color: var(--text-quiet);
@@ -176,9 +164,9 @@
 	}
 	.tag {
 		flex: none;
-		padding: 0 5px;
-		border: 1px solid var(--line-strong);
-		border-radius: 4px;
+		padding: 0 var(--gap);
+		border-radius: var(--radius-pill);
+		box-shadow: var(--edge-control);
 		color: var(--text-quiet);
 		font-size: var(--size-small);
 	}

@@ -1,9 +1,8 @@
 <script lang="ts">
-	// The EQ screen: every control in the column on the left, and the graph with its filters
-	// in the middle. Export and import open as floating panels.
+	// The EQ screen: every control in the column on the left, and the graph in the middle. The
+	// filters open as a table in a floating window from the Filters button over the graph. Export and import open as floating panels.
 	import EqGraph from './EqGraph.svelte';
 	import PresetColumn from './PresetColumn.svelte';
-	import FilterList from './FilterList.svelte';
 	import ExportPopover from './ExportPopover.svelte';
 	import ImportPopover from './ImportPopover.svelte';
 	import type { GoalChoices } from './goalChoices.svelte';
@@ -26,9 +25,8 @@
 		editor,
 		goals,
 		shown = $bindable(),
-		onopendb,
 		onblind,
-	}: { studio: Studio; setup: Setup; library: Library; sources: Sources; workspaces: Workspaces; player: Player; editor: PresetEditor; goals: GoalChoices; shown: ShownLines; onopendb: () => void; onblind: () => void } = $props();
+	}: { studio: Studio; setup: Setup; library: Library; sources: Sources; workspaces: Workspaces; player: Player; editor: PresetEditor; goals: GoalChoices; shown: ShownLines; onblind: () => void } = $props();
 
 	/** One floating panel at a time, beside the button that opened it. */
 	let panel = $state<{ kind: 'export' | 'import'; anchor: HTMLElement } | null>(null);
@@ -44,13 +42,9 @@
 </script>
 
 <div class="eq-workspace">
-	<PresetColumn {library} {sources} {goals} {editor} {studio} {setup} {player} {onopendb} onimport={(anchor) => toggle('import', anchor)} onexport={(anchor) => toggle('export', anchor)} {onblind} />
+	<PresetColumn {library} {sources} {goals} {editor} {studio} {setup} {player} onimport={(anchor) => toggle('import', anchor)} onexport={(anchor) => toggle('export', anchor)} {onblind} />
 	<main class="center">
 		<EqGraph {library} {studio} {setup} {player} {editor} bind:shown />
-		<!-- With No EQ playing, the filters are faded. Touching one plays the preset again. -->
-		<div class="filters" class:bypassed={!player.eqOn} onpointerdowncapture={() => (player.eqOn = true)} onfocusin={() => (player.eqOn = true)}>
-			<FilterList {studio} {setup} />
-		</div>
 	</main>
 </div>
 
@@ -70,22 +64,6 @@
 		min-height: 0;
 		display: flex;
 		flex-direction: column;
-		padding: 0 12px 0 0;
 		overflow: hidden;
-	}
-	.filters {
-		flex: none;
-		max-height: 40%;
-		overflow-y: auto;
-		margin-left: var(--space-5);
-		border-top: 1px solid var(--line-soft);
-	}
-	.bypassed {
-		opacity: var(--idle-opacity);
-	}
-	/* The strip sits flush under the graph, so its section keeps only the space inside it. */
-	.filters :global(section) {
-		padding-left: 0;
-		padding-right: 0;
 	}
 </style>

@@ -5,6 +5,7 @@
 	// rigs each DF is for, and finding a rig picks its DF, since people know their rig and not its
 	// DF. None of this shows when a site states the rig.
 	import Segmented from './Segmented.svelte';
+	import Field from './Field.svelte';
 	import Select, { type Choice } from './Select.svelte';
 	import Icon from './Icon.svelte';
 	import RigFinder from './RigFinder.svelte';
@@ -113,20 +114,17 @@
 	let findingRig = $state(false);
 </script>
 
-<div class="field">
-	<span class="label">Product</span>
+<Field label="Product">
 	<Segmented value={product} choices={productChoices} label="Product" onchange={(choice: ProductChoice) => choice !== product && onmove(MODE_OF[choice])} />
-</div>
+</Field>
 {#if category}
-	<div class="field">
-		<span class="label">Curve</span>
+	<Field label="Curve">
 		<Segmented value={curveState} choices={curveChoices} label="Curve" onchange={chooseCurve} />
-	</div>
+	</Field>
 	{#if curveState === 'raw'}
-		<div class="field">
-			<span class="label">DF</span>
+		<Field label="DF">
 			<Select ariaLabel="DF" value={item.df} choices={dfMenu} onchange={chooseDf} />
-		</div>
+		</Field>
 		{#if findingRig}
 			<RigFinder
 				{category}
@@ -141,25 +139,17 @@
 		{/if}
 	{/if}
 {/if}
-{#if verdict}<p class="verdict" class:unsure={verdict.unsure}><Icon name="fingerprint" size={14} /><span>{verdict.text}</span></p>{/if}
+{#if verdict}<p class="note verdict" class:unsure={verdict.unsure}><Icon name="fingerprint" size={14} /><span>{verdict.text}</span></p>{/if}
 
 <style>
-	.field {
-		display: grid;
-		grid-template-columns: 74px minmax(0, 1fr);
-		align-items: center;
-		column-gap: 10px;
-		min-height: 32px;
-	}
-	.label {
-		color: var(--text-quiet);
-	}
 	.verdict {
 		display: flex;
-		gap: 8px;
-		margin: 6px 0 0;
+		gap: var(--icon-gap);
 		color: var(--text-quiet);
-		line-height: 1.4;
+	}
+	.verdict :global(svg) {
+		flex: none;
+		margin-top: var(--pill-inset);
 	}
 	.verdict.unsure {
 		color: var(--warning-text);

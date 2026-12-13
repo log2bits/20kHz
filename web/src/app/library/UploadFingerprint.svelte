@@ -24,14 +24,14 @@
 		<CurveKindFields {item} {library} {sources} onmove={(mode) => workspaces.moveUpload(mode)} />
 	{/if}
 	{#snippet actions()}
-		<button class="text-button" onclick={undo}>Undo</button>
+		<button class="control quiet" onclick={undo}>Undo</button>
 		<!-- svelte-ignore a11y_autofocus -->
-		<button class="main-button" autofocus onclick={close}>Done</button>
+		<button class="control primary" autofocus onclick={close}>Done</button>
 	{/snippet}
 </Dialog>
 
 <style>
 	.lead {
-		margin: 0 0 8px;
+		margin: 0 0 var(--paragraph);
 	}
 </style>

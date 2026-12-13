@@ -36,8 +36,10 @@ export const TRACKS: Track[] = [
 	{ id: 'inner-cell', title: 'Inner Cell', artist: 'King Gizzard & The Lizard Wizard' },
 ];
 
-/** The live site sets VITE_MUSIC_URL to where the tracks are hosted. Dev serves them from public/music. */
-const MUSIC_URL = import.meta.env.VITE_MUSIC_URL || `${import.meta.env.BASE_URL}music/`;
+/** Where the tracks are hosted. Dev plays them from there too, since they aren't in the repo.
+ *  VITE_MUSIC_URL points somewhere else, like a local copy. */
+const HOSTED_MUSIC_URL = 'https://db.20khz.app/music/';
+const MUSIC_URL = import.meta.env.VITE_MUSIC_URL || HOSTED_MUSIC_URL;
 
 /** An uploaded track's files, as tools/music/build.py lists them. */
 export interface TrackFiles {

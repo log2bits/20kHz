@@ -27,7 +27,7 @@
 	}
 </script>
 
-<div class="finder">
+<div class="finder stack">
 	<input
 		class="field-box"
 		type="search"
@@ -44,22 +44,22 @@
 			if (event.key === 'Enter' && shown[0]) onpick(shown[0].df);
 		}}
 	/>
-	<div class="results">
+	<div class="results stack">
 		{#each shown as { rig, df } (rig.id)}
-			<button class="result" onclick={() => onpick(df)}>
-				<span class="rig">{rig.name}</span>
-				<span class="takes">takes {dfName(df)}</span>
+			<button class="list-row" title="Takes {dfName(df)}" onclick={() => onpick(df)}>
+				<span class="label">{rig.name}</span>
 			</button>
 		{:else}
-			<p class="none">No DF lists a rig by that name, so the app has no DF made for it yet.</p>
+			<p class="note">No DF lists a rig by that name, so the app has no DF made for it yet.</p>
 		{/each}
 	</div>
-	<button class="text-button cancel" onclick={oncancel}>Cancel</button>
+	<button class="list-row action" onclick={oncancel}><span class="label">Cancel</span></button>
 </div>
 
 <style>
+	/* It sits under the DF field, lined up with the field's control. */
 	.finder {
-		margin: 4px 0 0 84px;
+		padding-left: calc(var(--field-label-width) + var(--icon-gap));
 	}
 	input {
 		width: 100%;
@@ -67,35 +67,10 @@
 		font: inherit;
 	}
 	.results {
-		display: flex;
-		flex-direction: column;
 		max-height: 200px;
-		margin: 4px -6px 0;
 		overflow-y: auto;
 	}
-	.result {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		padding: 4px 6px;
-		border: 0;
-		border-radius: var(--radius-control);
-		background: none;
-		color: var(--text-main);
-		text-align: left;
-	}
-	.result:hover {
-		background: var(--surface-hover);
-	}
-	.takes,
-	.none {
-		color: var(--text-quiet);
-		font-size: var(--size-small);
-	}
-	.none {
-		margin: 4px 0;
-	}
-	.cancel {
-		margin-left: -8px;
+	.note {
+		margin: 0;
 	}
 </style>

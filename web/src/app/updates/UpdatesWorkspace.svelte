@@ -28,17 +28,17 @@
 </script>
 
 <div class="updates-workspace">
-	<aside class="column" aria-label="Database">
-		<div class="scroll">
+	<aside class="side-panel panel" aria-label="Database">
+		<div class="sections">
 			<Section title="Database">
 				<p class="note">Every measurement site is checked once a day, and new curves go in the same morning.</p>
 				{#if database.totals}
-					<Field label="Measurements"><span class="numbers">{count(database.totals.measurements)}</span></Field>
-					<Field label="Products"><span class="numbers">{count(database.totals.products)}</span></Field>
-					<Field label="Sites"><span class="numbers">{count(database.totals.sites)}</span></Field>
+					<Field label="Measurements"><span class="numbers value">{count(database.totals.measurements)}</span></Field>
+					<Field label="Products"><span class="numbers value">{count(database.totals.products)}</span></Field>
+					<Field label="Sites"><span class="numbers value">{count(database.totals.sites)}</span></Field>
 				{/if}
 				{#if history?.updated}
-					<Field label="Last update"><span class="numbers">{dayText(history.updated)}, {timeText(history.updated)}</span></Field>
+					<Field label="Last update"><span class="numbers value">{dayText(history.updated)}, {timeText(history.updated)}</span></Field>
 				{:else if database.status === 'loading'}
 					<p class="note">Loading the database...</p>
 				{/if}
@@ -46,41 +46,41 @@
 		</div>
 	</aside>
 	<main class="center">
-		<section class="list" aria-label="Updates">
-			<h2 class="section-title">Updates</h2>
+		<section class="list stack" aria-label="Updates">
+			<h2 class="title-row">Updates</h2>
 			{#if updates.length === 0 && database.status !== 'loading'}
 				<p class="note">This copy of the database doesn't say when its curves came in.</p>
 			{:else}
-				<table>
-					<thead>
-						<tr><th class="date">Date</th><th class="change">Curves</th><th>From</th></tr>
-					</thead>
-					<tbody>
-						{#each updates as update (update.day)}
-							<tr class:on={update === picked} onclick={() => (pickedDay = update.day)}>
-								<td class="date">{updateDayText(update.day)}</td>
-								<td class="change numbers">+{count(update.added)}</td>
-								<td>{fromText(update)}</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
+				<div class="stack">
+					<div class="list-row heading" aria-hidden="true">
+						<span class="cell date">Date</span>
+						<span class="cell change">Curves</span>
+						<span class="cell from">From</span>
+					</div>
+					{#each updates as update (update.day)}
+						<button class="list-row" class:picked={update === picked} aria-current={update === picked} onclick={() => (pickedDay = update.day)}>
+							<span class="cell date">{updateDayText(update.day)}</span>
+							<span class="cell change numbers">+{count(update.added)}</span>
+							<span class="cell from">{fromText(update)}</span>
+						</button>
+					{/each}
+				</div>
 			{/if}
 		</section>
 		{#if picked && added && added.count > 0}
-			<section class="list picked" aria-label="New curves">
-				<h2 class="section-title">New {pickedText === 'today' || pickedText === 'yesterday' ? pickedText : `on ${pickedText}`}</h2>
+			<section class="list stack" aria-label="New curves">
+				<h2 class="title-row">New {pickedText === 'today' || pickedText === 'yesterday' ? pickedText : `on ${pickedText}`}</h2>
 				<p class="note">{added.curves.length < added.count ? `The first ${count(added.curves.length)} of ${count(added.count)} new curves.` : `${count(added.count)} new curves.`}</p>
-				<table>
-					<thead>
-						<tr><th>Product</th><th>Site</th><th>Rig</th></tr>
-					</thead>
-					<tbody>
-						{#each added.curves as curve, index (index)}
-							<tr><td>{productName(curve.product)}</td><td class="quiet">{curve.site}</td><td class="quiet">{curve.rig}</td></tr>
-						{/each}
-					</tbody>
-				</table>
+				<div class="stack" role="table" aria-label="New curves">
+					<div class="list-row heading" role="row">
+						<span class="cell from" role="columnheader">Product</span>
+						<span class="cell from" role="columnheader">Site</span>
+						<span class="cell from" role="columnheader">Rig</span>
+					</div>
+					{#each added.curves as curve, index (index)}
+						<div class="list-row" role="row"><span class="cell from" role="cell">{productName(curve.product)}</span><span class="cell from quiet" role="cell">{curve.site}</span><span class="cell from quiet" role="cell">{curve.rig}</span></div>
+					{/each}
+				</div>
 			</section>
 		{/if}
 	</main>
@@ -92,18 +92,21 @@
 		min-width: 0;
 		display: flex;
 	}
-	.column {
-		--field-label-width: 110px;
-		width: var(--dock-width);
-		flex: none;
-		display: flex;
-		flex-direction: column;
-		background: var(--surface-1);
+	.side-panel {
+		--field-label-width: 112px;
 	}
-	.scroll {
+	/* The sections scroll inside the panel, a group apart. */
+	.sections {
 		flex: 1;
 		min-height: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--group);
 		overflow-y: auto;
+	}
+	/* Plain text in a field's place starts where a control's text would. */
+	.value {
+		padding-left: var(--inset);
 	}
 	.center {
 		flex: 1;
@@ -111,49 +114,30 @@
 		min-height: 0;
 		display: flex;
 		flex-direction: column;
+		gap: var(--group);
+		padding: var(--margin);
 		overflow-y: auto;
 	}
-	.list {
-		padding: 16px 16px 12px;
+	h2 {
+		margin: 0;
 	}
-	.picked {
-		border-top: 1px solid var(--line-strong);
-	}
-	.section-title {
-		margin: 0 0 8px;
-	}
-	table {
-		width: 100%;
-		border-collapse: collapse;
-		table-layout: fixed;
-	}
-	th {
-		height: var(--row-height);
-		padding: 0 8px;
-		border-bottom: 1px solid var(--line-soft);
-		color: var(--text-quiet);
-		font-weight: 400;
-		text-align: left;
-	}
-	td {
-		height: var(--row-height);
-		padding: 0 8px;
-		border-bottom: 1px solid var(--line-soft);
-		white-space: nowrap;
+	/* The rows are a table: each cell keeps its column's width, and the rest share what's left. */
+	.cell {
+		flex: none;
+		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
-	tbody tr:hover td {
-		background: var(--surface-hover);
+	.heading {
+		color: var(--text-quiet);
+		font-size: var(--size-small);
 	}
-	.list:not(.picked) tbody tr {
-		cursor: pointer;
-	}
-	tr.on td {
-		background: var(--surface-picked);
+	.cell.from {
+		flex: 1;
 	}
 	.date {
-		width: 130px;
+		width: 128px;
 	}
 	.change {
 		width: 100px;

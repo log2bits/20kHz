@@ -1,7 +1,7 @@
 // Scores every product in the database against its kind's preference bounds, the way the app
 // does. Writes the distance at each percentile to src/lib/scoreCutoffs.ts, and each brand's
 // percentile among brands, from the average of its products' curves, and how its products
-// spread, to src/lib/brandPercentiles.ts. Run it with
+// spread, to src/lib/brandPercentiles.ts, per kind and among every brand of every kind. Run it with
 // the dev server up whenever the database changes:
 //   node scripts/score-cutoffs.mjs [http://127.0.0.1:5173]
 // It drives a headless Chromium through the module that BROWSER_TOOLS points at, which must
@@ -32,7 +32,7 @@ const { openPage } = await import(BROWSER_TOOLS);
 const { browser, page } = await openPage(`${DEV_SERVER}/`, { width: 800, height: 600 });
 await page.waitForSelector('.rail', { timeout: LOAD_TIMEOUT_MS });
 
-const scored = await page.evaluate(async () => {
+const result = await page.evaluate(async () => {
 	const { loadCore, builtinCompensations, builtinProfiles } = await import('/src/lib/core.ts');
 	const { Studio } = await import('/src/lib/studio.svelte.ts');
 	const { Setup, CUSTOM_PROFILE } = await import('/src/lib/setup.svelte.ts');
@@ -67,8 +67,19 @@ const scored = await page.evaluate(async () => {
 		}
 		byKind[kind] = { products, brands };
 	}
-	return byKind;
+	// Every brand once, its products of every kind each against its own kind's preference
+	// middle, scored inside the bounds both kinds share. What vs preference ranks brands by.
+	const kindsOf = new Map();
+	for (const kind of ['over_ear', 'iem']) for (const { brand } of database.brands(kind)) kindsOf.set(brand, [...(kindsOf.get(brand) ?? []), kind]);
+	const all = {};
+	for (const [brand, kinds] of kindsOf) {
+		const relative = await sources.scores.brandAcrossKinds(brand, kinds).catch(() => null);
+		const distance = relative ? sources.scores.distanceAcrossKinds(relative) : null;
+		if (distance !== null) all[brand] = distance;
+	}
+	return { byKind, all };
 });
+const { byKind: scored, all: allBrands } = result;
 await browser.close();
 
 /** The distance at each percentile, from the closest product (0) to the farthest (100). */
@@ -123,26 +134,36 @@ const brandCutoffsByKind = Object.fromEntries(Object.entries(scored).map(([kind,
 const brandLines = Object.entries(scored).map(
 	([kind, { brands }]) => `\t${kind}: ${JSON.stringify(Object.fromEntries(Object.entries(brands).map(([brand, distance]) => [brand, percentileAmong(distance, brandCutoffsByKind[kind])])))},`,
 );
+/** Among every brand, each brand ranks by its curve of every kind, and spreads its products
+ *  of every kind, each by its percentile among its own kind. */
+const allCutoffs = cutoffs(Object.values(allBrands));
+brandLines.push(`\tall: ${JSON.stringify(Object.fromEntries(Object.entries(allBrands).map(([brand, distance]) => [brand, percentileAmong(distance, allCutoffs)])))},`);
+const allSpreads = new Map();
+for (const brands of Object.values(byBrand)) for (const [brand, values] of brands) allSpreads.set(brand, [...(allSpreads.get(brand) ?? []), ...values]);
+byBrand.all = allSpreads;
 const spreadLines = Object.entries(byBrand).map(
 	([kind, brands]) => `\t${kind}: ${JSON.stringify(Object.fromEntries([...brands].filter(([, values]) => values.length >= MIN_SPREAD_PRODUCTS).map(([brand, values]) => [brand, spread(values)])))},`,
 );
 writeFileSync(
 	BRANDS_OUTPUT,
 	`// Made by scripts/score-cutoffs.mjs from the measurement database. Each brand's sound
-// percentile and how its products spread, by kind and brand name. Rebuild it whenever the
-// database changes.
+// percentile and how its products spread, by kind and brand name, and among every brand of
+// every kind under "all". Rebuild it whenever the database changes.
 
 import type { HeadphoneKind } from './types';
 
+/** Brands ranked among one kind's brands, or among every brand under "all". */
+export type BrandRanking = HeadphoneKind | 'all';
+
 /** Each brand's sound percentile among the other brands, each scored by the average of its products' curves. */
-export const BRAND_PERCENTILES: Record<HeadphoneKind, Readonly<Record<string, number>>> = {
+export const BRAND_PERCENTILES: Record<BrandRanking, Readonly<Record<string, number>>> = {
 ${brandLines.join('\n')}
 };
 
 /** How many products sit near each of ${SPREAD_POINTS} evenly spaced percentiles from 0 to 99, as one
  *  base ${SPREAD_BASE} digit each, the most crowded at ${SPREAD_TOP_LEVEL}. Brands with fewer than ${MIN_SPREAD_PRODUCTS} products have none. */
 export const SPREAD_TOP_LEVEL = ${SPREAD_TOP_LEVEL};
-export const BRAND_SPREADS: Record<HeadphoneKind, Readonly<Record<string, string>>> = {
+export const BRAND_SPREADS: Record<BrandRanking, Readonly<Record<string, string>>> = {
 ${spreadLines.join('\n')}
 };
 `,

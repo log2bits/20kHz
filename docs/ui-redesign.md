@@ -78,7 +78,7 @@ The Curves panel's + just focuses the search box, so there's one place to add fr
 
 ### Curves panel (docked)
 
-Each row is swatch, tag, name, pills, then the settings button, as in the example. Clicking the swatch cycles solid, faint and hidden. Clicking the name picks the line on the graph. Pills show the curve's role (EQ, TARGET, FLAT), a DF warning, and L/R when it has both channels.
+Each row is swatch, tag, name, pills, then the settings button, as in the example. Clicking the swatch shows or hides the curve. Clicking the name picks the line on the graph. Pills show the curve's role (EQ, TARGET, FLAT), a DF warning, and L/R when it has both channels.
 
 The settings button opens that curve's floating panel. It's titled with the curve's name and has four sections.
 

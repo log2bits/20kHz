@@ -6,17 +6,19 @@
 <script lang="ts">
 	// A floating panel beside the thing that opened it. The x, a click outside it or Escape
 	// closes it, and it can be dragged by any spot that isn't a control. It lives at the end of
-	// the page, so no panel's overflow clips it. Its actions are bare icons beside the x, as
-	// panels have no footers.
+	// the page, so no panel's overflow clips it. It's a floating panel: its title row holds its
+	// actions and the x, and what's in it is laid out by the kit (docs/ui-system.md).
+	import { markClosingPress } from './pressDismiss';
 	import type { Snippet } from 'svelte';
 	import Icon from './Icon.svelte';
+	import { MARGIN } from './geometry';
 	import { SELECT_LIST_ATTRIBUTE } from './Select.svelte';
 
 	/** Right lines its top up with the anchor's, and right-up its bottom, for an anchor low down. */
 	type Side = 'right' | 'right-up' | 'below' | 'above';
-	const GAP_PX = 6;
-	/** How close a popover may come to the window's edge. */
-	const EDGE_PX = 8;
+	/** How far it sits from its anchor, and the closest it comes to the window's edge. */
+	const GAP_PX = MARGIN;
+	const EDGE_PX = MARGIN;
 	/** Dragging starts anywhere but on these, so they still work as controls. */
 	const CONTROLS = 'button, input, select, textarea, a, label, [contenteditable]';
 
@@ -26,9 +28,26 @@
 		side = 'right',
 		width = 280,
 		label,
+		title,
+		heading,
 		actions,
+		closable = true,
 		children,
-	}: { open?: boolean; anchor: Element | null; side?: Side; width?: number; label: string; actions?: Snippet; children: Snippet } = $props();
+	}: {
+		open?: boolean;
+		anchor: Element | null;
+		side?: Side;
+		width?: number;
+		label: string;
+		/** The title along its top. Its actions and the x sit at the end of the same row. */
+		title?: string;
+		/** A richer title, like a swatch then a name, in place of the title. */
+		heading?: Snippet;
+		actions?: Snippet;
+		/** A menu closes on a pick, Escape or a click outside, so it has no close button. */
+		closable?: boolean;
+		children: Snippet;
+	} = $props();
 
 	let element = $state<HTMLDivElement | null>(null);
 	let position = $state({ left: 0, top: 0 });
@@ -45,7 +64,9 @@
 	function place() {
 		if (!anchor || !element || dragged) return;
 		const box = anchor.getBoundingClientRect();
-		const left = side === 'below' || side === 'above' ? box.left : box.right + GAP_PX;
+		// Beside a side panel, it opens past the panel's edge, a margin out like a hover card.
+		const right = Math.max(box.right, anchor.closest('aside')?.getBoundingClientRect().right ?? box.right);
+		const left = side === 'below' || side === 'above' ? box.left : right + GAP_PX;
 		const tops: Record<Side, number> = {
 			right: box.top,
 			'right-up': box.bottom - element.offsetHeight,
@@ -79,6 +100,7 @@
 		if (target.closest?.(`[${SELECT_LIST_ATTRIBUTE}]`)) return;
 		const clickedPopover = target.closest?.('[data-popover]');
 		if (clickedPopover && clickedPopover !== element && Number(clickedPopover.getAttribute('data-popover')) > openedAt) return;
+		markClosingPress(event);
 		open = false;
 	}
 
@@ -118,7 +140,7 @@
 
 {#if open}
 	<div
-		class="popover"
+		class="popover panel floating"
 		class:dragging={dragged && drag}
 		data-popover={openedAt}
 		role="dialog"
@@ -134,10 +156,15 @@
 		onpointerup={endDrag}
 		onpointercancel={endDrag}
 	>
-		<div class="corner">
-			{#if actions}{@render actions()}<span class="divider"></span>{/if}
-			<button class="bare-icon" aria-label="Close" onclick={() => (open = false)}><Icon name="close" size={13} /></button>
-		</div>
+		{#if title || heading || actions || closable}
+			<div class="title-row">
+				{#if heading}<span class="heading inline">{@render heading()}</span>{:else if title}<span class="label">{title}</span>{/if}
+				<span class="end inline">
+					{#if actions}{@render actions()}{/if}
+					{#if closable}<button class="control quiet square" aria-label="Close" onclick={() => (open = false)}><Icon name="close" size={14} /></button>{/if}
+				</span>
+			</div>
+		{/if}
 		{@render children()}
 	</div>
 {/if}
@@ -146,14 +173,8 @@
 	.popover {
 		position: fixed;
 		z-index: 50;
-		padding: 12px 14px;
-		background: var(--surface-1);
-		border: 1px solid var(--line-strong);
-		border-radius: var(--radius-floating);
-		box-shadow: var(--shadow-floating);
-		max-height: calc(100vh - 16px);
+		max-height: calc(100vh - 2 * var(--margin));
 		overflow-y: auto;
-		font-size: var(--size-body);
 		cursor: grab;
 		touch-action: none;
 	}
@@ -161,29 +182,21 @@
 		cursor: grabbing;
 		user-select: none;
 	}
-	/* Floats into the corner, so the title's line wraps around it rather than under it. */
-	/* Every popover's title, in the panel headers' size. */
-	.popover :global(.title) {
-		margin-bottom: 12px;
-		font-size: var(--size-heading);
-		font-weight: 600;
-		line-height: 22px;
+	.heading {
+		min-width: 0;
+		gap: var(--icon-gap);
 	}
-	.corner {
-		float: right;
-		display: flex;
-		align-items: center;
-		gap: 2px;
-		margin: -6px -8px 0 8px;
+	.heading > :global(*) {
+		flex: none;
 	}
-	.corner :global(.bare-icon) {
-		width: 22px;
-		height: 22px;
+	.heading > :global(.label) {
+		flex: 1;
 	}
-	.divider {
-		width: 1px;
-		height: 14px;
-		margin: 0 4px;
-		background: var(--line-strong);
+	.label,
+	.heading > :global(.label) {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 </style>
