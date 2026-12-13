@@ -4,9 +4,11 @@
 // dips first, so a sharp treble peak that lands somewhere else in most ears isn't overcounted.
 
 import { SvelteMap } from 'svelte/reactivity';
-import { DISPLAY_GRID, subtract } from './curveMath';
+import { DISPLAY_GRID, fillGaps, subtract } from './curveMath';
 import { averagedOverShifts } from './earShifts';
 import { EAR_SHIFT_SD_STEPS, EDGE_FIT_STEPS } from './earShiftTable';
+import { earShiftSmoothed } from './earShiftSmoothing.svelte';
+import { erbSmoothed } from './erbSmoothing';
 import { distanceFromMiddle, levelsAgainstMiddle, soundPercentile, toneAgainstMiddle, type ToneCurve } from './soundPercentile';
 import { KIND_OF_CATEGORY, type MeasurementDb, type ProductDetail, type ProductSummary } from './database.svelte';
 import type { Averages } from './averages';
@@ -73,13 +75,13 @@ export class Scores {
 		return levelsAgainstMiddle(heard, bounds.upper, bounds.lower, DISPLAY_GRID, ranges);
 	}
 
-	/** A compensated curve against the middle of its kind's bounds, as most people hear it and at
-	 *  the volume that fits best. */
+	/** A compensated curve against the middle of its kind's bounds, with ear-shift smoothing as the
+	 *  graph draws it, at the volume that fits best. Its tiny graph and its sound profile both
+	 *  come from this, so a sharp peak most ears don't hear doesn't call a curve bright. */
 	toneOf(values: number[], kind: HeadphoneKind): ToneCurve | null {
 		const bounds = this.averages.boundsFor(kind);
 		if (!bounds) return null;
-		const heard = averagedOverShifts(values, EAR_SHIFT_SD_STEPS[kind], EDGE_FIT_STEPS);
-		return toneAgainstMiddle(heard, bounds.upper, bounds.lower, DISPLAY_GRID);
+		return toneAgainstMiddle(earShiftSmoothed(values, kind), bounds.upper, bounds.lower, DISPLAY_GRID);
 	}
 
 	/** A product's tone, from the same average its percentile comes from. */
@@ -113,7 +115,8 @@ export class Scores {
 		return this.keptTone(`brand-all-${brand}`, async () => {
 			const relative = await this.brandAcrossKinds(brand, kinds);
 			const bounds = this.averages.sharedBounds();
-			return relative && bounds && toneAgainstMiddle(relative, bounds.upper, bounds.lower, DISPLAY_GRID);
+			// Already averaged over ear shifts, so the 1 ERB left of ear-shift smoothing finishes it.
+			return relative && bounds && toneAgainstMiddle(erbHeard(relative), bounds.upper, bounds.lower, DISPLAY_GRID);
 		});
 	}
 
@@ -168,4 +171,9 @@ export class Scores {
 		}
 	}
 
+}
+
+/** `values` smoothed by 1 ERB, its empty points kept empty. */
+function erbHeard(values: number[]): number[] {
+	return erbSmoothed(fillGaps(values), DISPLAY_GRID).map((value, point) => (Number.isFinite(values[point]) ? value : values[point]));
 }

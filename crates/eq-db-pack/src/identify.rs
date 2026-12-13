@@ -12,7 +12,9 @@ use serde::Deserialize;
 use crate::brand_names;
 use crate::input::{Record, SiteInfo};
 use crate::kinds;
+use crate::model_variants;
 use crate::naming::{self, Brands, ParsedName};
+use crate::switch_settings;
 
 const PEQDB: &str = "peqdb";
 const PEQDB_URL: &str = "https://peqdb.com/studio/";
@@ -117,7 +119,8 @@ pub fn identify(records: &[Record], curves: &[[Option<Vec<f32>>; 3]], sites: &[S
 	let name_changes = brand_names::resolve(&mut names);
 	let site_keys: Vec<String> = records.iter().map(|record| format!("{}|{}", record.source, record.folder)).collect();
 	naming::resolve_bracketed_words(&mut names);
-	naming::resolve_binary_switch_codes(&mut names);
+	switch_settings::resolve(&mut names);
+	model_variants::resolve(&mut names);
 	naming::resolve_sample_suffixes(&mut names, &site_keys.iter().map(String::as_str).collect::<Vec<_>>());
 
 	let mut entries: Vec<Entry> = names

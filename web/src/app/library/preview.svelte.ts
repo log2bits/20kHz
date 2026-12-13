@@ -138,6 +138,13 @@ export class Preview {
 		);
 	}
 
+	/** After the mode changes, a preview from the other mode's search is stale, but not what the
+	 *  pointer is on: pointing at a product of another kind is what changes the mode. */
+	modeChanged(): void {
+		if (this.#hovered !== null && this.#wanted?.key === this.#hovered) return;
+		this.clear();
+	}
+
 	/** Back to the picked measurement, or the latest opened product or brand, or to nothing. */
 	clear(): void {
 		this.#hovered = null;

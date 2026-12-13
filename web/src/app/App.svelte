@@ -138,9 +138,8 @@
 	void player.loadTracks();
 
 	$effect(() => {
-		// A preview from the other mode's search would be stale.
 		void deviceMode.current;
-		untrack(() => preview.clear());
+		untrack(() => preview.modeChanged());
 	});
 
 	const status = $derived(loadFailed || library.error);

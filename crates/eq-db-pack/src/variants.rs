@@ -153,9 +153,27 @@ fn is_switch_code(text: &str) -> bool {
 	let compact: String = text.chars().filter(|character| !character.is_whitespace()).collect::<String>().to_lowercase();
 	let positions = compact.split(['-', '/']).filter(|part| !part.is_empty()).collect::<Vec<_>>();
 	let all_on_off = positions.len() >= 2 && positions.iter().all(|part| matches!(*part, "on" | "off" | "up" | "down"));
-	let letters = !compact.is_empty() && compact.chars().all(|character| matches!(character, 'u' | 'd'));
-	let digits = compact.len() >= 2 && compact.chars().all(|character| matches!(character, '0' | '1'));
+	// Banks of switches can be split by "-" or "/", as in "0000-0100".
+	let switches: String = positions.concat();
+	let letters = !switches.is_empty() && switches.chars().all(|character| matches!(character, 'u' | 'd'));
+	let digits = switches.len() >= 2 && switches.chars().all(|character| matches!(character, '0' | '1'));
 	all_on_off || letters || digits || (compact.len() <= 2 && matches!(compact.as_str(), "on" | "off"))
+}
+
+/// A word that can only be a switch code: "ddud", "0011", "sw-010" or "s1".
+fn is_switch_code_word(word: &str) -> bool {
+	let code = word.strip_prefix("sw").map_or(word, |rest| rest.trim_start_matches('-'));
+	let switches: String = code.split(['-', '+']).collect();
+	let letters = switches.len() >= 3 && switches.chars().all(|character| matches!(character, 'u' | 'd'));
+	let digits = switches.len() >= 2 && switches.chars().all(|character| matches!(character, '0' | '1'));
+	let numbered = word.len() == 2 && word.starts_with('s') && word.as_bytes()[1].is_ascii_digit();
+	letters || digits || numbered
+}
+
+/// A switch's state, or states run together, as in "on" or "off+on". After the mode words,
+/// since "ANC on" is a mode.
+fn is_state_word(word: &str) -> bool {
+	word.split(['-', '+']).all(|part| matches!(part, "on" | "off" | "up" | "down" | "all"))
 }
 
 fn has_word(words: &[String], list: &[&str]) -> bool {
@@ -172,9 +190,11 @@ pub fn classify(text: &str) -> VariantKind {
 		VariantKind::Version
 	} else if has_word(&words, IMPEDANCE_WORDS) || words.iter().any(is_impedance) {
 		VariantKind::Impedance
+	} else if words.iter().any(|word| is_switch_code_word(word)) {
+		VariantKind::Switches
 	} else if has_word(&words, MODE_WORDS) {
 		VariantKind::Mode
-	} else if is_switch_code(text) || has_word(&words, SWITCH_WORDS) {
+	} else if is_switch_code(text) || has_word(&words, SWITCH_WORDS) || words.iter().any(|word| is_state_word(word)) {
 		VariantKind::Switches
 	} else if has_word(&words, FIT_WORDS) {
 		VariantKind::Fit
@@ -221,6 +241,17 @@ mod tests {
 			("Impedance: 15 Ohms", VariantKind::Impedance),
 			("30 Ohm", VariantKind::Impedance),
 			("UUDD", VariantKind::Switches),
+			("ALL ON, 500 MESH", VariantKind::Switches),
+			("2 ON", VariantKind::Switches),
+			("S1 S2 S3 On", VariantKind::Switches),
+			("SW-001, Transparency", VariantKind::Switches),
+			("DDDU, FINAL E", VariantKind::Switches),
+			("0000, deep insert, same below", VariantKind::Switches),
+			("OFF+ON", VariantKind::Switches),
+			("No Switch", VariantKind::Switches),
+			("ANC ON", VariantKind::Mode),
+			("0000-0100", VariantKind::Switches),
+			("DDDD UDDD", VariantKind::Switches),
 			("on-off-off-off", VariantKind::Switches),
 			("Max bass", VariantKind::Switches),
 			("insert: deep", VariantKind::Fit),
