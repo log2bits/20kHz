@@ -38,7 +38,8 @@
 	const SWATCH_OPACITY: Record<Display, number> = { solid: 1, hidden: HIDDEN_SWATCH_OPACITY };
 	/** The preview's curves sit back behind their average, so their swatch does too. */
 	const DIMMED_PREVIEW_OPACITY = 0.35;
-	const SETTINGS_WIDTH = 320;
+	/** Wide enough for the Product choices, In-ear, Headphone and Speaker, at their full size. */
+	const SETTINGS_WIDTH = 376;
 
 	let {
 		library,

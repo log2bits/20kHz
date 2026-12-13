@@ -12,7 +12,7 @@
 	import Icon from '../ui/Icon.svelte';
 	import Popover from '../ui/Popover.svelte';
 	import SimilarPopover from './SimilarPopover.svelte';
-	import { dfMenu, SMOOTHING_MENU, smoothingOf } from '../curveChoices';
+	import { dfMenu, SMOOTHING_MENU, smoothingOf, withCurrent } from '../curveChoices';
 	import { NO_COMPENSATION, type Display, type Library, type LibraryItem } from '../../lib/library.svelte';
 	import { isMeasurementEntryId, type Sources } from '../../lib/sources.svelte';
 	import type { NamedCurve } from '../../lib/types';
@@ -113,11 +113,11 @@
 	{:else if item.kind === 'curve' && !deviceMode.drawsRaw}
 		<div class="divider"></div>
 		<Field label="DF">
-			<Select ariaLabel="DF" value={item.df} choices={dfMenu(compensations)} onchange={(df) => library.chooseDf(item.id, df)} />
+			<Select ariaLabel="DF" value={item.df} choices={dfMenu(withCurrent(sources.pickableCompensations, compensations, item.df))} onchange={(df) => library.chooseDf(item.id, df)} />
 			<button bind:this={guideButton} class="control quiet square" class:open={showGuide} aria-label="Which DF to use" title="Which DF to use" onclick={() => (showGuide = !showGuide)}><Icon name="info" size={14} /></button>
 		</Field>
 		<Popover bind:open={showGuide} anchor={guideButton} label="Which DF to use" title="Which DF to use" width={380}>
-			<DfGuide current={item.df} />
+			<DfGuide current={item.df} pickable={sources.pickableCompensations.map((compensation) => compensation.id)} />
 		</Popover>
 		{#if item.average && item.df === NO_COMPENSATION}
 			<p class="note">Already compensated. Each measurement had its DF off before averaging.</p>

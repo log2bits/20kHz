@@ -16,6 +16,12 @@ export function smoothingOf(value: string): Smoothing {
 	return value === PSYCHOACOUSTIC ? PSYCHOACOUSTIC : Number(value);
 }
 
+/** The DFs to pick from, and `current` from the whole list when it isn't one of them, so a
+ *  curve keeps showing the DF it has. */
+export function withCurrent(pickable: NamedCurve[], all: NamedCurve[], current: string): NamedCurve[] {
+	return pickable.some((compensation) => compensation.id === current) ? pickable : [...pickable, ...all.filter((compensation) => compensation.id === current)];
+}
+
 export function dfMenu(compensations: NamedCurve[]) {
 	return [{ value: NO_COMPENSATION, label: 'None' }, ...compensations.map((compensation) => ({ value: compensation.id, label: compensation.name }))];
 }

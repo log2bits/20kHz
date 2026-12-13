@@ -86,7 +86,7 @@
 			: paletteGroups({
 			library,
 			sources,
-			compensations: setup.compensations,
+			compensations: sources.pickableCompensations,
 			item: pickedItem,
 			pick: (id) => (view.pickedId = id),
 			openCurves: () => onworkspace('curves'),
@@ -139,7 +139,7 @@
 {#if view.level === 'audio' && pickedAudioNode}
 	<AudioNodeInspector node={pickedAudioNode} {audioGraph} {presets} onopen={() => open({ ...picked!, opens: 'eq' })} />
 {:else}
-<NodeInspector node={picked} {library} level={view.level} {sources} {studio} {setup} {goals} compensations={setup.compensations} nodeCount={graph.nodes.length} onstepremoved={stepRemoved} />
+<NodeInspector node={picked} {library} level={view.level} {sources} {studio} {setup} {goals} compensations={sources.pickableCompensations} nodeCount={graph.nodes.length} onstepremoved={stepRemoved} />
 {/if}
 <input bind:this={fileInput} type="file" multiple hidden onchange={(event) => sources.addFiles(event.currentTarget.files ?? [])} />
 

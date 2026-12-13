@@ -72,7 +72,9 @@
 	const dfMenu = $derived.by((): Choice[] => {
 		if (!category) return [];
 		const { fields } = sources.rigBook();
-		const own = compensations.filter((compensation) => kindOf(compensation) === category || compensation.id === item.df);
+		// The DFs the database uses, and the curve's own even if it's one of the rest.
+		const pickable = sources.pickableCompensations;
+		const own = compensations.filter((compensation) => (kindOf(compensation) === category && pickable.includes(compensation)) || compensation.id === item.df);
 		const choices = own.map((compensation) => ({
 			value: compensation.id,
 			label: compensation.name,
@@ -128,7 +130,7 @@
 		{#if findingRig}
 			<RigFinder
 				{category}
-				{...sources.rigBook()}
+				{...sources.pickableRigBook()}
 				dfName={nameOf}
 				onpick={(df) => {
 					library.chooseDf(item.id, df);

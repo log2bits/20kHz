@@ -1,11 +1,11 @@
 <script lang="ts">
-	// Every built-in DF, what it's based on and which rigs take it off, so someone who knows
+	// Every built-in DF that can be picked, what it's based on and which rigs take it off, so someone who knows
 	// their rig by name can find its DF. Typing a rig's name keeps only the DFs that mention it.
 	import { builtinDiffuseFields, rigNames, type BuiltinDiffuseField, type RigName } from '../../lib/core';
 
-	let { current }: { current: string } = $props();
+	let { current, pickable = null }: { current: string; /** The DFs that can be picked, by id. Null for all. */ pickable?: string[] | null } = $props();
 
-	const fields = builtinDiffuseFields();
+	const fields = $derived(builtinDiffuseFields().filter((field) => !pickable || pickable.includes(field.id) || field.id === current));
 	const rigs = new Map(rigNames().map((rig) => [rig.id, rig]));
 	let query = $state('');
 

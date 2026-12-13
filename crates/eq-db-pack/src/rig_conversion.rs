@@ -50,6 +50,11 @@ pub struct DfFit {
 	pub from_6k_to_12k: f32,
 }
 
+/// How much worse than the DF in use another DF for the same rig may fit the measured gap, in
+/// dB RMS in each band, and still convert through it. Headphones.com's earlier KEMAR DF is
+/// 0.3 dB worse below 6 kHz and better above, and their RA0402 one 2 dB worse in the treble.
+const CHAIN_SLACK_DB: f32 = 1.0;
+
 /// The upper end of the treble band a fit is scored over. Past it, rigs and fits scatter
 /// too much for the median to say much about the DF.
 const FIT_TOP_HZ: f64 = 12000.0;
@@ -100,7 +105,46 @@ pub fn conversions(measurements: &Measurements, fields: &[DiffuseField], field_c
 			found.extend(conversion);
 		}
 	}
+	let chained = chained(&found, fields, field_curves);
+	found.extend(chained);
 	found
+}
+
+/// Conversions for DFs no measurement takes off, like the one Harman's targets are drawn on,
+/// through a measured conversion from another DF for the same rig: the gap between the two
+/// DFs, which is exact, then the measured one. Only for a DF that fits the measured gap
+/// about as well as the one in use, so one for another coupler on that rig stays out.
+fn chained(found: &[Conversion], fields: &[DiffuseField], field_curves: &[Vec<f32>]) -> Vec<Conversion> {
+	let mut chained = Vec::new();
+	for measured in found.iter().filter(|conversion| conversion.products > 0) {
+		let fit_of = |from: u32| measured.fits.iter().find(|fit| fit.from == from && fit.to == measured.to);
+		let Some(in_use) = fit_of(measured.from) else { continue };
+		for (field, _) in fields.iter().enumerate().filter(|(field, _)| *field as u32 != measured.from) {
+			let field = field as u32;
+			let has_one = found
+				.iter()
+				.chain(&chained)
+				.any(|conversion: &Conversion| conversion.category == measured.category && conversion.from == field);
+			let Some(fit) = fit_of(field) else { continue };
+			let fits_as_well =
+				fit.below_6k <= in_use.below_6k + CHAIN_SLACK_DB && fit.from_6k_to_12k <= in_use.from_6k_to_12k + CHAIN_SLACK_DB;
+			if has_one || !fits_as_well {
+				continue;
+			}
+			let gain = (0..GRID_POINTS)
+				.map(|point| field_curves[field as usize][point] - field_curves[measured.from as usize][point] + measured.gain[point])
+				.collect();
+			chained.push(Conversion {
+				category: measured.category,
+				from: field,
+				to: measured.to,
+				gain,
+				products: measured.products,
+				fits: Vec::new(),
+			});
+		}
+	}
+	chained
 }
 
 /// The DF everything of `category` converts to, as an index into `fields`.
@@ -308,6 +352,43 @@ mod tests {
 		assert_eq!((in_use.from, in_use.to), (0, 1), "the pair in use comes first");
 		let swapped = measured_gap.fits.iter().find(|fit| fit.from == 2).unwrap();
 		assert!(in_use.below_6k > 1.0 && swapped.below_6k < 0.5, "{} then {}", in_use.below_6k, swapped.below_6k);
+	}
+
+	#[test]
+	fn a_df_for_a_measured_rig_converts_through_its_conversion_if_it_fits() {
+		let headphones = |builtin: &str| DiffuseField { category: Category::Headphones, ..field(builtin) };
+		let fields = [
+			headphones("headphones-com-kemar-ra0045"),
+			headphones("headphones-com-5128"),
+			headphones("kemar-kb50xx"),
+			headphones("headphones-com-kemar-ra0402"),
+		];
+		// The earlier KEMAR DF is 0.5 dB above the one in use, and the RA0402 one 4 dB below it
+		// over the treble.
+		let treble =
+			|db: f32| (0..GRID_POINTS).map(|point| if grid::frequency_at(point) > 6000.0 { db } else { 0.0 }).collect::<Vec<f32>>();
+		let field_curves = vec![vec![0.0f32; GRID_POINTS], vec![0.0f32; GRID_POINTS], vec![0.5f32; GRID_POINTS], treble(-4.0)];
+		let kemar = vec![0.0f32; GRID_POINTS];
+		let head: Vec<f32> = (0..GRID_POINTS).map(|point| if grid::frequency_at(point) < 200.0 { -3.0 } else { 0.0 }).collect();
+		let mut measured = Vec::new();
+		let mut family_of = Vec::new();
+		let mut measurement_df = Vec::new();
+		for family in 0..MIN_PRODUCTS as u32 {
+			measured.push(Measured { site: 0, category: Category::Headphones, curve: &kemar });
+			measured.push(Measured { site: 1, category: Category::Headphones, curve: &head });
+			family_of.extend([Some(family), Some(family)]);
+			measurement_df.extend([Some(0), Some(1)]);
+		}
+		let compensation = vec![Compensation::Rig; measured.len()];
+		let all = Measurements { measured: &measured, family: &family_of, df: &measurement_df, compensation: &compensation };
+		let found = conversions(&all, &fields, &field_curves);
+		let direct = found.iter().find(|conversion| conversion.from == 0).unwrap();
+		let earlier = found.iter().find(|conversion| conversion.from == 2).expect("the earlier KEMAR DF converts through RA0045");
+		assert_eq!((earlier.to, earlier.products), (1, direct.products));
+		for point in 0..GRID_POINTS {
+			assert!((earlier.gain[point] - (direct.gain[point] + 0.5)).abs() < 1e-5);
+		}
+		assert!(!found.iter().any(|conversion| conversion.from == 3), "RA0402 fits too badly to convert through it");
 	}
 
 	#[test]

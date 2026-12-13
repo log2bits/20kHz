@@ -167,6 +167,21 @@ export class Sources {
 		return this.setup.compensations;
 	}
 
+	/** The DFs to pick from: the ones database measurements take off. The rest stay in the
+	 *  database, unlisted. Until it loads, every DF. */
+	get pickableCompensations(): NamedCurve[] {
+		const all = this.setup.compensations;
+		const loaded = all.some((compensation) => compensation.measurements !== undefined);
+		return loaded ? all.filter((compensation) => (compensation.measurements ?? 0) > 0) : all;
+	}
+
+	/** The built-in DFs with their rigs, only those that can be picked. */
+	pickableRigBook(): { fields: BuiltinDiffuseField[]; rigs: RigName[] } {
+		const { fields, rigs } = this.rigBook();
+		const pickable = new Set(this.pickableCompensations.map((compensation) => compensation.id));
+		return { fields: fields.filter((field) => pickable.has(field.id)), rigs };
+	}
+
 	/** The built-in DFs with their rigs, and what the rigs are called. */
 	rigBook(): { fields: BuiltinDiffuseField[]; rigs: RigName[] } {
 		this.diffuseFields ??= builtinDiffuseFields();
