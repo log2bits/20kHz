@@ -177,6 +177,16 @@ pub fn parse(name: &str, extra: &str, brands: &Brands) -> ParsedName {
 	if sample_in_model.is_some() {
 		model_words = rest.split_whitespace().map(str::to_string).collect();
 	}
+	// Tuning switch codes at the model's end, like "Krila DDUD" or "AS24 DDDD UDDD", are
+	// settings of the model, not models of their own. A model that's only a code, like Tin
+	// HiFi's "DUDU", keeps it.
+	let mut switch_codes = Vec::new();
+	while model_words.len() > 1 && model_words.last().is_some_and(|word| is_switch_code_word(word)) {
+		switch_codes.insert(0, model_words.pop().unwrap_or_default());
+	}
+	if !switch_codes.is_empty() {
+		parts.insert(0, switch_codes.join(" "));
+	}
 	let mut sample_suffix = None;
 	if model_words.len() > 1 && model_words.last().is_some_and(|word| is_sample_word(word)) {
 		sample_suffix = model_words.pop();
@@ -209,6 +219,16 @@ pub fn parse(name: &str, extra: &str, brands: &Brands) -> ParsedName {
 	ParsedName { brand, model, variant: variants.join(", "), sample, sample_suffix, kind_tag: tagged_kind }
 }
 
+/// Fewest switches a code names, so a word like "UD" stays a model.
+const MIN_SWITCH_CODE: usize = 3;
+/// Most switches a code names.
+const MAX_SWITCH_CODE: usize = 8;
+
+/// A word like "DDUD": each capital U or D is one switch, up or down.
+fn is_switch_code_word(word: &str) -> bool {
+	(MIN_SWITCH_CODE..=MAX_SWITCH_CODE).contains(&word.len()) && word.chars().all(|character| matches!(character, 'U' | 'D'))
+}
+
 /// Moves a last word like "S2" out of the model when the same site also has the model
 /// without it, or with another S number, as a measurer with two units does. Otherwise it
 /// stays, since "Dunu Titan S2" and "Moondrop S8" are models. `sites` names each name's site.
@@ -232,6 +252,38 @@ pub fn resolve_sample_suffixes(names: &mut [ParsedName], sites: &[&str]) {
 		} else {
 			name.model = format!("{} {suffix}", name.model);
 		}
+	}
+}
+
+/// Fewest switches a code of 1s and 0s names. Shorter ones read as model numbers, like "100".
+const MIN_BINARY_SWITCH_CODE: usize = 4;
+
+/// The model's last word, when it's all 1s and 0s, as switch codes like "0011" are.
+fn binary_switch_code(model: &str) -> Option<(&str, &str)> {
+	let (base, last) = model.rsplit_once(' ')?;
+	let fits =
+		(MIN_BINARY_SWITCH_CODE..=MAX_SWITCH_CODE).contains(&last.len()) && last.chars().all(|character| matches!(character, '0' | '1'));
+	fits.then_some((base, last))
+}
+
+/// Switch codes of 1s and 0s at the model's end, like "Krila 0011", are variants when the brand
+/// has the model with another code of that length too, as a set of switch settings does. A
+/// lone one, like "1000" or "1100", could be the model's number, so it stays.
+pub fn resolve_binary_switch_codes(names: &mut [ParsedName]) {
+	let mut codes: BTreeMap<(String, String, usize), BTreeSet<String>> = BTreeMap::new();
+	for name in names.iter() {
+		if let Some((base, code)) = binary_switch_code(&name.model) {
+			codes.entry((name.brand_key(), compact(base), code.len())).or_default().insert(code.to_string());
+		}
+	}
+	for name in names.iter_mut() {
+		let Some((base, code)) = binary_switch_code(&name.model) else { continue };
+		if codes.get(&(name.brand_key(), compact(base), code.len())).is_none_or(|set| set.len() <= 1) {
+			continue;
+		}
+		let (base, code) = (base.to_string(), code.to_string());
+		name.variant = if name.variant.is_empty() { code } else { format!("{code}, {}", name.variant) };
+		name.model = base;
 	}
 }
 
@@ -402,13 +454,52 @@ mod tests {
 	use super::*;
 
 	fn brands() -> Brands {
-		Brands::new(["Moondrop", "MOONDROP", "Kiwi Ears", "KIWI", "TRUTHEAR", "Sennheiser", "Truthear", "Truthear x Crinacle"])
+		Brands::new(["Moondrop", "MOONDROP", "Kiwi Ears", "KIWI", "TRUTHEAR", "Sennheiser", "Truthear", "Truthear x Crinacle", "Tin HiFi"])
 	}
 
 	fn parsed(name: &str, extra: &str) -> ParsedName {
 		let mut names = vec![parse(name, extra, &brands())];
 		resolve_sample_suffixes(&mut names, &["site"]);
 		names.remove(0)
+	}
+
+	#[test]
+	fn switch_codes_at_the_end_are_variants() {
+		let krila = parsed("Kz KRILA DDUD", "");
+		assert_eq!((krila.model.as_str(), krila.variant.as_str()), ("KRILA", "DDUD"));
+		let as24 = parsed("Kz AS24 DDDD UDDD", "");
+		assert_eq!((as24.model.as_str(), as24.variant.as_str()), ("AS24", "DDDD UDDD"));
+		let bracketed = parsed("Kz Zenith DDUD (foam)", "");
+		assert_eq!((bracketed.model.as_str(), bracketed.variant.as_str()), ("Zenith", "DDUD, foam"));
+		// A model that's only a code, or a code word that isn't one, stays the model.
+		assert_eq!(parsed("Tin HiFi DUDU", "").model, "DUDU");
+		assert_eq!(parsed("Tin HiFi DUDU USB-C", "").model, "DUDU USB-C");
+		assert_eq!(parsed("Kz Dud", "").model, "Dud");
+	}
+
+	#[test]
+	fn binary_switch_codes_are_variants_when_the_model_has_several() {
+		let mut names: Vec<ParsedName> = [
+			"Kz Krila 0011",
+			"Kz Krila 1111",
+			"Kz Krila 0011 (foam)",
+			"Kz Krila",
+			"Sennheiser HD 1000",
+			"Moondrop Aria 1100",
+			"Moondrop Aria 0011 0",
+		]
+		.iter()
+		.map(|name| parse(name, "", &brands()))
+		.collect();
+		resolve_binary_switch_codes(&mut names);
+		let split = |index: usize| (names[index].model.as_str(), names[index].variant.as_str());
+		assert_eq!(split(0), ("Krila", "0011"));
+		assert_eq!(split(1), ("Krila", "1111"));
+		assert_eq!(split(2), ("Krila", "0011, foam"));
+		assert_eq!(split(3), ("Krila", ""));
+		// One code alone could be the model's number.
+		assert_eq!(split(4), ("HD 1000", ""));
+		assert_eq!(split(5), ("Aria 1100", ""));
 	}
 
 	#[test]

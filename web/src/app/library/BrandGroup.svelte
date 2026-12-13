@@ -26,6 +26,7 @@
 		sources,
 		preview,
 		active = true,
+		open = $bindable(false),
 	}: {
 		group: BrandGroup;
 		browsing: boolean;
@@ -35,9 +36,10 @@
 		preview: Preview;
 		/** False while the list it's in is hidden for another kind, so it stays open but off the graph. */
 		active?: boolean;
+		/** Whether its products show, kept by the list so it lasts while the row's off screen. */
+		open?: boolean;
 	} = $props();
 
-	let open = $state(false);
 	const listed = $derived(browsing ? (open ? brandProductsOfEveryKind(database, group.brand, group.kinds) : []) : group.products);
 	/** Its average is of one kind: the one the graph shows when it shows only one this brand
 	 *  makes, else the one it makes most of. */

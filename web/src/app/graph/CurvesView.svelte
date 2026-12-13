@@ -1,6 +1,7 @@
 <script lang="ts">
 	// The Library workspace's graph: every curve on the graph, a search preview over them, and a
 	// key on the plot whose names open each curve's settings.
+	import { inBatches } from '../../lib/yieldToBrowser';
 	import Graph, { type KeyRow } from './Graph.svelte';
 	import GraphCorner from './GraphCorner.svelte';
 	import { showInFrame } from '../shell/frameControls.svelte';
@@ -28,6 +29,8 @@
 	 *  one, so sweeping down the list doesn't flicker. */
 	const FADE_IN_MS = 120;
 	const SOLID_EASE_MS = 180;
+	/** Preview lines heard per slice. */
+	const HEAR_BATCH = 24;
 	const reducedMotion = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 	const EMPTY_NOUNS: Record<DeviceKind, string> = { over_ear: 'a headphone', iem: 'an in-ear', speaker: 'a speaker' };
 	/** A hidden curve's swatch stays, faint enough to read as off, so it can be clicked back on. */
@@ -70,13 +73,32 @@
 		),
 	);
 
+	/** The preview once its lines are heard, a slice at a time, so a brand of a thousand lines
+	 *  doesn't hold up a frame. Heard lines are kept, so the scene only looks them up. */
+	let heardPreview = $state.raw<typeof preview.shown>(null);
+	$effect(() => {
+		const current = preview.shown;
+		const hearing = hear;
+		if (!current) {
+			heardPreview = null;
+			return;
+		}
+		let gone = false;
+		void inBatches(current.curves.curves, HEAR_BATCH, (batch) => batch.map(({ values }) => hearing(values))).then(() => {
+			if (!gone) heardPreview = current;
+		});
+		return () => {
+			gone = true;
+		};
+	});
+
 	const appear = new Tween(0, { duration: reducedMotion ? 0 : FADE_IN_MS, easing: cubicOut });
 	const solid = new Tween<number[]>([], { duration: reducedMotion ? 0 : SOLID_EASE_MS, easing: cubicOut });
 	let lastKey: string | null = null;
 	// New lines fade in, and the solid line eases over whenever it changes: to another preview's,
 	// or to a measurement picked out and back.
 	$effect(() => {
-		const current = preview.shown;
+		const current = heardPreview;
 		const key = current?.target.key ?? null;
 		const newPreview = key !== lastKey;
 		const easeFromLast = lastKey !== null;
@@ -94,7 +116,7 @@
 	});
 
 	const shown = $derived.by((): ShownPreview | null => {
-		const current = preview.shown;
+		const current = heardPreview;
 		if (!current) return null;
 		return {
 			name: current.target.name,
@@ -135,7 +157,7 @@
 	 *  else lets a picked measurement go and picks a curve on the graph, or nothing. */
 	function pick(id: string | null) {
 		const index = previewCurveIndex(id);
-		const curve = index === null ? undefined : preview.shown?.curves.curves[index];
+		const curve = index === null ? undefined : heardPreview?.curves.curves[index];
 		if (curve?.product) preview.selectProduct(curve.product);
 		else if (curve?.measurement != null) preview.pickOut(curve.measurement);
 		else {

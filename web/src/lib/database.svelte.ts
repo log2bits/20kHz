@@ -2,6 +2,7 @@
 // with the app, so search and similar products work right away. The 5.4 MB curve file loads
 // the first time someone adds a measurement.
 
+import { inBatches } from './yieldToBrowser';
 import { MeasurementDatabase } from '../wasm/eq_wasm.js';
 import { DISPLAY_GRID } from './curveMath';
 import type { Curve, DeviceKind, HeadphoneKind } from './types';
@@ -251,7 +252,14 @@ export type CurveGuess = { guesses: DfGuess[]; kind: KindShares | null };
 type WithDf = { df: number; category: ProductCategory };
 type GuessOutput = { measurement: WithDf } | { target: WithDf } | 'compensated_measurement' | 'compensated_target' | 'unknown';
 
+/** Measurements read onto the display grid per batch, between which the page can draw. */
+const GRID_BATCH = 16;
+/** Display grid curves kept, the most recently used: a few of the biggest brands' worth. */
+const GRID_KEPT = 4000;
+
 export class MeasurementDb {
+	/** Display grid curves already read, by measurement. Callers only read them. */
+	private gridKept = new Map<number, GridCurve>();
 	status = $state<Status>('loading');
 	totals = $state<Totals | null>(null);
 	/** Targets and bounds. Dev-only ones, which can't ship yet, only show on the dev server. */
@@ -364,14 +372,30 @@ export class MeasurementDb {
 	 *  averaged. One call into the database for all of them, with no JSON on the way. */
 	async gridCurves(measurements: number[], at: number[] = DISPLAY_GRID): Promise<GridCurve[]> {
 		const database = await this.withCurves();
-		const ids = Uint32Array.from(measurements);
-		const values = database.grid_curves(ids, Float64Array.from(at));
-		const facts = database.measurement_facts(ids);
-		return measurements.map((_, index) => ({
-			values: plainArray(values, index * at.length, at.length),
-			df: this.dfId(facts[2 * index] < 0 ? null : facts[2 * index]),
-			kind: KIND_CODES[facts[2 * index + 1]],
-		}));
+		const read = (ids: readonly number[]): GridCurve[] => {
+			const values = database.grid_curves(Uint32Array.from(ids), Float64Array.from(at));
+			const facts = database.measurement_facts(Uint32Array.from(ids));
+			return ids.map((_, index) => ({
+				values: plainArray(values, index * at.length, at.length),
+				df: this.dfId(facts[2 * index] < 0 ? null : facts[2 * index]),
+				kind: KIND_CODES[facts[2 * index + 1]],
+			}));
+		};
+		if (at !== DISPLAY_GRID) return read(measurements);
+		// On the display grid each is kept, so a brand's preview and its tone read it once, and
+		// a big brand's hundreds are read a batch at a time, so the page keeps drawing.
+		const missing = [...new Set(measurements.filter((id) => !this.gridKept.has(id)))];
+		const made = await inBatches(missing, GRID_BATCH, read);
+		missing.forEach((id, index) => this.gridKept.set(id, made[index]));
+		const out = measurements.map((id) => {
+			const curve = this.gridKept.get(id)!;
+			// Back to the end, as the most recent.
+			this.gridKept.delete(id);
+			this.gridKept.set(id, curve);
+			return curve;
+		});
+		while (this.gridKept.size > GRID_KEPT) this.gridKept.delete(this.gridKept.keys().next().value!);
+		return out;
 	}
 
 	/** One measurement's left and right curves and its DF, fetching the curve file the first time. */

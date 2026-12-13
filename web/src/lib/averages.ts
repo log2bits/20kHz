@@ -10,6 +10,7 @@ import { DEFAULT_SMOOTHING, NO_COMPENSATION, type AverageOf, type Library, type 
 import type { LoadedCurve } from './loading';
 import { plural } from './numberText';
 import { robustAverageOf } from './robustAverage';
+import { inBatches } from './yieldToBrowser';
 import { boundsHalfWidth } from './soundPercentile';
 import type { Curve, CurveMeta, DeviceKind, HeadphoneKind } from './types';
 
@@ -54,6 +55,15 @@ export interface AveragePreview {
 /** Previews kept for hovering back over. A big brand's is hundreds of curves, so only the most
  *  recent ones stay. */
 const PREVIEWS_KEPT = 24;
+/** Curves leveled per batch, between which the page can draw. */
+const LEVEL_BATCH = 32;
+/** A brand's products smoothed or moved per batch, likewise. */
+const PRODUCT_BATCH = 8;
+
+/** A brand's product as its preview draws it: its measurements' average, smoothed. */
+function productCurve({ product, curves }: { product: ProductDetail; curves: Leveled[] }): PreviewCurve {
+	return { values: smoothed(averageOf(curves.map(({ values }) => values))), label: productName(product), measurement: null, product };
+}
 
 export class Averages {
 	private previews = new Map<string, AveragePreview>();
@@ -119,12 +129,7 @@ export class Averages {
 	async brandPreviewAcrossKinds(brand: string, kinds: readonly HeadphoneKind[], onto: HeadphoneKind): Promise<AveragePreview> {
 		return this.kept(`brand-all-${kinds.join('-')}-${onto}-${brand}`, async () => {
 			const middle = this.middleFor(onto) ?? zeros();
-			const curves = (await this.relativeGroups(brand, kinds, onto)).map(({ product, curves }) => ({
-				values: smoothed(averageOf(curves.map(({ values }) => values))),
-				label: productName(product),
-				measurement: null,
-				product,
-			}));
+			const curves = await inBatches(await this.relativeGroups(brand, kinds, onto), PRODUCT_BATCH, (batch) => batch.map(productCurve));
 			const average = shiftOnto(this.acrossKindsAverageOf(curves.map(({ values }) => subtract(values, middle))), middle);
 			return { curves, average, of: plural(curves.length, 'product') };
 		});
@@ -139,10 +144,11 @@ export class Averages {
 			ordered.map(async (kind) => {
 				const own = this.middleFor(kind);
 				const gap = own && target && kind !== onto ? subtract(target, own) : null;
-				return (await this.brandGroups(brand, kind)).map(({ product, curves }) => ({
-					product,
-					curves: gap ? curves.map((curve) => ({ ...curve, values: leveled(curve.values.map((value, index) => value + gap[index])) })) : curves,
-				}));
+				const groups = await this.brandGroups(brand, kind);
+				if (!gap) return groups;
+				return inBatches(groups, PRODUCT_BATCH, (batch) =>
+					batch.map(({ product, curves }) => ({ product, curves: curves.map((curve) => ({ ...curve, values: leveled(curve.values.map((value, index) => value + gap[index])) })) })),
+				);
 			}),
 		);
 		return all.flat();
@@ -188,12 +194,7 @@ export class Averages {
 
 	async brandPreview(brand: string, kind: HeadphoneKind, asMeasured = false): Promise<AveragePreview> {
 		return this.kept(`brand-${kind}-${brand}-${asMeasured}`, async () => {
-			const curves = (await this.brandGroups(brand, kind, this.library.convertToReference, asMeasured)).map(({ product, curves }) => ({
-				values: smoothed(averageOf(curves.map(({ values }) => values))),
-				label: productName(product),
-				measurement: null,
-				product,
-			}));
+			const curves = await inBatches(await this.brandGroups(brand, kind, this.library.convertToReference, asMeasured), PRODUCT_BATCH, (batch) => batch.map(productCurve));
 			return { curves, average: this.brandAverageOf(curves.map(({ values }) => values), kind), of: plural(curves.length, 'product') };
 		});
 	}
@@ -242,7 +243,14 @@ export class Averages {
 	private async leveled(measurements: MeasurementInfo[], convert = this.library.convertToReference, asMeasured = false): Promise<Leveled[]> {
 		if (measurements.length === 0) return [];
 		const curves = await this.database.gridCurves(measurements.map((info) => info.measurement));
-		return curves.map(({ values, df, kind }, index) => ({ info: measurements[index], df, kind, values: this.withoutDf(values, asMeasured ? null : df, kind, convert) }));
+		// A batch at a time, so a big brand's hundreds don't hold up a frame.
+		const indices = curves.map((_, index) => index);
+		return inBatches(indices, LEVEL_BATCH, (batch) =>
+			batch.map((index) => {
+				const { values, df, kind } = curves[index];
+				return { info: measurements[index], df, kind, values: this.withoutDf(values, asMeasured ? null : df, kind, convert) };
+			}),
+		);
 	}
 
 	/** A curve on the display grid with its DF off, if it has one, leveled to its median. */

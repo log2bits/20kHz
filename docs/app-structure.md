@@ -213,6 +213,7 @@ Library and Compare are one workflow. The sidebar has a search across every kind
 - There's no table under the graph. A curve's percentile, scores, source and settings are in the popup that opens from its key row or its line, with the deep settings folded into sections.
 - The graph draws in the app's mode, Preference, Headphone, IEM or Raw, as the rail section above says.
 - Speakers list room targets and take dropped-in mic measurements.
+- **Keeping it smooth.** With nothing typed, the brand list only builds the rows near what's on screen, placed where they'd sit among the rest, so switching tabs or modes never builds a thousand rows at once. An open brand stays built while it's scrolled away. A brand's preview and its tone share the database curves they read, and big brands are read, leveled and averaged a few ms at a time with a frame drawn in between (`web/src/lib/yieldToBrowser.ts`). The graph also hears a preview's lines in slices before it draws them.
 
 ## The Measure screen
 
