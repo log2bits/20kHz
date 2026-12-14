@@ -4,7 +4,8 @@
 	import Icon from '../ui/Icon.svelte';
 	import MeasurementRow from './MeasurementRow.svelte';
 	import { productName, withDf, type MeasurementDb, type ProductSummary } from '../../lib/database.svelte';
-	import { productEntryId, type Sources } from '../../lib/sources.svelte';
+	import type { Sources } from '../../lib/sources.svelte';
+	import { originKey, productOrigin } from '../../lib/origin';
 	import { useGear } from '../../lib/gearControl.svelte';
 	import type { Library } from '../../lib/library.svelte';
 	import { productKey, type Preview } from './preview.svelte';
@@ -44,7 +45,7 @@
 	// With one of its measurements picked out, that row is tinted instead.
 	const previewing = $derived(preview.shown?.target.key === productKey(product.product) && preview.highlighted === null);
 	const usable = $derived(detail ? withDf(detail.measurement_list).length : 0);
-	const loading = $derived(sources.loading.includes(productEntryId(product.product)));
+	const loading = $derived(sources.loading.includes(originKey(productOrigin(product.product))));
 	const gear = useGear();
 	const owned = $derived(gear.gear.items.some((item) => item.curve.kind === 'product' && item.curve.product === product.product));
 	const addLabel = $derived(

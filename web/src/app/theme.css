@@ -49,7 +49,6 @@
 	--after: #4f8cff;
 	--center: #8b8b92;
 	--series-1: #f0a868;
-	--locked: #f0a868;
 	/* The kind label on a node, one color per palette group. */
 	--node-source: #38bdf8;
 	--node-shape: #8b8b92;
@@ -89,7 +88,6 @@
 	--after: #2563eb;
 	--center: #71717a;
 	--series-1: #ea580c;
-	--locked: #ea580c;
 	--node-source: #0284c7;
 	--node-shape: #71717a;
 	--node-math: #0d9488;

@@ -72,8 +72,8 @@ const EAR_ID_PREFIXES = ['ear-', 'fit-', 'canal-'];
 
 /** Whether a catalog id is an ear's. Ears come leveled over their own data's frequencies, and
  *  only cover those. */
-export function isEarId(catalogId: string | null): boolean {
-	return EAR_ID_PREFIXES.some((prefix) => catalogId?.startsWith(prefix));
+export function isEarId(key: string | null): boolean {
+	return EAR_ID_PREFIXES.some((prefix) => key?.startsWith(prefix));
 }
 
 interface EarPack {

@@ -4,7 +4,7 @@
 // math on the others. The EQ picks one as its measurement and another as its target.
 
 import { isEarId } from './ears';
-import { colorsByStart } from './curveColors';
+import { StickyColors } from './curveColors';
 import { applySmoothing, blankedOutside, DISPLAY_GRID, fillGaps, levelOf, onDisplayGrid, PSYCHOACOUSTIC, resample, shift, subtract, type Smoothing } from './curveMath';
 import { asHeard } from './asHeard';
 import { earShiftSmoothing } from './earShiftSmoothing.svelte';
@@ -14,6 +14,8 @@ import type { LoadedCurve } from './loading';
 import { adjustmentCurve, hasAdjustments, NO_ADJUSTMENTS, type Adjustments } from './targetAdjust';
 import type { Inputs } from './request';
 import type { Setup } from './setup.svelte';
+import { Dfs } from './dfs';
+import { originKey, type ItemOrigin } from './origin';
 import type { Studio } from './studio.svelte';
 import type { DfStatus } from './database.svelte';
 import { deviceMode } from './deviceMode.svelte';
@@ -66,8 +68,9 @@ interface ItemCommon {
 	leveled: boolean;
 	/** Bass, tilt, treble and ear gain on top, like squig.link's target adjustments. */
 	adjust: Adjustments;
-	/** The search entry or database measurement it came from, if any. */
-	catalogId: string | null;
+	/** Where it came from: a database measurement, a product's or brand's average, one of your
+	 *  files or a library entry. Null for a curve made here. */
+	origin: ItemOrigin | null;
 	/** For a database measurement, how far to trust the DF it came with, `df`. */
 	dfStatus: (DfStatus & { df: string }) | null;
 	/** Where it was published, for a curve from the database. */
@@ -127,19 +130,6 @@ export interface EqChoice {
 	targetId: string | null;
 }
 
-type ConversionCategory = 'iem' | 'headphones';
-
-/** Rig conversions come per IEMs or everything that sits on the pinna. */
-function categoryOf(kind: DeviceKind): ConversionCategory {
-	return kind === 'iem' ? 'iem' : 'headphones';
-}
-
-/** A DF with a conversion taken back off it, so taking the result off a curve also converts it. */
-function convertedDf(df: Curve, conversion: RigConversion): Curve {
-	const gain = resample(conversion.curve.frequencies, conversion.curve.values, df.frequencies);
-	return { ...df, values: df.values.map((value, index) => value - gain[index]) };
-}
-
 const BOUNDS_COLOR = 'var(--center)';
 const MADE_BY_EQ = 'Made from the EQ in this app';
 const NO_VALUES = DISPLAY_GRID.map(() => NaN);
@@ -179,17 +169,27 @@ export class Library {
 	/** Every item with its DF left on, for the Library graph's "As measured". Worked out only
 	 *  when that graph reads it. */
 	readonly drawnAsMeasured = $derived.by(() => this.drawAll(true));
-	/** Each curve's color, in rainbow order of where it starts at the left edge. */
-	readonly colors = $derived.by(() => {
-		const lines = this.items.filter((item) => item.kind !== 'bounds').map((item) => ({ id: item.id, values: this.drawn.get(item.id)?.values ?? NO_VALUES }));
-		return colorsByStart(lines);
-	});
+	/** Each headphone kind's preference bounds, kept off the list. Preference draws every curve
+	 *  against its kind's middle from these, so it works whether the band is on the graph or
+	 *  not. Set once the database loads. */
+	preferenceBounds = $state.raw<BoundsItem[]>([]);
+	private readonly drawnPreference = $derived.by(() => this.drawPreference(this.raw));
+	private readonly drawnPreferenceAsMeasured = $derived.by(() => this.drawPreference(true));
+	private readonly sticky = new StickyColors();
+	/** Each curve's color, kept while it's on the graph: a new one gets the hue farthest from
+	 *  every other's, so adding or removing one never recolors the rest. */
+	readonly colors = $derived.by(() => this.sticky.colorsOf(this.items.filter((item) => item.kind !== 'bounds').map((item) => item.id)));
 	private nextTag = 1;
+
+	/** DF curves and conversions, and the math of taking them off and putting them on. */
+	readonly dfs: Dfs;
 
 	constructor(
 		private studio: Studio,
-		private setup: Setup,
-	) {}
+		setup: Setup,
+	) {
+		this.dfs = new Dfs(setup);
+	}
 
 	find(id: string | null): LibraryItem | undefined {
 		return this.items.find((item) => item.id === id);
@@ -216,7 +216,7 @@ export class Library {
 		const kind = this.kindOf(item);
 		if (!kind || this.raw) return null;
 		if (item.df === CUSTOM_COMPENSATION) return item.customDf?.curve ?? null;
-		return this.compensationCurve(item.df, kind, this.convertToReference && item.convert);
+		return this.dfs.curve(item.df, kind, this.convertToReference && item.convert);
 	}
 
 	/** The item's DF on the display grid. */
@@ -224,58 +224,18 @@ export class Library {
 		const kind = this.kindOf(item);
 		if (!kind || raw) return null;
 		if (item.df === CUSTOM_COMPENSATION) return item.customDf ? onDisplayGrid(item.customDf.curve) : null;
-		return this.compensationOnGrid(item.df, kind, this.convertToReference && item.convert);
-	}
-
-	/** compensationCurve on the display grid. Kept until the DF list or the conversions change,
-	 *  since a converted DF is a new curve each time and averages take hundreds of these. */
-	compensationOnGrid(df: string, kind: DeviceKind, convert: boolean): number[] | null {
-		const { compensations, conversions } = this.setup;
-		if (this.dfCache.compensations !== compensations || this.dfCache.conversions !== conversions) this.dfCache = { compensations, conversions, values: new Map() };
-		const key = `${df} ${kind} ${convert}`;
-		if (!this.dfCache.values.has(key)) {
-			const curve = this.compensationCurve(df, kind, convert);
-			this.dfCache.values.set(key, curve ? resample(curve.frequencies, curve.values) : null);
-		}
-		return this.dfCache.values.get(key)!;
-	}
-	private dfCache: { compensations: unknown; conversions: unknown; values: Map<string, number[] | null> } = { compensations: null, conversions: null, values: new Map() };
-
-	/** A DF from the list by id, converting to the 5128 when asked and it has a conversion. */
-	compensationCurve(df: string, kind: DeviceKind, convert: boolean): Curve | null {
-		const curve = this.setup.compensations.find((compensation) => compensation.id === df)?.curve ?? null;
-		const conversion = convert ? this.conversionAfter(df, kind) : null;
-		return curve && conversion ? convertedDf(curve, conversion) : curve;
-	}
-
-	/** A compensated curve with a DF put back on, so it reads like that DF's rig and As
-	 *  measured can show it that way. The library takes the DF off again everywhere else. */
-	withDfOn(curve: Curve, df: string, convert: boolean): Curve {
-		const field = this.compensationCurve(df, curve.meta.kind, convert);
-		if (!field) return curve;
-		const added = resample(field.frequencies, field.values, curve.frequencies);
-		return { ...curve, values: curve.values.map((value, index) => value + added[index]), meta: { ...curve.meta, domain: 'raw' } };
-	}
-
-	/** The conversion to the 5128 that goes with a DF, for this kind of headphone. */
-	conversionAfter(df: string, kind: DeviceKind): RigConversion | null {
-		return this.setup.conversions.find((conversion) => conversion.from === df && conversion.category === categoryOf(kind)) ?? null;
+		return this.dfs.onGrid(item.df, kind, this.convertToReference && item.convert);
 	}
 
 	/** The item's conversion to the 5128, whether or not it's switched on. */
 	conversionOf(item: LibraryItem): RigConversion | null {
 		const kind = this.kindOf(item);
-		return kind ? this.conversionAfter(item.df, kind) : null;
+		return kind ? this.dfs.conversion(item.df, kind) : null;
 	}
 
 	/** Whether the item is drawn converted to the 5128 right now. */
 	isConverted(item: LibraryItem): boolean {
 		return !this.raw && this.convertToReference && item.convert && this.conversionOf(item) !== null;
-	}
-
-	/** The DF everything of a kind converts to, by id in the DF list. */
-	referenceDfOf(kind: DeviceKind): string | null {
-		return this.setup.conversions.find((conversion) => conversion.category === categoryOf(kind))?.to ?? null;
 	}
 
 	/** What the EQ fits for the item, on the display grid with its DF off, its adjustments and
@@ -320,7 +280,7 @@ export class Library {
 	dfNameOf(item: LibraryItem): string | null {
 		if (item.kind === 'expression' || item.df === NO_COMPENSATION) return null;
 		if (item.df === CUSTOM_COMPENSATION) return item.customDf?.curve.meta.name ?? 'Your own DF';
-		return this.setup.compensations.find((compensation) => compensation.id === item.df)?.name ?? item.df;
+		return this.dfs.nameOf(item.df) ?? item.df;
 	}
 
 	/** Whether the EQ fits the item as listeners hear it rather than as the rig measured it.
@@ -369,7 +329,7 @@ export class Library {
 		const kind = this.kindOf(item);
 		// Preference bounds are what listeners like with the DF off, so vs raw, where every DF
 		// stays on, they'd be in the wrong place and are left out.
-		if (item.kind === 'bounds') return kind === deviceMode.deviceKind && graphScale.shows(kind) && !(graphScale.measured && item.catalogId !== null && !isEarId(item.catalogId));
+		if (item.kind === 'bounds') return kind === deviceMode.deviceKind && graphScale.shows(kind) && !(graphScale.measured && item.origin !== null && !isEarId(originKey(item.origin)));
 		return graphScale.shows(kind);
 	}
 
@@ -390,6 +350,25 @@ export class Library {
 		if (item.kind === 'curve') return withAdjustments(item.source.curve, item.adjust);
 		const meta: CurveMeta = { name: item.name, rig: 'other', domain: 'compensated', kind: 'over_ear', channel: 'average', coupling: '', source: item.expression, measurer: '', date: '' };
 		return { frequencies: [...DISPLAY_GRID], values: fillGaps(this.drawn.get(item.id)?.values ?? NO_VALUES), meta, history: [] };
+	}
+
+	setPreferenceBounds(fields: NewItem[]): void {
+		this.preferenceBounds = fields.filter((each) => each.kind === 'bounds').map((each) => this.itemFrom(each, -1) as BoundsItem);
+	}
+
+	/** Each kind's preference bounds as drawn, by kind: as the Library graph draws them now, or
+	 *  with `onGraph` false, as `drawn` has them, which is how the EQ places its lines. */
+	preferenceDrawn(onGraph = true): Map<DeviceKind, DrawnItem> {
+		return onGraph && graphScale.measured ? this.drawnPreferenceAsMeasured : this.drawnPreference;
+	}
+
+	private drawPreference(raw: boolean): Map<DeviceKind, DrawnItem> {
+		const drawn = new Map<DeviceKind, DrawnItem>();
+		for (const item of this.preferenceBounds) {
+			const kind = this.kindOf(item);
+			if (kind !== null && !drawn.has(kind)) drawn.set(kind, this.drawSource(item, raw));
+		}
+		return drawn;
 	}
 
 	/** The items as the Library graph draws them now. */
@@ -431,14 +410,14 @@ export class Library {
 		if (item.kind === 'curve') {
 			const values = prepare(item.source.curve);
 			const leveled = item.leveled ? shift(values, -levelOf(values)) : values;
-			return { values: isEarId(item.catalogId) ? blankedOutside(leveled, item.source.curve.frequencies) : leveled };
+			return { values: isEarId(originKey(item.origin)) ? blankedOutside(leveled, item.source.curve.frequencies) : leveled };
 		}
 		const upper = prepare(item.upper.curve);
 		const lower = prepare(item.lower.curve);
 		const center = upper.map((value, index) => (value + lower[index]) / 2);
 		const offset = item.leveled ? -levelOf(center) : 0;
 		// An ear band only covers its own data's frequencies.
-		const drawn = (values: number[]) => (isEarId(item.catalogId) ? blankedOutside(shift(values, offset), item.upper.curve.frequencies) : shift(values, offset));
+		const drawn = (values: number[]) => (isEarId(originKey(item.origin)) ? blankedOutside(shift(values, offset), item.upper.curve.frequencies) : shift(values, offset));
 		return { values: drawn(center), upper: drawn(upper), lower: drawn(lower) };
 	}
 
@@ -508,7 +487,7 @@ export class Library {
 			smoothing: fields.kind === 'expression' ? 0 : DEFAULT_SMOOTHING,
 			leveled: true,
 			adjust: { ...NO_ADJUSTMENTS },
-			catalogId: null,
+			origin: null,
 			dfStatus: null,
 			link: null,
 			...fields,
@@ -517,8 +496,13 @@ export class Library {
 		} as LibraryItem;
 	}
 
-	isAdded(catalogId: string): boolean {
-		return this.items.some((item) => item.catalogId === catalogId);
+	isAdded(key: string): boolean {
+		return this.withKey(key) !== undefined;
+	}
+
+	/** The item on the graph that the library list's entry `key` is, if it's on it. */
+	withKey(key: string): LibraryItem | undefined {
+		return this.items.find((item) => originKey(item.origin) === key);
 	}
 
 	/** A new expression averaging every curve in the list, to edit from there. */
@@ -653,14 +637,13 @@ export class Library {
 	/** In Preference, a target of the other kind, like an in-ear for a headphone, is aimed at as
 	 *  it sits against its own kind's preference middle: this moves it by the gap from that
 	 *  middle to the middle of the kind in use. Null for a target of the kind in use, outside
-	 *  Preference, or without both kinds' bounds on the graph. */
+	 *  Preference, or before both kinds' bounds have loaded. */
 	kindGapOf(item: LineItem): number[] | null {
 		const kind = this.kindOf(item);
 		const inUse = deviceMode.deviceKind;
 		if (!graphScale.versusPreference || kind === null || kind === inUse) return null;
 		const middleOf = (of: DeviceKind) => {
-			const bounds = this.items.find((each) => each.kind === 'bounds' && each.catalogId !== null && !isEarId(each.catalogId) && this.kindOf(each) === of);
-			const values = bounds && this.drawn.get(bounds.id)?.values;
+			const values = this.preferenceDrawn(false).get(of)?.values;
 			return values ? fillGaps(values) : null;
 		};
 		const own = middleOf(kind);

@@ -20,16 +20,6 @@ export interface MyFile {
 	source: LoadedCurve;
 }
 
-const ENTRY_PREFIX = 'file-';
-
-/** The catalog id a curve on the graph gets when it's one of your files. */
-export const fileEntryId = (id: string) => `${ENTRY_PREFIX}${id}`;
-
-/** Which file a curve on the graph is, or null if it isn't one of yours. */
-export function fileIdOf(catalogId: string | null): string | null {
-	return catalogId?.startsWith(ENTRY_PREFIX) ? catalogId.slice(ENTRY_PREFIX.length) : null;
-}
-
 export class MyFiles {
 	files = $state<MyFile[]>([]);
 	/** Set once last visit's files are read back, so saving doesn't overwrite them with none. */

@@ -13,6 +13,7 @@ import { builtinDiffuseFields, rigNames, type BuiltinDiffuseField, type RigName 
 import {
 	dfStatus,
 	withDf,
+	KIND_OF_CATEGORY,
 	targetDfStatus,
 	databaseDfId,
 	type DfGuess,
@@ -23,12 +24,13 @@ import {
 	type ProductDetail,
 	type ProductSummary,
 } from './database.svelte';
-import { NO_COMPENSATION, type Library, type LibraryItem, type NewItem } from './library.svelte';
+import { NO_COMPENSATION, type CurveItem, type Library, type LibraryItem, type NewItem } from './library.svelte';
 import { earCurve, earSpread, type EarGroup } from './ears';
 import { curveFromFiles, fetchCurve, type LoadedCurve } from './loading';
-import { fileEntryId, fileIdOf, MyFiles, type FileOrigin, type MyFile } from './myFiles.svelte';
+import { MyFiles, type FileOrigin, type MyFile } from './myFiles.svelte';
+import { brandOrigin, entryOrigin, fileIdOf, fileOrigin, measurementOrigin, originKey, productOrigin, type ItemOrigin } from './origin';
 import type { Setup } from './setup.svelte';
-import type { Curve, DeviceKind, HeadphoneKind, NamedCurve, RigConversion } from './types';
+import type { Curve, HeadphoneKind, NamedCurve, RigConversion } from './types';
 
 const PERCENT = 100;
 /** The workspace each answer to "what is it" belongs in. */
@@ -37,33 +39,6 @@ export const MODE_OF_PRODUCT: Record<ProductChoice, DeviceMode> = { iem: 'iem', 
 
 /** The file just added, while its fingerprint is up to check. */
 export type Upload = { itemId: string; source: LoadedCurve };
-
-/** The search id of a database measurement, so the list knows it's on the graph. */
-export function databaseEntryId(measurement: number): string {
-	return `db-${measurement}`;
-}
-
-/** Whether a library item's catalog id is a database measurement's, as `databaseEntryId` makes. */
-export function isMeasurementEntryId(catalogId: string | null): boolean {
-	return catalogId !== null && /^db-\d+$/.test(catalogId);
-}
-
-/** The id of a product's average, so gear can find it on the graph again. */
-const PRODUCT_ENTRY_PREFIX = 'product-';
-
-export function productEntryId(product: number): string {
-	return PRODUCT_ENTRY_PREFIX + product;
-}
-
-/** The product a product average's id is for, or null for any other id. */
-export function productOfEntryId(catalogId: string | null): number | null {
-	return catalogId?.startsWith(PRODUCT_ENTRY_PREFIX) ? Number(catalogId.slice(PRODUCT_ENTRY_PREFIX.length)) : null;
-}
-
-/** The id of a brand's average, so the list knows it's on the graph. */
-export function brandEntryId(brand: string, kind: HeadphoneKind | 'all'): string {
-	return `brand-${kind}-${brand}`;
-}
 
 function errorText(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
@@ -192,14 +167,15 @@ export class Sources {
 	/** Adds a curve from the user's files, saved to My files unless it's one already, and puts
 	 *  up its fingerprint to check. An upload into the in-ear or headphone workspace goes to the
 	 *  one its fingerprint picks, unless `stay`. */
-	addUpload(source: LoadedCurve, stay = false, catalogId: string | null = null): void {
+	addUpload(source: LoadedCurve, stay = false, origin: ItemOrigin | null = null): LibraryItem {
 		const ready = this.database.status === 'ready';
 		if (ready && !stay && deviceMode.category) {
 			const guessed = this.guessMode(source);
 			if (guessed !== deviceMode.current) this.switchMode?.(guessed);
 		}
-		const item = this.addRawCurve(source, { catalogId: catalogId ?? fileEntryId(this.myFiles.add(source, 'file').id) });
+		const item = this.addRawCurve(source, { origin: origin ?? fileOrigin(this.myFiles.add(source, 'file').id) });
 		this.upload = ready ? { itemId: item.id, source } : null;
+		return item;
 	}
 
 	/** What kind of device a curve is from, by its fingerprint, or the kind in use until the
@@ -226,13 +202,12 @@ export class Sources {
 
 	/** Saves a curve you made, measured or digitized, to My files, and puts it on the graph. */
 	addOwn(source: LoadedCurve, origin: FileOrigin): LibraryItem {
-		return this.addRawCurve(source, { catalogId: fileEntryId(this.myFiles.add(source, origin).id) });
+		return this.addRawCurve(source, { origin: fileOrigin(this.myFiles.add(source, origin).id) });
 	}
 
 	/** The curve on the graph that's this file of yours, if it's on it. */
 	fileOnGraph(file: MyFile): LibraryItem | undefined {
-		const id = fileEntryId(file.id);
-		return this.library.items.find((item) => item.catalogId === id);
+		return this.library.withKey(originKey(fileOrigin(file.id)));
 	}
 
 	/** Puts one of your files on the graph, or finds it there. A target goes on as one. */
@@ -241,33 +216,60 @@ export class Sources {
 		if (onGraph) return onGraph;
 		// A fresh copy, out of the files' state, so the graph's curve is its own.
 		const source = $state.snapshot(file.source) as LoadedCurve;
-		if (file.target) return this.library.add({ kind: 'curve', name: file.name, source, catalogId: fileEntryId(file.id), target: true });
-		return this.addRawCurve(source, { name: file.name, catalogId: fileEntryId(file.id) });
+		if (file.target) return this.library.add({ kind: 'curve', name: file.name, source, origin: fileOrigin(file.id), target: true });
+		return this.addRawCurve(source, { name: file.name, origin: fileOrigin(file.id) });
 	}
 
 	/** Which of your files a curve on the graph is, if any. */
 	fileOf(item: LibraryItem | undefined): MyFile | undefined {
-		return this.myFiles.find(fileIdOf(item?.catalogId ?? null));
+		return this.myFiles.find(fileIdOf(item?.origin ?? null));
+	}
+
+	/** Adds a curve again as the workspace now open reads it, from where it came: a product's
+	 *  average made again from its measurements, since each one's DF and conversion go with the
+	 *  kind, and anything else read again as a raw curve with its DF guessed for this kind. An
+	 *  upload being checked goes back up to check. */
+	async readAgain(item: CurveItem, upload: Upload | null = null): Promise<LibraryItem | undefined> {
+		const { origin } = item;
+		if (origin?.from === 'product') {
+			const detail = this.database.product(origin.product);
+			const kind = deviceMode.headphoneKind;
+			if (!detail || !kind) return undefined;
+			return await this.addAverage(detail, withDf(detail.measurement_list), kind === KIND_OF_CATEGORY[detail.category] ? null : kind);
+		}
+		if (upload) return this.addUpload(upload.source, true, origin);
+		return this.addRawCurve(item.source, { name: item.name, link: item.link, origin });
 	}
 
 	/** Adds a raw curve to the workspace that's open and opens its settings, with its DF guessed
 	 *  as this workspace's kind of headphone. A curve measured with a mic stays a speaker's. */
-	addRawCurve(source: LoadedCurve, keep: { name?: string; link?: LibraryItem['link']; catalogId?: string | null } = {}): LibraryItem {
+	addRawCurve(source: LoadedCurve, keep: { name?: string; link?: LibraryItem['link']; origin?: ItemOrigin | null } = {}): LibraryItem {
 		const kind = deviceMode.deviceKind;
 		if (kind && source.curve.meta.kind !== 'speaker') source.curve.meta.kind = kind;
 		const category = deviceMode.category;
 		const guesses = this.database.status === 'ready' ? this.database.guessCurve(source.curve.frequencies, source.curve.values, category).guesses : [];
 		const guessed = category ? this.dfFromGuess(guesses[0]) : null;
-		const item = this.library.add({ kind: 'curve', name: keep.name ?? source.curve.meta.name, source, link: keep.link ?? null, catalogId: keep.catalogId ?? null, ...guessed });
+		const item = this.library.add({ kind: 'curve', name: keep.name ?? source.curve.meta.name, source, link: keep.link ?? null, origin: keep.origin ?? null, ...guessed });
 		this.library.openId = item.id;
 		return item;
 	}
 
 	/** Puts the preference bounds for `category` on the graph, unless they're on it already. */
 	addPreferenceBounds(category: ProductCategory): void {
-		const bounds = this.database.targets.find((target) => target.kind === 'bounds' && target.category === category);
-		const entry = bounds && this.searchEntries.find((each) => each.kind === 'bounds' && each.databaseTarget === bounds.target);
+		const entry = this.preferenceBoundsEntry(category);
 		if (entry && !this.library.isAdded(entry.id)) void this.addEntry(entry);
+	}
+
+	private preferenceBoundsEntry(category: ProductCategory): CatalogEntry | undefined {
+		const bounds = this.database.targets.find((target) => target.kind === 'bounds' && target.category === category);
+		return bounds && this.searchEntries.find((each) => each.kind === 'bounds' && each.databaseTarget === bounds.target);
+	}
+
+	/** Hands the Library every kind's preference bounds to draw Preference against, apart from
+	 *  any on the graph. */
+	private async loadPreferenceBounds(): Promise<void> {
+		const entries = (['headphones', 'iem'] as const).map((category) => this.preferenceBoundsEntry(category)).filter((entry) => entry !== undefined);
+		this.library.setPreferenceBounds(await Promise.all(entries.map((entry) => this.entryItem(entry))));
 	}
 
 	/** Loads the database and adds its DFs and conversions to the DF list. */
@@ -275,6 +277,7 @@ export class Sources {
 		await this.database.load();
 		this.addDatabaseDfs();
 		this.addRigConversions();
+		await this.loadPreferenceBounds();
 		this.library.sync();
 	}
 
@@ -305,9 +308,9 @@ export class Sources {
 	/** Bounds from the database come compensated, drawn for the reference rig. Its DF goes on and
 	 *  the bounds are labeled with it, so As measured shows them as that rig reads them. */
 	private boundsOnRig([upper, lower]: LoadedCurve[], df: string | null): Pick<NewItem & { kind: 'bounds' }, 'upper' | 'lower' | 'df' | 'dfStatus'> {
-		const referenceDf = df === null ? this.library.referenceDfOf(upper.curve.meta.kind) : null;
+		const referenceDf = df === null ? this.library.dfs.referenceOf(upper.curve.meta.kind) : null;
 		if (!referenceDf) return { upper, lower };
-		const onRig = (loaded: LoadedCurve): LoadedCurve => ({ ...loaded, curve: this.library.withDfOn(loaded.curve, referenceDf, false) });
+		const onRig = (loaded: LoadedCurve): LoadedCurve => ({ ...loaded, curve: this.library.dfs.putOn(loaded.curve, referenceDf, false) });
 		const text = "Drawn compensated, so this DF is only for As measured.";
 		return { upper: onRig(upper), lower: onRig(lower), df: referenceDf, dfStatus: { kind: 'verified', text, df: referenceDf } };
 	}
@@ -366,7 +369,7 @@ export class Sources {
 		await this.fetching(group.spreadId, group.name, async (add) => {
 			const { upper, lower } = await earSpread(group);
 			for (const loaded of [upper, lower]) Object.assign(loaded.curve.meta, { kind: group.kind, source: group.credit });
-			add({ kind: 'bounds', name: `${group.name}, 10th to 90th percentile`, catalogId: group.spreadId, upper, lower, leveled: false });
+			add({ kind: 'bounds', name: `${group.name}, 10th to 90th percentile`, origin: entryOrigin(group.spreadId), upper, lower, leveled: false });
 		});
 	}
 
@@ -396,7 +399,7 @@ export class Sources {
 		const link = entry.url ? { label: entry.source ?? entry.name, url: entry.url } : null;
 		// As measured draws it with its DF on, so the DF stays.
 		const df = entry.df ?? NO_COMPENSATION;
-		const fromEntry = { name: entry.name, catalogId: entry.id, df, link, target: entry.kind === 'target' };
+		const fromEntry = { name: entry.name, origin: entryOrigin(entry.id), df, link, target: entry.kind === 'target' };
 		if (entry.databaseTarget !== undefined) {
 			const { curves, df } = this.database.targetCurves(entry.databaseTarget);
 			const loaded = curves.map((curve) => credited({ curve, note: entry.source ?? '', warnings: [] }));
@@ -410,9 +413,9 @@ export class Sources {
 			const [upper, lower] = await Promise.all([fetchCurve([entry.upper!]), fetchCurve([entry.lower!])]);
 			return { ...fromEntry, kind: 'bounds', upper: credited(upper), lower: credited(lower) };
 		} else if (entry.flatTarget && entry.deviceKind) {
-			const df = this.library.referenceDfOf(entry.deviceKind);
+			const df = this.library.dfs.referenceOf(entry.deviceKind);
 			if (!df) throw new Error("The 5128's DF hasn't loaded yet");
-			const source = { curve: this.library.withDfOn(flatCurve(entry.deviceKind), df, false), note: FLAT_TARGET_NOTE, warnings: [] };
+			const source = { curve: this.library.dfs.putOn(flatCurve(entry.deviceKind), df, false), note: FLAT_TARGET_NOTE, warnings: [] };
 			return { ...fromEntry, df, kind: 'curve', source, dfStatus: { kind: 'verified', df, text: FLAT_TARGET_NOTE } };
 		} else if (entry.roomTarget !== undefined) {
 			return { ...fromEntry, kind: 'curve', source: { ...roomTargetCurve(entry.roomTarget), warnings: [] } };
@@ -420,7 +423,7 @@ export class Sources {
 			const compensation = this.setup.compensations.find((compensation) => compensation.id === entry.compensationId);
 			if (!compensation) throw new Error(`${entry.name} isn't in the DF list`);
 			const source = { curve: structuredClone($state.snapshot(compensation.curve)) as Curve, note: compensation.note ?? '', warnings: [] };
-			return { name: entry.name, catalogId: entry.id, kind: 'curve', source: credited(source) };
+			return { name: entry.name, origin: entryOrigin(entry.id), kind: 'curve', source: credited(source) };
 		} else if (entry.earPack) {
 			return { ...fromEntry, kind: 'curve', source: credited(await earCurve(entry)), leveled: false };
 		} else {
@@ -437,7 +440,7 @@ export class Sources {
 		return {
 			kind: 'curve',
 			name,
-			catalogId: databaseEntryId(info.measurement),
+			origin: measurementOrigin(info.measurement),
 			df: df ?? NO_COMPENSATION,
 			dfStatus: { ...dfStatus(info), df: df ?? NO_COMPENSATION },
 			measured: true,
@@ -447,27 +450,30 @@ export class Sources {
 	}
 
 	async addMeasurement(product: ProductSummary, info: MeasurementInfo): Promise<LibraryItem | undefined> {
-		const id = databaseEntryId(info.measurement);
-		if (this.library.isAdded(id)) return this.library.items.find((item) => item.catalogId === id);
+		const id = originKey(measurementOrigin(info.measurement));
+		const onGraph = this.library.withKey(id);
+		if (onGraph) return onGraph;
 		return await this.fetching(id, productName(product), async (add) => add(await this.measurementItem(product, info)));
 	}
 
-	/** A product's measurements as one curve, their average, with the band they span. */
-	async addAverage(product: ProductDetail, measurements: MeasurementInfo[]): Promise<LibraryItem | undefined> {
-		const id = productEntryId(product.product);
-		return await this.fetching(id, productName(product), async (add) => add({ ...(await this.averages.productItem(product, measurements)), catalogId: id }));
+	/** A product's measurements as one curve, their average, with the band they span. `as` draws
+	 *  it as another kind than the database files it as. */
+	async addAverage(product: ProductDetail, measurements: MeasurementInfo[], as: HeadphoneKind | null = null): Promise<LibraryItem | undefined> {
+		const origin = productOrigin(product.product, as);
+		return await this.fetching(originKey(origin), productName(product), async (add) => add({ ...(await this.averages.productItem(product, measurements, as)), origin }));
 	}
 
 	/** A brand's products as one curve, their average, with the band they span. */
 	async addBrand(brand: string, kind: HeadphoneKind): Promise<void> {
-		await this.fetching(brandEntryId(brand, kind), brand, async (add) => add({ ...(await this.averages.brandItem(brand, kind)), catalogId: brandEntryId(brand, kind) }));
+		const origin = brandOrigin(brand, kind);
+		await this.fetching(originKey(origin), brand, async (add) => add({ ...(await this.averages.brandItem(brand, kind)), origin }));
 	}
 
 	/** A brand's products of every kind it makes as one curve, each against its own kind's
 	 *  preference middle, put on `onto`'s middle. What the + adds vs preference. */
 	async addBrandAcrossKinds(brand: string, kinds: readonly HeadphoneKind[], onto: HeadphoneKind): Promise<void> {
-		const id = brandEntryId(brand, 'all');
-		await this.fetching(id, brand, async (add) => add({ ...(await this.averages.brandItemAcrossKinds(brand, kinds, onto)), catalogId: id }));
+		const origin = brandOrigin(brand, 'all');
+		await this.fetching(originKey(origin), brand, async (add) => add({ ...(await this.averages.brandItemAcrossKinds(brand, kinds, onto)), origin }));
 	}
 
 	/** A product's one usable measurement, or the average of the usable ones. Returns the curve
@@ -478,7 +484,7 @@ export class Sources {
 		const usable = withDf(detail.measurement_list);
 		if (usable.length === 1) return await this.addMeasurement(detail, usable[0]);
 		if (usable.length === 0) return undefined;
-		const onGraph = this.library.items.find((item) => item.catalogId === productEntryId(detail.product));
+		const onGraph = this.library.withKey(originKey(productOrigin(detail.product)));
 		return onGraph ?? (await this.addAverage(detail, usable));
 	}
 }

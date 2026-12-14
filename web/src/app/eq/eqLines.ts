@@ -21,7 +21,7 @@ export function eqSeriesId(key: EqLineKey): string {
 }
 
 export const DEFAULT_SHOWN: ShownLines = {
-	lines: { bounds: true, target: true, after: true, before: false, eqCurve: false, filters: true },
+	lines: { bounds: true, target: true, after: true, before: false, eqCurve: true, filters: true },
 };
 
 /** A line's row in the graph's key. */
@@ -119,26 +119,27 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines, hea
 	const reference = frame.get(REFERENCE) ?? ZEROS;
 	const addedDf = frame.get(ADDED_DF) ?? ZEROS;
 	/** A response as the graph draws it: with the headphone's DF when the scale says so, heard,
-	 *  then against the reference. Electrical lines added on top go in `extra`. */
-	const placedOnGraph = (values: number[], extra: number[][] = []) => {
+	 *  then against the reference. */
+	const placedOnGraph = (values: number[]) => {
 		const heard = hear(values.map((value, point) => value + addedDf[point]));
-		return subtract(heard.map((value, point) => extra.reduce((sum, line) => sum + line[point], value)), reference);
+		return subtract(heard, reference);
 	};
 
 	const series: Series[] = [];
 	const rows: EqKeyRow[] = [];
-	/** Adds a line and its key row, drawn when its row is on. */
+	/** Adds a line and its key row, drawn when its row is on. The line with the EQ on is what
+	 *  the panel's about, so it's drawn over every other with a gap cut around it. */
 	const line = (row: EqKeyRow, values: number[] | null, width: number) => {
 		rows.push(row);
 		if (!values || !shown.lines[row.key]) return;
-		series.push({ id: eqSeriesId(row.key), label: `${row.name}, ${row.note}`, color: row.color, values, width, dash: row.dashed ? 1 : 0 });
+		series.push({ id: eqSeriesId(row.key), label: `${row.name}, ${row.note}`, color: row.color, values, width, dash: row.dashed ? 1 : 0, knockout: row.key === 'after' });
 	};
 
 	// The preference bounds the Library shows in this mode, as it draws them, shade and level
 	// alike. Its levels are the frame every line here is placed in. In Preference that's the
 	// average of every kind's, as wide as they are on average.
 	const bands: Band[] = [];
-	const average = averageBandOf(library, library.drawn);
+	const average = averageBandOf(library);
 	const bounds = average?.item ?? library.items.find((item) => item.kind === 'bounds' && library.shownAs(item) !== 'hidden');
 	const drawnBounds = average ?? (bounds && library.drawn.get(bounds.id));
 	if (bounds && drawnBounds?.upper && drawnBounds.lower) {
@@ -150,24 +151,27 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines, hea
 
 	if (target && drawnTarget) {
 		const values = report && fullTarget ? shift(fullTarget, levelShift) : drawnTarget;
-		// With Auto EQ on, pinned filters add to the target it fits, so they're drawn on it too.
-		// They're electrical, so they go on after the ears.
-		const pinned = studio.autoEq && curves ? studio.locks.flatMap((lock) => (curves.filters[lock.slot] ? [onDisplayGrid(curves.filters[lock.slot])] : [])) : [];
-		const shaped = placedOnGraph(values, pinned);
-		const note = pinned.length > 0 ? 'target, with pins' : 'target';
-		line({ key: 'target', name: target.name, note, title: 'The target', color: library.colorOf(target), dashed: true, thick: false }, shaped, TARGET_WIDTH);
+		line({ key: 'target', name: target.name, note: 'target', title: 'The target', color: library.colorOf(target), dashed: true, thick: false }, placedOnGraph(values), TARGET_WIDTH);
 	}
 	if (measurement) {
 		const drawnMeasurement = fillGaps(library.drawn.get(measurement.id)?.values ?? NOTHING);
 		const fullMeasurement = library.compensatedValuesOf(measurement) ?? drawnMeasurement;
-		// With a goal, each line sits at the level that lines it up best with the target as drawn,
-		// not the solver's level, which comes from its smoothed copies.
+		// How each line's level is set, so the panel reads the same way every time:
+		// - The target sits where the Library draws it.
+		// - Before EQ is lined up with the target over the fit range. It only moves when the
+		//   headphone or the target changes, never when a filter does.
+		// - With EQ is lined up with the target the same way, so where the EQ gets there the two
+		//   sit on each other. That's the solver's free level, read off the lines as drawn rather
+		//   than its smoothed copies.
+		// - The EQ curve and each filter are electrical and drawn at their own dB, 0 meaning no change.
+		// Without a target there's nothing to line up with, so both lines keep the Library's level
+		// and With EQ is Before EQ plus the EQ curve, exactly.
 		const fitRange = [studio.inputs.fitMinHz, studio.inputs.fitMaxHz] as const;
-		const placed = (values: number[]) => (report && fullTarget ? shift(values, meanGap(fullTarget, values, fitRange) + levelShift) : values);
+		const linedUpWith = (aim: number[] | null, values: number[]) => (report && aim ? shift(values, meanGap(aim, values, fitRange) + levelShift) : values);
 		const measured = report ? fullMeasurement : drawnMeasurement;
-		const after = eq && placed(measured.map((value, point) => value + eq[point]));
+		const after = eq && linedUpWith(fullTarget, measured.map((value, point) => value + eq[point]));
 		line({ key: 'after', name: measurement.name, note: bypassed ? 'no EQ' : 'with EQ', title: 'The measurement with the EQ on', color: COLORS.after, dashed: false, thick: true }, after && placedOnGraph(after), AFTER_WIDTH);
-		const before = placed(measured);
+		const before = linedUpWith(fullTarget, measured);
 		line({ key: 'before', name: 'Before EQ', note: '', title: 'The measurement as it was, before the EQ', color: library.colorOf(measurement), dashed: false, thick: false }, placedOnGraph(before), LINE_WIDTH);
 		line({ key: 'eqCurve', name: 'EQ curve', note: '', title: "The EQ's own curve, every filter added up", color: COLORS.eq, dashed: false, thick: false }, eq, EQ_CURVE_WIDTH);
 		rows.push({ key: 'filters', name: 'Each filter', note: '', title: "Each filter's own curve", color: 'var(--text-quiet)', dashed: false, thick: false });
@@ -179,12 +183,7 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines, hea
 
 	const filters = bypassed ? [] : (studio.shown?.filters ?? []);
 	const thinLines = shown.lines.filters && !bypassed ? (curves?.filters ?? []).map((values, slot): ThinLine => ({ label: String(slot + 1), values: onDisplayGrid(values), highlighted: studio.selectedSlot === slot })) : [];
-	// After a solve, unused filters would pile up at 0 dB, so they stay in the table. That holds
-	// after the measurement goes too. Set by hand, every filter is the user's, so all of them show.
-	const byHand = !studio.autoEq || !studio.solved;
-	const handles = filters
-		.map((filter, slot): Handle => ({ slot, label: String(slot + 1), frequency: filter.frequency, gain: filter.gain, locked: studio.isLocked(slot), idle: isIdle(filter) }))
-		.filter((handle) => byHand || !isIdle(filters[handle.slot]) || handle.slot === studio.selectedSlot);
+	const handles = filters.map((filter, slot): Handle => ({ slot, label: String(slot + 1), frequency: filter.frequency, gain: filter.gain, idle: isIdle(filter) }));
 
 	// The target is added first, so it's drawn under the other lines.
 	return { series, bands, thinLines, handles, rows };

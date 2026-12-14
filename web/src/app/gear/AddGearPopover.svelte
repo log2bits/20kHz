@@ -11,7 +11,8 @@
 	import { DEVICE_MODE_CHOICES, deviceMode, type DeviceMode } from '../../lib/deviceMode.svelte';
 	import { productName, type ProductSummary } from '../../lib/database.svelte';
 	import { curveFromFiles, CURVE_FILE_TYPES } from '../../lib/loading';
-	import { fileIdOf, type MyFile } from '../../lib/myFiles.svelte';
+	import type { MyFile } from '../../lib/myFiles.svelte';
+	import { fileIdOf } from '../../lib/origin';
 	import { searchText } from '../../lib/searchText';
 	import type { GearControl } from '../../lib/gearControl.svelte';
 	import type { Library, LibraryItem } from '../../lib/library.svelte';
@@ -38,7 +39,7 @@
 	const files = $derived(sources.myFiles.files.filter((file) => !file.target && !control.owns({ file: file.id }) && matches(file.name)));
 	/** Curves on the graph that could be gear. Your files are listed above, so they're left out. */
 	const onGraph = $derived(
-		library.items.filter((item): item is LibraryItem & { kind: 'curve' } => item.kind === 'curve' && !item.target && item.id !== library.eq.targetId && fileIdOf(item.catalogId) === null && !control.gear.ofCurve(item.id) && matches(item.name)),
+		library.items.filter((item): item is LibraryItem & { kind: 'curve' } => item.kind === 'curve' && !item.target && item.id !== library.eq.targetId && fileIdOf(item.origin) === null && !control.gear.ofCurve(item.id) && matches(item.name)),
 	);
 	const products = $derived<ProductSummary[]>(ready && text ? sources.database.search(query.trim(), MOST_RESULTS) : []);
 	const nothing = $derived(files.length === 0 && onGraph.length === 0 && products.length === 0);

@@ -206,7 +206,7 @@
 	popovertarget="{id}-list"
 	onkeydown={buttonKey}
 >
-	<span class="value" class:placeholder={picked?.disabled}>{picked?.label ?? ''}</span>
+	<span class="shown" class:placeholder={picked?.disabled}>{picked?.label ?? ''}</span>
 	<svg class="chevron" width="12" height="12" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
 </button>
 
@@ -246,7 +246,7 @@
 		box-shadow: var(--edge-focus);
 	}
 	/* A long pick ends in an ellipsis before the chevron, instead of running under it. */
-	.value {
+	.shown {
 		flex: 1;
 		min-width: 0;
 		overflow: hidden;

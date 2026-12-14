@@ -1,19 +1,17 @@
 <script lang="ts">
-	// A graph's controls floating over its top right: on the EQ's graph a switch for the live
-	// spectrum of what's playing, and a download button that saves the graph as a picture. The
-	// mode, which picks what the graph draws against, is in the frame's header.
+	// A graph's controls floating over its top right: a download button that saves the graph as a
+	// picture, after any the graph adds. The mode, which picks what the graph draws against, is in
+	// the frame's header. The live spectrum's switch is in the player.
 	import Popover from '../ui/Popover.svelte';
 	import Icon from '../ui/Icon.svelte';
 	import { savePng, saveSvg } from '../../lib/imageExport';
-	import type { Player } from '../../lib/audio/player.svelte';
 	import type { Snippet } from 'svelte';
 
 	let {
 		plot,
 		filename,
-		player,
 		before,
-	}: { plot: HTMLElement | null; filename: string; player?: Player; before?: Snippet } = $props();
+	}: { plot: HTMLElement | null; filename: string; before?: Snippet } = $props();
 
 	const SAVE_WIDTH = 220;
 
@@ -23,9 +21,6 @@
 
 <div class="graph-corner inline">
 	{@render before?.()}
-	{#if player}
-		<button class="control square" class:picked={player.spectrumShown} aria-pressed={player.spectrumShown} aria-label="Live spectrum" title="Live spectrum of the audio after the EQ" onclick={() => player.showSpectrum(!player.spectrumShown)}><Icon name="wave" size={16} /></button>
-	{/if}
 	<button bind:this={saveButton} class="control square" class:open={saveOpen} aria-label="Save the graph" title="Save the graph as a picture" onclick={() => (saveOpen = !saveOpen)}><Icon name="download" size={16} /></button>
 </div>
 

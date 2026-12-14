@@ -9,6 +9,7 @@ import { deviceMode } from '../../lib/deviceMode.svelte';
 import { graphScale } from '../../lib/graphScale.svelte';
 import { isLine, type Library, type LibraryItem, type LineItem } from '../../lib/library.svelte';
 import type { Sources } from '../../lib/sources.svelte';
+import { originKey } from '../../lib/origin';
 import type { CatalogEntry } from '../../lib/catalog';
 
 export const NOTHING = '';
@@ -16,6 +17,9 @@ export const NOTHING = '';
 const KIND_SHORT: Record<string, string> = { over_ear: 'headphone', iem: 'IEM', speaker: 'speaker' };
 /** Catalog entries in the target menu carry this before their id. */
 const CATALOG = 'catalog:';
+/** What Preference calls the middle of the bounds for the kind in use, since every curve there is
+ *  drawn against it. */
+const PREFERENCE_MIDDLE = 'Preference middle';
 
 /** A target to offer: one made for this mode's kind of device, or in Preference for either kind
  *  of headphone, and one whose DF is known, since the EQ can't take an unknown DF off it.
@@ -49,8 +53,14 @@ export class GoalChoices {
 		// In Preference, targets of either kind of headphone are offered.
 		const modeEntries = $derived(graphScale.versusPreference ? [...new Map([...entriesForKind(sources.searchEntries, 'headphones'), ...entriesForKind(sources.searchEntries, 'iem')].map((entry) => [entry.id, entry])).values()] : entriesForKind(sources.searchEntries, deviceMode.current));
 		this.targetIds = $derived(new Set(modeEntries.filter((entry) => entry.kind === 'target').map((entry) => entry.id)));
-		this.catalogTargets = $derived(modeEntries.filter((entry) => entry.kind === 'target' && !library.isAdded(entry.id) && suitsTheMode(entry)));
-		this.preferenceMiddle = $derived(modeEntries.find((entry) => entry.boundsMiddle));
+		this.preferenceMiddle = $derived(modeEntries.find((entry) => entry.boundsMiddle && entry.deviceKind === deviceMode.deviceKind) ?? modeEntries.find((entry) => entry.boundsMiddle));
+		// In Preference only the middle of the kind in use is offered, and it comes first.
+		this.catalogTargets = $derived.by(() => {
+			const targets = modeEntries.filter((entry) => entry.kind === 'target' && !library.isAdded(entry.id) && suitsTheMode(entry));
+			if (!graphScale.versusPreference) return targets;
+			const middle = targets.filter((entry) => entry === this.preferenceMiddle);
+			return [...middle, ...targets.filter((entry) => !entry.boundsMiddle)];
+		});
 		this.lines = $derived(library.items.filter(isLine).filter((item) => library.inMode(item)));
 		this.targetOnGraph = $derived(this.lines.find((item) => this.isTarget(item) && item.id !== library.eq.measurementId));
 		this.measurements = $derived(this.lines.filter((item) => !this.isTarget(item)));
@@ -62,7 +72,7 @@ export class GoalChoices {
 		this.targetChoices = $derived([
 			{ value: NOTHING, label: 'Pick a target', disabled: true },
 			...(aimChoices.length > 0 ? [{ group: 'On the graph', choices: aimChoices }] : []),
-			...(this.catalogTargets.length > 0 ? [{ group: 'Targets', choices: this.catalogTargets.map((entry) => ({ value: CATALOG + entry.id, label: entry.deviceKind && entry.deviceKind !== deviceMode.deviceKind ? `${entry.name} (${KIND_SHORT[entry.deviceKind]})` : entry.name, dfStatus: entry.dfStatus })) }] : []),
+			...(this.catalogTargets.length > 0 ? [{ group: 'Targets', choices: this.catalogTargets.map((entry) => ({ value: CATALOG + entry.id, label: this.entryName(entry), dfStatus: entry.dfStatus })) }] : []),
 		]);
 		// With only one measurement for the mode there's nothing to choose, so it's picked. Its
 		// presets pick their own targets.
@@ -72,15 +82,23 @@ export class GoalChoices {
 		});
 	}
 
+	/** A catalog target's name, with its kind after it when it's not the kind in use. */
+	private entryName(entry: CatalogEntry): string {
+		if (graphScale.versusPreference && entry === this.preferenceMiddle) return PREFERENCE_MIDDLE;
+		return entry.deviceKind && entry.deviceKind !== deviceMode.deviceKind ? `${entry.name} (${KIND_SHORT[entry.deviceKind]})` : entry.name;
+	}
+
 	/** A curve's name, with its kind after it when it's not the kind in use, like "Moondrop
-	 *  Blessing 3 (IEM)". */
-	private kindNoted(item: LineItem): string {
+	 *  Blessing 3 (IEM)". In Preference, the middle of the kind in use is the Preference middle. */
+	kindNoted(item: LineItem): string {
+		if (graphScale.versusPreference && this.preferenceMiddle && originKey(item.origin) === this.preferenceMiddle.id) return PREFERENCE_MIDDLE;
 		const kind = this.library.kindOf(item);
 		return kind && kind !== deviceMode.deviceKind ? `${item.name} (${KIND_SHORT[kind]})` : item.name;
 	}
 
 	private isTarget(item: LibraryItem): boolean {
-		return item.catalogId !== null && this.targetIds.has(item.catalogId);
+		const key = originKey(item.origin);
+		return key !== null && this.targetIds.has(key);
 	}
 
 	/** Picking the curve the other side has swaps the two. The first curve picked aims at the
@@ -109,7 +127,7 @@ export class GoalChoices {
 		const entry = this.catalogTargets.find((candidate) => candidate.id === value.slice(CATALOG.length));
 		if (!entry) return null;
 		if (!this.library.isAdded(entry.id)) await this.sources.addEntry(entry);
-		return this.library.items.find((item) => item.catalogId === entry.id)?.id ?? null;
+		return this.library.withKey(entry.id)?.id ?? null;
 	}
 
 	/** Puts a catalog target on the graph, unless it's there already, and aims the EQ at it. */

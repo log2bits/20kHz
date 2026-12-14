@@ -8,7 +8,7 @@
 	import { BASE_DOMAIN_DB, eqFrame, eqLines, eqSeriesId, fittedDomain, type ShownLines } from './eqLines';
 	import { EasedNumbers } from '../../lib/eased.svelte';
 	import { graphScale } from '../../lib/graphScale.svelte';
-	import { preferenceBoundsOf } from '../graph/scene';
+	import { drawnAgainstPreference } from '../graph/scene';
 	import { earShiftSmoothed, earShiftSmoothing } from '../../lib/earShiftSmoothing.svelte';
 	import { deviceMode } from '../../lib/deviceMode.svelte';
 	import type { Hearing } from '../graph/scene';
@@ -75,7 +75,7 @@
 			[measurement, library.target].filter((item) => item !== undefined),
 			earShiftSmoothing.on ? library.earKind() : null,
 			deviceMode.drawsRaw,
-			graphScale.versusPreference && preferenceBoundsOf(library) !== undefined,
+			drawnAgainstPreference(library),
 		);
 		return graphScale.measured && measurement ? [HEADPHONE_DF_NOTE, ...notes.slice(1)] : notes;
 	});
@@ -112,7 +112,7 @@
 	showInFrame(corner);
 </script>
 
-{#snippet corner()}<GraphCorner {plot} {player} filename={library.measurement ? `${library.measurement.name} EQ` : '20kHz EQ'} before={filtersButton} />{/snippet}
+{#snippet corner()}<GraphCorner {plot} filename={library.measurement ? `${library.measurement.name} EQ` : '20kHz EQ'} before={filtersButton} />{/snippet}
 
 {#snippet filtersButton()}
 	<button bind:this={filtersAnchor} class="control" class:open={filtersOpen} aria-expanded={filtersOpen} title="The filters as a table, with the preamp" onclick={() => (filtersOpen = !filtersOpen)}>
@@ -142,7 +142,6 @@
 		onHandleDrag={dragHandle}
 		onHandleWheel={(slot, factor) => studio.wheelQ(slot, factor)}
 		onSelect={(slot) => (studio.selectedSlot = slot)}
-		onHandleDoubleClick={(slot) => studio.togglePin(slot)}
 		onPlotClick={(frequency, gain) => setup.addFilter({ frequency, gain })}
 		{keyRows}
 		onKeyName={toggleLine}

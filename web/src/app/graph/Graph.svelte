@@ -17,6 +17,12 @@
 		/** Drawn on top with a gap cut around it, like the line under the pointer, so it reads
 		 *  through the others. */
 		knockout?: boolean;
+		/** A gap this many pixels each side, in the plot's own color and as solid as the line,
+		 *  cut under it. Lines wider than 1px get one of KNOCKOUT_PX anyway. */
+		cutout?: number;
+		/** Filled down to 0 dB in its own color, clear at 0 dB and solid at its farthest from it.
+		 *  On for every curve but stacked ones, which would pile up. */
+		fillToZero?: boolean;
 	}
 
 	/** A shaded area between two curves, like a pair of bounds. */
@@ -31,7 +37,8 @@
 		opacity?: number;
 	}
 
-	/** One filter's own curve. The graph draws just its top, fading out toward 0 dB. */
+	/** One filter's own curve. The graph draws a short piece of it at its handle, and the whole
+	 *  thing, filled, while it's picked. */
 	export interface ThinLine {
 		label: string;
 		values: number[];
@@ -43,7 +50,6 @@
 		label: string;
 		frequency: number;
 		gain: number;
-		locked: boolean;
 		/** At 0 dB, so it does nothing. Drawn dim. */
 		idle: boolean;
 	}
@@ -206,16 +212,19 @@
 	const MIN_WIDTH_PER_HEIGHT = 1;
 	/** Filters smaller than this (dB) aren't drawn. */
 	const MIN_FILTER_DB = 0.1;
-	/** A filter's shape is drawn where it's at least this share of its peak. */
-	const FILTER_SHAPE_SHARE = 0.03;
-	/** How solid a filter's fill is at its peak. It fades to nothing at 0 dB. */
-	const FILTER_FILL = 0.12;
-	const PICKED_FILTER_FILL = 0.3;
-	/** The outline fades the same way, from this at the peak. */
-	const FILTER_OUTLINE = 0.35;
-	const PICKED_FILTER_OUTLINE = 0.95;
-	const FILTER_OUTLINE_WIDTH = 1.2;
+	/** A filter that isn't picked shows only this long a piece of its curve, measured along the
+	 *  line, centered on its handle, so it marks where the filter sits without crossing the graph. */
+	const FILTER_STUB_PX = 80;
+	/** How solid a curve's fill down to 0 dB is at its farthest from 0 dB. */
+	const CURVE_FILL = 0.35;
+	/** A filter's outline is solid, in the text color this strong over the plot, with a gap cut
+	 *  around it like the curves get. The curves are drawn after it, so they cut through it. */
+	const FILTER_OUTLINE = 0.45;
+	const PICKED_FILTER_OUTLINE = 1;
+	const FILTER_OUTLINE_WIDTH = 1.5;
 	const PICKED_FILTER_OUTLINE_WIDTH = 2;
+	/** A handle is a solid disc in its filter's outline color, with a gap this wide around it. */
+	const HANDLE_GAP = 2;
 	/** The reading sits this far from the dot on the line, beside it and above it. */
 	const READOUT_GAP = 12;
 	const READOUT_HEIGHT = 24;
@@ -350,8 +359,27 @@
 		// The fill is opaque, so it would hide the grid: it carries the grid itself.
 		const grid = { xs: gridXs, ys: yTicks.map((tick) => y(tick)), color: colorOf(BAND_EDGE) };
 		const fills: PlotBand[] = visibleBands.map((band) => ({ xs, uppers: band.upper.map(onPlot), lowers: band.lower.map(onPlot), color: colorOf(BAND_FILL), opacity: band.opacity ?? 1, grid }));
+		const zero = y(0);
+		const seriesFills: PlotBand[] = visibleSeries
+			.filter((each) => each.fillToZero ?? !each.stacked)
+			.map((each) => {
+				const faded = highlightId !== null && each.id !== highlightId;
+				const uppers = each.values.map(onPlot);
+				const reach = uppers.reduce((most, upper) => (Number.isFinite(upper) ? Math.max(most, Math.abs(upper - zero)) : most), 0);
+				return { xs, uppers, lowers: uppers.map(() => zero), color: colorOf(each.color), opacity: (faded ? OTHERS_WHILE_HIGHLIGHTED : 1) * (each.opacity ?? 1) * CURVE_FILL, fade: { zero, reach } };
+			});
+		const text = colorOf('var(--text-main)');
+		const background = colorOf('var(--surface-0)');
+		// Filters sit over the bands and under the curves, each with a gap cut around it, the
+		// picked one's last so it's whole.
+		const ordered = [...filterShapes.filter((shape) => !shape.highlighted), ...filterShapes.filter((shape) => shape.highlighted)];
+		const filterOutlines: PlotLine[] = ordered.flatMap((shape) => {
+			const width = outlineWidth(shape.highlighted);
+			const outline = { xs: shape.xs, levels: shape.levels, color: text, opacity: shape.highlighted ? PICKED_FILTER_OUTLINE : FILTER_OUTLINE, width, dash: 0, stacked: false };
+			return [{ ...outline, color: background, opacity: 1, width: width + 2 * KNOCKOUT_PX }, outline];
+		});
 		return [
-			{ bands: fills, lines: [...bandEdges(colorOf), ...under] },
+			{ bands: [...fills, ...seriesFills], lines: [...bandEdges(colorOf), ...filterOutlines, ...under] },
 			{ bands: [], lines: top },
 		];
 	}
@@ -392,22 +420,24 @@
 					stacked: (series.stacked ?? false) && !standsOut,
 					// A stacked line under the pointer comes out of its stack to sit just above it.
 					lifted: Boolean(series.stacked) && standsOut,
+					cutout: series.cutout,
 				};
 			});
 		const lifted = lines.filter((line) => line.lifted);
 		const rest = lines.filter((line) => !line.lifted);
 		const afterStack = rest.reduce((after, line, index) => (line.stacked ? index + 1 : after), 0);
 		const ordered = [...rest.slice(0, afterStack), ...lifted, ...rest.slice(afterStack)];
-		// Every curve but the 1px ones, like a preview's crowd, sits on a wider line of the plot's
-		// own color, so it cuts through the ones drawn before it with a gap each side. The gap is
+		// Every curve but the 1px ones, unless they ask for it like a preview's crowd, sits on a
+		// wider line of the plot's own color, so it cuts through the ones drawn before it with a
+		// gap each side. The gap is
 		// as solid as the curve, so a faded curve cuts faintly. The line under the pointer, one
 		// highlighted and any marked to, are drawn last, so they cut through everything.
 		const onTop = (line: (typeof ordered)[number]) => line.id === nearId || line.id === highlightId || knockoutIds.has(line.id);
 		const background = colorOf('var(--surface-0)');
-		const cutOut = (line: (typeof ordered)[number], always: boolean): PlotLine[] =>
-			always || (!line.stacked && line.width > 1)
-				? [{ ...line, color: background, opacity: always ? 1 : line.opacity, dash: 0, stacked: false, width: line.width + 2 * KNOCKOUT_PX }, line]
-				: [line];
+		const cutOut = (line: (typeof ordered)[number], always: boolean): PlotLine[] => {
+			const gap = always ? KNOCKOUT_PX : (line.cutout ?? (!line.stacked && line.width > 1 ? KNOCKOUT_PX : 0));
+			return gap > 0 ? [{ ...line, color: background, opacity: always ? 1 : line.opacity, dash: 0, stacked: false, width: line.width + 2 * gap }, line] : [line];
+		};
 		return { under: ordered.filter((line) => !onTop(line)).flatMap((line) => cutOut(line, false)), top: ordered.filter(onTop).flatMap((line) => cutOut(line, true)) };
 	}
 	const visibleSeries = $derived(series.filter((s) => !s.hidden));
@@ -438,9 +468,9 @@
 	});
 	/** Set on each element rather than in CSS, so a saved image draws them the same. */
 	const outlineWidth = (picked: boolean) => (picked ? PICKED_FILTER_OUTLINE_WIDTH : FILTER_OUTLINE_WIDTH);
-	/** A handle's ring and number take its filter's outline at the peak, so the two read as one. */
+	/** A handle's disc takes its filter's outline color, so the two read as one. */
 	const filterOutlineColor = (picked: boolean) =>
-		`color-mix(in srgb, var(--text-main) ${(picked ? PICKED_FILTER_OUTLINE : FILTER_OUTLINE) * 100}%, transparent)`;
+		`color-mix(in srgb, var(--text-main) ${(picked ? PICKED_FILTER_OUTLINE : FILTER_OUTLINE) * 100}%, var(--surface-0))`;
 	const selectedHandle = $derived(handles.find((handle) => handle.slot === selectedSlot));
 	/** Right of the handle, or left of it near the right edge, kept inside the plot. It's placed
 	 *  when a filter is picked, a drag ends or the graph resizes, and stays put while knobs turn
@@ -461,8 +491,8 @@
 		const top = Math.max(plotTop, Math.min(plotTop + plotHeight - popoverHeight, hy - popoverHeight / 2));
 		return { left, top };
 	}
-	/** A filter's own curve as a shape filled down to 0 dB, like a hill or a dip. It's cut to
-	 *  where the filter does something, so the flat tails don't pile up along 0 dB. */
+	/** A filter's own curve. Picked, it runs edge to edge. Otherwise it's a short piece around
+	 *  its handle. */
 	function filterShape(thin: ThinLine, index: number) {
 		const values = thin.values;
 		let peak = 0;
@@ -471,18 +501,43 @@
 		});
 		const peakSize = Math.abs(values[peak] ?? 0);
 		if (peakSize < MIN_FILTER_DB) return null;
-		const reaches = (i: number) => Number.isFinite(values[i]) && Math.abs(values[i]) >= peakSize * FILTER_SHAPE_SHARE;
-		let start = peak;
-		let end = peak;
-		while (start > 0 && reaches(start - 1)) start--;
-		while (end < values.length - 1 && reaches(end + 1)) end++;
-		const zero = y(0);
-		const points: [number, number][] = [];
-		for (let i = start; i <= end; i++) points.push([x(frequencies[i]), y(Math.max(yDomain[0] - 50, Math.min(yDomain[1] + 50, values[i])))]);
-		const outline = `M${points.map(([px, py]) => `${px},${py}`).join('L')}`;
-		const area = `M${points[0][0]},${zero}L${points.map(([px, py]) => `${px},${py}`).join('L')}L${points[points.length - 1][0]},${zero}Z`;
-		const peakY = y(Math.max(yDomain[0], Math.min(yDomain[1], values[peak])));
-		return { id: `${clipId}-filter-${index}`, outline, area, peakY, zero, highlighted: thin.highlighted ?? false };
+		const highlighted = thin.highlighted ?? false;
+		const handle = handles.find((candidate) => candidate.label === thin.label);
+		const centerX = handle ? x(handle.frequency) : xs[peak];
+		const line = highlighted ? { xs, levels: values } : stubOf(values, centerX);
+		return { index, xs: line.xs, levels: line.levels, highlighted };
+	}
+	/** The piece of a curve FILTER_STUB_PX long on screen, half each way from `centerX`, with its
+	 *  ends cut partway between grid points so every stub is the same length however steep. */
+	function stubOf(values: number[], centerX: number): { xs: number[]; levels: number[] } {
+		const at = (i: number) => [xs[i], onPlot(values[i])] as const;
+		const between = (i: number, j: number, t: number) => ({ x: xs[i] + (xs[j] - xs[i]) * t, level: values[i] + (values[j] - values[i]) * t });
+		// Where the center falls: between grid points `low` and `low + 1`.
+		let low = 0;
+		while (low < xs.length - 2 && xs[low + 1] < centerX) low++;
+		const t = xs[low + 1] === xs[low] ? 0 : Math.max(0, Math.min(1, (centerX - xs[low]) / (xs[low + 1] - xs[low])));
+		const center = between(low, low + 1, t);
+		const walk = (step: 1 | -1) => {
+			const points: { x: number; level: number }[] = [];
+			let from = center;
+			let left = FILTER_STUB_PX / 2;
+			for (let i = step === 1 ? low + 1 : low; i >= 0 && i < xs.length; i += step) {
+				if (!Number.isFinite(values[i])) break;
+				const [px, py] = at(i);
+				const length = Math.hypot(px - from.x, py - onPlot(from.level));
+				if (length >= left) {
+					const share = length === 0 ? 0 : left / length;
+					points.push({ x: from.x + (px - from.x) * share, level: from.level + (values[i] - from.level) * share });
+					break;
+				}
+				left -= length;
+				from = { x: px, level: values[i] };
+				points.push(from);
+			}
+			return points;
+		};
+		const points = [...walk(-1).reverse(), center, ...walk(1)];
+		return { xs: points.map((point) => point.x), levels: points.map((point) => point.level) };
 	}
 	const filterShapes = $derived(thinLines.map(filterShape).filter((shape) => shape !== null));
 	const peakLabels = $derived(
@@ -798,18 +853,6 @@
 		</defs>
 		<g transform="translate(0,{plotTop})">
 			<g clip-path="url(#{clipId})">
-			{#each filterShapes as shape (shape.id)}
-				<linearGradient id={shape.id} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={shape.peakY} y2={shape.zero}>
-					<stop offset="0" style:stop-color="var(--text-main)" stop-opacity={shape.highlighted ? PICKED_FILTER_FILL : FILTER_FILL} />
-					<stop offset="1" style:stop-color="var(--text-main)" stop-opacity="0" />
-				</linearGradient>
-				<linearGradient id="{shape.id}-outline" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={shape.peakY} y2={shape.zero}>
-					<stop offset="0" style:stop-color="var(--text-main)" stop-opacity={shape.highlighted ? PICKED_FILTER_OUTLINE : FILTER_OUTLINE} />
-					<stop offset="1" style:stop-color="var(--text-main)" stop-opacity="0" />
-				</linearGradient>
-				<path d={shape.area} fill="url(#{shape.id})" />
-				<path d={shape.outline} fill="none" stroke-width={outlineWidth(shape.highlighted)} stroke-linejoin="round" stroke="url(#{shape.id}-outline)" />
-			{/each}
 			{#each peakLabels as peak, i (i)}
 				{#if handles.length === 0}
 					<text x={peak.x} y={peak.y + (peak.up ? -5 : 13)} text-anchor="middle" style:fill="var(--text-main)" font-size="11" font-weight="700">
@@ -859,13 +902,8 @@
 					ondblclick={() => onHandleDoubleClick?.(handle.slot)}
 				>
 					<circle r={HANDLE_RADIUS + 8} fill="transparent" />
-					<circle
-						r={HANDLE_RADIUS}
-						stroke-width={outlineWidth(selectedSlot === handle.slot)}
-						style:fill={handle.locked ? COLORS.locked : 'var(--surface-0)'}
-						style:stroke={outline}
-					/>
-					<text dy="0.35em" text-anchor="middle" style:fill={handle.locked ? 'var(--surface-0)' : outline} font-size="9" font-weight="700">
+					<circle r={HANDLE_RADIUS + HANDLE_GAP / 2} stroke-width={HANDLE_GAP} style:fill={outline} style:stroke="var(--surface-0)" />
+					<text dy="0.35em" text-anchor="middle" style:fill="var(--surface-0)" font-size="9" font-weight="700">
 						{handle.label}
 					</text>
 				</g>

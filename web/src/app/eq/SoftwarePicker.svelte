@@ -1,11 +1,9 @@
 <script lang="ts">
 	// Which EQ software the filters are for. Picking one fills in how many filters it has and
-	// their limits, and the sliders open every setting to change by hand. What the software can
-	// do is behind the (i).
+	// their limits, and the sliders open every setting to change by hand.
 	import Select, { type Choice, type ChoiceGroup } from '../ui/Select.svelte';
 	import DevicePopover from './DevicePopover.svelte';
 	import Icon from '../ui/Icon.svelte';
-	import InfoButton from '../ui/InfoButton.svelte';
 	import { slotsOf } from '../../lib/profileEdit';
 	import { CUSTOM_PROFILE, type Setup } from '../../lib/setup.svelte';
 	import type { Studio } from '../../lib/studio.svelte';
@@ -37,9 +35,6 @@
 	<button bind:this={settingsButton} class="control quiet square" class:open={showSettings} aria-label="Software settings" title="Every setting: filters, their limits, volume and the fit" disabled={!setup.profile} onclick={() => (showSettings = !showSettings)}>
 		<Icon name="sliders" size={15} />
 	</button>
-	{#if setup.profile?.notes}
-		<InfoButton title={setup.profileName ?? 'This software'}><p>{setup.profile.notes}</p></InfoButton>
-	{/if}
 </div>
 {#if setup.loadError}<p class="note problem">{setup.loadError}</p>{/if}
 

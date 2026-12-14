@@ -11,7 +11,8 @@
 	import { plural } from '../../lib/numberText';
 	import type { MeasurementDb } from '../../lib/database.svelte';
 	import type { Library } from '../../lib/library.svelte';
-	import { brandEntryId, type Sources } from '../../lib/sources.svelte';
+	import type { Sources } from '../../lib/sources.svelte';
+	import { brandOrigin, originKey } from '../../lib/origin';
 	import { graphScale } from '../../lib/graphScale.svelte';
 	import { deviceMode } from '../../lib/deviceMode.svelte';
 	import { followKind } from './followKind';
@@ -54,7 +55,7 @@
 	const acrossKinds = $derived(graphScale.current === 'preference');
 	const every = $derived(acrossKinds ? group.kinds : null);
 	const products = $derived(sources.scores.ranked(listed));
-	const entryId = $derived(brandEntryId(group.brand, acrossKinds ? 'all' : deviceKind));
+	const entryId = $derived(originKey(brandOrigin(group.brand, acrossKinds ? 'all' : deviceKind)));
 	const added = $derived(library.isAdded(entryId));
 	const loading = $derived(sources.loading.includes(entryId));
 	const addLabel = $derived(`Add the average of every ${group.brand} product`);

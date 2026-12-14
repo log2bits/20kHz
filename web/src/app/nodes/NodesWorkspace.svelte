@@ -19,6 +19,7 @@
 	import NodePalette from './NodePalette.svelte';
 	import { removeStep } from './nodeActions';
 	import { paletteGroups } from './paletteEntries';
+	import { originKey } from '../../lib/origin';
 	import { projectGraph, STEP_ORDER, type StepKind } from './projectGraph';
 	import type { NodeView } from './nodeView.svelte';
 	import type { Library, LibraryItem } from '../../lib/library.svelte';
@@ -45,7 +46,7 @@
 
 	function isTarget(item: LibraryItem): boolean {
 		if (item.id === library.eq.targetId) return true;
-		return sources.searchEntries.find((entry) => entry.id === item.catalogId)?.kind === 'target';
+		return sources.searchEntries.find((entry) => entry.id === originKey(item.origin))?.kind === 'target';
 	}
 
 	const LEVEL_NAMES = { audio: 'Audio', eq: 'EQ', library: 'Library' } as const;

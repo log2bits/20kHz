@@ -4,14 +4,14 @@
 	// database, then its presets as a numbered list. A preset's number is the key that plays it, so presets
 	// compare by tapping 1, 2, 3. Each preset's target, software and export open beside it.
 	import Section from '../ui/Section.svelte';
+	import AutoEqButton from './AutoEqButton.svelte';
 	import SearchPicker, { type PickerGroup, type PickerAction } from '../ui/SearchPicker.svelte';
 	import { CURVE_FILE_TYPES } from '../../lib/loading';
-	import { fileIdOf } from '../../lib/myFiles.svelte';
+	import { fileIdOf } from '../../lib/origin';
 	import { productName, type ProductSummary } from '../../lib/database.svelte';
 	import { MODE_OF_KIND } from '../library/results';
 	import type { HeadphoneKind } from '../../lib/types';
 	import Icon from '../ui/Icon.svelte';
-	import Menu, { type MenuItem } from '../ui/Menu.svelte';
 	import PresetPopover from './PresetPopover.svelte';
 	import { NOTHING, type GoalChoices } from './goalChoices.svelte';
 	import type { Setup } from '../../lib/setup.svelte';
@@ -26,7 +26,6 @@
 	import type { Player } from '../../lib/audio/player.svelte';
 	import { useGear } from '../../lib/gearControl.svelte';
 	import PlayerDock from '../shell/PlayerDock.svelte';
-	import Switch from '../ui/Switch.svelte';
 
 	let {
 		library,
@@ -84,7 +83,7 @@
 	const headphoneValue = $derived(shownGear ? GEAR_VALUE + shownGear.id : (library.eq.measurementId ?? NOTHING));
 	const headphoneGroups = $derived.by((): PickerGroup[] => {
 		// Your files on the graph are listed under My files, so they're left out here.
-		const others = goals.measurementChoices.filter((choice) => !gearCurveIds.has(choice.value) && fileIdOf(library.find(choice.value)?.catalogId ?? null) === null);
+		const others = goals.measurementChoices.filter((choice) => !gearCurveIds.has(choice.value) && fileIdOf(library.find(choice.value)?.origin ?? null) === null);
 		return [
 			{ group: 'My gear', choices: yourGear.map((item) => ({ value: GEAR_VALUE + item.id, label: item.name, icon: MODE_WORDS[item.mode].icon })) },
 			{ group: 'My files', choices: yourFiles.map((file) => ({ value: sources.fileOnGraph(file)?.id ?? FILE_VALUE + file.id, label: file.name })) },
@@ -125,11 +124,6 @@
 	/** Presets of a headphone that isn't your gear last only this visit. */
 	const notYourGear = $derived(library.measurement !== undefined && !pickedGear && gear.gear.ofCurve(library.eq.measurementId) === undefined);
 
-	const canAddCurve = $derived(studio.curves !== null && library.measurement !== undefined && library.target !== undefined);
-	const menuItems = $derived<MenuItem[]>([
-		{ label: 'Add result as a curve', title: 'Add the curve with this EQ on to the library', disabled: !canAddCurve, run: () => library.addFromEq('after') },
-		{ label: 'Add EQ curve', title: "Add the EQ's own curve to the library", disabled: !canAddCurve, run: () => library.addFromEq('eq') },
-	]);
 
 	async function pickHeadphone(value: string) {
 		if (value.startsWith(PRODUCT_VALUE)) {
@@ -213,11 +207,6 @@
 		},
 	};
 
-	/** A preset with a target fits again from scratch with no pins. A Manual one goes flat. */
-	function resetFilters() {
-		if (studio.autoEq) studio.unlockAll();
-		else studio.resetFilters();
-	}
 
 	async function addToGear() {
 		const measurement = library.measurement;
@@ -227,15 +216,16 @@
 
 <aside class="preset-column side-panel panel" aria-label="Presets">
 	<div class="scroll">
-		<Section title={question}>
+		<Section title="Equalizer">
 			<SearchPicker label={question} value={headphoneValue === NOTHING ? null : headphoneValue} placeholder={pickWords} groups={headphoneGroups} find={findHeadphones} browse actions={headphoneActions} onpick={(value) => void pickHeadphone(value)} />
 			<input bind:this={fileInput} type="file" multiple accept={CURVE_FILE_TYPES} hidden onchange={addFiles} />
 		</Section>
-		<Section title="Presets" aside={editor.list.length > 0 ? String(editor.list.length) : undefined}>
+		<Section title="Presets">
 			{#snippet actions()}
 				<button class="control quiet square" aria-label="New preset" title="New preset" onclick={addPreset}><Icon name="plus" size={15} /></button>
 				<button bind:this={importButton} class="control quiet square" aria-label="Import a preset" title="Import a preset file" onclick={() => importButton && onimport(importButton)}><Icon name="upload" size={15} /></button>
-				<Menu label="More for this preset" items={menuItems} />
+				<!-- A setting for every preset. Each preset's own are in its popup. -->
+				<button class="control square" class:quiet={!player.levelMatched} class:picked={player.levelMatched} aria-pressed={player.levelMatched} aria-label="Level matched" title="Level matched: louder presets are turned down so they compare at the same loudness" onclick={() => player.setLevelMatched(!player.levelMatched)}><Icon name="level" size={15} /></button>
 			{/snippet}
 			{#if editor.list.length === 0}
 				<button class="control" onclick={addPreset}><Icon name="plus" size={14} />Add a preset</button>
@@ -268,13 +258,11 @@
 					{/each}
 				</ol>
 			{/if}
-			<Switch checked={player.levelMatched} label="Level matched" onchange={(on) => player.setLevelMatched(on)}>
-				<span title="Turns louder presets down so they compare at the same loudness">Level matched</span>
-			</Switch>
 		</Section>
 		<!-- What you do once there are presets: start the EQ over, rank them by ear, keep them. -->
 		<div class="after stack">
-			<button class="control quiet" disabled={!setup.profile} title={studio.autoEq ? 'Unpin every filter and fit the EQ again from scratch' : 'Put every filter back at 0 dB'} onclick={resetFilters}><Icon name="reset" size={14} />Reset filters</button>
+			<AutoEqButton {studio} />
+			<button class="control quiet" disabled={!setup.profile} title="Put every filter back at 0 dB" onclick={() => studio.resetFilters()}><Icon name="reset" size={14} />Reset filters</button>
 			<button class="control quiet" disabled={editor.list.length === 0} title={editor.list.length === 0 ? 'Make a preset to rank first' : 'Rank the presets by ear without knowing which is which'} onclick={onblind}><Icon name="blind" size={14} />Blind ranking</button>
 			{#if notYourGear}
 				<button class="control quiet" title="Keep this headphone and the preset you're on" onclick={() => void addToGear()}><Icon name="plus" size={14} />Add to my gear</button>
@@ -316,6 +304,11 @@
 	/* Full-width buttons, their words at the start like the rows above. */
 	.after .control {
 		justify-content: flex-start;
+	}
+	/* A section's title row is a control tall so its buttons fit, which puts its words 6px
+	 *  below the row's top. Taking that off the gap leaves a group's worth of space you can see. */
+	.scroll > :global(.section + .section) {
+		margin-top: calc((var(--line) - var(--control)) / 2);
 	}
 	.presets {
 		margin: 0;

@@ -16,7 +16,6 @@ export const COLORS = {
 	center: 'var(--center)',
 	filter: 'var(--text-quiet)',
 	eq: 'var(--series-1)',
-	locked: 'var(--locked)',
 };
 
 export function formatFrequency(hz: number): string {

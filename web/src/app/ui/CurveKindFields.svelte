@@ -36,7 +36,7 @@
 	const stated = $derived(item.dfStatus?.df === item.df && (item.dfStatus.kind === 'verified' || item.dfStatus.kind === 'stand_in'));
 	// A database curve's kind is known, so its raw or compensated and DF chances keep to that kind.
 	// A file could be anything. Hovering still gives every answer's chance either way.
-	const kindKnown = $derived(item.catalogId !== null);
+	const kindKnown = $derived(item.origin !== null && item.origin.from !== 'file');
 	const everyRow = $derived(sources.fingerprint(item.source.curve.frequencies, item.source.curve.values));
 	const rows = $derived(kindKnown ? sources.fingerprint(item.source.curve.frequencies, item.source.curve.values, category) : everyRow);
 

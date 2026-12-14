@@ -7,7 +7,6 @@
 	import Select from '../app/ui/Select.svelte';
 	import NumberInput from '../app/ui/NumberInput.svelte';
 	import Slider from '../app/ui/Slider.svelte';
-	import Menu from '../app/ui/Menu.svelte';
 	import Field from '../app/ui/Field.svelte';
 	import Icon from '../app/ui/Icon.svelte';
 	import { ICONS, type IconName } from '../app/ui/icons';
@@ -29,7 +28,6 @@
 			<aside class="panel">
 				<div class="title-row"><span>{theme === 'dark' ? 'Dark' : 'Light'}</span><span class="aside">level 1 panel</span></div>
 				<Section title="Rows" aside="aside">
-					{#snippet actions()}<Menu label="More" items={[{ label: 'Duplicate', run: () => {} }, { label: 'Delete', run: () => {} }]} />{/snippet}
 					<button class="list-row picked"><span class="label">Picked, depth 0</span></button>
 					<button class="list-row picked" style:--depth="1"><span class="label">Picked, depth 1</span></button>
 					<p class="caption-row" style:--depth="2">Caption, depth 2</p>

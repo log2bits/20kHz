@@ -5,8 +5,7 @@
 	import Swatch from '../ui/Swatch.svelte';
 	import Icon from '../ui/Icon.svelte';
 	import NumberInput from '../ui/NumberInput.svelte';
-	import { colorsByStart } from '../../lib/curveColors';
-	import { DISPLAY_GRID } from '../../lib/curveMath';
+	import { measurementColors } from './measureLines';
 	import { DISTORTION_FROM_HZ, DISTORTION_TO_HZ, middleLevel, signalToNoise, typicalDistortion, type Measurement } from '../../lib/measure/measurement';
 	import type { Measurer } from '../../lib/measure/measurer.svelte';
 
@@ -20,7 +19,7 @@
 	const DISTORTION_TITLE = `Total harmonic distortion, averaged from ${DISTORTION_FROM_HZ} Hz to ${DISTORTION_TO_HZ / 1000} kHz. A cheap mic adds its own, so treat it as rough`;
 
 	let renaming = $state<string | null>(null);
-	const colors = $derived(colorsByStart(measurer.measurements.map((measurement) => ({ id: measurement.id, values: measurement.response.length ? [measurement.response.find(Number.isFinite) ?? 0] : DISPLAY_GRID }))));
+	const colors = $derived(measurementColors(measurer.measurements));
 	const shownCount = $derived(measurer.measurements.filter((measurement) => !measurement.hidden).length);
 	const time = (date: Date) => date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 	const levelText = (measurement: Measurement) => {

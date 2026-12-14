@@ -7,7 +7,7 @@
 
 import { deviceMode, type DeviceMode } from './deviceMode.svelte';
 import { graphScale } from './graphScale.svelte';
-import { isLine, type EqChoice, type Library } from './library.svelte';
+import { isLine, type CurveItem, type EqChoice, type Library, type LibraryItem } from './library.svelte';
 import type { Sources } from './sources.svelte';
 
 export class Workspaces {
@@ -49,27 +49,23 @@ export class Workspaces {
 		return { measurementId: keep(saved?.measurementId), targetId: keep(saved?.targetId) };
 	}
 
-	/** Reads the last upload again as `mode`'s kind of headphone, and switches to that mode. */
-	moveUpload(mode: DeviceMode): void {
-		const upload = this.sources.upload;
-		if (!upload) return;
-		const catalogId = this.library.find(upload.itemId)?.catalogId ?? null;
-		this.library.remove(upload.itemId);
-		this.switchTo(mode);
-		this.sources.addUpload(upload.source, true, catalogId);
+	/** Whether a curve can be read again as another kind of headphone, for when it was filed
+	 *  as the wrong kind. A brand's average can't, since it mixes kinds. */
+	canMove(item: LibraryItem | undefined): item is CurveItem {
+		return item?.kind === 'curve' && (item.average === null || item.origin?.from === 'product');
 	}
 
-	/** Reads a curve again as `mode`'s kind of headphone, for when it was filed as the wrong
-	 *  kind, and switches to that mode. It keeps its name and where it was published. */
-	moveCurve(itemId: string, mode: DeviceMode): void {
-		const item = this.library.items.find((each) => each.id === itemId);
-		if (item?.kind !== 'curve') return;
-		if (this.sources.upload?.itemId === itemId) return this.moveUpload(mode);
+	/** Reads a curve again as `mode`'s kind of headphone and switches to that mode. Its settings
+	 *  were open, so they open again beside it where it went, unless it's the upload being
+	 *  checked, whose fingerprint stays up instead. */
+	async moveCurve(itemId: string, mode: DeviceMode): Promise<void> {
+		const item = this.library.find(itemId);
+		if (!this.canMove(item)) return;
+		const upload = this.sources.upload?.itemId === itemId ? this.sources.upload : null;
 		this.library.remove(itemId);
 		this.switchTo(mode);
-		const moved = this.sources.addRawCurve(item.source, { name: item.name, link: item.link, catalogId: item.catalogId });
-		// Its settings were open, so they open again beside it where it went.
-		this.library.settingsRequest = moved.id;
+		const moved = await this.sources.readAgain(item, upload);
+		if (moved && !upload) this.library.settingsRequest = moved.id;
 	}
 
 	/** Gives the mode shown its preference bounds the first time, once the database is in. */

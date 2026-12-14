@@ -14,7 +14,8 @@
 	import SimilarPopover from './SimilarPopover.svelte';
 	import { dfMenu, SMOOTHING_MENU, smoothingOf, withCurrent } from '../curveChoices';
 	import { NO_COMPENSATION, type Display, type Library, type LibraryItem } from '../../lib/library.svelte';
-	import { isMeasurementEntryId, type Sources } from '../../lib/sources.svelte';
+	import type { Sources } from '../../lib/sources.svelte';
+	import { productOf } from '../../lib/origin';
 	import type { NamedCurve } from '../../lib/types';
 	import { deviceMode } from '../../lib/deviceMode.svelte';
 	import { graphScale } from '../../lib/graphScale.svelte';
@@ -54,9 +55,16 @@
 	const byRig = $derived(
 		item.kind === 'curve' &&
 			!item.average &&
-			(item.catalogId === null || isMeasurementEntryId(item.catalogId)) &&
+			(item.origin === null || item.origin.from === 'measurement' || item.origin.from === 'file') &&
 			!!workspaces &&
 			deviceMode.category !== null,
+	);
+	/** A product's average can be drawn as either kind of headphone, for one filed wrong. */
+	const averagedProduct = $derived(item.kind === 'curve' && item.average ? productOf(item.origin) : null);
+	const kindMovable = $derived(averagedProduct !== null && !!workspaces?.canMove(item) && deviceMode.category !== null);
+	const filedAs = $derived(averagedProduct !== null ? (sources.database.product(averagedProduct)?.category ?? null) : null);
+	const kindChoices = $derived(
+		(['iem', 'headphones'] as const).map((value) => ({ value, label: value === 'iem' ? 'In-ear' : 'Headphone', hint: value === filedAs ? 'What the database files it as' : undefined })),
 	);
 	let similarButton = $state<HTMLButtonElement | null>(null);
 	let showSimilar = $state(false);
@@ -112,6 +120,11 @@
 		{/if}
 	{:else if item.kind === 'curve' && !deviceMode.drawsRaw}
 		<div class="divider"></div>
+		{#if kindMovable && deviceMode.category}
+			<Field label="Product">
+				<Segmented value={deviceMode.category} choices={kindChoices} label="Product" onchange={(choice: 'iem' | 'headphones') => choice !== deviceMode.category && workspaces?.moveCurve(item.id, choice)} />
+			</Field>
+		{/if}
 		<Field label="DF">
 			<Select ariaLabel="DF" value={item.df} choices={dfMenu(withCurrent(sources.pickableCompensations, compensations, item.df))} onchange={(df) => library.chooseDf(item.id, df)} />
 			<button bind:this={guideButton} class="control quiet square" class:open={showGuide} aria-label="Which DF to use" title="Which DF to use" onclick={() => (showGuide = !showGuide)}><Icon name="info" size={14} /></button>

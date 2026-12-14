@@ -7,19 +7,16 @@
 	import { deviceMode } from '../../lib/deviceMode.svelte';
 	import type { Library, LibraryItem } from '../../lib/library.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
+	import { measurementOf } from '../../lib/origin';
 
 	let { library, sources, item, anchor, open = $bindable(false) }: { library: Library; sources: Sources; item: LibraryItem; anchor: HTMLElement | null; open?: boolean } = $props();
 
 	const MATCH_COUNT = 12;
 	const WIDTH = 380;
-	/** A database measurement's own catalog id, so it doesn't match itself. */
-	const DATABASE_ID = /^db-(\d+)$/;
 
 	const category = $derived<ProductCategory>(deviceMode.category ?? (library.kindOf(item) === 'iem' ? 'iem' : 'headphones'));
-	const ownMeasurement = $derived.by(() => {
-		const match = item.catalogId ? DATABASE_ID.exec(item.catalogId) : null;
-		return match ? Number(match[1]) : undefined;
-	});
+	// A database measurement doesn't match itself.
+	const ownMeasurement = $derived(measurementOf(item.origin) ?? undefined);
 	const drawn = $derived(library.drawn.get(item.id));
 	const matches = $derived(open && drawn && !drawn.error ? sources.database.similarToCurve(DISPLAY_GRID, drawn.values, category, MATCH_COUNT, ownMeasurement) : []);
 </script>

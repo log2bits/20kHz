@@ -9,10 +9,11 @@ import type { LoadedCurve } from './loading';
 import type { Presets } from './presets.svelte';
 import type { ProductSummary } from './database.svelte';
 import { productName } from './database.svelte';
-import { productOfEntryId, type Sources } from './sources.svelte';
+import type { Sources } from './sources.svelte';
+import { fileIdOf, productOf } from './origin';
 import type { Workspaces } from './workspaces.svelte';
 import { gearDevice, type GearCurve, type GearItem, type MyGear } from './gear.svelte';
-import { fileIdOf, type MyFile } from './myFiles.svelte';
+import type { MyFile } from './myFiles.svelte';
 import { loadGear, saveGear } from './gearStorage';
 
 /** How long saving waits after a change, so a drag saves once when it settles. */
@@ -135,9 +136,9 @@ export class GearControl {
 
 	/** Where a curve on the graph comes from, as gear keeps it: its product, its file, or a copy. */
 	private gearCurveOf(item: LibraryItem & { kind: 'curve' }): GearCurve {
-		const product = productOfEntryId(item.catalogId);
+		const product = productOf(item.origin);
 		if (product !== null) return { kind: 'product', product };
-		const file = fileIdOf(item.catalogId);
+		const file = fileIdOf(item.origin);
 		if (file !== null && this.sources.myFiles.find(file)) return { kind: 'file', file };
 		return { kind: 'saved', source: $state.snapshot(item.source) as LoadedCurve, df: item.df ?? null };
 	}

@@ -1,6 +1,7 @@
 <script lang="ts">
-	// What's playing, at the bottom of the left panel: its cover, name, a scrubber, the play
-	// controls and where the sound goes. The name opens the list of everything that can play.
+	// What's playing, at the bottom of the left panel: its cover and name, a scrubber with the
+	// time at each end, then the play controls between the live spectrum switch and where the
+	// sound goes. The name opens the list of everything that can play.
 	// Previous and next step through the playing sound's own group, so tracks go to tracks and
 	// files to files. Space plays and pauses, and the left and right arrows skip 5 seconds.
 	import { untrack } from 'svelte';
@@ -55,23 +56,30 @@
 		{/if}
 		<span class="words">
 			<span class="name">{sound?.title ?? ''}</span>
-			<span class="quiet">{sound?.subtitle ?? ''}</span>
+			<span class="artist">{sound?.subtitle ?? ''}</span>
 		</span>
 		<Icon name="selector" size={14} />
 	</button>
 
 	{#if length}
-		<Slider value={Math.min(now, length)} min={0} max={length} step={SCRUB_STEP_SECONDS} label="Position" onchange={(seconds) => player.seek(seconds)} />
+		<div class="scrubber">
+			<Slider value={Math.min(now, length)} min={0} max={length} step={SCRUB_STEP_SECONDS} label="Position" onchange={(seconds) => player.seek(seconds)} />
+			<div class="times numbers">
+				<span>{clock(now)}</span>
+				<span>{clock(length)}</span>
+			</div>
+		</div>
 	{/if}
 
 	<div class="controls inline">
-		<span class="numbers quiet time">{length ? clock(now) : ''}</span>
-		<button class="bare-icon" aria-label="Previous" onclick={() => step(-1)}><Icon name="previous" size={14} /></button>
-		<button class="play" aria-label={player.playing ? 'Pause' : 'Play'} onclick={() => player.toggle()}>
-			<Icon name={player.playing ? 'pause' : 'play'} size={14} />
-		</button>
-		<button class="bare-icon" aria-label="Next" onclick={() => step(1)}><Icon name="next" size={14} /></button>
-		<span class="numbers quiet time end">{length ? clock(length) : ''}</span>
+		<button class="control square" class:quiet={!player.spectrumShown} class:picked={player.spectrumShown} aria-pressed={player.spectrumShown} aria-label="Live spectrum" title="Live spectrum of the audio after the EQ" onclick={() => player.showSpectrum(!player.spectrumShown)}><Icon name="wave" size={16} /></button>
+		<span class="transport inline">
+			<button class="control quiet square" aria-label="Previous" onclick={() => step(-1)}><Icon name="previous" size={14} /></button>
+			<button class="control square play" aria-label={player.playing ? 'Pause' : 'Play'} onclick={() => player.toggle()}>
+				<Icon name={player.playing ? 'pause' : 'play'} size={16} />
+			</button>
+			<button class="control quiet square" aria-label="Next" onclick={() => step(1)}><Icon name="next" size={14} /></button>
+		</span>
 		<OutputPicker {player} />
 	</div>
 	{#if player.error}<p class="note problem">{player.error}</p>{/if}
@@ -103,10 +111,10 @@
 		font: inherit;
 	}
 	.art {
-		width: var(--control);
-		height: var(--control);
+		width: 44px;
+		height: 44px;
 		flex: none;
-		border-radius: var(--radius-pill);
+		border-radius: var(--radius-control);
 		object-fit: cover;
 	}
 	.art.icon {
@@ -114,58 +122,47 @@
 		place-items: center;
 		background: var(--surface-2);
 	}
-	/* The title, then the artist after it on the same line, quieter. The artist gives way first
-	   when the row is narrow. */
+	/* The title over the artist, each cut short with an ellipsis when it's long. */
 	.words {
 		flex: 1;
 		min-width: 0;
 		display: flex;
-		align-items: baseline;
-		gap: var(--icon-gap);
+		flex-direction: column;
+		text-align: left;
 	}
 	.words span {
-		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	/* The title keeps its width, up to the whole row, and the artist takes what's left. */
-	.words span:first-child {
-		flex-shrink: 0;
-		max-width: 100%;
-	}
 	.name {
 		color: var(--text-main);
 	}
-	.quiet {
+	.artist {
 		color: var(--text-quiet);
 		font-size: var(--size-small);
 	}
-	.controls {
-		justify-content: center;
-		min-height: var(--control);
+	/* The times sit under each end of the bar, so they never wrap. */
+	.times {
+		display: flex;
+		justify-content: space-between;
 		padding: 0 var(--inset);
+		color: var(--text-quiet);
+		font-size: var(--size-small);
+		white-space: nowrap;
 	}
-	.time {
-		flex: 1;
+	/* The spectrum switch and the output at the ends, the play buttons in the middle. */
+	.controls {
+		justify-content: space-between;
 	}
-	.time.end {
-		text-align: right;
+	.transport {
+		gap: var(--gap);
 	}
 	.play {
-		width: var(--control);
-		height: var(--control);
-		flex: none;
-		display: grid;
-		place-items: center;
-		border: 0;
-		border-radius: 50%;
-		background: var(--text-main);
-		color: var(--surface-0);
-	}
-	.play:hover {
-		background: var(--accent);
-		color: var(--on-accent);
+		width: 40px;
+		min-height: 40px;
+		justify-content: center;
+		padding: 0;
 	}
 	.note {
 		margin: 0;

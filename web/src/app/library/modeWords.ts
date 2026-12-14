@@ -11,7 +11,7 @@ interface ModeWords {
 	icon: DeviceIconName;
 	/** The search box's placeholder. */
 	search: string;
-	/** The EQ screen's first question, its menu's placeholder, and the button for an empty graph. */
+	/** The EQ product picker's spoken label, its placeholder, and the button for an empty graph. */
 	question: string;
 	pick: string;
 	add: string;

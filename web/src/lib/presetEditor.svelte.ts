@@ -15,7 +15,7 @@ import type { Sources } from './sources.svelte';
 import { gearDevice, type MyGear } from './gear.svelte';
 import { isIdle, type Studio } from './studio.svelte';
 import type { Filter } from './types';
-import { fileIdOf } from './myFiles.svelte';
+import { originKey } from './origin';
 
 const NEW_NAME = 'My EQ';
 const NUMBERED_NAME = 'Preset';
@@ -25,7 +25,7 @@ const IMPORTED_NAME = 'Imported';
 export function targetRefOf(item: LibraryItem | undefined): TargetRef | null {
 	if (!item) return null;
 	// Your files are kept whole, so the target comes back even once the file's removed.
-	if (item.catalogId && !fileIdOf(item.catalogId)) return { name: item.name, catalogId: item.catalogId };
+	if (item.origin && item.origin.from !== 'file') return { name: item.name, catalogId: originKey(item.origin) };
 	if (item.kind !== 'curve') return null;
 	return { name: item.name, source: $state.snapshot(item.source) as LoadedCurve, df: item.df ?? null };
 }
@@ -103,7 +103,7 @@ export class PresetEditor {
 		if (this.presets.selectedId !== preset.id) return;
 		this.library.setEq({ targetId });
 		if (targetId !== (preset.targetId ?? null)) this.presets.change(preset.id, { targetId });
-		this.load(preset, targetId !== null);
+		this.load(preset);
 	}
 
 	/** The preset's target on the graph, put back from what was kept when it's gone. */
@@ -112,7 +112,7 @@ export class PresetEditor {
 		const kept = preset.target;
 		if (!kept) return null;
 		if ('catalogId' in kept) {
-			const onGraph = () => this.library.items.find((item) => item.catalogId === kept.catalogId)?.id ?? null;
+			const onGraph = () => this.library.withKey(kept.catalogId)?.id ?? null;
 			if (onGraph()) return onGraph();
 			const entry = this.sources.searchEntries.find((each) => each.id === kept.catalogId);
 			if (entry) await this.sources.addEntry(entry);
@@ -122,13 +122,12 @@ export class PresetEditor {
 		return this.library.add({ kind: 'curve', name: kept.name, source, ...(kept.df !== null && { df: kept.df }) }).id;
 	}
 
-	/** Aims the picked preset at the target now picked, with Auto EQ fitting toward it, or at
-	 *  nothing for Manual, with the filters left for moving by hand. */
+	/** Aims the picked preset at the target now picked, ready for Auto EQ to fit toward it, or
+	 *  at nothing for Manual. The filters stay where they are until Auto EQ is pressed. */
 	aim(targetId: string | null): void {
 		const preset = this.selected;
 		this.library.setEq({ targetId });
 		if (preset) this.presets.change(preset.id, { targetId, target: targetRefOf(this.library.find(targetId)) });
-		this.studio.setAutoEq(targetId !== null);
 	}
 
 	/** Picks the list's preset at `number`, counting from 1. */
@@ -151,7 +150,7 @@ export class PresetEditor {
 		this.loadedId = preset.id;
 		this.makeFirstPreset = false;
 		this.library.setEq({ targetId: null });
-		if (this.setup.profile) this.studio.loadPreset([], []);
+		if (this.setup.profile) this.studio.loadPreset([]);
 		return preset;
 	}
 
@@ -173,7 +172,7 @@ export class PresetEditor {
 		else this.loadedId = null;
 	}
 
-	/** Makes a Manual preset from a file's text, pinned as written. Returns warnings about values
+	/** Makes a Manual preset from a file's text, set as written. Returns warnings about values
 	 *  the software can't do. Throws if it can't be read. */
 	importText(text: string, name = IMPORTED_NAME): string[] {
 		const before = this.presets.selectedId;
@@ -213,20 +212,18 @@ export class PresetEditor {
 			this.library.setEq({ targetId: null });
 			// A headphone with no presets starts flat, not with the last headphone's EQ. So does
 			// EQ with no headphone picked, when there are no presets for any headphone yet.
-			if (this.setup.profile) this.studio.loadPreset([], []);
+			if (this.setup.profile) this.studio.loadPreset([]);
 		}
 	}
 
-	private load(preset: Preset, autoEq: boolean): void {
+	private load(preset: Preset): void {
 		this.presets.selectedId = preset.id;
 		this.loadedId = preset.id;
 		if (preset.software && preset.software !== this.setup.profileName) this.setup.chooseProfile(preset.software);
 		const profile = this.setup.profile;
 		if (!profile) return;
 		const filters = $state.snapshot(preset.filters) as Filter[];
-		// Before presets kept their pins, an Auto EQ preset had none and the others had all.
-		const pinned = preset.pinned ?? (preset.origin === 'auto' ? [] : filters.map((_, slot) => slot));
-		if (this.studio.loadPreset(filters, [...pinned], autoEq)) return;
+		if (this.studio.loadPreset(filters)) return;
 		try {
 			this.studio.importPreset(exportPreset({ preamp: preset.preamp, filters }, 'apo', profile.sample_rate));
 		} catch {
@@ -249,13 +246,12 @@ export class PresetEditor {
 			this.presets.selectedId = preset.id;
 			this.loadedId = preset.id;
 		} else if (selected !== this.loadedId) return;
-		const autoEq = this.studio.autoEq;
+		// Once Auto EQ has fit it, it says what it was fit from.
 		this.presets.change(this.loadedId!, {
 			filters: $state.snapshot(heard.filters),
 			preamp: heard.preamp,
 			software: this.softwareName(),
-			pinned: this.studio.locks.map((lock) => lock.slot),
-			...(autoEq && { origin: 'auto' as const, recipe: this.recipe() }),
+			...(this.studio.solved && { origin: 'auto' as const, recipe: this.recipe() }),
 		});
 	}
 

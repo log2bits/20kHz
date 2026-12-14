@@ -33,6 +33,9 @@ export interface PlotBand {
 	opacity: number;
 	/** The plot's grid drawn over its fill, in CSS pixels, for a band that would hide it. */
 	grid?: { xs: number[]; ys: number[]; color: Rgb };
+	/** Fades the fill with distance from y `zero`, in CSS pixels: clear there and solid `reach`
+	 *  pixels away, either side. */
+	fade?: { zero: number; reach: number };
 }
 /** Bands, then lines over them. */
 export interface PlotLayer {
@@ -201,6 +204,8 @@ export class PlotRenderer {
 		if (gridXs.length) gl.uniform1fv(program.uniform('gridXs[0]'), gridXs);
 		if (gridYs.length) gl.uniform1fv(program.uniform('gridYs[0]'), gridYs);
 		gl.uniform1f(program.uniform('pixelRatio'), gl.drawingBufferWidth / Math.max(1, scene.width));
+		gl.uniform1i(program.uniform('fades'), band.fade ? 1 : 0);
+		gl.uniform2f(program.uniform('fade'), band.fade?.zero ?? 0, Math.max(1, band.fade?.reach ?? 1));
 		this.drawStrips(this.fillShape, strips);
 	}
 

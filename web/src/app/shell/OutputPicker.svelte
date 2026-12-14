@@ -22,7 +22,7 @@
 	}
 </script>
 
-<button bind:this={button} class="bare-icon" class:open aria-label="Output" title="Plays through {pickedLabel}" onclick={() => (open = !open)}>
+<button bind:this={button} class="control quiet square" class:open aria-label="Output" title="Plays through {pickedLabel}" onclick={() => (open = !open)}>
 	<Icon name="speakers" device size={16} />
 </button>
 

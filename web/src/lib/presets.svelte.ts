@@ -29,8 +29,6 @@ export interface Preset {
 	/** What it aims at, kept so it can be found again next visit. Null for Manual, with no
 	 *  target, and left out while a new preset hasn't picked one yet. */
 	target?: TargetRef | null;
-	/** The filters, by index, that Auto EQ keeps where they are. Every one when left out. */
-	pinned?: number[];
 	createdAt: number;
 }
 

@@ -11,7 +11,8 @@ vec4 clipOf(vec2 point) {
 /** The most grid lines a band can carry each way. */
 export const MOST_GRID_LINES = 64;
 
-/** A pair of bounds, drawn as a triangle strip between its edges and filled flat. It can carry
+/** A pair of bounds, drawn as a triangle strip between its edges and filled flat, or with
+ *  `fades`, fading toward the height fade.x, solid fade.y pixels from it. It can carry
  *  the plot's grid, 1px lines at `gridXs` and `gridYs` in CSS pixels, in `gridColor`, so an
  *  opaque band doesn't hide it. `pixelRatio` is device pixels per CSS pixel, so the lines come
  *  out as crisp as the grid drawn around the band. */
@@ -34,6 +35,8 @@ uniform float gridYs[${MOST_GRID_LINES}];
 uniform int gridXCount;
 uniform int gridYCount;
 uniform float pixelRatio;
+uniform int fades;
+uniform vec2 fade;
 out vec4 fragmentColor;
 // How much of this device pixel a 1 CSS pixel line centered on \`line\` covers, along one axis.
 float covered(float at, float line) {
@@ -44,6 +47,7 @@ void main() {
 	for (int index = 0; index < gridXCount; index++) grid = max(grid, covered(pixel.x, gridXs[index]));
 	for (int index = 0; index < gridYCount; index++) grid = max(grid, covered(pixel.y, gridYs[index]));
 	fragmentColor = mix(color, gridColor, grid);
+	if (fades == 1) fragmentColor *= clamp(abs(pixel.y - fade.x) / fade.y, 0.0, 1.0);
 }`,
 };
 

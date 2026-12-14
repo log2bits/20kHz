@@ -21,7 +21,7 @@
 <Dialog icon="fingerprint" heading={upload.source.curve.meta.name} oncancel={close}>
 	<p class="lead">Determined from graph. Change anything that's wrong.</p>
 	{#if item?.kind === 'curve'}
-		<CurveKindFields {item} {library} {sources} onmove={(mode) => workspaces.moveUpload(mode)} />
+		<CurveKindFields {item} {library} {sources} onmove={(mode) => workspaces.moveCurve(upload.itemId, mode)} />
 	{/if}
 	{#snippet actions()}
 		<button class="control quiet" onclick={undo}>Undo</button>

@@ -11,7 +11,6 @@
 	import { isIdle, type Studio } from '../../lib/studio.svelte';
 	import type { Setup } from '../../lib/setup.svelte';
 	import type { Player } from '../../lib/audio/player.svelte';
-	import { PIN_TITLES } from './pinTitles';
 	import type { Filter } from '../../lib/types';
 
 	let { studio, setup, player, anchor, open = $bindable(false) }: { studio: Studio; setup: Setup; player: Player; anchor: HTMLElement | null; open?: boolean } = $props();
@@ -21,7 +20,7 @@
 
 	const slots = $derived(setup.slots);
 	const filters = $derived(studio.shown?.filters ?? []);
-	const rows = $derived(slots.map((_, slot) => slot).filter((slot) => filters[slot] && !studio.isSpare(slot, filters[slot])));
+	const rows = $derived(slots.map((_, slot) => slot).filter((slot) => filters[slot]));
 	const inUse = $derived(filters.filter((filter) => !isIdle(filter)).length);
 	const preamp = $derived(studio.heard?.preamp ?? 0);
 
@@ -51,7 +50,7 @@
 <Popover bind:open {anchor} side="below" label="Filters" title="Filters" width={WIDTH}>
 	{#snippet actions()}
 		{#if slots.length > 0}<span class="aside count">{inUse} of {slots.length} in use</span>{/if}
-		<button class="control quiet square" disabled={!setup.profile} aria-label="Add a filter" title="Add a peak by hand. It's pinned, so drag it where you want it." onclick={() => setup.addFilter()}><Icon name="plus" size={15} /></button>
+		<button class="control quiet square" disabled={!setup.profile} aria-label="Add a filter" title="Add a peak by hand, then drag it where you want it" onclick={() => setup.addFilter()}><Icon name="plus" size={15} /></button>
 	{/snippet}
 	<!-- With No EQ playing, the filters are faded. Touching one plays the preset again. -->
 	<div class="stack" class:bypassed={!player.eqOn} onpointerdowncapture={() => (player.eqOn = true)} onfocusin={() => (player.eqOn = true)}>
@@ -71,12 +70,8 @@
 				</div>
 				{#each rows as slot (slot)}
 					{@const filter = filters[slot]}
-					{@const pinned = studio.isLocked(slot)}
 					<div class="list-row action filter-row" class:picked={studio.selectedSlot === slot} class:idle={isIdle(filter)} role="row" tabindex="-1" onpointerdown={() => (studio.selectedSlot = slot)}>
-						<button class="bare-icon pin" class:pinned aria-pressed={pinned} aria-label="{pinned ? 'Unpin' : 'Pin'} filter {slot + 1}" title={pinned ? PIN_TITLES.pinned : PIN_TITLES.loose} onclick={() => studio.togglePin(slot)}>
-							<span class="number numbers">{slot + 1}</span>
-							<Icon name="pin" size={11} />
-						</button>
+						<span class="number numbers" role="cell">{slot + 1}</span>
 						<span class="type" role="cell" title={TYPE_LABELS[filter.type]}><FilterTypeIcon type={filter.type} /></span>
 						{#each KNOBS as knob (knob.key)}
 							<span role="cell"><NumberInput label="Filter {slot + 1} {knob.label}" unit={knob.unit} value={knob.text(filter)} onchange={(text) => editFilter(studio, slot, knob.key, text)} /></span>
@@ -109,10 +104,10 @@
 		max-height: 50vh;
 		overflow-y: auto;
 	}
-	/* The table's columns: the pin and number, the type, the three knobs, and remove. */
+	/* The table's columns: the number, the type, the three knobs, and remove. */
 	.filter-row {
 		display: grid;
-		grid-template-columns: 40px 32px 1fr 1fr 0.8fr 24px;
+		grid-template-columns: 24px 32px 1fr 1fr 0.8fr 24px;
 		gap: var(--gap);
 	}
 	.filter-row.idle {
@@ -121,19 +116,9 @@
 	.quiet {
 		color: var(--text-quiet);
 	}
-	.pin {
-		gap: var(--gap);
-		justify-content: flex-start;
-	}
-	.pin :global(svg) {
-		opacity: 0;
-	}
-	.pin.pinned :global(svg),
-	.filter-row:hover .pin :global(svg) {
-		opacity: 1;
-	}
-	.pin.pinned {
-		color: var(--text-main);
+	.number {
+		align-self: center;
+		color: var(--text-quiet);
 	}
 	.type {
 		display: flex;

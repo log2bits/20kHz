@@ -13,7 +13,7 @@
 	import { deviceMode } from '../../lib/deviceMode.svelte';
 	import { graphScale } from '../../lib/graphScale.svelte';
 	import SoftwarePicker from './SoftwarePicker.svelte';
-	import TargetFit from './TargetFit.svelte';
+	import ApproximateSwitch from './ApproximateSwitch.svelte';
 	import { NOTHING, type GoalChoices } from './goalChoices.svelte';
 	import { markClosingPress } from '../ui/pressDismiss';
 	import { decibelText } from '../../lib/numberText';
@@ -56,6 +56,7 @@
 	} = $props();
 
 	const WIDTH = 340;
+	const canAddCurve = $derived(studio.curves !== null && library.measurement !== undefined && library.target !== undefined);
 	let card = $state<HTMLDivElement | null>(null);
 
 	/** Kept, it closes on a click past it and its row, but not in a picker that opened from it. */
@@ -84,7 +85,7 @@
 		const fromCatalog = goals.targetChoices.find((choice): choice is ChoiceGroup => 'group' in choice && choice.group === 'Targets');
 		return [
 			{ group: 'No target', choices: [{ value: MANUAL, label: 'Manual', hint: 'No target. Move the filters by hand.' }] },
-			{ group: 'On the graph', choices: onGraph.map((line) => ({ value: line.id, label: line.name })) },
+			{ group: 'On the graph', choices: onGraph.map((line) => ({ value: line.id, label: goals.kindNoted(line) })) },
 			{ group: 'Targets', choices: (fromCatalog?.choices ?? []).map((choice) => ('group' in choice ? [] : [{ value: choice.value, label: choice.label }])).flat() },
 		];
 	});
@@ -182,10 +183,9 @@
 			<SearchPicker label="Sound like" value={targetValue === NOTHING ? null : targetValue} placeholder="Pick a target" groups={targetGroups} find={findProducts} browse actions={targetActions} onpick={(value) => void chooseTarget(value)} width={320} />
 		</Field>
 		{#if problem}<p class="note problem">{problem}</p>{/if}
-		{#if targetValue === MANUAL}
-			<p class="note">Drag the filters on the graph, or click it to add one.</p>
-		{:else if targetValue !== NOTHING}
-			<TargetFit {studio} {library} />
+		{#if targetValue !== MANUAL && targetValue !== NOTHING}
+			{#if studio.status === 'error'}<p class="note problem">{studio.message}</p>{/if}
+			<ApproximateSwitch {library} />
 		{/if}
 		<Field label="Software">
 			<SoftwarePicker {studio} {setup} />
@@ -199,9 +199,12 @@
 			</Field>
 		{/if}
 	</div>
-	<div class="inline">
-		<button bind:this={exportButton} class="control primary end" disabled={!studio.heard} title="Copy or download it for your EQ software" onclick={() => exportButton && onexport(exportButton)}>Export</button>
+	<!-- What this preset's EQ makes, kept as curves in the Library. -->
+	<div class="stack">
+		<button class="control quiet curve-action" disabled={!canAddCurve} title="Add the curve with this EQ on to the Library" onclick={() => library.addFromEq('after')}><Icon name="plus" size={14} />Add result as a curve</button>
+		<button class="control quiet curve-action" disabled={!canAddCurve} title="Add the EQ's own curve to the Library" onclick={() => library.addFromEq('eq')}><Icon name="plus" size={14} />Add EQ curve</button>
 	</div>
+	<button bind:this={exportButton} class="control export" disabled={!studio.heard} title="Copy or download it for your EQ software" onclick={() => exportButton && onexport(exportButton)}><Icon name="download" size={14} />Export</button>
 	<input bind:this={fileInput} type="file" hidden onchange={(event) => void chooseFile(event.currentTarget.files)} />
 </HoverCard>
 
@@ -221,5 +224,11 @@
 	}
 	.value {
 		color: var(--text-main);
+	}
+	.curve-action {
+		justify-content: flex-start;
+	}
+	.export {
+		justify-content: center;
 	}
 </style>

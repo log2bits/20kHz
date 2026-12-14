@@ -8,7 +8,8 @@
 	import Icon from '../ui/Icon.svelte';
 	import Swatch from '../ui/Swatch.svelte';
 	import { dfStatus, productName, withDf, type MeasurementInfo, type ProductDetail } from '../../lib/database.svelte';
-	import { databaseEntryId, type Sources } from '../../lib/sources.svelte';
+	import type { Sources } from '../../lib/sources.svelte';
+	import { measurementOrigin, originKey } from '../../lib/origin';
 	import type { Library } from '../../lib/library.svelte';
 	import { productKey, type Preview } from './preview.svelte';
 	import { StatsHover } from './statsHover.svelte';
@@ -29,8 +30,9 @@
 	let row = $state<HTMLDivElement | null>(null);
 	const details = new StatsHover();
 
-	const added = $derived(library.items.find((item) => item.catalogId === databaseEntryId(info.measurement)));
-	const loading = $derived(sources.loading.includes(databaseEntryId(info.measurement)));
+	const key = $derived(originKey(measurementOrigin(info.measurement)));
+	const added = $derived(library.withKey(key));
+	const loading = $derived(sources.loading.includes(key));
 	// A row picked on the graph that's closed or searched away lets go, so the pick can't hide.
 	$effect(() => {
 		const measurement = info.measurement;

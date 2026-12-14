@@ -2,7 +2,7 @@
 // the DF curves for the curve settings, and the conversions to the 5128 that go with them.
 
 import { checkProfile } from './core';
-import type { Studio } from './studio.svelte';
+import { isIdle, type Studio } from './studio.svelte';
 import { blankProfile, clampTo, editableProfile, filterForNewSlot, moveItem, presetTypeLimits, slotLike, slotsOf, withSlots } from './profileEdit';
 import { DEFAULT_VOLUME, type AppVolume } from './request';
 import type { DeviceProfile, Filter, NamedCurve, RigConversion, Slot, ValueRange } from './types';
@@ -59,10 +59,10 @@ export class Setup {
 	}
 
 	/** Applies a hand edit. `sources[i]` is the old slot new slot i came from, or null. */
-	private edit(next: DeviceProfile, sources: (number | null)[], mode: 'settle' | 'full' = 'full', added?: Filter): void {
+	private edit(next: DeviceProfile, sources: (number | null)[], added?: Filter): void {
 		const name = this.profileName === CUSTOM_PROFILE || next.name.endsWith(EDITED_SUFFIX) ? next.name : next.name + EDITED_SUFFIX;
 		this.profileName = CUSTOM_PROFILE;
-		this.studio.editProfile({ ...next, name }, sources, mode, added);
+		this.studio.editProfile({ ...next, name }, sources, added);
 	}
 
 	private unchangedSlots(): number[] {
@@ -113,40 +113,33 @@ export class Setup {
 	rename(name: string): void {
 		if (!this.profile || name === '' || name === this.profile.name) return;
 		this.profileName = CUSTOM_PROFILE;
-		this.studio.editProfile({ ...withSlots(this.profile, this.slots), name }, this.unchangedSlots(), 'full');
+		this.studio.editProfile({ ...withSlots(this.profile, this.slots), name }, this.unchangedSlots());
 	}
 
-	/** Adds a peak by hand, pinned at `at` or else in the widest gap between the filters in use.
-	 *  It takes an unused slot when the solver left one, so the most filters only grows when it
-	 *  has to. Returns the slot it went in. */
+	/** Adds a peak by hand, at `at` or else in the widest gap between the filters in use. It
+	 *  takes a new slot, so the spare filters at 0 dB stay where they are to drag. Returns the
+	 *  slot it went in. */
 	addFilter(at?: { frequency: number; gain: number }): number | null {
 		const profile = this.profile;
 		if (!profile) return null;
 		const filters = this.studio.shown?.filters ?? [];
-		const inUse = filters.filter((filter, slot) => !this.studio.isSpare(slot, filter));
-		const spare = filters.findIndex((filter, slot) => this.studio.isSpare(slot, filter));
+		const inUse = filters.filter((filter) => !isIdle(filter));
 		const typeFor = (slot: Slot) => (profile.type_choices?.includes('peak') ? 'peak' : slot.type);
 		const newFilter = (slot: Slot): Filter => {
 			const filter = filterForNewSlot(slot, inUse, typeFor(slot));
 			return at ? { ...filter, frequency: clampTo(slot.fc, at.frequency), gain: clampTo(slot.gain, at.gain) } : filter;
 		};
-		if (spare >= 0) {
-			this.studio.pinAt(spare, newFilter(this.slots[spare]));
-			return spare;
-		}
 		const slots = this.slots;
 		const slot = slotLike(slots[slots.length - 1]);
-		this.edit(withSlots(profile, [...slots, slot]), [...slots.map((_, index) => index), null], 'full', newFilter(slot));
+		this.edit(withSlots(profile, [...slots, slot]), [...slots.map((_, index) => index), null], newFilter(slot));
 		return slots.length;
 	}
 
-	/** Takes a filter out, along with any the solver left unused, so the list loses exactly
-	 *  that one and the solver doesn't just refill it. */
+	/** Takes a filter out. */
 	removeFilter(index: number): void {
 		const slots = this.slots;
 		if (!this.profile || slots.length === 0) return;
-		const filters = this.studio.shown?.filters ?? [];
-		const kept = this.unchangedSlots().filter((slot) => slot !== index && !(filters[slot] && this.studio.isSpare(slot, filters[slot])));
+		const kept = this.unchangedSlots().filter((slot) => slot !== index);
 		this.edit(withSlots(this.profile, kept.map((slot) => slots[slot])), kept);
 	}
 
@@ -155,7 +148,7 @@ export class Setup {
 		if (!this.profile || from === to) return;
 		const sources = moveItem(this.unchangedSlots(), from, to);
 		const slots = this.slots;
-		this.edit({ ...withSlots(this.profile, sources.map((slot) => slots[slot])), keep_order: true }, sources, 'settle');
+		this.edit({ ...withSlots(this.profile, sources.map((slot) => slots[slot])), keep_order: true }, sources);
 	}
 
 	async uploadProfile(file: File): Promise<void> {

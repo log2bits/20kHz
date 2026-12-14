@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Makes a new preset from one someone already has, every filter pinned where it's set.
+	// Makes a new preset from one someone already has, every filter where it's set.
 	import Icon from '../ui/Icon.svelte';
 	import Popover from '../ui/Popover.svelte';
 	import type { PresetEditor } from '../../lib/presetEditor.svelte';

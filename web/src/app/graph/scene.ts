@@ -9,6 +9,7 @@ import type { PreviewBackdrop } from '../library/preview.svelte';
 import { graphScale } from '../../lib/graphScale.svelte';
 import { deviceMode } from '../../lib/deviceMode.svelte';
 import { isEarId } from '../../lib/ears';
+import { originKey } from '../../lib/origin';
 import type { DeviceKind } from '../../lib/types';
 
 /** The curves on the graph while the search previews a product over them. */
@@ -17,8 +18,10 @@ const LINE_WIDTH = 2.6;
 const TARGET_WIDTH = 2.2;
 /** A preview's average, in the preview's blue, cut out of its curves. */
 const PREVIEW_AVERAGE = { color: 'var(--preview)', width: 2.75, knockout: true };
-/** Each of a preview's curves, a 1px line, no brighter where they overlap. */
-const PREVIEW_CURVE = { color: 'var(--preview)', width: 1, stacked: true };
+/** Each of a preview's curves, a 1px line in the preview's blue with a 1px gap cut each side,
+ *  so the crowd reads as separate lines. Each gap covers the lines under it, so they don't
+ *  get brighter where they overlap. */
+const PREVIEW_CURVE = { color: 'var(--preview)', width: 1, cutout: 1, fillToZero: false };
 /** A preview's curves are this solid far from the average and this solid on it. A curve's
  *  distance is how many spreads it sits from the average, frequency by frequency, as a root
  *  mean square, and most of the rise is gone by `CURVE_FADE_SPREADS`. So a curve that keeps
@@ -94,14 +97,22 @@ export type Hearing = (values: number[]) => number[];
  *  of another kind is taken on its own middle, as it's drawn. */
 export function flatReference(library: Library, hear: Hearing): number[] {
 	const picked = library.items.find((item) => item.id === library.flatId);
-	const flat = picked ?? (graphScale.versusPreference ? preferenceBoundsOf(library) : undefined);
-	if (!flat) return ZEROS;
-	const values = fillGaps(hear(library.drawnOnGraph.get(flat.id)?.values ?? NOTHING));
-	const shift = picked ? ownMiddleShift(library, hear)(picked) : null;
+	if (!picked) {
+		const middle = graphScale.versusPreference ? library.preferenceDrawn().get(deviceMode.deviceKind)?.values : undefined;
+		return middle ? fillGaps(hear(middle)) : ZEROS;
+	}
+	const values = fillGaps(hear(library.drawnOnGraph.get(picked.id)?.values ?? NOTHING));
+	const shift = ownMiddleShift(library, hear)(picked);
 	return shift ? subtract(values, shift) : values;
 }
 
-/** The preference bounds of the kind shown, whose middle the graph is drawn against. */
+/** Whether the graph is drawn against the preference middle of the kind shown: vs preference,
+ *  once its bounds have loaded. */
+export function drawnAgainstPreference(library: Library): boolean {
+	return graphScale.versusPreference && library.preferenceDrawn().has(deviceMode.deviceKind);
+}
+
+/** The preference bounds of the kind shown on the graph, if they're on it. */
 export function preferenceBoundsOf(library: Library): LibraryItem | undefined {
 	return library.items.find((item) => isPreferenceBounds(item) && library.kindOf(item) === deviceMode.deviceKind);
 }
@@ -145,12 +156,7 @@ export function curveShapes(library: Library, hear: Hearing): Map<string, number
  *  drawn relative to it as it sits on its middle. */
 function ownMiddleShift(library: Library, hear: Hearing): (item: LibraryItem) => number[] | null {
 	if (!graphScale.versusPreference) return () => null;
-	const middles = new Map<DeviceKind, number[]>();
-	for (const item of library.items) {
-		const kind = library.kindOf(item);
-		if (!isPreferenceBounds(item) || kind === null || middles.has(kind)) continue;
-		middles.set(kind, fillGaps(hear(library.drawnOnGraph.get(item.id)?.values ?? NOTHING)));
-	}
+	const middles = new Map([...library.preferenceDrawn()].map(([kind, drawn]) => [kind, fillGaps(hear(drawn.values))]));
 	const inUse = middles.get(deviceMode.deviceKind);
 	if (!inUse) return () => null;
 	const gaps = new Map([...middles].filter(([kind]) => kind !== deviceMode.deviceKind).map(([kind, middle]) => [kind, subtract(middle, inUse)]));
@@ -164,15 +170,14 @@ function ownMiddleShift(library: Library, hear: Hearing): (item: LibraryItem) =>
  *  as wide as every kind's are on average, since every kind is drawn against its own middle.
  *  Null off vs preference, or with only one kind's bounds. */
 function sharedBand(library: Library, hear: Hearing): { id: string; upper: number[]; lower: number[] } | null {
-	if (!sharedBandItem(library)) return null;
-	const all = new Map<DeviceKind, { id: string; middle: number[]; half: number[] }>();
-	for (const item of library.items) {
-		const kind = library.kindOf(item);
-		const drawn = library.drawnOnGraph.get(item.id);
-		if (!isPreferenceBounds(item) || kind === null || all.has(kind) || !drawn?.upper || !drawn.lower) continue;
+	const item = sharedBandItem(library);
+	if (!item) return null;
+	const all = new Map<DeviceKind, { middle: number[]; half: number[] }>();
+	for (const [kind, drawn] of library.preferenceDrawn()) {
+		if (!drawn.upper || !drawn.lower) continue;
 		const upper = hear(drawn.upper);
 		const lower = hear(drawn.lower);
-		all.set(kind, { id: item.id, middle: fillGaps(hear(drawn.values)), half: upper.map((value, index) => (value - lower[index]) / 2) });
+		all.set(kind, { middle: fillGaps(hear(drawn.values)), half: upper.map((value, index) => (value - lower[index]) / 2) });
 	}
 	const inUse = all.get(deviceMode.deviceKind);
 	if (!inUse || all.size < 2) return null;
@@ -180,23 +185,20 @@ function sharedBand(library: Library, hear: Hearing): { id: string; upper: numbe
 		const known = [...all.values()].map((each) => each.half[index]).filter(Number.isFinite);
 		return known.length ? known.reduce((sum, value) => sum + value, 0) / known.length : own;
 	});
-	return { id: inUse.id, upper: inUse.middle.map((middle, index) => middle + half[index]), lower: inUse.middle.map((middle, index) => middle - half[index]) };
+	return { id: item.id, upper: inUse.middle.map((middle, index) => middle + half[index]), lower: inUse.middle.map((middle, index) => middle - half[index]) };
 }
 
 /** The shared band as `drawn` has it, before hearing: the kind in use's middle, as wide as
  *  every kind's bounds are on average. For the EQ graph, which places its own lines. Null when
  *  the graph has no shared band. */
-export function averageBandOf(library: Library, drawn: Map<string, { values: number[]; upper?: number[]; lower?: number[] }>): { item: LibraryItem; upper: number[]; lower: number[] } | null {
+export function averageBandOf(library: Library): { item: LibraryItem; upper: number[]; lower: number[] } | null {
 	const item = sharedBandItem(library);
-	const own = item && drawn.get(item.id);
-	if (!item || !own?.upper || !own.lower) return null;
+	const drawn = library.preferenceDrawn(false);
+	const own = drawn.get(deviceMode.deviceKind);
+	if (!item || !own) return null;
 	const halves: number[][] = [];
-	const kinds = new Set<DeviceKind>();
-	for (const each of library.items) {
-		const kind = library.kindOf(each);
-		const edges = drawn.get(each.id);
-		if (!isPreferenceBounds(each) || kind === null || kinds.has(kind) || !edges?.upper || !edges.lower) continue;
-		kinds.add(kind);
+	for (const edges of drawn.values()) {
+		if (!edges.upper || !edges.lower) continue;
 		const lower = edges.lower;
 		halves.push(edges.upper.map((value, index) => (value - lower[index]) / 2));
 	}
@@ -210,20 +212,13 @@ export function averageBandOf(library: Library, drawn: Map<string, { values: num
 /** What the shared band is called, since it's no one kind's bounds. */
 export const SHARED_BAND_NAME = 'Average preference bounds';
 
-/** Vs preference, the bounds drawn as the one shared band: the kind in use's, when every kind's
- *  bounds are on hand, a curve picked as flat or not. Undefined otherwise. */
+/** Vs preference, the bounds drawn as the one shared band: the kind in use's, if they're on
+ *  the graph, once every kind's have loaded, a curve picked as flat or not. Its shape comes from
+ *  the Library's own copies of every kind's bounds, so removing it only takes the band away.
+ *  Undefined otherwise. */
 export function sharedBandItem(library: Library): LibraryItem | undefined {
-	if (!graphScale.versusPreference) return undefined;
-	const kinds = new Set<DeviceKind>();
-	let inUse: LibraryItem | undefined;
-	for (const item of library.items) {
-		const kind = library.kindOf(item);
-		const drawn = library.drawnOnGraph.get(item.id);
-		if (!isPreferenceBounds(item) || kind === null || !drawn?.upper || !drawn.lower) continue;
-		kinds.add(kind);
-		if (kind === deviceMode.deviceKind) inUse ??= item;
-	}
-	return kinds.size >= 2 ? inUse : undefined;
+	if (!graphScale.versusPreference || library.preferenceDrawn().size < 2) return undefined;
+	return preferenceBoundsOf(library);
 }
 
 /** A curve's name as the graph shows it: the shared band goes by its own. */
@@ -232,7 +227,7 @@ export function shownName(item: LibraryItem, library: Library): string {
 }
 
 function isPreferenceBounds(item: LibraryItem): boolean {
-	return item.kind === 'bounds' && item.catalogId !== null && !isEarId(item.catalogId);
+	return item.kind === 'bounds' && item.origin !== null && !isEarId(originKey(item.origin));
 }
 
 /** The scene with its eased inputs: the flat reference, each curve's shape and each curve's

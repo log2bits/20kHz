@@ -36,7 +36,7 @@ export function drawingNotes(library: Library, items: LibraryItem[], earKind: He
 		const compensated = items.filter((item) => library.dfNameOf(item) !== null);
 		const readsLike5128 = (item: LibraryItem) => {
 			const kind = library.kindOf(item);
-			return library.isConverted(item) || (kind !== null && item.df === library.referenceDfOf(kind));
+			return library.isConverted(item) || (kind !== null && item.df === library.dfs.referenceOf(kind));
 		};
 		const converted = compensated.filter(readsLike5128);
 		if (converted.length > 0) notes.push(`Reads like DF compensated B&K 5128${whichOf(converted, compensated)}`);

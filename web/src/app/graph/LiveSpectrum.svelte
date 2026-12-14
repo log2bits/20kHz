@@ -57,7 +57,11 @@
 	const SMOOTH_PIXELS = 2;
 	/** The smoothing kernel reaches this many standard deviations each way. */
 	const KERNEL_SIGMAS = 3;
-	const LINE_WIDTH = 1;
+	/** A little thinner than the graph's curves, so the spectrum stays in the background. */
+	const LINE_WIDTH = 1.8;
+	/** The background shows this far each side of the line, cutting it out of what's behind,
+	 *  like the graph's curves. */
+	const CUTOUT_PX = 1.5;
 	const FILL_TOP_OPACITY = 0.6;
 	const CAPTION_LEFT = 44;
 	const CAPTION_ABOVE_BOTTOM = 26;
@@ -91,6 +95,7 @@
 		const kernel = gaussian(SMOOTH_PIXELS * pixelRatio);
 		const style = getComputedStyle(canvas!);
 		const color = resolvedColor('var(--accent)', style);
+		const background = resolvedColor('var(--surface-0)', style);
 		const font = `${CAPTION_SIZE}px ${style.fontFamily}`;
 		let lastFrameAt = performance.now();
 		let hasLevels = false;
@@ -137,7 +142,7 @@
 		function repaint() {
 			context!.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
 			context!.clearRect(0, 0, width, height);
-			paint(context!, smoothAcross(shown, kernel, smoothed), color, font);
+			paint(context!, smoothAcross(shown, kernel, smoothed), color, background, font);
 		}
 		return () => cancelAnimationFrame(frame);
 	});
@@ -186,7 +191,7 @@
 		return out;
 	}
 
-	function paint(context: CanvasRenderingContext2D, levels: Float32Array, color: string, font: string) {
+	function paint(context: CanvasRenderingContext2D, levels: Float32Array, color: string, background: string, font: string) {
 		const step = 1 / pixelRatio;
 		const areaTop = height * (1 - HEIGHT_SHARE);
 		const levelY = (level: number) => Math.min(height, Math.max(areaTop, areaTop + ((height - areaTop) * (TOP_DBFS - level)) / RANGE_DB));
@@ -203,9 +208,12 @@
 		fill.addColorStop(1, withOpacity(color, 0));
 		context.fillStyle = fill;
 		context.fill(shape);
+		context.lineJoin = 'round';
+		context.strokeStyle = background;
+		context.lineWidth = LINE_WIDTH + 2 * CUTOUT_PX;
+		context.stroke(line);
 		context.strokeStyle = color;
 		context.lineWidth = LINE_WIDTH;
-		context.lineJoin = 'round';
 		context.stroke(line);
 		context.font = font;
 		context.fillStyle = color;

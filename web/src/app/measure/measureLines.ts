@@ -3,7 +3,7 @@
 // and dB SPL sit 100 dB apart.
 
 import { applySmoothing, blankedOutside, DISPLAY_GRID, resample } from '../../lib/curveMath';
-import { colorsByStart } from '../../lib/curveColors';
+import { StickyColors } from '../../lib/curveColors';
 import { distortionLevel, type Measurement } from '../../lib/measure/measurement';
 import type { KeyRow, Series } from '../graph/Graph.svelte';
 
@@ -28,8 +28,16 @@ function onGrid(frequencies: number[], values: number[]): number[] {
 	return blankedOutside(resample(keptFrequencies, kept.map(([, value]) => value)), keptFrequencies);
 }
 
+const sticky = new StickyColors();
+
+/** Each measurement's color, kept while it's there. The table uses this too, so its swatches
+ *  match the graph. */
+export function measurementColors(measurements: Measurement[]): Map<string, string> {
+	return sticky.colorsOf(measurements.map((measurement) => measurement.id));
+}
+
 export function measureLines(measurements: Measurement[], rta: number[] | null, smoothing: number, showDistortion: boolean) {
-	const colors = colorsByStart(measurements.map((measurement) => ({ id: measurement.id, values: onGrid(measurement.frequencies, measurement.response) })));
+	const colors = measurementColors(measurements);
 	const series: Series[] = [];
 	const keyRows: KeyRow[] = [];
 	for (const measurement of measurements) {

@@ -36,7 +36,7 @@ export function sourceOf(item: LibraryItem): string {
 	if (item.average) return item.average.products === null ? `Average of ${plural(item.average.measurements, 'measurement')}` : `Average of ${plural(item.average.products, 'product')}`;
 	const meta = (item.kind === 'curve' ? item.source : item.upper).curve.meta;
 	// Curves made here, measured or traced, say where from. A file says nothing.
-	if (item.catalogId === null) return meta.source || 'Your file';
+	if (item.origin === null || item.origin.from === 'file') return meta.source || 'Your file';
 	return meta.measurer || item.link?.label || meta.source || NO_VALUE;
 }
 

@@ -18,7 +18,7 @@ const SETTLE_MS = 400;
 const AFTER_RESTORE_MS = 1000;
 const MOST_STEPS = 100;
 /** The EQ settings an undo puts back. The measurement and target come from the curves. */
-const EQ_SETTINGS = ['profile', 'fitMinHz', 'fitMaxHz', 'volume', 'seed', 'fitLimits', 'typeLimits', 'autoEq'] as const;
+const EQ_SETTINGS = ['profile', 'fitMinHz', 'fitMaxHz', 'volume', 'seed', 'fitLimits', 'typeLimits'] as const;
 
 type Domain = 'eq' | 'library';
 
@@ -27,7 +27,6 @@ interface EqState {
 	profileName: string;
 	settings: Pick<Inputs, (typeof EQ_SETTINGS)[number]>;
 	filters: Filter[];
-	locks: Lock[];
 }
 
 interface LibraryState {
@@ -103,7 +102,6 @@ export class History {
 			profileName: this.setup.profileName,
 			settings: Object.fromEntries(EQ_SETTINGS.map((key) => [key, inputs[key]])) as EqState['settings'],
 			filters: shown.filters,
-			locks: this.studio.locks,
 		}) as EqState;
 	}
 
@@ -142,7 +140,7 @@ export class History {
 	private applyEq(state: EqState): void {
 		if (state.presetId !== null && state.presetId !== this.editor.presets.selectedId) this.editor.select(state.presetId);
 		this.setup.profileName = state.profileName;
-		this.studio.restore(state.settings, state.filters, state.locks);
+		this.studio.restore(state.settings, state.filters);
 	}
 
 	private applyLibrary(state: LibraryState): void {

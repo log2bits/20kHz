@@ -8,6 +8,7 @@ import { applySmoothing, averageOf, DISPLAY_GRID, levelOf, resample, shift, subt
 import { CATEGORY_OF_KIND, productName, withDf, type MeasurementDb, type MeasurementInfo, type ProductDetail } from './database.svelte';
 import { DEFAULT_SMOOTHING, NO_COMPENSATION, type AverageOf, type Library, type NewItem } from './library.svelte';
 import type { LoadedCurve } from './loading';
+import type { Dfs } from './dfs';
 import { plural } from './numberText';
 import { robustAverageOf } from './robustAverage';
 import { inBatches } from './yieldToBrowser';
@@ -73,6 +74,10 @@ export class Averages {
 		private database: MeasurementDb,
 		private library: Library,
 	) {}
+
+	private get dfs(): Dfs {
+		return this.library.dfs;
+	}
 
 	/** The kind's preference bounds on the display grid, compensated for the reference rig. */
 	boundsFor(kind: HeadphoneKind): Bounds | null {
@@ -170,10 +175,12 @@ export class Averages {
 		return { curve, df, channelCount: channels.length };
 	}
 
-	/** The average of a product's measurements that have a DF, as an item to add. */
-	async productItem(product: ProductDetail, measurements: MeasurementInfo[]): Promise<NewItem> {
-		const curves = await this.leveled(withDf(measurements));
-		return this.item(productName(product), curves.map((curve) => [curve]), null);
+	/** The average of a product's measurements that have a DF, as an item to add. `as` draws it
+	 *  as another kind of headphone than the database files it as, for one filed wrong. */
+	async productItem(product: ProductDetail, measurements: MeasurementInfo[], as: HeadphoneKind | null = null): Promise<NewItem> {
+		const curves = await this.leveled(withDf(measurements), this.library.convertToReference, false, as);
+		const ownNote = as ? `The average of ${plural(curves.length, 'measurement')}, drawn as ${as === 'iem' ? 'in-ears' : 'headphones'}: each keeps its DF where that converts for them, and otherwise takes the one its curve looks most like` : undefined;
+		return this.item(productName(product), curves.map((curve) => [curve]), null, averageOf, ownNote, as);
 	}
 
 	/** The average of a brand's products, each its measurements' average first. */
@@ -240,49 +247,51 @@ export class Averages {
 		return groups.length ? this.brandAverageOf(groups.map(({ curves }) => averageOf(curves.map((curve) => curve.values))), kind) : null;
 	}
 
-	private async leveled(measurements: MeasurementInfo[], convert = this.library.convertToReference, asMeasured = false): Promise<Leveled[]> {
+	private async leveled(measurements: MeasurementInfo[], convert = this.library.convertToReference, asMeasured = false, as: HeadphoneKind | null = null): Promise<Leveled[]> {
 		if (measurements.length === 0) return [];
 		const curves = await this.database.gridCurves(measurements.map((info) => info.measurement));
 		// A batch at a time, so a big brand's hundreds don't hold up a frame.
 		const indices = curves.map((_, index) => index);
 		return inBatches(indices, LEVEL_BATCH, (batch) =>
 			batch.map((index) => {
-				const { values, df, kind } = curves[index];
-				return { info: measurements[index], df, kind, values: this.withoutDf(values, asMeasured ? null : df, kind, convert) };
+				const curve = curves[index];
+				const { values, df, kind } = as && as !== curve.kind ? { ...curve, df: this.dfAs(curve.values, curve.df, as), kind: as } : curve;
+				return { info: measurements[index], df, kind, values: this.dfs.takeOff(values, asMeasured ? null : df, kind, convert) };
 			}),
 		);
 	}
 
-	/** A curve on the display grid with its DF off, if it has one, leveled to its median. */
-	private withoutDf(values: number[], df: string | null, kind: DeviceKind, convert: boolean): number[] {
-		const field = df ? this.library.compensationOnGrid(df, kind, convert) : null;
-		const compensated = field ? subtract(values, field) : values;
-		return shift(compensated, -levelOf(compensated));
+	/** The DF a raw measurement takes off drawn as `kind`: its own when that converts for `kind`,
+	 *  or is the reference, else the one its curve looks most like as `kind`. */
+	private dfAs(values: number[], df: string | null, kind: HeadphoneKind): string | null {
+		if (df && this.dfs.readsAsReference(df, kind)) return df;
+		const guess = this.database.guessCurve(DISPLAY_GRID, values, CATEGORY_OF_KIND[kind]).guesses.find((each) => 'id' in each);
+		return guess && 'id' in guess ? guess.id : df;
 	}
 
 	/** One line from groups of curves: each group averaged, then the groups by `combine`. For a
 	 *  product each group is one measurement. */
-	private async item(name: string, groups: Leveled[][], products: number | null, combine = averageOf, ownNote?: string): Promise<NewItem> {
+	private async item(name: string, groups: Leveled[][], products: number | null, combine = averageOf, ownNote?: string, kind: HeadphoneKind | null = null): Promise<NewItem> {
 		const curves = groups.flat();
 		if (curves.length === 0) throw new Error('none of its measurements has a DF');
 		// Its rig, kind and coupling come from its first measurement, read in full.
 		const { curve: first } = await this.measurementCurve(curves[0].info, name);
 		const groupAverages = groups.map((group) => averageOf(group.map((curve) => curve.values)));
 		const convert = this.library.convertToReference;
-		const convertedDfs = curves.flatMap(({ df, kind }) => (convert && df && this.library.conversionAfter(df, kind) ? [df] : []));
+		const convertedDfs = curves.flatMap(({ df, kind }) => (convert && df && this.dfs.conversion(df, kind) ? [df] : []));
 		const average: AverageOf = {
 			measurements: curves.length,
 			products,
 			converted: [...new Set(convertedDfs)].map((df) => ({ df, count: convertedDfs.filter((each) => each === df).length })),
 		};
-		const meta: CurveMeta = { ...first.meta, name, rig: 'other', domain: 'compensated', channel: 'average', source: '', measurer: '', date: '' };
+		const meta: CurveMeta = { ...first.meta, ...(kind ? { kind } : {}), name, rig: 'other', domain: 'compensated', channel: 'average', source: '', measurer: '', date: '' };
 		const what = products === null ? plural(curves.length, 'measurement') : plural(products, 'product');
 		const convertedNote = convertedDfs.length ? `, ${convertedDfs.length} of them converted to the B&K 5128` : '';
 		const leaning = products === null ? '' : ', leaning at each frequency toward where most of them agree';
 		const note = ownNote ?? `The average of ${what}${leaning}, each measurement with its own DF off${convertedNote}`;
 		const compensated: Curve = { frequencies: [...DISPLAY_GRID], values: combine(groupAverages), meta, history: [] };
 		const df = mostCommonDf(curves);
-		const source: LoadedCurve = { curve: df ? this.library.withDfOn(compensated, df, convert) : compensated, note, warnings: [] };
+		const source: LoadedCurve = { curve: df ? this.dfs.putOn(compensated, df, convert) : compensated, note, warnings: [] };
 		const dfStatus = df ? { kind: 'verified' as const, df, text: 'Most common DF among its measurements.' } : null;
 		return { kind: 'curve', name: `${name}, ${what}`, source, df: df ?? NO_COMPENSATION, dfStatus, average };
 	}

@@ -16,7 +16,7 @@
 		depth = 0,
 		onhover,
 	}: { entry: CatalogEntry; library: Library; sources: Sources; highlighted?: boolean; depth?: number; onhover?: () => void } = $props();
-	const added = $derived(library.items.find((item) => item.catalogId === entry.id));
+	const added = $derived(library.withKey(entry.id));
 	const loading = $derived(sources.loading.includes(entry.id));
 </script>
 

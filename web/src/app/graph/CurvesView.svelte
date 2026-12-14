@@ -9,7 +9,7 @@
 	import { drawingNotes } from './drawingNotes';
 	import Popover from '../ui/Popover.svelte';
 	import Swatch from '../ui/Swatch.svelte';
-	import { BASE_DOMAIN_DB, compareScene, curveLooks, curveShapes, fittedDomain, flatReference, lookFadingIn, preferenceBoundsOf, previewCurveIndex, shownName, type Hearing, type ShownPreview } from './scene';
+	import { BASE_DOMAIN_DB, compareScene, curveLooks, curveShapes, fittedDomain, flatReference, lookFadingIn, drawnAgainstPreference, previewCurveIndex, shownName, type Hearing, type ShownPreview } from './scene';
 	import { earShiftSmoothed, earShiftSmoothing } from '../../lib/earShiftSmoothing.svelte';
 	import { EasedNumbers } from '../../lib/eased.svelte';
 	import { DISPLAY_GRID } from '../../lib/curveMath';
@@ -70,7 +70,7 @@
 			library.items.filter((item) => library.shownAs(item) !== 'hidden'),
 			earShiftSmoothing.on ? deviceMode.headphoneKind : null,
 			deviceMode.drawsRaw || graphScale.measured,
-			graphScale.versusPreference && preferenceBoundsOf(library) !== undefined,
+			drawnAgainstPreference(library),
 		),
 	);
 
