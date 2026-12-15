@@ -8,6 +8,7 @@ mod report;
 mod brand_names;
 mod compensation;
 mod curve_math;
+mod curve_problems;
 mod derive;
 mod df_guessing;
 mod df_training;

@@ -69,6 +69,8 @@ export interface MeasurementInfo {
 	compensation: Compensation;
 	/** How sure the fingerprint was of its DF, in percent. */
 	guess_sureness: number;
+	/** Why it's far from other people's measurements of the product. Left out of its average. */
+	problem?: CurveProblem;
 	measurer: string;
 	/** The rig's name, like "B&K 5128" or "Unknown". */
 	rig: string;
@@ -84,6 +86,13 @@ export interface MeasurementInfo {
 
 export interface ProductDetail extends ProductSummary {
 	measurement_list: MeasurementInfo[];
+	/** How much people's measurements of it differ, when enough people measured it. */
+	spread?: {
+		/** RMS from 20 Hz to 10 kHz, in dB. */
+		db: number;
+		/** The share of products of its kind whose measurements agree better, in percent. */
+		more_than: number;
+	};
 	/** Products listed under this one, like ANC off or other pads. Left out when there are none. */
 	variations?: ProductDetail[];
 }
@@ -163,6 +172,32 @@ export interface DfStatus {
  *  rest, so it can only be added on its own, and waits there for its DF to be picked. */
 export function withDf(measurements: MeasurementInfo[]): MeasurementInfo[] {
 	return measurements.filter((info) => info.compensation !== 'none');
+}
+
+export type CurveProblem = 'bass_loss' | 'bass_excess' | 'treble' | 'other_rig' | 'far_off';
+
+/** Why a measurement is left out of its product's average, as a sentence. */
+export function problemText(problem: CurveProblem, category: ProductCategory): string {
+	const inEar = category === 'iem';
+	switch (problem) {
+		case 'bass_loss':
+			return `Less bass than other measurements, likely ${inEar ? "an in-ear that didn't seal on the coupler" : "pads that didn't seal on the rig"}. Left out of the average.`;
+		case 'bass_excess':
+			return `More bass than other measurements, likely a tighter seal or other ${inEar ? 'tips' : 'pads'}. Left out of the average.`;
+		case 'treble':
+			return `Treble unlike other measurements, likely ${inEar ? 'another insertion depth' : 'another seating on the rig'}. Left out of the average.`;
+		case 'other_rig':
+			return "Matches other measurements only with another rig's DF, so its DF is likely wrong. Left out of the average.";
+		case 'far_off':
+			return 'Unlike other measurements all over, likely another version, a faulty unit or the wrong product. Left out of the average.';
+	}
+}
+
+/** Of a product's measurements, the ones its average is made from: those not far from the
+ *  rest, or all of them if every one is. */
+export function inAverage<T extends { info: MeasurementInfo }>(curves: T[]): T[] {
+	const kept = curves.filter(({ info }) => !info.problem);
+	return kept.length ? kept : curves;
 }
 
 export function dfStatus(info: MeasurementInfo): DfStatus {

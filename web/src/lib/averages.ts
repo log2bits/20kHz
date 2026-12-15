@@ -5,7 +5,7 @@
 
 import { averageCurves } from './core';
 import { applySmoothing, averageOf, DISPLAY_GRID, levelOf, resample, shift, subtract } from './curveMath';
-import { CATEGORY_OF_KIND, productName, withDf, type MeasurementDb, type MeasurementInfo, type ProductDetail } from './database.svelte';
+import { CATEGORY_OF_KIND, inAverage, productName, withDf, type MeasurementDb, type MeasurementInfo, type ProductDetail } from './database.svelte';
 import { DEFAULT_SMOOTHING, NO_COMPENSATION, type AverageOf, type Library, type NewItem } from './library.svelte';
 import type { LoadedCurve } from './loading';
 import type { Dfs } from './dfs';
@@ -63,7 +63,12 @@ const PRODUCT_BATCH = 8;
 
 /** A brand's product as its preview draws it: its measurements' average, smoothed. */
 function productCurve({ product, curves }: { product: ProductDetail; curves: Leveled[] }): PreviewCurve {
-	return { values: smoothed(averageOf(curves.map(({ values }) => values))), label: productName(product), measurement: null, product };
+	return { values: smoothed(productAverageOf(curves)), label: productName(product), measurement: null, product };
+}
+
+/** A product's measurements as one curve, leaving out those far from the rest. */
+function productAverageOf(curves: Leveled[]): number[] {
+	return averageOf(inAverage(curves).map(({ values }) => values));
 }
 
 export class Averages {
@@ -116,7 +121,7 @@ export class Averages {
 	/** Each of a brand's products of `kinds` as its compensated average, converted to the 5128, with
 	 *  its kind. What the brand's percentile among every brand is scored from. */
 	async productAveragesAcrossKinds(brand: string, kinds: readonly HeadphoneKind[]): Promise<{ kind: HeadphoneKind; values: number[] }[]> {
-		const all = await Promise.all(kinds.map(async (kind) => (await this.brandGroups(brand, kind, true)).map(({ curves }) => ({ kind, values: averageOf(curves.map((curve) => curve.values)) }))));
+		const all = await Promise.all(kinds.map(async (kind) => (await this.brandGroups(brand, kind, true)).map(({ curves }) => ({ kind, values: productAverageOf(curves) }))));
 		return all.flat();
 	}
 
@@ -178,7 +183,7 @@ export class Averages {
 	/** The average of a product's measurements that have a DF, as an item to add. `as` draws it
 	 *  as another kind of headphone than the database files it as, for one filed wrong. */
 	async productItem(product: ProductDetail, measurements: MeasurementInfo[], as: HeadphoneKind | null = null): Promise<NewItem> {
-		const curves = await this.leveled(withDf(measurements), this.library.convertToReference, false, as);
+		const curves = inAverage(await this.leveled(withDf(measurements), this.library.convertToReference, false, as));
 		const ownNote = as ? `The average of ${plural(curves.length, 'measurement')}, drawn as ${as === 'iem' ? 'in-ears' : 'headphones'}: each keeps its DF where that converts for them, and otherwise takes the one its curve looks most like` : undefined;
 		return this.item(productName(product), curves.map((curve) => [curve]), null, averageOf, ownNote, as);
 	}
@@ -195,7 +200,7 @@ export class Averages {
 		return this.kept(`product-${product.product}-${asMeasured}`, async () => {
 			const leveled = await this.leveled(withDf(product.measurement_list), this.library.convertToReference, asMeasured);
 			const curves = leveled.map(({ info, values }) => ({ values: smoothed(values), label: info.measurer || info.site, measurement: info.measurement, product: null }));
-			return { curves, average: averageOf(curves.map(({ values }) => values)), of: plural(curves.length, 'measurement') };
+			return { curves, average: smoothed(productAverageOf(leveled)), of: plural(curves.length, 'measurement') };
 		});
 	}
 
@@ -237,14 +242,14 @@ export class Averages {
 	 *  setting, keeps a product's score from changing with it. */
 	async compensatedAverage(measurements: MeasurementInfo[]): Promise<number[] | null> {
 		const curves = await this.leveled(withDf(measurements), true);
-		return curves.length ? averageOf(curves.map((curve) => curve.values)) : null;
+		return curves.length ? productAverageOf(curves) : null;
 	}
 
 	/** A brand's curve as it's scored: each product's compensatedAverage, then their average. Null
 	 *  when none of its products has a DF. */
 	async brandCompensatedAverage(brand: string, kind: HeadphoneKind): Promise<number[] | null> {
 		const groups = await this.brandGroups(brand, kind, true);
-		return groups.length ? this.brandAverageOf(groups.map(({ curves }) => averageOf(curves.map((curve) => curve.values))), kind) : null;
+		return groups.length ? this.brandAverageOf(groups.map(({ curves }) => productAverageOf(curves)), kind) : null;
 	}
 
 	private async leveled(measurements: MeasurementInfo[], convert = this.library.convertToReference, asMeasured = false, as: HeadphoneKind | null = null): Promise<Leveled[]> {
@@ -276,7 +281,7 @@ export class Averages {
 		if (curves.length === 0) throw new Error('none of its measurements has a DF');
 		// Its rig, kind and coupling come from its first measurement, read in full.
 		const { curve: first } = await this.measurementCurve(curves[0].info, name);
-		const groupAverages = groups.map((group) => averageOf(group.map((curve) => curve.values)));
+		const groupAverages = groups.map(productAverageOf);
 		const convert = this.library.convertToReference;
 		const convertedDfs = curves.flatMap(({ df, kind }) => (convert && df && this.dfs.conversion(df, kind) ? [df] : []));
 		const average: AverageOf = {

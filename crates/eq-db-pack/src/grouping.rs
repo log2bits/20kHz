@@ -113,9 +113,11 @@ pub fn group(
 	let fields = diffuse_fields::builtin();
 	let targets = SiteTargets { records: target_records, curves: target_curves };
 	let dfs = settle_dfs(&identified, records, &measured, &kinds, &hand_kept.aliases, targets, &fields);
+	let people = people(&identified, &hand_kept.aliases);
 	let derived = derive::derive(
 		&measured,
 		&identified.measurements.product,
+		&people,
 		&identified.products,
 		identified.family_keys.len(),
 		&dfs.columns,
@@ -290,10 +292,15 @@ fn grouped(identified: Identified, kinds: SettledKinds, dfs: SettledDfs, derived
 		curves,
 		..
 	} = identified;
+	let mut products = products;
+	for (product, spread) in products.iter_mut().zip(&derived.product_spreads) {
+		product.spread = *spread;
+	}
 	let SettledDfs { columns, site_verified_df, training, trust, stated_accuracy, guesser_kinds, guessing } = dfs;
 	measurements.df = columns.df;
 	measurements.compensation = columns.compensation;
 	measurements.guess_sureness = columns.sureness;
+	measurements.problem = derived.problems.clone();
 	let catalog = Catalog {
 		format: catalog::CATALOG_FORMAT,
 		rigs,
@@ -377,21 +384,26 @@ fn product_check_references<'a>(
 	let trusted = DfColumns { df, compensation, sureness: columns.sureness.clone() };
 	let family = rig_conversion::shipped_families(&measurements.product, &identified.products);
 	let conversions = rig_conversion::conversions_for(measured, &family, &trusted, fields);
-	let mut people: HashMap<String, u32> = HashMap::new();
-	let person_of_measurer: Vec<u32> = identified
-		.measurers
-		.iter()
-		.map(|measurer| {
-			let next = people.len() as u32;
-			*people.entry(aliases.person(measurer)).or_insert(next)
-		})
-		.collect();
 	let columns = product_check::Columns {
 		measured,
 		product: &measurements.product,
-		person: measurements.measurer.iter().map(|&measurer| person_of_measurer[measurer as usize]).collect(),
+		person: people(identified, aliases),
 		df: trusted.df,
 		compensation: trusted.compensation,
 	};
 	product_check::References::new(columns, conversions, &fields.curves, product_check::reference_dfs(&fields.list))
+}
+
+/// Who measured each measurement, with one person's other names as one.
+fn people(identified: &Identified, aliases: &Aliases) -> Vec<u32> {
+	let mut ids: HashMap<String, u32> = HashMap::new();
+	let person_of_measurer: Vec<u32> = identified
+		.measurers
+		.iter()
+		.map(|measurer| {
+			let next = ids.len() as u32;
+			*ids.entry(aliases.person(measurer)).or_insert(next)
+		})
+		.collect();
+	identified.measurements.measurer.iter().map(|&measurer| person_of_measurer[measurer as usize]).collect()
 }

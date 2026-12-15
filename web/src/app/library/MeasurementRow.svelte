@@ -7,7 +7,7 @@
 	import HoverCard from '../ui/HoverCard.svelte';
 	import Icon from '../ui/Icon.svelte';
 	import Swatch from '../ui/Swatch.svelte';
-	import { dfStatus, productName, withDf, type MeasurementInfo, type ProductDetail } from '../../lib/database.svelte';
+	import { dfStatus, problemText, productName, withDf, type MeasurementInfo, type ProductDetail } from '../../lib/database.svelte';
 	import type { Sources } from '../../lib/sources.svelte';
 	import { measurementOrigin, originKey } from '../../lib/origin';
 	import type { Library } from '../../lib/library.svelte';
@@ -40,6 +40,7 @@
 	});
 	const highlighted = $derived(preview.highlighted === info.measurement && preview.shown?.target.key === productKey(product.product) && withDf([info]).length > 0);
 	const status = $derived(dfStatus(info));
+	const problem = $derived(info.problem ? problemText(info.problem, product.category) : null);
 	const drawable = $derived(withDf([info]).length > 0);
 	const addLabel = $derived(`Add ${info.measurer}'s ${productName(product)}${drawable ? '' : ". It has no DF, so you'll pick one"}`);
 	// Worked out the first time the card opens, since it needs the measurement's curve.
@@ -77,6 +78,7 @@
 	<button class="name" disabled={!!added || loading} title={variant ? `${info.measurer || info.site} (${variant})` : undefined} aria-label={addLabel} onclick={add}>
 		{info.measurer || info.site}{#if variant}<span class="variant">({variant})</span>{/if}
 	</button>
+	{#if problem}<span class="problem-mark" title={problem} role="img" aria-label="Left out of the average"><Icon name="exclamation" size={15} /></span>{/if}
 	<DfMark {status} />
 	{#if added}
 		<span class="add-space"></span>
@@ -97,6 +99,7 @@
 		<dt>Listed as</dt><dd>{info.label}</dd>
 	</dl>
 	<div class="note">
+		{#if problem}<p class="with-icon problem"><Icon name="exclamation" size={15} /><span>{problem}</span></p>{/if}
 		<p class="with-icon"><DfMark {status} /><span>{status.text}</span></p>
 		{#if fingerprint?.rows.length && stated}
 			{@const top = fingerprint.rows[0]}
@@ -139,6 +142,10 @@
 	/* One that's added already has nothing left to do. */
 	.name:disabled {
 		cursor: default;
+	}
+	.problem-mark {
+		display: inline-flex;
+		color: var(--warning-text);
 	}
 	.variant {
 		margin-left: var(--gap);

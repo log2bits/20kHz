@@ -214,6 +214,7 @@ pub fn identify(records: &[Record], curves: &[[Option<Vec<f32>>; 3]], sites: &[S
 				variant_of: None,
 				family: family as u32,
 				category: Category::Iem,
+				spread: None,
 			});
 		});
 		let site = ids.site.id(format!("{}|{}", entry.site_key.0, entry.site_key.1), || {

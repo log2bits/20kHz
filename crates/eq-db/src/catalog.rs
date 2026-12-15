@@ -116,6 +116,19 @@ pub struct Product {
 	pub variant_of: Option<u32>,
 	pub family: u32,
 	pub category: Category,
+	/// How much people's measurements of it differ, when enough people measured it.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub spread: Option<MeasurementSpread>,
+}
+
+/// How far one person's measurement of a product usually sits from the others', which is
+/// how much units vary plus how much rigs and seating do.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct MeasurementSpread {
+	/// RMS from 20 Hz to 10 kHz, in dB.
+	pub db: f32,
+	/// The share of products of its kind whose measurements agree better, in percent.
+	pub more_than: u8,
 }
 
 /// Columns, one entry per measurement. Curves are stored in this order, left then right.
@@ -141,6 +154,32 @@ pub struct Measurements {
 	/// The day it first came into the database, in days since 1970 (UTC). 0 when unknown.
 	#[serde(default)]
 	pub added: Vec<u32>,
+	/// Why it's far from other people's measurements of the same product, when it is. Those
+	/// are left out of the product's average. Empty in a catalog from before this was checked.
+	#[serde(default)]
+	pub problem: Vec<Option<CurveProblem>>,
+}
+
+impl Measurements {
+	pub fn problem(&self, measurement: usize) -> Option<CurveProblem> {
+		self.problem.get(measurement).copied().flatten()
+	}
+}
+
+/// What most likely sets a measurement apart from other people's of the same product.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CurveProblem {
+	/// Its bass falls away below theirs, like an in-ear that didn't seal on the coupler.
+	BassLoss,
+	/// More bass than theirs, like a tighter seal or other tips or pads.
+	BassExcess,
+	/// Only its treble differs, like an in-ear at another insertion depth.
+	Treble,
+	/// It matches them with another rig's DF, so its own DF is likely wrong.
+	OtherRig,
+	/// It differs all over, like another version, another unit or the wrong product.
+	FarOff,
 }
 
 /// A target to EQ toward: one curve, or an upper and lower bound to land between. Stored as
@@ -343,6 +382,7 @@ mod tests {
 				variant_of: None,
 				family: 0,
 				category: Category::Iem,
+				spread: None,
 			}],
 			measurements: Measurements { product: vec![0, 0, 0], channels: vec![LEFT | RIGHT, LEFT, RIGHT], ..Default::default() },
 			targets: vec![Target {

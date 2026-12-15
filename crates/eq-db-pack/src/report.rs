@@ -62,6 +62,7 @@ pub fn print_checks(grouped: &Grouped) {
 	print_kind_votes(grouped);
 	kind_report::print_kind_check(grouped);
 	kind_report::print_guesser_kinds(grouped);
+	print_curve_problems(grouped);
 }
 
 /// What the guesser learned and how it does on sites it never saw.
@@ -262,6 +263,31 @@ fn print_kind_checks(grouped: &Grouped) {
 		detail!("  {} on {}: {}, like {}", site_name(*site), catalog.rigs[*rig as usize].id, members.len(), examples(members));
 	}
 }
+
+/// Measurements far from other people's of the same product, left out of its average, and the
+/// most per site, since many from one site points at the site rather than the curves.
+fn print_curve_problems(grouped: &Grouped) {
+	let catalog = &grouped.catalog;
+	let measurements = &catalog.measurements;
+	let mut by_reason: BTreeMap<String, usize> = BTreeMap::new();
+	let mut by_site: BTreeMap<&str, usize> = BTreeMap::new();
+	for (measurement, problem) in measurements.problem.iter().enumerate() {
+		let Some(problem) = problem else { continue };
+		let category = catalog.products[measurements.product[measurement] as usize].category;
+		*by_reason.entry(format!("{category:?} {problem:?}")).or_default() += 1;
+		*by_site.entry(catalog.sites[measurements.site[measurement] as usize].name.as_str()).or_default() += 1;
+	}
+	let total: usize = by_reason.values().sum();
+	let reasons: Vec<String> = by_reason.iter().map(|(reason, count)| format!("{count} {reason}")).collect();
+	summary!("Curves far from other people's of the same product, left out of its average: {total}, {}", reasons.join(", "));
+	let mut sites: Vec<(&str, usize)> = by_site.into_iter().collect();
+	sites.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+	for (site, count) in sites.iter().take(SITES_WITH_MOST_PROBLEMS) {
+		detail!("  {count} from {site}");
+	}
+}
+
+const SITES_WITH_MOST_PROBLEMS: usize = 5;
 
 fn print_label_checks(grouped: &Grouped) {
 	let catalog = &grouped.catalog;
