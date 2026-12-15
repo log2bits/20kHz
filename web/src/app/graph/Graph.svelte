@@ -217,15 +217,10 @@
 	const FILTER_STUB_PX = 80;
 	/** How solid a curve's fill down to 0 dB is at its farthest from 0 dB. */
 	const CURVE_FILL = 0.35;
-	/** Every filter's line and handle look like a Library preview's measurements closest to its
-	 *  average. Those are drawn at about 0.7 but as thin, crowded lines, so on screen they read
-	 *  as the preview color at about half; the filters are drawn at that. A gap is cut around the line like the
-	 *  curves get; the curves are drawn after it, so they cut through it. The picked filter is
-	 *  only wider and drawn edge to edge. The canvas takes the color and opacity apart, since it
-	 *  can't read a color-mix of variables; the handles, drawn by the page, take the mix. */
-	const FILTER_COLOR = 'var(--preview)';
-	const FILTER_OPACITY = 0.5;
-	const FILTER_DISC = `color-mix(in srgb, ${FILTER_COLOR} ${FILTER_OPACITY * 100}%, var(--surface-0))`;
+	/** Every filter's line and handle are the color of the graph's dB and frequency labels, solid.
+	 *  A gap is cut around the line like the curves get; the curves are drawn after it, so they
+	 *  cut through it. The picked filter is only wider and drawn edge to edge. */
+	const FILTER_COLOR = 'var(--text-quiet)';
 	const FILTER_OUTLINE_WIDTH = 1.5;
 	const PICKED_FILTER_OUTLINE_WIDTH = 2;
 	/** A handle is a solid disc in its filter's outline color, with a gap this wide around it. */
@@ -380,7 +375,7 @@
 		const ordered = [...filterShapes.filter((shape) => !shape.highlighted), ...filterShapes.filter((shape) => shape.highlighted)];
 		const filterOutlines: PlotLine[] = ordered.flatMap((shape) => {
 			const width = outlineWidth(shape.highlighted);
-			const outline = { xs: shape.xs, levels: shape.levels, color: filterColor, opacity: FILTER_OPACITY, width, dash: 0, stacked: false };
+			const outline = { xs: shape.xs, levels: shape.levels, color: filterColor, opacity: 1, width, dash: 0, stacked: false };
 			return [{ ...outline, color: background, opacity: 1, width: width + 2 * KNOCKOUT_PX }, outline];
 		});
 		return [
@@ -887,7 +882,7 @@
 				{@const hx = x(handle.frequency)}
 				{@const hy = y(Math.max(yDomain[0], Math.min(yDomain[1], handle.gain)))}
 				<!-- A handle's disc is its filter's line color, so the two read as one. -->
-				{@const outline = FILTER_DISC}
+				{@const outline = FILTER_COLOR}
 				<g
 					class="handle"
 					data-slot={handle.slot}

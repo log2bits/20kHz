@@ -30,9 +30,9 @@
 	--edge-ring-hover: rgb(255 255 255 / 0.1);
 	/* The lit top: one see-through white line over whatever it's on, the same everywhere. */
 	--edge-light: rgb(255 255 255 / 0.07);
-	/* A filter handle's rim light: 1.5:1 against its disc (the preview blue at 50%), a bit
-	   stronger than a button's, since a handle is small. */
-	--handle-rim: rgb(255 255 255 / 0.148);
+	/* A filter handle's rim light: 1.5:1 against its disc (--text-quiet), a bit stronger than a
+	   button's, since a handle is small. */
+	--handle-rim: rgb(255 255 255 / 0.286);
 	--panel-1: var(--surface-1);
 	--text-main: #ededee;
 	--text-quiet: #8b8b92;
@@ -76,7 +76,7 @@
 	--panel-ring: #dbdbdd;
 	--edge-ring-hover: rgb(0 0 0 / 0.2);
 	--edge-light: rgb(255 255 255 / 0.9);
-	--handle-rim: rgb(255 255 255 / 0.506);
+	--handle-rim: rgb(255 255 255 / 0.18);
 	--panel-1: var(--surface-1);
 	--text-main: #111114;
 	--text-quiet: #63636b;

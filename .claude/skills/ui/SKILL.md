@@ -48,18 +48,17 @@ check your own work, and show a finished screen.
   not for a choice you couldn't make. Experiments and debug toggles are removed once decided.
 - A control fits what it holds: a "..." menu with one item becomes that item; a dropdown with two
   choices becomes a Segmented; a toggle that's always on is gone.
-- Filters on the graph look like a Library preview's measurements closest to its average: the
-  preview blue at 50% (`FILTER_OPACITY` in Graph.svelte), handles and their lines alike, every
-  filter the same, numbers in the main text color. Those preview curves are drawn at about 0.7,
-  but as thin crowded lines they read as about half, so match what's seen, not the number: the
-  0.8 copy was "not dim at all". The picked filter only differs by being wider. Never fade a
+- Filters on the graph, handles and their lines alike, are the color of the graph's dB and
+  frequency labels (`--text-quiet`), solid. Every filter is the same, with numbers in the main
+  text color. The picked filter only differs by being wider. They used to be the Library
+  preview's blue at 50%, and the owner asked for the labels' color instead. Never fade a
   handle. Reuse a color the app already has for a reason before inventing one.
 - Colors the graph's canvas draws must be plain tokens (`var(--x)`) or plain colors. It can't
   read `color-mix()` with variables inside, and silently draws the wrong color.
 - Rim light is one style everywhere: a 1px highlight at the top edge that thins to nothing down
   the sides, made by the shape shifted 1px down (`inset 0 1px 0`), never a gradient. Its alpha
   is worked out from a contrast against what it sits on, not copied: buttons use 1.23:1 dark,
-  1.27:1 light; filter handles, being small, 1.5:1 on their blue (`--handle-rim`), since the button's
+  1.27:1 light; filter handles, being small, 1.5:1 on their gray (`--handle-rim`), since the button's
   contrast was too dim on them.
 - No faint or half states when on or off will do ("Get rid of the faint version. Visible or
   hidden").
