@@ -436,6 +436,12 @@ export class MeasurementDb {
 		return { channels, df: this.dfId(read.df), compensation: read.compensation };
 	}
 
+	/** The preference bounds the app scores, draws vs preference and aims the EQ at for
+	 *  `category`: the first listed for it in targets.json. The rest are there to look at. */
+	preferenceBounds(category: ProductCategory): DatabaseTarget | undefined {
+		return this.targets.find((target) => target.kind === 'bounds' && target.category === category);
+	}
+
 	/** A target's curve, or bounds' upper then lower, with the DF they come off by. */
 	targetCurves(target: number): TargetCurves {
 		if (!this.database) throw new Error("The measurement database isn't loaded");

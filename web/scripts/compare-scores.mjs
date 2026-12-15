@@ -15,7 +15,7 @@ const DISAGREEMENTS_SHOWN = 8;
 
 const { openPage } = await import(BROWSER_TOOLS);
 const { browser, page } = await openPage(`${DEV_SERVER}/`, { width: 800, height: 600 });
-await page.waitForSelector('.rail', { timeout: LOAD_TIMEOUT_MS });
+await page.waitForSelector('.app', { timeout: LOAD_TIMEOUT_MS });
 
 const scored = await page.evaluate(async () => {
 	const { loadCore, builtinCompensations, builtinProfiles } = await import('/src/lib/core.ts');

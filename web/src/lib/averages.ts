@@ -87,7 +87,7 @@ export class Averages {
 	/** The kind's preference bounds on the display grid, compensated for the reference rig. */
 	boundsFor(kind: HeadphoneKind): Bounds | null {
 		if (!this.bounds.has(kind)) {
-			const target = this.database.targets.find((each) => each.kind === 'bounds' && each.category === CATEGORY_OF_KIND[kind]);
+			const target = this.database.preferenceBounds(CATEGORY_OF_KIND[kind]);
 			const curves = target ? this.database.targetCurves(target.target).curves : [];
 			const [upper, lower] = curves.map((curve) => resample(curve.frequencies, curve.values));
 			this.bounds.set(kind, upper && lower ? { upper, lower } : null);

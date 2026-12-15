@@ -6,6 +6,7 @@ import { untrack } from 'svelte';
 import type { Choice, ChoiceGroup } from '../ui/Select.svelte';
 import { entriesForKind } from '../library/results';
 import { deviceMode } from '../../lib/deviceMode.svelte';
+import { CATEGORY_OF_KIND } from '../../lib/database.svelte';
 import { graphScale } from '../../lib/graphScale.svelte';
 import { isLine, type Library, type LibraryItem, type LineItem } from '../../lib/library.svelte';
 import type { Sources } from '../../lib/sources.svelte';
@@ -53,7 +54,11 @@ export class GoalChoices {
 		// In Preference, targets of either kind of headphone are offered.
 		const modeEntries = $derived(graphScale.versusPreference ? [...new Map([...entriesForKind(sources.searchEntries, 'headphones'), ...entriesForKind(sources.searchEntries, 'iem')].map((entry) => [entry.id, entry])).values()] : entriesForKind(sources.searchEntries, deviceMode.current));
 		this.targetIds = $derived(new Set(modeEntries.filter((entry) => entry.kind === 'target').map((entry) => entry.id)));
-		this.preferenceMiddle = $derived(modeEntries.find((entry) => entry.boundsMiddle && entry.deviceKind === deviceMode.deviceKind) ?? modeEntries.find((entry) => entry.boundsMiddle));
+		// The middle of the bounds the app scores with, of the kind in use, or over-ears for speakers.
+		this.preferenceMiddle = $derived.by(() => {
+			const bounds = sources.preferenceBoundsEntry(CATEGORY_OF_KIND[deviceMode.headphoneKind ?? 'over_ear']);
+			return bounds && modeEntries.find((entry) => entry.id === `${bounds.id}-middle`);
+		});
 		// In Preference only the middle of the kind in use is offered, and it comes first.
 		this.catalogTargets = $derived.by(() => {
 			const targets = modeEntries.filter((entry) => entry.kind === 'target' && !library.isAdded(entry.id) && suitsTheMode(entry));

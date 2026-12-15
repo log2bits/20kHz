@@ -143,7 +143,8 @@ export function databaseTargetEntries(targets: DatabaseTarget[], dfId: (index: n
       ...bounds,
       id: `${bounds.id}-middle`,
       kind: "target",
-      name: `${bounds.name.replace(/ bounds$/i, "")} middle`,
+      // "Over-ear preference bounds (20kHz)" has "Over-ear preference middle (20kHz)".
+      name: bounds.name.replace(/ bounds\b/i, " middle"),
       keywords: [...(bounds.keywords ?? []), "middle", "center", "bounds"],
       boundsMiddle: true,
       rank: BEFORE_RANKED,

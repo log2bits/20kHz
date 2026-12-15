@@ -8,9 +8,12 @@ cd tools/preference-fit && python -m venv .venv && .venv/bin/pip install -r requ
 .venv/bin/python build.py
 ```
 
-It writes `out/`: a target and bounds for over-ears and IEMs, on a 5128 with the database's DF
-off and 0 dB at 1 kHz, the weight a miss gets at each frequency, and `compare.png`, which draws
-them over today's Headphones.com bounds. Nothing in the app reads them yet.
+It writes the bounds for over-ears and in-ears to `fixtures/data/20khz_*bound_*.txt`, on a 5128
+with the database's DF off and 0 dB at 1 kHz, where `crates/eq-db-pack/targets.json` lists them
+as the app's preference bounds. The (Headphones.com) bounds stay listed after them, to look at.
+It also writes `out/`: each target, the weight a miss gets at each frequency, and `compare.png`,
+which draws them over the Headphones.com bounds. After a change, repack the database and run
+`web/scripts/score-cutoffs.mjs` so the percentiles follow.
 
 ## What it's fit to
 

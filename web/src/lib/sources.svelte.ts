@@ -270,8 +270,9 @@ export class Sources {
 		if (entry && !this.library.isAdded(entry.id)) void this.addEntry(entry);
 	}
 
-	private preferenceBoundsEntry(category: ProductCategory): CatalogEntry | undefined {
-		const bounds = this.database.targets.find((target) => target.kind === 'bounds' && target.category === category);
+	/** The search entry of the preference bounds the app scores `category` with. */
+	preferenceBoundsEntry(category: ProductCategory): CatalogEntry | undefined {
+		const bounds = this.database.preferenceBounds(category);
 		return bounds && this.searchEntries.find((each) => each.kind === 'bounds' && each.databaseTarget === bounds.target);
 	}
 

@@ -1,7 +1,23 @@
 {
 	"targets": [
 		{
-			"name": "Over-ear preference bounds",
+			"name": "Over-ear preference bounds (20kHz)",
+			"kind": "bounds",
+			"category": "headphones",
+			"credit": "Fit by 20kHz to published listener ratings",
+			"files": ["fixtures/data/20khz_bound_upper.txt", "fixtures/data/20khz_bound_lower.txt"],
+			"drawn_with_df": "headphones-com-5128"
+		},
+		{
+			"name": "In-ear preference bounds (20kHz)",
+			"kind": "bounds",
+			"category": "iem",
+			"credit": "Fit by 20kHz to published listener ratings",
+			"files": ["fixtures/data/20khz_iem_bound_upper.txt", "fixtures/data/20khz_iem_bound_lower.txt"],
+			"drawn_with_df": "headphones-com-iem-5128"
+		},
+		{
+			"name": "Over-ear preference bounds (Headphones.com)",
 			"kind": "bounds",
 			"category": "headphones",
 			"credit": "Traced from a Headphones.com article",
@@ -9,7 +25,7 @@
 			"drawn_with_df": "headphones-com-5128"
 		},
 		{
-			"name": "IEM preference bounds",
+			"name": "In-ear preference bounds (Headphones.com)",
 			"kind": "bounds",
 			"category": "iem",
 			"credit": "Traced from a Headphones.com article",

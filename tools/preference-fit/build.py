@@ -16,6 +16,10 @@ import filters
 import model
 
 OUT = Path(__file__).resolve().parent / "out"
+# The bounds go where crates/eq-db-pack/targets.json lists them, as fixtures/data/<prefix>bound_upper.txt.
+FIXTURE_PREFIXES = {"over-ear": "20khz_", "iem": "20khz_iem_"}
+NAMES = {"over-ear": "over-ear", "iem": "in-ear"}
+DFS = {"over-ear": "5128 DF", "iem": "5128 IEM DF"}
 OUTPUT_GRID_HZ = np.geomspace(20, 20000, 200)
 
 # Olive's 2025 IEM study: the filters each listener set, on top of the 5128 DF.
@@ -116,9 +120,9 @@ def iem_target():
     return level_at_1khz(target, OUTPUT_GRID_HZ)
 
 
-def write_curve(name, curve, note):
+def write_curve(path, curve, note):
     lines = [f"* {note}"] + [f"{frequency:.2f}, {value:.3f}" for frequency, value in zip(OUTPUT_GRID_HZ, curve)]
-    (OUT / f"{name}.txt").write_text("\n".join(lines) + "\n")
+    path.write_text("\n".join(lines) + "\n")
 
 
 def todays_bounds(kind):
@@ -163,9 +167,10 @@ def main():
     iem = iem_target()
     curves = {"over-ear": tuple(over_ear), "iem": (iem, *bounds_around(iem, iem, fitted, OUTPUT_GRID_HZ))}
     for kind, (target, upper, lower) in curves.items():
-        write_curve(f"{kind}_target", target, f"20kHz {kind} preference target. DF-compensated.")
-        write_curve(f"{kind}_bound_upper", upper, f"20kHz {kind} preference bounds, upper. DF-compensated.")
-        write_curve(f"{kind}_bound_lower", lower, f"20kHz {kind} preference bounds, lower. DF-compensated.")
+        write_curve(OUT / f"{kind}_target.txt", target, f"20kHz {kind} preference target. DF-compensated.")
+        for side, bound in (("upper", upper), ("lower", lower)):
+            note = f"20kHz {NAMES[kind]} preference bounds, {side}. On a B&K 5128 with Headphones.com's {DFS[kind]} off. Made by tools/preference-fit."
+            write_curve(data.REPO / "fixtures" / "data" / f"{FIXTURE_PREFIXES[kind]}bound_{side}.txt", bound, note)
     weights = ["* How much a miss costs at each frequency, 1 on average."]
     weights += [f"{frequency:g}, {weight:.3f}" for frequency, weight in zip(data.GRID_HZ, fitted.weights())]
     (OUT / "weights.txt").write_text("\n".join(weights) + "\n")
