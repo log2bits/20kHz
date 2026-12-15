@@ -92,16 +92,27 @@ fn variant_words(text: &str) -> Vec<String> {
 
 /// A model's key, with roman numerals after its first word as digits.
 pub fn model_key(model: &str, number_word: impl Fn(&str) -> String) -> String {
-	model
-		.split_whitespace()
+	let words: Vec<&str> = model.split_whitespace().collect();
+	words
+		.iter()
 		.enumerate()
 		.map(|(index, word)| {
+			// "CRA+" is another model than "CRA", and the same one as "CRA Plus" or "CRA +". A
+			// "+" between words, as in "Drop + Hifiman", only joins them.
+			let lone_plus_at_end = *word == "+" && index + 1 == words.len() && index > 0;
+			if lone_plus_at_end {
+				return PLUS.to_string();
+			}
 			let key = compact(word);
+			let plus = if word.ends_with('+') && !key.is_empty() { PLUS } else { "" };
 			let roman = ROMAN.iter().find(|(numeral, _)| index > 0 && *numeral == key);
-			roman.map_or_else(|| number_word(&key), |(_, digit)| digit.to_string())
+			roman.map_or_else(|| number_word(&key), |(_, digit)| digit.to_string()) + plus
 		})
 		.collect()
 }
+
+/// How a "+" on the end of a model reads in its key.
+const PLUS: &str = "plus";
 
 /// A switch's state, as a word or a one-character code.
 const SWITCH_STATES: &[&str] = &["on", "off", "up", "down", "u", "d", "0", "1"];
@@ -356,6 +367,15 @@ mod tests {
 		differ("1-0-1", "0-1-1");
 		assert_eq!(variant_key("on-off"), variant_key("ON/OFF"));
 		assert_eq!(variant_key("ANC on, foam"), variant_key("foam, ANC on"));
+	}
+
+	#[test]
+	fn a_plus_on_a_model_is_another_model() {
+		let key = |model: &str| model_key(model, str::to_string);
+		assert_eq!(key("CRA+"), key("CRA Plus"));
+		assert_eq!(key("CRA +"), key("CRA+"));
+		assert_ne!(key("CRA+"), key("CRA"));
+		assert_eq!(key("Air5 Pro+"), key("Air5 Pro Plus"));
 	}
 
 	#[test]
