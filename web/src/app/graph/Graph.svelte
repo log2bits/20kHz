@@ -907,7 +907,7 @@
 						<circle r={HANDLE_RADIUS} style:fill="var(--handle-rim)" />
 						<circle cy="1" r={HANDLE_RADIUS} style:fill={outline} />
 					</g>
-					<text dy="0.35em" text-anchor="middle" style:fill="var(--text-main)" font-size="9" font-weight="700">
+					<text dy="0.35em" text-anchor="middle" style:fill="var(--surface-0)" font-size="9" font-weight="700">
 						{handle.label}
 					</text>
 				</g>
