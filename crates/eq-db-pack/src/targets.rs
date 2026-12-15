@@ -168,7 +168,10 @@ mod tests {
 				let held_db = low_db + (high_db - low_db) * (hz / low_hz).ln() / (high_hz / low_hz).ln();
 				let grid_hz = grid::frequency_at(grid::index_below(hz));
 				let read_db = on_grid[grid::index_below(hz)] as f64;
-				assert!((read_db - held_db).abs() < MOST_OFF_DB, "{name} reads {read_db:.1} dB at {grid_hz:.0} Hz but holds {held_db:.1} at {hz} Hz");
+				assert!(
+					(read_db - held_db).abs() < MOST_OFF_DB,
+					"{name} reads {read_db:.1} dB at {grid_hz:.0} Hz but holds {held_db:.1} at {hz} Hz"
+				);
 			}
 		}
 	}
