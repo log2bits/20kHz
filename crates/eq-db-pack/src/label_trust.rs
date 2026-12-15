@@ -29,6 +29,7 @@ use eq_db::df_guess::GuessOutput;
 use eq_db::grid::{frequency_at, GRID_POINTS};
 
 use crate::compensation::Measured;
+use crate::curve_math;
 use crate::df_training::{self, HeldOutGuesses};
 use crate::segments::{self, Member, Segment};
 
@@ -162,11 +163,6 @@ fn fit_band() -> Vec<usize> {
 	(0..GRID_POINTS).filter(|&index| (FIT_BAND_HZ.0..=FIT_BAND_HZ.1).contains(&frequency_at(index))).collect()
 }
 
-fn leveled(values: Vec<f32>) -> Vec<f32> {
-	let mean = values.iter().sum::<f32>() / values.len().max(1) as f32;
-	values.into_iter().map(|value| value - mean).collect()
-}
-
 /// Per measurement with a stated DF, the other sites' average of the same product over the
 /// fit band, each with its own stated DF taken off and leveled. None when no other site has it.
 fn references(measured: &[Measured], products: &[u32], stated_df: &[Option<u32>], df_curves: &[Vec<f32>]) -> Vec<Option<Vec<f32>>> {
@@ -176,7 +172,7 @@ fn references(measured: &[Measured], products: &[u32], stated_df: &[Option<u32>]
 		.zip(stated_df)
 		.map(|(entry, df)| {
 			let df = &df_curves[(*df)? as usize];
-			Some(leveled(band.iter().map(|&index| entry.curve[index] - df[index]).collect()))
+			Some(curve_math::leveled(&band.iter().map(|&index| entry.curve[index] - df[index]).collect::<Vec<f32>>(), None))
 		})
 		.collect();
 	let mut by_product: HashMap<u32, BTreeMap<usize, Vec<usize>>> = HashMap::new();
@@ -203,8 +199,9 @@ fn references(measured: &[Measured], products: &[u32], stated_df: &[Option<u32>]
 			if others.is_empty() {
 				return None;
 			}
-			let mean = (0..band.len()).map(|point| others.iter().map(|curve| curve[point]).sum::<f32>() / others.len() as f32).collect();
-			Some(leveled(mean))
+			let mean: Vec<f32> =
+				(0..band.len()).map(|point| others.iter().map(|curve| curve[point]).sum::<f32>() / others.len() as f32).collect();
+			Some(curve_math::leveled(&mean, None))
 		})
 		.collect()
 }
@@ -235,7 +232,8 @@ fn fit(
 		let curve = &df_curves[df as usize];
 		let gaps = shared.iter().map(|&member| {
 			let reference = references[member].as_deref().unwrap_or_default();
-			let difference = leveled(band.iter().map(|&index| measured[member].curve[index] - curve[index]).collect());
+			let difference =
+				curve_math::leveled(&band.iter().map(|&index| measured[member].curve[index] - curve[index]).collect::<Vec<f32>>(), None);
 			let squared: f32 = difference.iter().zip(reference).map(|(value, other)| (value - other).powi(2)).sum();
 			(squared / band.len() as f32).sqrt()
 		});

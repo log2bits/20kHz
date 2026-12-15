@@ -3,13 +3,13 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use eq_db::catalog::{self, Catalog, Category, Compensation, Product};
+use eq_db::catalog::{self, Catalog, Category, Compensation};
 
 use crate::brand_names;
 use crate::compensation::Measured;
 use crate::derive;
 use crate::df_guessing::{self, DfColumns};
-use crate::df_training::{self, KindInfo, Training};
+use crate::df_training::{self, KindInfo, Training, TrainingTarget};
 use crate::diffuse_fields::{self, DiffuseFields};
 use crate::identify::{self, Aliases, Identified};
 use crate::input::{Record, SiteInfo, TargetRecord};
@@ -98,39 +98,58 @@ pub fn group(
 	target_records: &[TargetRecord],
 	target_curves: &[Option<Vec<f32>>],
 ) -> Grouped {
-	let HandKept { aliases, kind_corrections, kind_seed } = hand_kept;
-	let Identified {
-		name_changes,
-		dropped_copies,
-		superseded_copies,
-		reposted_copies,
-		brands: brand_list,
-		mut products,
-		family_keys,
-		family_names,
-		sites: catalog_sites,
-		site_folders,
-		rig_named_site_wide,
-		site_stated_kinds,
-		rigs,
-		measurers,
-		mut measurements,
-		curves: blob_curves,
-		averages,
-		records: record_of,
-		kind_labels,
-	} = identify::identify(records, curves, sites, aliases);
-	let FirstKinds { votes, filed_kinds, seed_kinds, check: kind_check } =
-		kind_settling::first_kinds(&kind_labels, &family_keys, kind_corrections, kind_seed, catalog_sites.len());
-	for product in &mut products {
-		product.category = votes.models[product.family as usize].kind;
+	let mut identified = identify::identify(records, curves, sites, &hand_kept.aliases);
+	let kinds = settle_kinds(&mut identified, hand_kept);
+	let measured: Vec<Measured> = identified
+		.averages
+		.iter()
+		.enumerate()
+		.map(|(index, average)| Measured {
+			site: identified.measurements.site[index] as usize,
+			category: identified.products[identified.measurements.product[index] as usize].category,
+			curve: average,
+		})
+		.collect();
+	let fields = diffuse_fields::builtin();
+	let targets = SiteTargets { records: target_records, curves: target_curves };
+	let dfs = settle_dfs(&identified, records, &measured, &kinds, &hand_kept.aliases, targets, &fields);
+	let derived = derive::derive(
+		&measured,
+		&identified.measurements.product,
+		&identified.products,
+		identified.family_keys.len(),
+		&dfs.columns,
+		&fields,
+	);
+	grouped(identified, kinds, dfs, derived, fields)
+}
+
+/// Each family's kind, settled from the sites' votes and the seed, and each site's.
+struct SettledKinds {
+	first: FirstKinds,
+	site_categories: Vec<Category>,
+}
+
+/// Sets each product's kind and links variations to what they vary, then gives a site that
+/// doesn't say what kind it holds the kind of most of its products.
+fn settle_kinds(identified: &mut Identified, hand_kept: &HandKept) -> SettledKinds {
+	let first = kind_settling::first_kinds(
+		&identified.kind_labels,
+		&identified.family_keys,
+		&hand_kept.kind_corrections,
+		&hand_kept.kind_seed,
+		identified.sites.len(),
+	);
+	let products = &mut identified.products;
+	let measurements = &identified.measurements;
+	for product in products.iter_mut() {
+		product.category = first.votes.models[product.family as usize].kind;
 	}
 	let mut product_measurements = vec![0; products.len()];
 	measurements.product.iter().for_each(|&product| product_measurements[product as usize] += 1);
-	variants::link(&mut products, &product_measurements);
-
-	// A site that doesn't say what kind it holds goes with most of its products.
-	let site_categories: Vec<Category> = site_stated_kinds
+	variants::link(products, &product_measurements);
+	let site_categories = identified
+		.site_stated_kinds
 		.iter()
 		.enumerate()
 		.map(|(index, stated)| {
@@ -140,56 +159,69 @@ pub fn group(
 			})
 		})
 		.collect();
-	let measured: Vec<Measured> = averages
-		.iter()
-		.enumerate()
-		.map(|(index, average)| Measured {
-			site: measurements.site[index] as usize,
-			category: products[measurements.product[index] as usize].category,
-			curve: average,
-		})
-		.collect();
-	let fields = diffuse_fields::builtin();
-	let rig_ids: Vec<&str> = measurements.rig.iter().map(|&rig| rigs[rig as usize].id.as_str()).collect();
-	let mut columns = DfColumns::stated(&measured, &rig_ids);
-	let stated_df = columns.df.clone();
-	let site_verified_df = site_dfs(catalog_sites.len(), &measurements.site, &stated_df);
+	SettledKinds { first, site_categories }
+}
+
+/// The targets the sites publish, with their curves.
+#[derive(Clone, Copy)]
+struct SiteTargets<'a> {
+	records: &'a [TargetRecord],
+	curves: &'a [Option<Vec<f32>>],
+}
+
+/// Every measurement's DF and how it got it, and what was learned on the way.
+struct SettledDfs {
+	columns: DfColumns,
+	site_verified_df: Vec<Option<u32>>,
+	training: Option<Training>,
+	trust: Option<Trust>,
+	stated_accuracy: Option<f64>,
+	guesser_kinds: Vec<(usize, f32, Category)>,
+	guessing: Option<df_guessing::Guessing>,
+}
+
+/// Stated DFs are checked, the guesser learns from those that hold up, and every other
+/// measurement gets a guess, weighed by its run and other people's measurements of its product.
+fn settle_dfs(
+	identified: &Identified,
+	records: &[Record],
+	measured: &[Measured],
+	kinds: &SettledKinds,
+	aliases: &Aliases,
+	targets: SiteTargets,
+	fields: &DiffuseFields,
+) -> SettledDfs {
+	let measurements = &identified.measurements;
+	let products = &identified.products;
+	let rig_ids: Vec<&str> = measurements.rig.iter().map(|&rig| identified.rigs[rig as usize].id.as_str()).collect();
+	let mut columns = DfColumns::stated(measured, &rig_ids);
+	let site_verified_df = site_dfs(identified.sites.len(), &measurements.site, &columns.df);
 	let record_order = measured_at::order_keys(records);
-	let order: Vec<Option<f64>> = record_of.iter().map(|&record| record_order[record]).collect();
-	let mut stated_with = vec![false; fields.curves.len()];
-	stated_df.iter().flatten().for_each(|&df| stated_with[df as usize] = true);
-	let site_of = site_targets::site_index(&catalog_sites, &site_folders);
-	let training_targets = site_targets::sure_for_training(
-		target_records,
-		target_curves,
-		&site_of,
-		&site_categories,
-		&fields.curves,
-		&stated_with,
-		&site_verified_df,
-	);
+	let order: Vec<Option<f64>> = identified.records.iter().map(|&record| record_order[record]).collect();
+	let training_targets = training_targets(identified, kinds, targets, fields, &columns.df, &site_verified_df);
 	let kind_info: Vec<KindInfo> = measurements
 		.product
 		.iter()
 		.map(|&product| {
 			let family = products[product as usize].family as usize;
-			KindInfo { family, seed: seed_kinds[family] }
+			KindInfo { family, seed: kinds.first.seed_kinds[family] }
 		})
 		.collect();
 	// Headphones on a stand-in rig don't teach the guesser, so they're not checked by it either.
-	let teaching_df: Vec<Option<u32>> = stated_df
+	let teaching_df: Vec<Option<u32>> = columns
+		.df
 		.iter()
 		.zip(&rig_ids)
-		.zip(&measured)
+		.zip(measured)
 		.map(|((&df, rig), entry)| df.filter(|_| diffuse_fields::teaches_guesser(rig, entry.category)))
 		.collect();
-	let cross_validation = df_training::cross_validate(&measured, &teaching_df, &kind_info, &fields.curves, &training_targets);
+	let cross_validation = df_training::cross_validate(measured, &teaching_df, &kind_info, &fields.curves, &training_targets);
 	let held_out = cross_validation.as_ref().map(df_training::held_out_guesses);
 	let trust = held_out.as_ref().map(|held_out| {
-		label_trust::check(&measured, &measurements.product, &order, &teaching_df, &fields.curves, held_out, &rig_named_site_wide)
+		label_trust::check(measured, &measurements.product, &order, &teaching_df, &fields.curves, held_out, &identified.rig_named_site_wide)
 	});
 	let training_df = trust.as_ref().map_or(teaching_df.clone(), |trust| trust.training_df.clone());
-	let training = df_training::train(cross_validation.as_ref(), &measured, &training_df, &kind_info, &fields.curves, &training_targets);
+	let training = df_training::train(cross_validation.as_ref(), measured, &training_df, &kind_info, &fields.curves, &training_targets);
 	let guesser_kinds = training.as_ref().map_or_else(Vec::new, |training| {
 		let family_of: Vec<usize> = kind_info.iter().map(|info| info.family).collect();
 		let seed_of: Vec<Option<Category>> = kind_info.iter().map(|info| info.seed).collect();
@@ -197,36 +229,77 @@ pub fn group(
 	});
 	let measurement_families: Vec<u32> = measurements.product.iter().map(|&product| products[product as usize].family).collect();
 	let same_rig = df_guessing::same_rig_groups(&measurements.site, &measurements.measurer, &measurement_families);
-	let product_check = product_check_references(
-		&measured,
-		&measurements.product,
-		&products,
-		&measurers,
-		&measurements.measurer,
-		aliases,
-		&columns,
-		trust.as_ref(),
-		&fields,
-	);
+	let references = product_check_references(identified, measured, aliases, &columns, trust.as_ref(), fields);
 	let weigh =
-		|measurement: usize, probabilities: &[f32], outputs: &[GuessOutput]| product_check.weighed(measurement, probabilities, outputs);
+		|measurement: usize, probabilities: &[f32], outputs: &[GuessOutput]| references.weighed(measurement, probabilities, outputs);
 	let guessing = training
 		.as_ref()
-		.map(|training| df_guessing::guess_unstated(training, &measured, &order, &same_rig, &weigh, &mut columns, catalog_sites.len()));
+		.map(|training| df_guessing::guess_unstated(training, measured, &order, &same_rig, &weigh, &mut columns, identified.sites.len()));
 	if let Some(trust) = &trust {
 		df_guessing::apply_unverified(trust, &same_rig, &mut columns);
 	}
-	let derived = derive::derive(&measured, &measurements.product, &products, family_keys.len(), &columns, &fields);
+	SettledDfs {
+		columns,
+		site_verified_df,
+		training,
+		trust,
+		stated_accuracy: held_out.as_ref().map(|held_out| held_out.accuracy),
+		guesser_kinds,
+		guessing,
+	}
+}
+
+/// Site targets sure enough of their rig to teach the guesser what a target looks like.
+fn training_targets(
+	identified: &Identified,
+	kinds: &SettledKinds,
+	targets: SiteTargets,
+	fields: &DiffuseFields,
+	stated_df: &[Option<u32>],
+	site_verified_df: &[Option<u32>],
+) -> Vec<TrainingTarget> {
+	let mut stated_with = vec![false; fields.curves.len()];
+	stated_df.iter().flatten().for_each(|&df| stated_with[df as usize] = true);
+	let site_of = site_targets::site_index(&identified.sites, &identified.site_folders);
+	site_targets::sure_for_training(
+		targets.records,
+		targets.curves,
+		&site_of,
+		&kinds.site_categories,
+		&fields.curves,
+		&stated_with,
+		site_verified_df,
+	)
+}
+
+fn grouped(identified: Identified, kinds: SettledKinds, dfs: SettledDfs, derived: derive::Derived, fields: DiffuseFields) -> Grouped {
+	let Identified {
+		name_changes,
+		dropped_copies,
+		superseded_copies,
+		reposted_copies,
+		brands,
+		products,
+		family_keys,
+		family_names,
+		sites,
+		site_folders,
+		rigs,
+		measurers,
+		mut measurements,
+		curves,
+		..
+	} = identified;
+	let SettledDfs { columns, site_verified_df, training, trust, stated_accuracy, guesser_kinds, guessing } = dfs;
 	measurements.df = columns.df;
 	measurements.compensation = columns.compensation;
 	measurements.guess_sureness = columns.sureness;
-
 	let catalog = Catalog {
 		format: catalog::CATALOG_FORMAT,
 		rigs,
-		sites: catalog_sites,
+		sites,
 		measurers,
-		brands: brand_list,
+		brands,
 		products,
 		measurements,
 		targets: Vec::new(),
@@ -235,14 +308,15 @@ pub fn group(
 		df_guesser: None,
 		updated: 0,
 	};
+	let guessing = guessing.unwrap_or_default();
 	Grouped {
 		name_changes,
-		kind_votes: votes,
-		kind_check,
-		filed_kinds,
+		kind_votes: kinds.first.votes,
+		kind_check: kinds.first.check,
+		filed_kinds: kinds.first.filed_kinds,
 		guesser_kinds,
 		catalog,
-		curves: blob_curves,
+		curves,
 		shapes: derived.shapes,
 		family_count: family_keys.len(),
 		dropped_copies,
@@ -253,17 +327,17 @@ pub fn group(
 		family_measurements: derived.family_measurements,
 		family_shapes: derived.family_shapes,
 		site_folders,
-		site_categories,
+		site_categories: kinds.site_categories,
 		diffuse_field_curves: fields.curves,
 		spreads: derived.spreads,
 		populations: derived.populations,
 		conversions: derived.conversions,
 		training,
-		flagged_sites: guessing.as_ref().map_or_else(Vec::new, |guessing| guessing.flagged_sites.clone()),
-		stated_accuracy: held_out.as_ref().map(|held_out| held_out.accuracy),
+		flagged_sites: guessing.flagged_sites,
+		stated_accuracy,
 		trust,
-		changed_by_run: guessing.as_ref().map_or(0, |guessing| guessing.changed_by_run),
-		split_runs: guessing.map_or_else(Vec::new, |guessing| guessing.split_runs),
+		changed_by_run: guessing.changed_by_run,
+		split_runs: guessing.split_runs,
 		site_verified_df,
 	}
 }
@@ -285,18 +359,15 @@ fn site_dfs(site_count: usize, measurement_sites: &[u16], measurement_df: &[Opti
 
 /// Other people's measurements of each product, for weighing guesses. Runs that failed the label
 /// check count as unstated, as they will in the database, and so do the conversions built here.
-#[allow(clippy::too_many_arguments)]
 fn product_check_references<'a>(
+	identified: &'a Identified,
 	measured: &'a [Measured<'a>],
-	measurement_products: &'a [u32],
-	products: &[Product],
-	measurers: &[String],
-	measurement_measurers: &[u16],
 	aliases: &Aliases,
 	columns: &DfColumns,
 	trust: Option<&Trust>,
 	fields: &'a DiffuseFields,
 ) -> product_check::References<'a> {
+	let measurements = &identified.measurements;
 	let mut df = columns.df.clone();
 	let mut compensation = columns.compensation.clone();
 	for &(member, _, _) in trust.map_or(&[][..], |trust| trust.unverified.as_slice()) {
@@ -304,10 +375,11 @@ fn product_check_references<'a>(
 		compensation[member] = Compensation::None;
 	}
 	let trusted = DfColumns { df, compensation, sureness: columns.sureness.clone() };
-	let family = rig_conversion::shipped_families(measurement_products, products);
+	let family = rig_conversion::shipped_families(&measurements.product, &identified.products);
 	let conversions = rig_conversion::conversions_for(measured, &family, &trusted, fields);
 	let mut people: HashMap<String, u32> = HashMap::new();
-	let person_of_measurer: Vec<u32> = measurers
+	let person_of_measurer: Vec<u32> = identified
+		.measurers
 		.iter()
 		.map(|measurer| {
 			let next = people.len() as u32;
@@ -316,8 +388,8 @@ fn product_check_references<'a>(
 		.collect();
 	let columns = product_check::Columns {
 		measured,
-		product: measurement_products,
-		person: measurement_measurers.iter().map(|&measurer| person_of_measurer[measurer as usize]).collect(),
+		product: &measurements.product,
+		person: measurements.measurer.iter().map(|&measurer| person_of_measurer[measurer as usize]).collect(),
 		df: trusted.df,
 		compensation: trusted.compensation,
 	};

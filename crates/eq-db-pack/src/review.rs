@@ -4,8 +4,8 @@
 use std::collections::HashMap;
 use std::fmt::Write;
 
+use crate::curve_math::rms_difference;
 use crate::grouping::Grouped;
-use crate::identify::rms_difference;
 
 /// Models of one brand this close in shape with similar names are flagged for review.
 const REVIEW_RMS_DB: f32 = 0.6;

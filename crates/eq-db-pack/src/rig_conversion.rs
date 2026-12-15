@@ -12,6 +12,7 @@ use eq_db::catalog::{Category, Compensation, DiffuseField, Product};
 use eq_db::grid::{self, GRID_POINTS};
 
 use crate::compensation::Measured;
+use crate::curve_math;
 use crate::df_guessing::DfColumns;
 use crate::diffuse_fields::DiffuseFields;
 
@@ -213,11 +214,15 @@ fn measured_gap(
 	if both_ways.len() < MIN_PRODUCTS {
 		return None;
 	}
+	let align_band = curve_math::band(ALIGN_HZ.0, ALIGN_HZ.1);
 	let gaps: Vec<Vec<f64>> = both_ways
 		.iter()
-		.map(|sides| aligned(&mean(&sides.to).iter().zip(mean(&sides.from)).map(|(to, from)| to - from).collect::<Vec<_>>()))
+		.map(|sides| {
+			let gap: Vec<f64> = mean(&sides.to).iter().zip(mean(&sides.from)).map(|(to, from)| to - from).collect();
+			curve_math::leveled(&gap, Some(&align_band))
+		})
 		.collect();
-	let median: Vec<f64> = (0..GRID_POINTS).map(|point| median_of(gaps.iter().map(|gap| gap[point]).collect())).collect();
+	let median: Vec<f64> = (0..GRID_POINTS).map(|point| curve_math::median(gaps.iter().map(|gap| gap[point]).collect())).collect();
 	let gap = smoothed(&median);
 	let fits = fits(&gap, from, to, fields, field_curves);
 	Some(Conversion { category, from, to, gain: gap.iter().map(|&value| value as f32).collect(), products: gaps.len() as u32, fits })
@@ -235,6 +240,9 @@ fn fits(gap: &[f64], from: u32, to: u32, fields: &[DiffuseField], field_curves: 
 		found.extend((0..fields.len() as u32).filter(|&other| other != field && fits_the_same_ears(&fields[other as usize])));
 		found
 	};
+	let align_band = curve_math::band(ALIGN_HZ.0, ALIGN_HZ.1);
+	let below_6k = curve_math::band_below(grid::MIN_HZ, TREBLE_FROM_HZ);
+	let from_6k_to_12k = curve_math::band_below(TREBLE_FROM_HZ, FIT_TOP_HZ);
 	let mut scored = Vec::new();
 	for &from_swap in &same_rig_builtins(from) {
 		for &to_swap in &same_rig_builtins(to) {
@@ -245,45 +253,20 @@ fn fits(gap: &[f64], from: u32, to: u32, fields: &[DiffuseField], field_curves: 
 					gap[point] + f64::from(to_change - from_change)
 				})
 				.collect();
-			let shifted = aligned(&smoothed(&shifted));
+			let shifted = curve_math::leveled(&smoothed(&shifted), Some(&align_band));
 			scored.push(DfFit {
 				from: from_swap,
 				to: to_swap,
-				below_6k: rms_between(&shifted, grid::MIN_HZ, TREBLE_FROM_HZ) as f32,
-				from_6k_to_12k: rms_between(&shifted, TREBLE_FROM_HZ, FIT_TOP_HZ) as f32,
+				below_6k: curve_math::rms(&shifted, Some(&below_6k)) as f32,
+				from_6k_to_12k: curve_math::rms(&shifted, Some(&from_6k_to_12k)) as f32,
 			});
 		}
 	}
 	scored
 }
 
-fn rms_between(values: &[f64], low_hz: f64, high_hz: f64) -> f64 {
-	let inside: Vec<f64> =
-		(0..GRID_POINTS).filter(|&point| (low_hz..high_hz).contains(&grid::frequency_at(point))).map(|point| values[point]).collect();
-	(inside.iter().map(|value| value * value).sum::<f64>() / inside.len() as f64).sqrt()
-}
-
 fn mean(curves: &[Vec<f64>]) -> Vec<f64> {
 	(0..GRID_POINTS).map(|point| curves.iter().map(|curve| curve[point]).sum::<f64>() / curves.len() as f64).collect()
-}
-
-fn aligned(values: &[f64]) -> Vec<f64> {
-	let in_band: Vec<f64> = (0..GRID_POINTS)
-		.filter(|&point| (ALIGN_HZ.0..=ALIGN_HZ.1).contains(&grid::frequency_at(point)))
-		.map(|point| values[point])
-		.collect();
-	let level = in_band.iter().sum::<f64>() / in_band.len() as f64;
-	values.iter().map(|value| value - level).collect()
-}
-
-pub fn median_of(mut values: Vec<f64>) -> f64 {
-	values.sort_by(f64::total_cmp);
-	let middle = values.len() / 2;
-	if values.len().is_multiple_of(2) {
-		(values[middle - 1] + values[middle]) / 2.0
-	} else {
-		values[middle]
-	}
 }
 
 fn smoothed(values: &[f64]) -> Vec<f64> {

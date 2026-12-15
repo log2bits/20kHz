@@ -15,7 +15,7 @@ pub fn leveled(curve: &[f32]) -> Vec<f32> {
 	curve.iter().map(|value| value - level).collect()
 }
 
-pub fn rms_difference(a: &[f32], b: &[f32]) -> f32 {
+pub fn rms_below_16k(a: &[f32], b: &[f32]) -> f32 {
 	let end = grid::index_below(COMPARE_MAX_HZ);
 	let squared: f32 = a[..=end].iter().zip(&b[..=end]).map(|(a, b)| (a - b).powi(2)).sum();
 	(squared / (end + 1) as f32).sqrt()
@@ -30,6 +30,6 @@ mod tests {
 	fn copies_match_once_leveled() {
 		let curve: Vec<f32> = (0..GRID_POINTS).map(|index| (index as f32 / 30.0).sin()).collect();
 		let louder: Vec<f32> = curve.iter().map(|value| value + 12.0).collect();
-		assert!(rms_difference(&leveled(&curve), &leveled(&louder)) < 1e-4);
+		assert!(rms_below_16k(&leveled(&curve), &leveled(&louder)) < 1e-4);
 	}
 }

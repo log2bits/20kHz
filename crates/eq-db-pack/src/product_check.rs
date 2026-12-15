@@ -8,9 +8,9 @@ use std::collections::HashMap;
 
 use eq_db::catalog::{Category, Compensation};
 use eq_db::df_guess::GuessOutput;
-use eq_db::grid;
 
 use crate::compensation::Measured;
+use crate::curve_math;
 use crate::rig_conversion::{self, Conversion};
 
 /// The band curves are leveled and compared over.
@@ -50,7 +50,7 @@ impl<'a> References<'a> {
 		field_curves: &'a [Vec<f32>],
 		reference_dfs: Vec<(Category, u32)>,
 	) -> References<'a> {
-		let compared: Vec<bool> = grid::frequencies().iter().map(|&hz| hz >= COMPARED_HZ.0 && hz <= COMPARED_HZ.1).collect();
+		let compared = curve_math::band(COMPARED_HZ.0, COMPARED_HZ.1);
 		let mut by_product: HashMap<u32, Vec<(u32, Vec<f32>)>> = HashMap::new();
 		for (index, entry) in columns.measured.iter().enumerate() {
 			let stated = matches!(columns.compensation[index], Compensation::Rig | Compensation::StandIn);
@@ -81,7 +81,7 @@ impl<'a> References<'a> {
 		if others.is_empty() {
 			return unchanged;
 		}
-		let reference = median(&others);
+		let reference = curve_math::median_curve(&others);
 		let mut gaps: Vec<(usize, f32)> = Vec::new();
 		for (output, kind) in outputs.iter().enumerate() {
 			let GuessOutput::Measurement { df, category } = *kind else { continue };
@@ -91,7 +91,7 @@ impl<'a> References<'a> {
 			let Some(curve) = comparable(entry, df, &self.conversions, self.field_curves, &self.reference_dfs, &self.compared) else {
 				return unchanged;
 			};
-			gaps.push((output, leveled_rms(&curve, &reference, &self.compared)));
+			gaps.push((output, curve_math::leveled_distance(&curve, &reference, &self.compared) as f32));
 		}
 		if gaps.len() < 2 {
 			return unchanged;
@@ -126,32 +126,7 @@ fn comparable(
 	let curve: Vec<f32> = (0..entry.curve.len())
 		.map(|point| entry.curve[point] - field[point] + conversion.map_or(0.0, |conversion| conversion.gain[point]))
 		.collect();
-	let level = band_mean(&curve, compared);
-	Some(curve.iter().map(|value| value - level).collect())
-}
-
-fn band_mean(curve: &[f32], compared: &[bool]) -> f32 {
-	let (sum, count) =
-		curve.iter().zip(compared).filter(|(_, &inside)| inside).fold((0.0, 0), |(sum, count), (value, _)| (sum + value, count + 1));
-	sum / count.max(1) as f32
-}
-
-/// RMS over the compared band once the two are level there.
-fn leveled_rms(curve: &[f32], reference: &[f32], compared: &[bool]) -> f32 {
-	let difference: Vec<f32> = curve.iter().zip(reference).map(|(a, b)| a - b).collect();
-	let level = band_mean(&difference, compared);
-	let (sum, count) = difference
-		.iter()
-		.zip(compared)
-		.filter(|(_, &inside)| inside)
-		.fold((0.0, 0), |(sum, count), (value, _)| (sum + (value - level).powi(2), count + 1));
-	(sum / count.max(1) as f32).sqrt()
-}
-
-fn median(curves: &[&[f32]]) -> Vec<f32> {
-	(0..curves[0].len())
-		.map(|point| rig_conversion::median_of(curves.iter().map(|curve| f64::from(curve[point])).collect()) as f32)
-		.collect()
+	Some(curve_math::leveled(&curve, Some(compared)))
 }
 
 /// The reference DF of each kind, as `rig_conversion` picks it.

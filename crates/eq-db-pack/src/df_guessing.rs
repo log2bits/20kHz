@@ -44,6 +44,7 @@ pub struct RunSummary {
 	pub share: f32,
 }
 
+#[derive(Default)]
 pub struct Guessing {
 	/// Sites without a stated rig whose curves mostly look compensated or not like
 	/// measurements, with which.

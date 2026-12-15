@@ -10,6 +10,7 @@ use eq_db::similar;
 use serde::Deserialize;
 
 use crate::brand_names;
+use crate::curve_math::rms_difference;
 use crate::input::{Record, SiteInfo};
 use crate::kinds;
 use crate::model_variants;
@@ -513,10 +514,6 @@ fn drop_reposted_copies(entries: &mut Vec<Entry>, records: &[Record]) -> BTreeMa
 /// A measurer's name as different sources spell it: "RTINGS", "Rtings" and "rtings" match.
 fn measurer_key(name: &str) -> String {
 	name.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_lowercase()
-}
-
-pub fn rms_difference(a: &[f32], b: &[f32]) -> f32 {
-	(a.iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum::<f32>() / a.len() as f32).sqrt()
 }
 
 /// The spelling to show for each key: the most common one outside peqDB, which writes

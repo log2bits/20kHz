@@ -22,7 +22,7 @@ use crate::df_training::{self, TrainingTarget, MIN_GUESS_SURENESS};
 use crate::diffuse_fields;
 use crate::grouping::Grouped;
 use crate::input::TargetRecord;
-use crate::matching::{leveled, rms_difference, SAME_CURVE_RMS_DB};
+use crate::matching::{leveled, rms_below_16k, SAME_CURVE_RMS_DB};
 use crate::target_registry::{Entry, Registry};
 use crate::targets::TargetCurves;
 
@@ -88,7 +88,7 @@ fn copies(
 		let Some(curve) = curve.clone().filter(|values| values.len() == GRID_POINTS) else { continue };
 		let raw = leveled(&curve);
 		let copies = by_name.entry((site_categories[site], record.name.trim().to_lowercase())).or_default();
-		match copies.iter_mut().find(|copy| rms_difference(&copy.raw, &raw) < SAME_CURVE_RMS_DB) {
+		match copies.iter_mut().find(|copy| rms_below_16k(&copy.raw, &raw) < SAME_CURVE_RMS_DB) {
 			Some(copy) => {
 				copy.sites.push(site);
 				copies_merged += 1;
@@ -235,7 +235,7 @@ fn claim(entry: &Entry, groups: &mut [(Category, Vec<Option<Settled>>)]) -> Vec<
 	ordered
 		.filter_map(|(group, index)| {
 			let slot = &mut groups[group].1[index];
-			let same = slot.as_ref().is_some_and(|settled| rms_difference(&settled.copy.raw, &reference_raw) < SAME_CURVE_RMS_DB);
+			let same = slot.as_ref().is_some_and(|settled| rms_below_16k(&settled.copy.raw, &reference_raw) < SAME_CURVE_RMS_DB);
 			if same {
 				slot.take()
 			} else {
@@ -333,7 +333,7 @@ fn trust_rank(source: TargetDf) -> u8 {
 /// whose rig no one knows can't be compared that way.
 fn same_once_compensated(a: &Settled, b: &Settled) -> bool {
 	let comparable = |entry: &Settled| entry.source != TargetDf::Unknown;
-	comparable(a) && comparable(b) && rms_difference(&a.compensated, &b.compensated) < SAME_CURVE_RMS_DB
+	comparable(a) && comparable(b) && rms_below_16k(&a.compensated, &b.compensated) < SAME_CURVE_RMS_DB
 }
 
 /// Root mean square of what's left of a curve over the fitted band once the best smooth fit
