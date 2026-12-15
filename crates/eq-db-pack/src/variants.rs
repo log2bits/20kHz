@@ -278,7 +278,6 @@ mod tests {
 			variant_of: None,
 			family,
 			category: Category::Headphones,
-			spread: None,
 		};
 		let mut products = vec![
 			product("ANC on", 0),

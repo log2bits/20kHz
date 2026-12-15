@@ -5,9 +5,7 @@
 use eq_core::curve::{Channel, CurveMeta, DeviceKind, Domain, Rig};
 use eq_core::Curve;
 use eq_db::blob::CurveBlob;
-use eq_db::catalog::{
-	self, Catalog, Category, Compensation, CurveProblem, DiffuseField, MeasurementSpread, RigConversion, Target, TargetDf,
-};
+use eq_db::catalog::{self, Catalog, Category, Compensation, CurveProblem, DiffuseField, RigConversion, Target, TargetDf};
 use eq_db::df_guess::{self, DfGuess};
 use eq_db::grid;
 use eq_db::search::SearchIndex;
@@ -121,9 +119,6 @@ struct ProductDetail<'a> {
 	#[serde(flatten)]
 	product: ProductSummary<'a>,
 	measurement_list: Vec<MeasurementInfo<'a>>,
-	/// How much people's measurements of it differ, when enough people measured it.
-	#[serde(skip_serializing_if = "Option::is_none")]
-	spread: Option<MeasurementSpread>,
 	/// Products listed under this one, like ANC off or other pads, each with its measurements.
 	#[serde(skip_serializing_if = "Vec::is_empty")]
 	variations: Vec<ProductDetail<'a>>,
@@ -352,12 +347,7 @@ impl MeasurementDatabase {
 				}
 			})
 			.collect();
-		ProductDetail {
-			product: self.summary(product),
-			measurement_list,
-			spread: self.catalog.products[product].spread,
-			variations: Vec::new(),
-		}
+		ProductDetail { product: self.summary(product), measurement_list, variations: Vec::new() }
 	}
 
 	/// `[RigConversion + points]`: what to add to a curve with one DF off so it reads like the

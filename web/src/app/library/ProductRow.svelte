@@ -116,7 +116,7 @@
 		</div>
 	{/if}
 </div>
-{#if detail}<ProductStats name={shownName} measurements={product.measurements} variations={variationCount} {percentile} spread={detail.spread} category={product.category} loadTone={() => sources.scores.productTone(detail)} anchor={row} hover={stats} />{/if}
+{#if detail}<ProductStats name={shownName} measurements={product.measurements} variations={variationCount} {percentile} loadTone={() => sources.scores.productTone(detail)} anchor={row} hover={stats} />{/if}
 
 <style>
 	/* The toggle fills the row's height, so all of it opens the product. */

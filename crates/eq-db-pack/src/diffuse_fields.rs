@@ -225,7 +225,6 @@ mod tests {
 				variant_of: None,
 				family: 0,
 				category: Category::Headphones,
-				spread: None,
 			}],
 			measurements: eq_db::catalog::Measurements {
 				site: vec![0, 0],

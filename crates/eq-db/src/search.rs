@@ -134,7 +134,6 @@ mod tests {
 			variant_of: None,
 			family: 0,
 			category: Category::Headphones,
-			spread: None,
 		};
 		Catalog {
 			format: CATALOG_FORMAT,

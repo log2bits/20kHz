@@ -86,13 +86,6 @@ export interface MeasurementInfo {
 
 export interface ProductDetail extends ProductSummary {
 	measurement_list: MeasurementInfo[];
-	/** How much people's measurements of it differ, when enough people measured it. */
-	spread?: {
-		/** RMS from 20 Hz to 10 kHz, in dB. */
-		db: number;
-		/** The share of products of its kind whose measurements agree better, in percent. */
-		more_than: number;
-	};
 	/** Products listed under this one, like ANC off or other pads. Left out when there are none. */
 	variations?: ProductDetail[];
 }

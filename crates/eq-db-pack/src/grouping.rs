@@ -292,10 +292,6 @@ fn grouped(identified: Identified, kinds: SettledKinds, dfs: SettledDfs, derived
 		curves,
 		..
 	} = identified;
-	let mut products = products;
-	for (product, spread) in products.iter_mut().zip(&derived.product_spreads) {
-		product.spread = *spread;
-	}
 	let SettledDfs { columns, site_verified_df, training, trust, stated_accuracy, guesser_kinds, guessing } = dfs;
 	measurements.df = columns.df;
 	measurements.compensation = columns.compensation;

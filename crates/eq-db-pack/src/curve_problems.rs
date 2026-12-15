@@ -105,43 +105,6 @@ pub fn find(
 		.collect()
 }
 
-/// The band a product's spread is measured over. Above it, where an in-ear sits in the coupler
-/// moves the treble more than units differ.
-const SPREAD_HZ: (f64, f64) = (20.0, 10000.0);
-
-/// Per product measured by at least `MIN_PEOPLE` people, how far one person's measurement
-/// usually sits from the others', as RMS in dB, leaving out measurements with a problem.
-pub fn spreads(measurements: &[Measurement], problems: &[Option<CurveProblem>]) -> HashMap<u32, f64> {
-	let level = curve_math::band(LEVEL_HZ.0, LEVEL_HZ.1);
-	let spread_band = curve_math::band(SPREAD_HZ.0, SPREAD_HZ.1);
-	let leveled: Vec<Option<Vec<f64>>> = measurements
-		.iter()
-		.zip(problems)
-		.map(|(measurement, problem)| {
-			if problem.is_some() {
-				return None;
-			}
-			measurement.curve.map(|curve| curve_math::leveled(curve, Some(&level)))
-		})
-		.collect();
-	let references = references(measurements, &leveled);
-	let mut squares: BTreeMap<u32, BTreeMap<u32, Vec<f64>>> = BTreeMap::new();
-	for ((measurement, curve), reference) in measurements.iter().zip(&leveled).zip(&references) {
-		let (Some(curve), Some(reference)) = (curve, reference) else { continue };
-		let difference: Vec<f64> = curve.iter().zip(reference).map(|(value, reference)| value - reference).collect();
-		let leveled_difference = curve_math::leveled(&difference, Some(&level));
-		let rms = curve_math::rms(&leveled_difference, Some(&spread_band));
-		squares.entry(measurement.product).or_default().entry(measurement.person).or_default().push(rms * rms);
-	}
-	squares
-		.into_iter()
-		.map(|(product, people)| {
-			let per_person: Vec<f64> = people.values().map(|values| values.iter().sum::<f64>() / values.len() as f64).collect();
-			(product, (per_person.iter().sum::<f64>() / per_person.len() as f64).sqrt())
-		})
-		.collect()
-}
-
 /// Per measurement, the median of the other people's curves of its product, one per person,
 /// when at least `MIN_PEOPLE` measured it.
 fn references(measurements: &[Measurement], leveled: &[Option<Vec<f64>>]) -> Vec<Option<Vec<f64>>> {

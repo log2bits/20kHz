@@ -2,9 +2,7 @@
 //! reference rig, how much sites disagree on one product, what products of a kind typically
 //! measure like, and each product's and family's shape.
 
-use std::collections::HashMap;
-
-use eq_db::catalog::{Category, CurveProblem, MeasurementSpread, Product};
+use eq_db::catalog::{Category, CurveProblem, Product};
 
 use crate::compensation::{self, Measured};
 use crate::curve_problems;
@@ -25,8 +23,6 @@ pub struct Derived {
 	pub family_measurements: Vec<usize>,
 	/// Per measurement, why it's far from other people's of the same product, when it is.
 	pub problems: Vec<Option<CurveProblem>>,
-	/// Per product, how much people's measurements of it differ, when enough people did.
-	pub product_spreads: Vec<Option<MeasurementSpread>>,
 }
 
 /// `measurement_products` and `people`, who measured each with one person's names as one, are
@@ -76,7 +72,6 @@ pub fn derive(
 		.collect();
 	let checked = checked(measured, measurement_products, people, &reference_curves);
 	let problems = problems(&checked, measured, fields, &converted_dfs, &in_reference);
-	let product_spreads = ranked_spreads(&curve_problems::spreads(&checked, &problems), products);
 	let by_product = spread::product_sites(measured, measurement_products, &reference_curves);
 	let spreads = spread::spreads(&by_product);
 	let listed_curves: Vec<Option<Vec<f64>>> =
@@ -97,7 +92,6 @@ pub fn derive(
 		family_shapes: mean_shapes(family_count, &averaged(&family_of, &problems), &compensated),
 		family_measurements,
 		problems,
-		product_spreads,
 	}
 }
 
@@ -120,24 +114,6 @@ fn checked<'a>(
 			product: measurement_products[index],
 			person: people[index],
 			curve: reference_curves[index].as_deref(),
-		})
-		.collect()
-}
-
-/// Each product's spread with the share of its kind whose measurements agree better.
-fn ranked_spreads(spreads: &HashMap<u32, f64>, products: &[Product]) -> Vec<Option<MeasurementSpread>> {
-	let mut by_category: HashMap<Category, Vec<f64>> = HashMap::new();
-	for (&product, &spread) in spreads {
-		by_category.entry(products[product as usize].category).or_default().push(spread);
-	}
-	by_category.values_mut().for_each(|values| values.sort_by(f64::total_cmp));
-	(0..products.len() as u32)
-		.map(|product| {
-			let spread = *spreads.get(&product)?;
-			let kind = &by_category[&products[product as usize].category];
-			let agree_better = kind.partition_point(|&other| other < spread);
-			let more_than = (100.0 * agree_better as f64 / kind.len() as f64).round() as u8;
-			Some(MeasurementSpread { db: ((spread * 10.0).round() / 10.0) as f32, more_than })
 		})
 		.collect()
 }

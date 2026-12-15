@@ -116,19 +116,6 @@ pub struct Product {
 	pub variant_of: Option<u32>,
 	pub family: u32,
 	pub category: Category,
-	/// How much people's measurements of it differ, when enough people measured it.
-	#[serde(default, skip_serializing_if = "Option::is_none")]
-	pub spread: Option<MeasurementSpread>,
-}
-
-/// How far one person's measurement of a product usually sits from the others', which is
-/// how much units vary plus how much rigs and seating do.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct MeasurementSpread {
-	/// RMS from 20 Hz to 10 kHz, in dB.
-	pub db: f32,
-	/// The share of products of its kind whose measurements agree better, in percent.
-	pub more_than: u8,
 }
 
 /// Columns, one entry per measurement. Curves are stored in this order, left then right.
@@ -382,7 +369,6 @@ mod tests {
 				variant_of: None,
 				family: 0,
 				category: Category::Iem,
-				spread: None,
 			}],
 			measurements: Measurements { product: vec![0, 0, 0], channels: vec![LEFT | RIGHT, LEFT, RIGHT], ..Default::default() },
 			targets: vec![Target {

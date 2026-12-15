@@ -171,7 +171,6 @@ mod tests {
 					variant_of: None,
 					family,
 					category,
-					spread: None,
 				})
 				.collect(),
 			measurements: Measurements::default(),
