@@ -4,6 +4,9 @@
 
 # Scraper output (large, re-fetchable)
 /scraper/out
+/scraper/out.previous
+/scraper/out.next
+/scraper/scraper-out.tar.zst
 
 # Packed measurement database (built by eq-db-pack, about 6.4 MB)
 /web/public/db
