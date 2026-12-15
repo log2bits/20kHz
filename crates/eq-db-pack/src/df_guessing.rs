@@ -3,6 +3,8 @@
 
 use std::collections::{BTreeMap, HashMap};
 
+use rayon::prelude::*;
+
 use eq_db::catalog::{Category, Compensation};
 use eq_db::df_guess::GuessOutput;
 
@@ -92,22 +94,32 @@ fn pooled(probabilities: &[Option<Vec<f32>>], same_rig: &[usize]) -> Vec<Option<
 	probabilities.iter().zip(same_rig).map(|(own, group)| own.as_ref().map(|_| means[group].clone())).collect()
 }
 
+/// Other evidence on one measurement's probabilities, given its index and the guesser's
+/// outputs, like other people's measurements of its product.
+pub type Weigh<'a> = dyn Fn(usize, &[f32], &[GuessOutput]) -> Vec<f32> + Sync + 'a;
+
 /// Guesses a DF for every measurement without one, from its group's guess with its run's mix
-/// of rigs as the prior. Scored on sites held out by person, this took in-ears from 97.1% to
-/// 99.0% right and headphones from 89.4% to 95.0%, where taking a sure guess of a curve's own
-/// over its run's left lone 5128 guesses all through sites on a 711. `order` is per measurement, when it's dated, and `same_rig` is
-/// from `same_rig_groups`.
+/// of rigs as the prior, after `weigh`. Scored on sites held out by person, the prior took
+/// in-ears from 97.1% to 99.0% right and headphones from 89.4% to 95.0%, where taking a sure
+/// guess of a curve's own over its run's left lone 5128 guesses all through sites on a 711.
+/// `order` is per measurement, when it's dated, and `same_rig` is from `same_rig_groups`.
 pub fn guess_unstated(
 	training: &Training,
 	measured: &[Measured],
 	order: &[Option<f64>],
 	same_rig: &[usize],
+	weigh: &Weigh,
 	columns: &mut DfColumns,
 	site_count: usize,
 ) -> Guessing {
 	let flagged_sites = df_training::flag_sites(&training.guesser, measured, &columns.df, site_count);
 	let outputs = &training.guesser.outputs;
-	let probabilities = pooled(&df_training::probabilities(&training.guesser, measured, &columns.df), same_rig);
+	let own: Vec<Option<Vec<f32>>> = df_training::probabilities(&training.guesser, measured, &columns.df)
+		.into_par_iter()
+		.enumerate()
+		.map(|(measurement, probabilities)| probabilities.map(|probabilities| weigh(measurement, &probabilities, outputs)))
+		.collect();
+	let probabilities = pooled(&own, same_rig);
 	let members: Vec<segments::Member> = measured
 		.iter()
 		.enumerate()

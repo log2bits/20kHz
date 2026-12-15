@@ -28,6 +28,7 @@ mod naming;
 mod network_cache;
 mod network_fit;
 mod population;
+mod product_check;
 mod review;
 mod rig_conversion;
 mod segments;

@@ -18,5 +18,7 @@ cd tools/rig-labels && python -m venv .venv && .venv/bin/pip install -r requirem
 - `context.py` scores DF guesses the way the packer makes them: a curve alone, with its run's mix
   of rigs as the prior, and with other people's measurements of the product. `more_models.py`
   adds ResNet, InceptionTime, ROCKET and boosted trees to `train.py`'s models.
+- `product_weights.py` fits how much other people's measurements of a product count against
+  the guesser's odds, the way the packer adds them, and scores it held out by person.
 - `misses.py` lists sites whose curves sit closer to another DF's rigs than their own, and the
   surest misses.
