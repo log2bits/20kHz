@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { TONE, inGamut } from '../../lib/tone.ts';
 
 const APP = new URL('..', import.meta.url).pathname;
 const LIB = new URL('../../lib', import.meta.url).pathname;
@@ -121,3 +122,49 @@ test('the app calls each thing by one name', () => {
 	}
 	assert.deepEqual(found, []);
 });
+
+test('every hue fits sRGB at the tone, so none is clipped duller', () => {
+	// The owner picked one lightness and chroma per theme where every hue is equally vivid.
+	for (const [theme, { lightness, chroma }] of Object.entries(TONE)) {
+		const clipped = Array.from({ length: 720 }, (_, step) => step / 2).filter((hue) => !inGamut(lightness, chroma, hue));
+		assert.deepEqual(clipped, [], `${theme}: ${lightness} lightness and ${chroma} chroma doesn't fit every hue. Lower the chroma.`);
+	}
+});
+
+test('every color with a hue in theme.css is at the tone', () => {
+	// Curves, the blue, the EQ's orange, percentiles and warnings all use lib/tone.ts. A hex with
+	// a hue, or an oklch() off the tone, is a color outside the system. Colored text may go darker
+	// in light mode to reach 4.5:1.
+	const theme = readFileSync(join(APP, 'theme.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+	const blocks = { dark: theme.match(/:root \{([\s\S]*?)\n\}/)![1], light: theme.match(/\[data-theme='light'\] \{([\s\S]*?)\n\}/)![1] };
+	const found: string[] = [];
+	for (const [themeName, block] of Object.entries(blocks) as [keyof typeof TONE, string][]) {
+		const tone = TONE[themeName];
+		for (const [, name, value] of block.matchAll(/(--[\w-]+):\s*([^;]+);/g)) {
+			const oklch = value.match(/oklch\(([\d.]+) ([\d.]+) ([\d.]+)\)/);
+			if (oklch) {
+				const [lightness, chroma] = [Number(oklch[1]), Number(oklch[2])];
+				const lightnessFits = name.endsWith('-text') ? lightness <= tone.lightness : lightness === tone.lightness;
+				if (chroma !== tone.chroma || !lightnessFits) found.push(`${themeName} ${name}: ${value}`);
+			}
+			for (const [hex] of value.matchAll(/#[0-9a-f]{6}\b/gi)) if (hexChroma(hex) > GRAY_CHROMA) found.push(`${themeName} ${name}: ${hex} has a hue`);
+		}
+	}
+	assert.deepEqual(found, [], `Write colors with a hue as oklch(${TONE.dark.lightness} ${TONE.dark.chroma} hue) in dark mode and oklch(${TONE.light.lightness} ${TONE.light.chroma} hue) in light.`);
+});
+
+/** Grays in the theme lean a hair blue; anything past this has a hue. */
+const GRAY_CHROMA = 0.02;
+
+function hexChroma(hex: string): number {
+	const [red, green, blue] = [1, 3, 5].map((start) => {
+		const value = parseInt(hex.slice(start, start + 2), 16) / 255;
+		return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+	});
+	const long = Math.cbrt(0.4122214708 * red + 0.5363325363 * green + 0.0514459929 * blue);
+	const medium = Math.cbrt(0.2119034982 * red + 0.6806995451 * green + 0.1073969566 * blue);
+	const short = Math.cbrt(0.0883024619 * red + 0.2817188376 * green + 0.6299787005 * blue);
+	const a = 1.9779984951 * long - 2.428592205 * medium + 0.4505937099 * short;
+	const b = 0.0259040371 * long + 0.7827717662 * medium - 0.808675766 * short;
+	return Math.hypot(a, b);
+}

@@ -62,6 +62,11 @@ pointer, a focused field, a + under the pointer. Picked things are gray (level 3
 no button is filled with it. A curve's own color is data, not the accent. The one other ramp is
 a percentile's number, red to green.
 
+Every color with a hue, the accent, curves, the EQ's orange, percentiles and warnings included,
+is `oklch()` at one lightness and chroma per theme, the tone in `web/src/lib/tone.ts`: 0.75 and
+0.127 in dark mode, 0.64 and 0.108 in light. Every hue fits sRGB there, so all of them are
+equally vivid. Colored text goes darker in light mode to reach 4.5:1. `kit.test.ts` checks it.
+
 ## The pieces
 
 Classes are in `web/src/app/theme.css` under "The kit", components in `web/src/app/ui/`. Use

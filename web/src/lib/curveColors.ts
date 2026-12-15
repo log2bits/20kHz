@@ -1,8 +1,9 @@
-// Curve colors in OKLCH, at one lightness and chroma that read well on the theme's background.
+// Curve colors at the theme's tone (tone.ts), one lightness and chroma that every hue fits.
 // A curve added to the graph gets the hue farthest in OKLab from every other curve's, and keeps
 // it.
 
-import { theme, type Theme } from './theme.svelte';
+import { theme } from './theme.svelte';
+import { TONE } from './tone';
 
 /** The first curve's hue, a red. */
 const FIRST_HUE = 25;
@@ -10,45 +11,8 @@ const FIRST_HUE = 25;
 const SWEEP_END_HUE = 305;
 /** Blue is the after-EQ line's and a preview's, so curves skip it. */
 const SKIPPED_HUES: [number, number] = [232, 278];
-const TONE: Record<Theme, { lightness: number; chroma: number }> = {
-	dark: { lightness: 0.8, chroma: 0.13 },
-	light: { lightness: 0.627, chroma: 0.172 },
-};
-const GAMUT_SEARCH_STEPS = 12;
 
-/** OKLCH to linear sRGB, per Bjorn Ottosson's OKLab matrices. */
-function linearRgb(lightness: number, chroma: number, hue: number): [number, number, number] {
-	const a = chroma * Math.cos((hue * Math.PI) / 180);
-	const b = chroma * Math.sin((hue * Math.PI) / 180);
-	const long = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3;
-	const medium = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3;
-	const short = (lightness - 0.0894841775 * a - 1.291485548 * b) ** 3;
-	return [
-		4.0767416621 * long - 3.3077115913 * medium + 0.2309699292 * short,
-		-1.2684380046 * long + 2.6097574011 * medium - 0.3413193965 * short,
-		-0.0041960863 * long - 0.7034186147 * medium + 1.707614701 * short,
-	];
-}
-
-function inGamut(lightness: number, chroma: number, hue: number): boolean {
-	return linearRgb(lightness, chroma, hue).every((channel) => channel >= 0 && channel <= 1);
-}
-
-/** The averaged chroma doesn't fit sRGB at every hue. Browsers clip those unevenly, so pull
- *  chroma back to the gamut edge instead, which keeps the sweep smooth. */
-function fittedChroma(lightness: number, chroma: number, hue: number): number {
-	if (inGamut(lightness, chroma, hue)) return chroma;
-	let low = 0;
-	let high = chroma;
-	for (let step = 0; step < GAMUT_SEARCH_STEPS; step++) {
-		const middle = (low + high) / 2;
-		if (inGamut(lightness, middle, hue)) low = middle;
-		else high = middle;
-	}
-	return low;
-}
-
-/** A color at `hue` in degrees, at the theme's lightness and as much of its chroma as fits. */
+/** A color at `hue` in degrees, at the theme's tone. */
 interface Swatch {
 	css: string;
 	a: number;
@@ -61,9 +25,8 @@ function swatchAt(hue: number, theme_ = theme.current): Swatch {
 	let swatch = swatches.get(key);
 	if (!swatch) {
 		const { lightness, chroma } = TONE[theme_];
-		const fitted = fittedChroma(lightness, chroma, hue);
 		const radians = (hue * Math.PI) / 180;
-		swatch = { css: `oklch(${lightness} ${fitted.toFixed(4)} ${hue.toFixed(1)})`, a: fitted * Math.cos(radians), b: fitted * Math.sin(radians) };
+		swatch = { css: `oklch(${lightness} ${chroma} ${hue.toFixed(1)})`, a: chroma * Math.cos(radians), b: chroma * Math.sin(radians) };
 		swatches.set(key, swatch);
 	}
 	return swatch;

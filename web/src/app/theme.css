@@ -1,5 +1,7 @@
 /* The look. Two text colors, one blue accent for the main action and the active thing, data
-   colors only on curves. Dark mode is built for OLED screens: the graph and page are pure black.
+   colors only on curves. Every color with a hue is oklch() at the theme's tone in lib/tone.ts,
+   0.75 lightness and 0.127 chroma in dark mode, 0.64 and 0.108 in light, so every hue is as
+   vivid as the others. Only colored text goes darker in light mode, to reach 4.5:1 on white. Dark mode is built for OLED screens: the graph and page are pure black.
    Backgrounds come in four flat levels, spaced evenly by eye:
    0. Black, the page and graph, and nothing else.
    1. Panels: the sidebar, popups, hover cards and the graph's key.
@@ -32,32 +34,29 @@
 	--edge-light: rgb(255 255 255 / 0.07);
 	/* A filter handle's rim light: 1.5:1 against its disc (--series-1, the EQ's orange), a bit
 	   stronger than a button's, since a handle is small. */
-	--handle-rim: rgb(255 255 255 / 0.604);
+	--handle-rim: rgb(255 255 255 / 0.466);
 	--panel-1: var(--surface-1);
 	--text-main: #ededee;
 	--text-quiet: #8b8b92;
 	--text-off: #4a4a51;
 	/* A filter at 0 dB, which does nothing, drawn this much fainter. */
 	--idle-opacity: 0.4;
-	--accent: #4f8cff;
-	/* A box to type or pick in: a level 2 control with the lit edge. */
+	--accent: oklch(0.75 0.127 262);
 	/* A sound percentile's color runs through these, worst to best, mixed in OKLab. */
-	--percentile-0: #ff6b6b;
-	--percentile-1: #ff9f5a;
-	--percentile-2: #f5d061;
-	--percentile-3: #5fd38d;
-	--warning-text: #f5c451;
-	--before: #f472b6;
-	--after: #4f8cff;
+	--percentile-0: oklch(0.75 0.127 25);
+	--percentile-1: oklch(0.75 0.127 55);
+	--percentile-2: oklch(0.75 0.127 90);
+	--percentile-3: oklch(0.75 0.127 150);
+	--warning-text: oklch(0.75 0.127 75);
+	--after: var(--accent);
 	--center: #8b8b92;
-	/* The EQ's orange: the curves' OKLCH lightness and chroma (curveColors.ts) at hue 49, chroma
-	   pulled in to the sRGB edge. It's the hue that keeps the most chroma in both themes. */
-	--series-1: oklch(0.8 0.126 49);
+	/* The EQ's orange. */
+	--series-1: oklch(0.75 0.127 49);
 	/* The kind label on a node, one color per palette group. */
-	--node-source: #38bdf8;
+	--node-source: oklch(0.75 0.127 230);
 	--node-shape: #8b8b92;
-	--node-math: #2dd4bf;
-	--node-out: #f5d061;
+	--node-math: oklch(0.75 0.127 182);
+	--node-out: oklch(0.75 0.127 90);
 	--shadow-floating: 0 18px 48px rgb(0 0 0 / 0.75);
 	--backdrop: rgb(0 0 0 / 0.35);
 	color-scheme: dark;
@@ -78,25 +77,25 @@
 	--panel-ring: #dbdbdd;
 	--edge-ring-hover: rgb(0 0 0 / 0.2);
 	--edge-light: rgb(255 255 255 / 0.9);
-	--handle-rim: rgb(255 255 255 / 0.298);
+	--handle-rim: rgb(255 255 255 / 0.291);
 	--panel-1: var(--surface-1);
 	--text-main: #111114;
 	--text-quiet: #63636b;
 	--text-off: #a6a6ae;
-	--accent: #2563eb;
-	--percentile-0: #dc2626;
-	--percentile-1: #ea580c;
-	--percentile-2: #ca8a04;
-	--percentile-3: #16a34a;
-	--warning-text: #b45309;
-	--before: #db2777;
-	--after: #2563eb;
+	--accent: oklch(0.64 0.108 262);
+	--percentile-0: oklch(0.64 0.108 25);
+	--percentile-1: oklch(0.64 0.108 55);
+	--percentile-2: oklch(0.64 0.108 90);
+	--percentile-3: oklch(0.64 0.108 150);
+	/* Text, so darker than the tone, to 4.5:1 on white. */
+	--warning-text: oklch(0.57 0.108 75);
+	--after: var(--accent);
 	--center: #71717a;
-	--series-1: oklch(0.627 0.168 49);
-	--node-source: #0284c7;
+	--series-1: oklch(0.64 0.108 49);
+	--node-source: oklch(0.64 0.108 230);
 	--node-shape: #71717a;
-	--node-math: #0d9488;
-	--node-out: #ca8a04;
+	--node-math: oklch(0.64 0.108 182);
+	--node-out: oklch(0.64 0.108 90);
 	--shadow-floating: 0 8px 24px rgb(17 17 20 / 0.12);
 	--backdrop: rgb(17 17 20 / 0.25);
 	color-scheme: light;

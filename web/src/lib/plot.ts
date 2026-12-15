@@ -11,7 +11,6 @@ export const FREQUENCY_GRID = [10, 100, 1000, 10000]
 	.filter((frequency) => frequency >= FREQUENCY_RANGE[0] && frequency <= FREQUENCY_RANGE[1]);
 /** Theme colors, as CSS variables so they follow dark and light mode. */
 export const COLORS = {
-	before: 'var(--before)',
 	after: 'var(--after)',
 	center: 'var(--center)',
 	eq: 'var(--series-1)',

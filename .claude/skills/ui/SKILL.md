@@ -48,7 +48,7 @@ check your own work, and show a finished screen.
   not for a choice you couldn't make. Experiments and debug toggles are removed once decided.
 - A control fits what it holds: a "..." menu with one item becomes that item; a dropdown with two
   choices becomes a Segmented; a toggle that's always on is gone.
-- The EQ is one orange (`COLORS.eq`, `--series-1`, at the curves' OKLCH tone) everywhere: its curve, with or without a
+- The EQ is one orange (`COLORS.eq`, `--series-1`, hue 49 at the tone) everywhere: its curve, with or without a
   product picked, every filter's handle and line, solid, and the key's swatches. Every filter
   is the same, with numbers in the background color (`--surface-0`), black in dark mode and
   white in light. The picked filter only differs by being wider. Filters were the preview blue
@@ -66,6 +66,23 @@ check your own work, and show a finished screen.
   hidden").
 - Default to the plainest look. Flat fills, one color, opaque lines. Gradients, glows, heat maps
   and stereo colors were tried and reverted. Propose a fancy look only as a variant.
+
+### Color
+
+- Every color with a hue sits at one OKLCH lightness and chroma per theme, the tone in
+  `web/src/lib/tone.ts`: 0.75 lightness and 0.127 chroma in dark mode, 0.64 and 0.108 in light.
+  Only the hue changes. That's the most chroma every hue can reach in sRGB at that lightness, so
+  no hue comes out duller or muddier than another (yellow at the old light tone turned olive).
+  The owner picked it from mockups of several tones.
+- This covers curves, the blue (accent, With EQ, previews), the EQ's orange, percentiles,
+  warnings, node kinds and anything new. Write it in `theme.css` as `oklch(L C hue)` with the
+  tone's numbers, never a hex. Pick a hue for a new color; don't pick a lightness or chroma.
+- Colored text is the one exception: it keeps the tone's hue and chroma but goes darker in light
+  mode until it reaches 4.5:1 on white (`--warning-text` is 0.57).
+- Grays (text, surfaces, lines) aren't hues and stay as they are.
+- `kit.test.ts` checks that every hue fits at the tone and that every colored token in
+  `theme.css` uses it. If the tone changes, change `tone.ts` and every `oklch()` in `theme.css`
+  together, and work out `--handle-rim` again for 1.5:1 on the new orange.
 
 ### Quiet
 
