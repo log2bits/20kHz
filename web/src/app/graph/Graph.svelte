@@ -217,7 +217,7 @@
 	const FILTER_STUB_PX = 80;
 	/** How solid a curve's fill down to 0 dB is at its farthest from 0 dB. */
 	const CURVE_FILL = 0.35;
-	/** Every filter's line and handle are one yellow, solid, at the curves' lightness and chroma.
+	/** Every filter's line and handle are one purple, solid, at the curves' lightness and chroma.
 	 *  A gap is cut around the line like the curves get; the curves are drawn after it, so they
 	 *  cut through it. The picked filter is only wider and drawn edge to edge. */
 	const FILTER_COLOR = 'var(--filter)';
