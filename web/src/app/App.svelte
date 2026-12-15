@@ -20,7 +20,7 @@
 	import { DEFAULT_PROFILE, Setup } from '../lib/setup.svelte';
 	import { Studio } from '../lib/studio.svelte';
 	import { deviceMode } from '../lib/deviceMode.svelte';
-	import { graphScale } from '../lib/graphScale.svelte';
+	import { graphScale, type GraphScale } from '../lib/graphScale.svelte';
 	import { MODE_OF_KIND } from './library/results';
 	import { Workspaces } from '../lib/workspaces.svelte';
 	import { Player, type PlayingEq } from '../lib/audio/player.svelte';
@@ -56,10 +56,20 @@
 		const kind = graphScale.dfKind;
 		if (kind) untrack(() => deviceMode.deviceKind !== kind && workspaces.switchTo(MODE_OF_KIND[kind]));
 	});
+	// Leaving Speakers puts back the scale headphones had, so an upload first read as a speaker
+	// and then moved to a headphone doesn't leave the graph on raw.
+	let scaleBeforeSpeakers: GraphScale | null = null;
 	$effect(() => {
 		const kind = deviceMode.deviceKind;
 		untrack(() => {
-			if (kind === 'speaker') graphScale.set('raw');
+			if (kind === 'speaker') {
+				if (graphScale.current !== 'raw') scaleBeforeSpeakers = graphScale.current;
+				graphScale.set('raw');
+				return;
+			}
+			const back = scaleBeforeSpeakers;
+			scaleBeforeSpeakers = null;
+			if (back && graphScale.current === 'raw') graphScale.set(back === 'over_ear' || back === 'iem' ? kind : back);
 			else if (graphScale.dfKind && graphScale.dfKind !== kind) graphScale.set(kind);
 		});
 	});

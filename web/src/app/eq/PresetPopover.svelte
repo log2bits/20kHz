@@ -80,12 +80,17 @@
 	/** Products found in the database, as headphones to sound like. */
 	const FOUND_LIMIT = 12;
 	const EVERY_PRODUCT = 100_000;
+	const FILE = 'file:';
 	const targetGroups = $derived.by((): PickerGroup[] => {
 		const onGraph = goals.aimLines.filter((line) => line.id !== library.eq.measurementId);
 		const fromCatalog = goals.targetChoices.find((choice): choice is ChoiceGroup => 'group' in choice && choice.group === 'Targets');
+		// Files already on the graph are listed there. Your targets come before your measurements.
+		const listedOnGraph = new Set(onGraph.map((line) => sources.fileOf(line)?.id));
+		const files = sources.myFiles.files.filter((file) => !listedOnGraph.has(file.id) && !sources.fileOnGraph(file)).sort((a, b) => Number(b.target) - Number(a.target));
 		return [
 			{ group: 'No target', choices: [{ value: MANUAL, label: 'Manual', hint: 'No target. Move the filters by hand.' }] },
 			{ group: 'On the graph', choices: onGraph.map((line) => ({ value: line.id, label: goals.kindNoted(line) })) },
+			{ group: 'My files', choices: files.map((file) => ({ value: FILE + file.id, label: file.name })) },
 			{ group: 'Targets', choices: (fromCatalog?.choices ?? []).map((choice) => ('group' in choice ? [] : [{ value: choice.value, label: choice.label }])).flat() },
 		];
 	});
@@ -119,6 +124,11 @@
 			const product = found.get(Number(value.slice(PRODUCT.length)));
 			const item = product ? await sources.addProduct(product) : undefined;
 			if (item) editor.aim(item.id);
+			return;
+		}
+		if (value.startsWith(FILE)) {
+			const file = sources.myFiles.find(value.slice(FILE.length));
+			if (file) editor.aim(sources.addFile(file).id);
 			return;
 		}
 		editor.aim(value === MANUAL ? null : await goals.targetIdOf(value));

@@ -112,7 +112,7 @@
 		<Icon name="blind" size={14} /><span class="label">Blind ranking</span>
 	{/snippet}
 	{#snippet actions()}
-		{#if ranking}<span class="count numbers">{result ? 'Done' : `Pick ${answered + 1} of ${totalPicks > 1 ? 'about ' : ''}${totalPicks}`}</span>{/if}
+		{#if ranking && !result}<span class="count numbers">Pick {answered + 1} of {totalPicks > 1 ? 'about ' : ''}{totalPicks}</span>{/if}
 	{/snippet}
 	<div class="stack">
 		{#if !ranking}

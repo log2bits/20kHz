@@ -21,12 +21,14 @@
 	let copied = $state(false);
 
 	const name = $derived(studio.inputs.measurement?.meta.name || FALLBACK_NAME);
+	// What's playing, whether Auto EQ made it, it was set by hand or a saved preset loaded it.
 	const text = $derived.by(() => {
-		const solution = studio.solution;
+		const heard = studio.heard;
 		const profile = studio.inputs.profile;
-		if (!solution || !profile) return '';
 		// Unused filters are left out. At 0 dB they'd do nothing anyway.
-		return exportPreset({ preamp: solution.preamp, filters: solution.filters.filter((filter) => !isIdle(filter)) }, format, profile.sample_rate);
+		const filters = heard?.filters.filter((filter) => !isIdle(filter)) ?? [];
+		if (filters.length === 0 || !profile) return '';
+		return exportPreset({ preamp: heard!.preamp, filters }, format, profile.sample_rate);
 	});
 
 	async function copy() {
@@ -56,7 +58,7 @@
 				<button class="control quiet" onclick={download}><Icon name="download" size={14} />Download</button>
 			</div>
 		{:else}
-			<p class="note">Solve the EQ first, then export it here.</p>
+			<p class="note">Run Auto EQ or add a filter, then export it here.</p>
 		{/if}
 	</div>
 </Popover>

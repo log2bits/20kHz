@@ -188,9 +188,36 @@
 		clearTimeout(closing);
 	}
 
+	/** Only the preset you're on shows its settings on hover. Another one's would show the
+	 *  software and target of the one playing, since those belong to the EQ in use. */
 	function hoverRow(preset: Preset) {
 		clearTimers();
-		if (!pinned) openId = preset.id;
+		if (!pinned && preset.id === editor.presets.selectedId) openId = preset.id;
+	}
+
+	// Double-clicking a preset's name renames it in its row.
+	let renamingId = $state<string | null>(null);
+	let nameInput = $state('');
+	function startRename(preset: Preset) {
+		clearTimers();
+		openId = null;
+		nameInput = preset.name;
+		renamingId = preset.id;
+	}
+	function finishRename() {
+		if (renamingId) editor.rename(renamingId, nameInput);
+		renamingId = null;
+	}
+	function renameKey(event: KeyboardEvent) {
+		if (event.key === 'Enter') finishRename();
+		if (event.key !== 'Escape') return;
+		// Escape leaves the name as it was, and goes no further.
+		event.preventDefault();
+		event.stopPropagation();
+		renamingId = null;
+	}
+	function selectAll(node: HTMLInputElement) {
+		node.select();
 	}
 
 	function leaveHover() {
@@ -241,18 +268,25 @@
 						{@const chosen = preset.id === editor.presets.selectedId}
 						{@const picked = chosen && player.eqOn}
 						<li class="preset-item" bind:this={rows[preset.id]} onpointerenter={() => hoverRow(preset)} onpointerleave={leaveHover}>
-							<button
-								class="list-row preset"
-								class:picked
-								class:resting={chosen && !player.eqOn}
-								aria-current={picked ? 'true' : undefined}
-								title={index < NUMBERED ? `Play ${preset.name} (${index + 1})` : `Play ${preset.name}`}
-								onclick={() => play(preset)}
-								ondblclick={() => showSettings(preset)}
-							>
-								<span class="number numbers">{index < NUMBERED ? index + 1 : ''}</span>
-								<span class="label">{preset.name}</span>
-							</button>
+							{#if renamingId === preset.id}
+								<div class="list-row preset renaming">
+									<span class="number numbers">{index < NUMBERED ? index + 1 : ''}</span>
+									<input class="rename" aria-label="Preset name" bind:value={nameInput} {@attach selectAll} onblur={finishRename} onkeydown={renameKey} />
+								</div>
+							{:else}
+								<button
+									class="list-row preset"
+									class:picked
+									class:resting={chosen && !player.eqOn}
+									aria-current={picked ? 'true' : undefined}
+									title={index < NUMBERED ? `Play ${preset.name} (${index + 1}). Double-click to rename` : `Play ${preset.name}. Double-click to rename`}
+									onclick={() => play(preset)}
+									ondblclick={() => startRename(preset)}
+								>
+									<span class="number numbers">{index < NUMBERED ? index + 1 : ''}</span>
+									<span class="label">{preset.name}</span>
+								</button>
+							{/if}
 							<button class="bare-icon settings" class:open={openId === preset.id} aria-label="{preset.name}'s settings" title="Target, software and export" onclick={() => showSettings(preset)}><Icon name="chevronRight" size={14} /></button>
 						</li>
 					{/each}
@@ -316,6 +350,20 @@
 	/* Room at the row's end for its settings chevron, which sits over it. */
 	.preset-item .preset {
 		padding-right: calc(var(--inset) + var(--control));
+	}
+	/* The name being typed sits where the row's name was, in a row lit like a focused field. */
+	.renaming {
+		box-shadow: var(--edge-focus);
+	}
+	.rename {
+		flex: 1;
+		min-width: 0;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: inherit;
+		font: inherit;
+		outline: none;
 	}
 	.settings {
 		position: absolute;

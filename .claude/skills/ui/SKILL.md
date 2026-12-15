@@ -117,6 +117,9 @@ check your own work, and show a finished screen.
   the count goes up, so pressing the answer clearly went somewhere.
 - Controls in a row are centered or follow the row's order. A lone button off to one side of a
   bar (a play button left of a scrubber) looks stuck on.
+- Where there's more than one set of preference bounds, each choice names its source:
+  "Preference middle (20kHz)" and "Preference middle (Headphones.com)", the one the app scores
+  with first. Never offer just one and hide the other.
 - One word per thing. In-ear (not IEM), Headphone, Speaker. Auto EQ, Blind ranking, Level matched,
   Preference middle, My files, My gear. `kit.test.ts` lists retired words; add to it when a name
   changes.
@@ -133,6 +136,10 @@ check your own work, and show a finished screen.
 - Nothing needs a right click. Everything is a visible button, row or popover.
 - Hover shows information right away (no delay), one card at a time, never covering what you're
   pointing at. Use hover for details instead of an (i) or a click where you can.
+- In the EQ, only the preset you're on opens its card on hover. Another preset's card would show
+  the software and target of the EQ in use, not its own. Its chevron still opens it.
+- A name in a list is renamed by double-clicking it, in its row, like a measurement in Measure.
+  Enter keeps it and Escape puts it back.
 - The graph gets every pixel. Nothing floats over curves or filter handles that doesn't have to.
 
 ### Words
@@ -140,6 +147,8 @@ check your own work, and show a finished screen.
 - Call things what the user calls them, not what the code calls them. "Average preference
   bounds", not "IEM preference bounds" in Preference. "Which product?" in Preference, not "Which
   headphone?". Section names are nouns ("Equalizer", "Presets"); the picker asks the question.
+- A status word that reads like a button ("Done" at the top right after Blind ranking) is
+  removed. When a status has nothing left to say, show nothing.
 - Labels are one to three words, sentence case, no period. Buttons are a verb and a noun ("Add
   gear", "Reset filters"), or the feature's name when it's well known ("Auto EQ"). If an icon
   isn't obvious, the button gets words ("Blind ranking", not just the blind icon).
@@ -183,7 +192,11 @@ screenshots of a mockup don't show them well (hundreds of curves, motion, real d
 Before saying UI work is done:
 
 1. `npm test` and `npx svelte-check --threshold warning` in `web/`. `geometry.test.ts` and
-   `kit.test.ts` hold the mechanical rules.
+   `kit.test.ts` hold the mechanical rules. Then `npm run e2e`, which walks the main flows
+   across screens in a headless browser (`E2E_URL=http://localhost:5173` uses a running server).
+   Ten bugs the owner found by using the app slipped past every other check, since each lived
+   between screens: an upload in the Library taking over the EQ, a key row that hid lines but
+   not handles. Every bug fix gets a test in `e2e/flows.test.mjs` that fails before the fix.
 2. Open a new tab in the built-in browser on the dev server (http://localhost:5173), wait about 6s
    for the database, and go to the screen you changed. Get it into each state you touched: empty,
    one item, many, disabled, open popover, hover card. Run `uiAudit()` in each and fix every
@@ -203,6 +216,8 @@ Then tell the owner what changed and what you checked, with a screenshot when it
 
 - Workspaces: `document.querySelectorAll('nav[aria-label="Workspaces"] button')`: Library, EQ,
   Measure, Digitize, Updates.
+- `web/e2e/app.mjs` has helpers for all of this: `withApp`, `goTo`, `keyRows`,
+  `pickEqHeadphone`, `uploadFile`. Use them in a scratch script too.
 - Library: brand rows are `.results .virtual > .row[data-brand]`, open one with its `.toggle`;
   products are `.product`, their + is `button.add`. My files rows are `.list-row.file`.
 - EQ: "Add a preset" makes a preset; the target picker is `button[aria-label^="Sound like"]`.

@@ -181,7 +181,8 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines, hea
 		rows.push({ key: 'filters', name: 'Each filter', note: '', title: "Each filter's own curve", color: COLORS.eq, dashed: false, thick: false });
 	}
 
-	const filters = bypassed ? [] : (studio.shown?.filters ?? []);
+	// Each filter's row in the key turns its handles off with its lines.
+	const filters = bypassed || !shown.lines.filters ? [] : (studio.shown?.filters ?? []);
 	const thinLines = shown.lines.filters && !bypassed ? (curves?.filters ?? []).map((values, slot): ThinLine => ({ label: String(slot + 1), values: onDisplayGrid(values), highlighted: studio.selectedSlot === slot })) : [];
 	const handles = filters.map((filter, slot): Handle => ({ slot, label: String(slot + 1), frequency: filter.frequency, gain: filter.gain, idle: isIdle(filter) }));
 

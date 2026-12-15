@@ -31,8 +31,10 @@ export class Workspaces {
 		this.#eqByMode.set(deviceMode.current, now);
 		deviceMode.set(mode);
 		const saved = this.eqFor(mode);
+		// In Preference the EQ works on either kind, so the headphone stays picked. An upload of
+		// the other kind, which switches the mode to show it, leaves the EQ alone.
 		const measurement = this.library.find(now.measurementId);
-		const measurementFits = isLine(measurement) && this.library.inMode(measurement);
+		const measurementFits = isLine(measurement) && (this.library.inMode(measurement) || (carry && this.library.aimable(measurement)));
 		// This also syncs, which Speakers need since they hand the EQ curves with no DF.
 		this.library.setEq(carry ? { measurementId: measurementFits ? now.measurementId : saved.measurementId, targetId: now.targetId } : saved);
 		this.start();

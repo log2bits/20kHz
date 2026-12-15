@@ -37,11 +37,11 @@
 	] as const;
 
 	let copied = $state(false);
+	// What's playing, however it was made. Unused filters are left out.
 	async function copy() {
-		const solution = studio.solution;
 		const profile = studio.inputs.profile;
-		if (!solution || !profile) return;
-		await navigator.clipboard.writeText(exportPreset({ preamp: solution.preamp, filters: solution.filters.filter((filter) => !isIdle(filter)) }, 'apo', profile.sample_rate));
+		if (inUse === 0 || !profile) return;
+		await navigator.clipboard.writeText(exportPreset({ preamp, filters: filters.filter((filter) => !isIdle(filter)) }, 'apo', profile.sample_rate));
 		copied = true;
 		setTimeout(() => (copied = false), COPIED_MS);
 	}
@@ -88,7 +88,7 @@
 		{/if}
 		<div class="inline">
 			<button class="control quiet" disabled={inUse === 0} title="Put every filter back at 0 dB" onclick={() => studio.resetFilters()}>Reset</button>
-			<button class="control quiet end" disabled={!studio.solution} onclick={copy}><Icon name={copied ? 'check' : 'copy'} size={14} />{copied ? 'Copied' : 'Copy as text'}</button>
+			<button class="control quiet end" disabled={inUse === 0} onclick={copy}><Icon name={copied ? 'check' : 'copy'} size={14} />{copied ? 'Copied' : 'Copy as text'}</button>
 		</div>
 	</div>
 </Popover>
