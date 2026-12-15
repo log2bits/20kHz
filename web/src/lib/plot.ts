@@ -14,7 +14,6 @@ export const COLORS = {
 	before: 'var(--before)',
 	after: 'var(--after)',
 	center: 'var(--center)',
-	filter: 'var(--text-quiet)',
 	eq: 'var(--series-1)',
 };
 

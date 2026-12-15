@@ -30,12 +30,9 @@
 	--edge-ring-hover: rgb(255 255 255 / 0.1);
 	/* The lit top: one see-through white line over whatever it's on, the same everywhere. */
 	--edge-light: rgb(255 255 255 / 0.07);
-	/* EQ filters: a purple at the curves' OKLCH lightness and chroma (curveColors.ts), a hue
-	   curves skip. */
-	--filter: oklch(0.8 0.13 310);
-	/* A filter handle's rim light: 1.5:1 against its disc (--filter), a bit stronger than a
-	   button's, since a handle is small. */
-	--handle-rim: rgb(255 255 255 / 0.586);
+	/* A filter handle's rim light: 1.5:1 against its disc (--series-1, the EQ's orange), a bit
+	   stronger than a button's, since a handle is small. */
+	--handle-rim: rgb(255 255 255 / 0.604);
 	--panel-1: var(--surface-1);
 	--text-main: #ededee;
 	--text-quiet: #8b8b92;
@@ -53,7 +50,9 @@
 	--before: #f472b6;
 	--after: #4f8cff;
 	--center: #8b8b92;
-	--series-1: #f0a868;
+	/* The EQ's orange: the curves' OKLCH lightness and chroma (curveColors.ts) at hue 49, chroma
+	   pulled in to the sRGB edge. It's the hue that keeps the most chroma in both themes. */
+	--series-1: oklch(0.8 0.126 49);
 	/* The kind label on a node, one color per palette group. */
 	--node-source: #38bdf8;
 	--node-shape: #8b8b92;
@@ -79,8 +78,7 @@
 	--panel-ring: #dbdbdd;
 	--edge-ring-hover: rgb(0 0 0 / 0.2);
 	--edge-light: rgb(255 255 255 / 0.9);
-	--filter: oklch(0.627 0.172 310);
-	--handle-rim: rgb(255 255 255 / 0.271);
+	--handle-rim: rgb(255 255 255 / 0.298);
 	--panel-1: var(--surface-1);
 	--text-main: #111114;
 	--text-quiet: #63636b;
@@ -94,7 +92,7 @@
 	--before: #db2777;
 	--after: #2563eb;
 	--center: #71717a;
-	--series-1: #ea580c;
+	--series-1: oklch(0.627 0.168 49);
 	--node-source: #0284c7;
 	--node-shape: #71717a;
 	--node-math: #0d9488;

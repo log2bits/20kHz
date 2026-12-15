@@ -174,11 +174,11 @@ export function eqLines(library: Library, studio: Studio, shown: ShownLines, hea
 		const before = linedUpWith(fullTarget, measured);
 		line({ key: 'before', name: 'Before EQ', note: '', title: 'The measurement as it was, before the EQ', color: library.colorOf(measurement), dashed: false, thick: false }, placedOnGraph(before), LINE_WIDTH);
 		line({ key: 'eqCurve', name: 'EQ curve', note: '', title: "The EQ's own curve, every filter added up", color: COLORS.eq, dashed: false, thick: false }, eq, EQ_CURVE_WIDTH);
-		rows.push({ key: 'filters', name: 'Each filter', note: '', title: "Each filter's own curve", color: 'color-mix(in srgb, var(--preview) 50%, var(--surface-0))', dashed: false, thick: false });
+		rows.push({ key: 'filters', name: 'Each filter', note: '', title: "Each filter's own curve", color: COLORS.eq, dashed: false, thick: false });
 	} else {
 		// With no headphone, the EQ itself is the thing being shaped, so its curve is the main line.
-		line({ key: 'after', name: 'EQ curve', note: '', title: "The EQ's own curve, every filter added up", color: COLORS.after, dashed: false, thick: true }, eq, AFTER_WIDTH);
-		rows.push({ key: 'filters', name: 'Each filter', note: '', title: "Each filter's own curve", color: 'color-mix(in srgb, var(--preview) 50%, var(--surface-0))', dashed: false, thick: false });
+		line({ key: 'after', name: 'EQ curve', note: '', title: "The EQ's own curve, every filter added up", color: COLORS.eq, dashed: false, thick: true }, eq, AFTER_WIDTH);
+		rows.push({ key: 'filters', name: 'Each filter', note: '', title: "Each filter's own curve", color: COLORS.eq, dashed: false, thick: false });
 	}
 
 	const filters = bypassed ? [] : (studio.shown?.filters ?? []);
