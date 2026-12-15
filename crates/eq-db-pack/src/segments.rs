@@ -107,6 +107,37 @@ fn mean_probabilities(run: &[usize], members: &[Member]) -> Vec<f32> {
 	sum_probabilities(run, members).iter().map(|sum| sum / run.len() as f32).collect()
 }
 
+/// How many curves' worth of doubt a run's mix of rigs starts with, spread evenly over its
+/// outputs, so a small run leans less on itself.
+const MIX_PSEUDO_CURVES: f64 = 2.0;
+const MIX_ROUNDS: usize = 30;
+
+/// The share of a run's curves on each output, learned from them: each curve's guess with the
+/// run's mix as a prior, averaged, over and over until it settles. Curves of one run are nearly
+/// always off one rig, so this mix is a much better prior than an even one.
+pub fn mix(run: &[usize], members: &[Member]) -> Vec<f32> {
+	let outputs = members[run[0]].probabilities.map_or(0, <[f32]>::len);
+	let mut shares = vec![1.0 / outputs as f64; outputs];
+	for _ in 0..MIX_ROUNDS {
+		let mut sums = vec![MIX_PSEUDO_CURVES / outputs as f64; outputs];
+		for &member in run {
+			let posterior = with_prior(members[member].probabilities.unwrap_or_default(), &shares);
+			sums.iter_mut().zip(posterior).for_each(|(sum, probability)| *sum += probability);
+		}
+		let total: f64 = sums.iter().sum();
+		shares = sums.iter().map(|sum| sum / total).collect();
+	}
+	shares.iter().map(|&share| share as f32).collect()
+}
+
+/// A curve's probabilities with its run's mix as the prior, in place of the even one it was
+/// trained with.
+pub fn with_prior(probabilities: &[f32], prior: &[f64]) -> Vec<f64> {
+	let weighted: Vec<f64> = probabilities.iter().zip(prior).map(|(&probability, &share)| f64::from(probability) * share).collect();
+	let total: f64 = weighted.iter().sum::<f64>().max(f64::MIN_POSITIVE);
+	weighted.iter().map(|value| value / total).collect()
+}
+
 pub fn likeliest(probabilities: &[f32]) -> usize {
 	probabilities.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).map_or(0, |(index, _)| index)
 }
@@ -139,6 +170,19 @@ mod tests {
 		assert_eq!(find(&members).len(), 1);
 		let undated: Vec<Member> = (0..90).map(|day| member(None, if day < 50 { &FIRST_RIG } else { &SECOND_RIG })).collect();
 		assert_eq!(find(&undated).len(), 1);
+	}
+
+	#[test]
+	fn a_runs_mix_outweighs_one_odd_curve_but_not_a_mixed_run() {
+		let odd = [0.1, 0.85, 0.05];
+		let mostly_first: Vec<Member> = (0..60).map(|day| member(None, if day == 0 { &odd } else { &FIRST_RIG })).collect();
+		let run: Vec<usize> = (0..60).collect();
+		let prior: Vec<f64> = mix(&run, &mostly_first).iter().map(|&share| f64::from(share)).collect();
+		let odd_curve = with_prior(&odd, &prior);
+		assert!(odd_curve[0] > 0.8, "{odd_curve:?}");
+		let half_and_half: Vec<Member> = (0..60).map(|day| member(None, if day % 2 == 0 { &odd } else { &FIRST_RIG })).collect();
+		let prior: Vec<f64> = mix(&run, &half_and_half).iter().map(|&share| f64::from(share)).collect();
+		assert_eq!(likeliest(&with_prior(&odd, &prior).iter().map(|&value| value as f32).collect::<Vec<_>>()), 1);
 	}
 
 	#[test]

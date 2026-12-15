@@ -282,6 +282,7 @@ pub fn resolve_collaborations(names: &mut [ParsedName]) {
 	let starts_with_ampersand = |name: &ParsedName| name.model.split_whitespace().next().is_some_and(is_ampersand);
 	let models: BTreeSet<(String, String)> =
 		names.iter().filter(|name| !starts_with_ampersand(name)).map(|name| (name.brand_key(), name.model_key())).collect();
+	let mut taken_off: BTreeSet<String> = BTreeSet::new();
 	for name in names.iter_mut() {
 		let words: Vec<&str> = name.model.split_whitespace().collect();
 		let ampersand = words.first().is_some_and(|word| is_ampersand(word));
@@ -293,10 +294,15 @@ pub fn resolve_collaborations(names: &mut [ParsedName]) {
 			.filter(|&length| marked + length < words.len())
 			.filter(|&length| length == 0 || marked == 1 || collaborators.contains(&compact(&words[..length].concat())));
 		let stripped = candidates
-			.map(|length| clean_model(&words[marked + length..].join(" ")))
-			.find(|model| models.contains(&(name.brand_key(), compact(model))));
+			.map(|length| (length, clean_model(&words[marked + length..].join(" "))))
+			.find(|(_, model)| models.contains(&(name.brand_key(), compact(model))));
 		match stripped {
-			Some(model) => name.model = model,
+			Some((length, model)) => {
+				if length > 0 {
+					taken_off.insert(compact(&words[marked..marked + length].concat()));
+				}
+				name.model = model;
+			}
 			// No model of the brand matches what follows, so the "&" was part of the brand.
 			None if ampersand && words.len() > 2 => {
 				name.brand = format!("{} & {}", name.brand, words[1]);
@@ -304,11 +310,17 @@ pub fn resolve_collaborations(names: &mut [ParsedName]) {
 			}
 			None => {}
 		}
+	}
+	// Only a whole collaborator that came off a model counts, so "Bass+" stays a tuning even
+	// though "x Bass Audio" starts with "Bass".
+	for name in names.iter_mut() {
 		let variant_words: Vec<&str> = name.variant.split_whitespace().collect();
+		let names_collaborator = |words: &[&str]| {
+			words.iter().all(|word| word.chars().all(char::is_alphanumeric)) && taken_off.contains(&compact(&words.concat()))
+		};
 		let names_collaboration = match variant_words.as_slice() {
-			[x, who] => is_collaboration_mark(x) && collaborators.contains(&compact(who)),
-			[who] => collaborators.contains(&compact(who)),
-			_ => false,
+			[x, who @ ..] if is_collaboration_mark(x) => names_collaborator(who),
+			who => !who.is_empty() && names_collaborator(who),
 		};
 		if names_collaboration {
 			name.variant.clear();
@@ -462,6 +474,25 @@ mod tests {
 		assert_eq!(names[2].model, "Defiant");
 		assert_eq!(names[3].model, "HBB");
 		assert_eq!(compact("Vol\u{fc}r"), "volur");
+	}
+
+	#[test]
+	fn a_tuning_named_like_part_of_a_collaborator_stays() {
+		let mut names: Vec<ParsedName> = [
+			"Moondrop x Bass Audio Kadenz",
+			"Moondrop Kadenz",
+			"Moondrop Kadenz (Bass+)",
+			"Moondrop Kadenz (Bass)",
+			"Moondrop Kadenz (Bass Audio)",
+		]
+		.iter()
+		.map(|name| parse(name, "", &brands()))
+		.collect();
+		resolve_collaborations(&mut names);
+		assert_eq!(names[0].model, "Kadenz");
+		assert_eq!(names[2].variant, "Bass+");
+		assert_eq!(names[3].variant, "Bass");
+		assert_eq!(names[4].variant, "");
 	}
 
 	#[test]

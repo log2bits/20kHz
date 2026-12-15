@@ -22,21 +22,30 @@ const AUTOEQ: &str = "autoeq";
 /// Sources that re-host other measurers' curves. A copy gives way to a direct source, or to
 /// a re-host earlier in this list.
 const REHOSTS: &[&str] = &[PEQDB, AUTOEQ];
-/// A re-hosted curve this close to another source's curve of the same product is that curve.
+/// A re-hosted curve this close to its measurer's curve of the same product on another source
+/// is that curve, maybe before a small revision.
 const DUPLICATE_RMS_DB: f32 = 0.5;
+/// A re-hosted curve under another measurer's name has to be this close to count as a copy,
+/// as when a site reposts someone else's file. Two people's measurements of one product often
+/// sit within 0.5 dB of each other, so that bar dropped real ones, like oratory1990's next to
+/// Hangout.Audio's. The same measurer's copies sit at 0.07 dB on the median.
+const REPOSTED_RMS_DB: f32 = 0.1;
 /// The rig id the scraper gives a curve when its site doesn't say.
 const UNKNOWN_RIG: &str = "unknown";
 
 /// Model keys that name the same thing, as `brand/model` to `brand/model`. Hand-kept, since
 /// names alone can't tell "HD 650/HD 6XX" is the HD 650. Brands map a brand's key to how
 /// the brand it's another name for is written, for typos like "Letshouer" and renames like
-/// Shuoer to Letshuoer.
+/// Shuoer to Letshuoer. Measurers map one person's other names to one key, like peqDB's
+/// "Paul Wasabii" to "paulwasabi", so their re-hosted copies are known as theirs.
 #[derive(Debug, Default, Deserialize)]
 pub struct Aliases {
 	#[serde(default)]
 	models: HashMap<String, String>,
 	#[serde(default)]
 	brands: HashMap<String, String>,
+	#[serde(default)]
+	measurers: HashMap<String, String>,
 }
 
 impl Aliases {
@@ -47,6 +56,13 @@ impl Aliases {
 
 	fn resolve(&self, key: String) -> String {
 		self.models.get(&key).cloned().unwrap_or(key)
+	}
+
+	/// One key per person: the name without a note in brackets, like "(Headphones)", and with
+	/// another name of theirs swapped for their main one.
+	fn person(&self, measurer: &str) -> String {
+		let key = measurer_key(measurer.split('(').next().unwrap_or(measurer));
+		self.measurers.get(&key).cloned().unwrap_or(key)
 	}
 
 	fn resolve_brand(&self, name: &mut ParsedName) {
@@ -148,7 +164,7 @@ pub fn identify(records: &[Record], curves: &[[Option<Vec<f32>>; 3]], sites: &[S
 		.collect();
 
 	let before = entries.len();
-	let superseded_copies = drop_rehost_copies(&mut entries, records);
+	let superseded_copies = drop_rehost_copies(&mut entries, records, aliases);
 	let reposted_copies = drop_reposted_copies(&mut entries, records);
 	let dropped_copies = before - entries.len();
 
@@ -405,10 +421,10 @@ fn is_direct(record: &Record) -> bool {
 /// rig. peqDB and AutoEQ re-host many measurers who also run their own site, and a copy taken
 /// before the measurer revised a result no longer matches it. Returns how many of the second
 /// kind went, by measurer.
-fn drop_rehost_copies(entries: &mut Vec<Entry>, records: &[Record]) -> BTreeMap<String, usize> {
+fn drop_rehost_copies(entries: &mut Vec<Entry>, records: &[Record], aliases: &Aliases) -> BTreeMap<String, usize> {
 	let shapes: Vec<Vec<f32>> = entries.iter().map(|entry| similar::shape_of(&entry.average)).collect();
 	let ranks: Vec<usize> = entries.iter().map(|entry| rehost_rank(&records[entry.record])).collect();
-	let measurers: Vec<String> = entries.iter().map(|entry| measurer_key(&records[entry.record].measurer)).collect();
+	let measurers: Vec<String> = entries.iter().map(|entry| aliases.person(&records[entry.record].measurer)).collect();
 	let mut by_product: HashMap<&str, Vec<usize>> = HashMap::new();
 	for (index, entry) in entries.iter().enumerate() {
 		by_product.entry(entry.product_key.as_str()).or_default().push(index);
@@ -426,10 +442,11 @@ fn drop_rehost_copies(entries: &mut Vec<Entry>, records: &[Record]) -> BTreeMap<
 				return true;
 			}
 			let same_product = &by_product[entry.product_key.as_str()];
-			if same_product
-				.iter()
-				.any(|&other| ranks[other] < ranks[index] && rms_difference(&shapes[index], &shapes[other]) < DUPLICATE_RMS_DB)
-			{
+			let copied = |other: usize| {
+				let most = if measurers[other] == measurers[index] { DUPLICATE_RMS_DB } else { REPOSTED_RMS_DB };
+				ranks[other] < ranks[index] && rms_difference(&shapes[index], &shapes[other]) < most
+			};
+			if same_product.iter().any(|&other| copied(other)) {
 				return false;
 			}
 			if same_product.iter().any(|&other| same_take(index, other)) {
@@ -536,7 +553,11 @@ mod tests {
 
 	#[test]
 	fn a_brand_alias_rewrites_the_brand_and_leaves_others() {
-		let aliases = Aliases { models: HashMap::new(), brands: [("letshouer".to_string(), "Letshuoer".to_string())].into() };
+		let aliases = Aliases {
+			models: HashMap::new(),
+			brands: [("letshouer".to_string(), "Letshuoer".to_string())].into(),
+			measurers: HashMap::new(),
+		};
 		let name = |brand: &str| ParsedName {
 			brand: brand.into(),
 			model: "S12".into(),
@@ -624,7 +645,7 @@ mod tests {
 		let mut entries: Vec<Entry> = (0..records.len())
 			.map(|record| entry_of(record, &records, if record == 0 { current.clone() } else { revised.clone() }))
 			.collect();
-		let superseded = drop_rehost_copies(&mut entries, &records);
+		let superseded = drop_rehost_copies(&mut entries, &records, &Aliases::default());
 		let kept: Vec<usize> = entries.iter().map(|entry| entry.record).collect();
 		assert_eq!(kept, [0, 2, 3], "another rig or another measurer stays");
 		assert_eq!(superseded.get("Rtings"), Some(&1));

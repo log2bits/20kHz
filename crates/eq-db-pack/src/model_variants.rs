@@ -76,6 +76,20 @@ fn words(text: &str) -> Vec<String> {
 		.collect()
 }
 
+/// `words` with a lone run of "+" joined to the word before it, so a variant's "Bass +" and
+/// "Treble + +" read as "bass+" and "treble++". Only for variants: in a model, "Studio Buds +"
+/// would then look like a tuning.
+fn variant_words(text: &str) -> Vec<String> {
+	let mut joined: Vec<String> = Vec::new();
+	for word in words(text) {
+		match joined.last_mut() {
+			Some(before) if word.chars().all(|character| character == '+') => before.push_str(&word),
+			_ => joined.push(word),
+		}
+	}
+	joined
+}
+
 /// A model's key, with roman numerals after its first word as digits.
 pub fn model_key(model: &str, number_word: impl Fn(&str) -> String) -> String {
 	model
@@ -89,12 +103,36 @@ pub fn model_key(model: &str, number_word: impl Fn(&str) -> String) -> String {
 		.collect()
 }
 
+/// A switch's state, as a word or a one-character code.
+const SWITCH_STATES: &[&str] = &["on", "off", "up", "down", "u", "d", "0", "1"];
+
 /// A variant's key: its words without the ones that only label it, the same in any order, so
 /// "EQ: Monitor", "monitor mode" and "Monitor" are one variant, as are "DSP Harman" and "USB
-/// Harman". A cable named for its plug is "analog", and USB is DSP.
+/// Harman". A cable named for its plug is "analog", and USB is DSP. Switch states in a row keep
+/// their order, since "on-off" and "off-on" are different settings.
 pub fn variant_key(variant: &str) -> String {
-	let raw = words(variant);
+	let raw = variant_words(variant);
 	let mut kept: BTreeSet<String> = BTreeSet::new();
+	let is_switch_state = |word: &String| SWITCH_STATES.contains(&word.as_str());
+	let mut index = 0;
+	while index < raw.len() {
+		let run = raw[index..].iter().take_while(|word| is_switch_state(word)).count();
+		if run >= 2 {
+			kept.insert(raw[index..index + run].join("-"));
+			index += run;
+		} else {
+			index += 1;
+		}
+	}
+	let raw: Vec<String> = raw
+		.iter()
+		.enumerate()
+		.filter(|(at, word)| {
+			let in_run = |at: usize| raw.get(at).is_some_and(is_switch_state);
+			!(is_switch_state(word) && (in_run(at + 1) || at.checked_sub(1).is_some_and(in_run)))
+		})
+		.map(|(_, word)| word.clone())
+		.collect();
 	let mut index = 0;
 	while index < raw.len() {
 		let word = raw[index].as_str();
@@ -104,6 +142,8 @@ pub fn variant_key(variant: &str) -> String {
 			"usb" | "usbc" | "dsp" => "dsp",
 			"3.5" | "3.5mm" | "35mm" | "analogue" | "analog" => "analog",
 			"ref" => "reference",
+			"earpads" | "earpad" | "pad" => "pads",
+			"eartips" | "eartip" | "tip" => "tips",
 			other => other,
 		};
 		if !FILLER.contains(&word) {
@@ -308,9 +348,28 @@ mod tests {
 		same("3.5mm", "cable: analog");
 		same("w/ Spring tips", "Spring tips");
 		same("Ref", "reference");
+		same("Yaxi earpads", "yaxi pads");
+		same("Spinfit eartips", "Spinfit tips");
 		same("USB-C", "DSP");
 		assert_ne!(variant_key("DSP"), variant_key(""));
 		assert_ne!(variant_key("15 Ohm"), variant_key("30 Ohm"));
+	}
+
+	#[test]
+	fn switch_settings_keep_their_order() {
+		let differ = |a: &str, b: &str| assert_ne!(variant_key(a), variant_key(b), "{a} and {b}");
+		differ("on-off", "off-on");
+		differ("off-off-on-off", "off-off-on-on");
+		differ("1-0-1", "0-1-1");
+		assert_eq!(variant_key("on-off"), variant_key("ON/OFF"));
+		assert_eq!(variant_key("ANC on, foam"), variant_key("foam, ANC on"));
+	}
+
+	#[test]
+	fn a_spaced_plus_is_the_same_tuning() {
+		assert_eq!(variant_key("Bass +"), variant_key("Bass+"));
+		assert_eq!(variant_key("Treble + +"), variant_key("Treble++"));
+		assert_ne!(variant_key("Bass+"), variant_key("Bass++"));
 	}
 
 	#[test]

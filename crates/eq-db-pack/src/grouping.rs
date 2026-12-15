@@ -49,7 +49,7 @@ pub struct Grouped {
 	pub trust: Option<Trust>,
 	pub stated_accuracy: Option<f64>,
 	/// Measurements whose own guess wasn't sure but their run's was, so they took the run's.
-	pub run_fallbacks: usize,
+	pub changed_by_run: usize,
 	/// Runs of sites without a stated rig whose dated curves split into more than one.
 	pub split_runs: Vec<df_guessing::RunSummary>,
 	/// Every curve in blob order, left before right.
@@ -248,7 +248,7 @@ pub fn group(
 		flagged_sites: guessing.as_ref().map_or_else(Vec::new, |guessing| guessing.flagged_sites.clone()),
 		stated_accuracy: held_out.as_ref().map(|held_out| held_out.accuracy),
 		trust,
-		run_fallbacks: guessing.as_ref().map_or(0, |guessing| guessing.run_fallbacks),
+		changed_by_run: guessing.as_ref().map_or(0, |guessing| guessing.changed_by_run),
 		split_runs: guessing.map_or_else(Vec::new, |guessing| guessing.split_runs),
 		site_verified_df,
 	}

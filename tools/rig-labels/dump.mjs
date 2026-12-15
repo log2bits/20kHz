@@ -36,4 +36,5 @@ writeFileSync(path.join(out, "catalog.json"), zstdDecompressSync(read("catalog.j
 writeFileSync(path.join(out, "curves.f32"), Buffer.from(values.buffer));
 writeFileSync(path.join(out, "frequencies.json"), JSON.stringify(frequencies));
 writeFileSync(path.join(out, "fields.json"), JSON.stringify(fields));
+writeFileSync(path.join(out, "conversions.json"), database.rig_conversions());
 console.log(`${count} measurements, ${frequencies.length} points, ${fields.length} DFs in ${out}`);

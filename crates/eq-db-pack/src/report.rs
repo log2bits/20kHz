@@ -323,5 +323,5 @@ fn print_label_checks(grouped: &Grouped) {
 			run.share * 100.0
 		);
 	}
-	summary!("{} curves without a sure guess of their own took their run's", grouped.run_fallbacks);
+	summary!("{} curves changed guess with their run's mix of rigs as the prior", grouped.changed_by_run);
 }

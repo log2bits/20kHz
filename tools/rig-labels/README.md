@@ -15,5 +15,8 @@ cd tools/rig-labels && python -m venv .venv && .venv/bin/pip install -r requirem
 - `labels.py` gives each measurement a rig class from the rig its site states.
 - `train.py` scores guessers on people they never saw. It takes seconds by default. `--full`
   holds out one person at a time for a final number.
+- `context.py` scores DF guesses the way the packer makes them: a curve alone, with its run's mix
+  of rigs as the prior, and with other people's measurements of the product. `more_models.py`
+  adds ResNet, InceptionTime, ROCKET and boosted trees to `train.py`'s models.
 - `misses.py` lists sites whose curves sit closer to another DF's rigs than their own, and the
   surest misses.

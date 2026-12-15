@@ -29,6 +29,12 @@
 //! no output, and 95% with an output per kind and DF. Weighting each kind the same got 96%. With JM-1 as its own
 //! class and each DF counting the same, it got 81% of 5128 IEMs and 90% of 711 ones, where
 //! before it learned no 5128 IEMs at all.
+//!
+//! Other architectures, held out by person in tools/rig-labels/context.py: a small CNN and
+//! ROCKET's random convolutions with a linear model beat this network by about a point on a
+//! curve alone (98.2% and 98.1% of IEMs against 97.1%, 91.7% and 90.7% of headphones against
+//! 89.4%). ResNet, InceptionTime and boosted trees did no better. With the run's mix as the
+//! prior the gap shrinks to under a point for IEMs and 1.5 points for headphones.
 
 use std::collections::{BTreeMap, BTreeSet};
 
