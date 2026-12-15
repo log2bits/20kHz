@@ -173,7 +173,11 @@
 		"volkaudio/xastellnkernstella": "volkaudio/xastellkernstella",
 		"tipsy/xepzstar1": "epz/xtipsystar1",
 		"epz/tipsystar1": "epz/xtipsystar1",
-		"rossi/xwingluasynchronicity": "rossiwing/luasynchronicity"
+		"rossi/xwingluasynchronicity": "rossiwing/luasynchronicity",
+		"etymotic/hf2": "etymotic/hf5",
+		"sennheiser/hdr130": "sennheiser/rs130",
+		"skullcandy/smokinbudsmicd": "skullcandy/smokinbuds",
+		"victor/hamx100v": "jvc/victorhamx100v"
 	},
 	"measurers": {
 		"paulwasabii": "paulwasabi",
@@ -181,5 +185,87 @@
 		"kyle": "kyledenfi",
 		"headphonedatabase": "gadgetrytech",
 		"sai": "unheardlab"
-	}
+	},
+	"mislabeled": [
+		{
+			"url": "https://aftersound.squig.link/?share=MOONDROP%20NEKOCAKE",
+			"model": "MOONDROP PUDDING",
+			"is": "Moondrop Nekocake"
+		},
+		{
+			"url": "https://soundignity.squig.link/?share=HE%20Xiao%20Qiao",
+			"model": "Harmonic Empire Xiao Qiao Rock",
+			"is": "Harmonic Empire Xiao Qiao"
+		},
+		{
+			"url": "https://peqdb.com/studio/?phones=Precogvision%7CMYSTERY+IEM3%7Cnew+mystery",
+			"model": "MYSTERY IEM3 new mystery",
+			"is": "64 Audio U4s M15"
+		},
+		{
+			"url": "https://bloomaudio.squig.link/?share=64%20Audio%20U12t%20m15%20Module",
+			"model": "64 Audio U12t",
+			"is": "Campfire Andromeda 10 SE"
+		},
+		{
+			"url": "https://bloomaudio.squig.link/?share=Thieaudio%20Valhalla",
+			"model": "Thieaudio Valhalla",
+			"is": "Campfire Andromeda 10 SE"
+		},
+		{
+			"url": "https://hbb.squig.link/?share=7Hz%20i88%202",
+			"model": "7Hz i882",
+			"is": "Letshuoer x HBB EJ07M"
+		},
+		{
+			"url": "https://peqdb.com/studio/?phones=Hawaii+Bad+Boy%7C7HZ+I882%7C7Hz+i88+2",
+			"model": "7HZ I882 7Hz i88 2",
+			"is": "Letshuoer x HBB EJ07M"
+		},
+		{
+			"url": "https://hbb.squig.link/?share=Sample%2042",
+			"model": "KINERA  X Z",
+			"is": "QKZ x HBB Khan"
+		},
+		{
+			"url": "https://eliseaudio.squig.link/?share=Sample%209",
+			"model": "Sample 9",
+			"is": "ThieAudio x Elise Vera"
+		},
+		{
+			"url": "https://github.com/jaakkopasanen/AutoEq/blob/master/measurements/Filk/data/in-ear/QCY%20T12%20ANC2.csv",
+			"model": "QCY T12 ANC2",
+			"is": "QCY T13 ANC2"
+		},
+		{
+			"url": "https://kuping-sensi.squig.link/?share=Ziigaat%20Odyssey%202",
+			"model": "Ziigaat Rumba",
+			"is": "Ziigaat Odyssey 2"
+		},
+		{
+			"url": "https://headphonedatabase.com/measurements?ids=57&vids=196",
+			"model": "Corsair HS65 Surround",
+			"is": "Corsair HS65 Wireless"
+		},
+		{
+			"url": "https://headphonedatabase.com/measurements?ids=180&vids=236",
+			"model": "Sennheiser HD 550",
+			"is": "Sennheiser HD 505"
+		},
+		{
+			"url": "https://github.com/jaakkopasanen/AutoEq/blob/master/measurements/Headphone.com%20Legacy/data/earbud/Sennheiser%20OMX%20680.csv",
+			"model": "Sennheiser OMX 680",
+			"is": "Sennheiser CX 680"
+		},
+		{
+			"url": "https://github.com/jaakkopasanen/AutoEq/blob/master/measurements/Headphone.com%20Legacy/data/earbud/Sennheiser%20PMX%20680.csv",
+			"model": "Sennheiser PMX 680",
+			"is": "Sennheiser CX 680"
+		},
+		{
+			"url": "https://github.com/jaakkopasanen/AutoEq/blob/master/measurements/Headphone.com%20Legacy/data/in-ear/Thinksound%20ts02.csv",
+			"model": "Thinksound ts02",
+			"is": "Thinksound ts01"
+		}
+	]
 }

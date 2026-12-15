@@ -2,7 +2,7 @@
 //! re-hosted copies of curves their measurer's own site has, and orders everything so a
 //! product's curves sit together, giving each brand, product, site, rig and measurer an id.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 use eq_db::catalog::{self, Category, Measurements, Product, Rig, Site, SECONDS_PER_DAY};
@@ -38,7 +38,10 @@ const UNKNOWN_RIG: &str = "unknown";
 /// names alone can't tell "HD 650/HD 6XX" is the HD 650. Brands map a brand's key to how
 /// the brand it's another name for is written, for typos like "Letshouer" and renames like
 /// Shuoer to Letshuoer. Measurers map one person's other names to one key, like peqDB's
-/// "Paul Wasabii" to "paulwasabi", so their re-hosted copies are known as theirs.
+/// "Paul Wasabii" to "paulwasabi", so their re-hosted copies are known as theirs. Mislabeled
+/// lists copies of a file a site posted under a product it isn't, found by their curve
+/// matching another product's measurements, like Aftersound's Nekocake file also posted as the
+/// Pudding. Those are dropped, since the same file is kept under its right name.
 #[derive(Debug, Default, Deserialize)]
 pub struct Aliases {
 	#[serde(default)]
@@ -47,6 +50,16 @@ pub struct Aliases {
 	brands: HashMap<String, String>,
 	#[serde(default)]
 	measurers: HashMap<String, String>,
+	#[serde(default)]
+	mislabeled: Vec<Mislabeled>,
+}
+
+/// One curve under the wrong product: its record's url and model as the scrape has them. The
+/// file also says what it is, for whoever reads the list.
+#[derive(Debug, Deserialize)]
+struct Mislabeled {
+	url: String,
+	model: String,
 }
 
 impl Aliases {
@@ -140,11 +153,15 @@ pub fn identify(records: &[Record], curves: &[[Option<Vec<f32>>; 3]], sites: &[S
 	model_variants::resolve(&mut names);
 	naming::resolve_sample_suffixes(&mut names, &site_keys.iter().map(String::as_str).collect::<Vec<_>>());
 
+	let mislabeled: HashSet<(&str, &str)> = aliases.mislabeled.iter().map(|entry| (entry.url.as_str(), entry.model.as_str())).collect();
+	let is_mislabeled = |record: &Record| mislabeled.contains(&(record.url.as_str(), record.model.as_str()));
+	let mislabeled_found = records.iter().filter(|record| is_mislabeled(record)).count();
+	summary!("{mislabeled_found} of {} curves listed as mislabeled in aliases.json found and dropped", mislabeled.len());
 	let mut entries: Vec<Entry> = names
 		.into_iter()
 		.enumerate()
 		.filter_map(|(index, name)| {
-			if name.is_too_short() {
+			if name.is_too_short() || is_mislabeled(&records[index]) {
 				return None;
 			}
 			let average = average_of(&curves[index])?;
@@ -551,11 +568,7 @@ mod tests {
 
 	#[test]
 	fn a_brand_alias_rewrites_the_brand_and_leaves_others() {
-		let aliases = Aliases {
-			models: HashMap::new(),
-			brands: [("letshouer".to_string(), "Letshuoer".to_string())].into(),
-			measurers: HashMap::new(),
-		};
+		let aliases = Aliases { brands: [("letshouer".to_string(), "Letshuoer".to_string())].into(), ..Aliases::default() };
 		let name = |brand: &str| ParsedName {
 			brand: brand.into(),
 			model: "S12".into(),
