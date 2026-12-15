@@ -144,6 +144,35 @@ mod tests {
 		path
 	}
 
+	/// The app's parser guesses units from a header, so a file headed "20kHz ..." read in kHz
+	/// and its bounds came out flat. Every listed file must read as the Hz and dB it holds.
+	#[test]
+	fn every_listed_file_reads_as_written() {
+		const CHECKED_HZ: [f64; 4] = [100.0, 1000.0, 3000.0, 10000.0];
+		const MOST_OFF_DB: f64 = 0.5;
+		let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+		let list: TargetList = serde_json::from_str(&fs::read_to_string(root.join("crates/eq-db-pack/targets.json")).unwrap()).unwrap();
+		for name in list.targets.iter().flat_map(|target| &target.files) {
+			let on_grid = read_on_grid(&root, name).unwrap();
+			let written: Vec<(f64, f64)> = fs::read_to_string(root.join(name))
+				.unwrap()
+				.lines()
+				.filter_map(|line| {
+					let mut fields = line.split([',', '\t', ' ']).filter(|field| !field.is_empty());
+					Some((fields.next()?.parse().ok()?, fields.next()?.parse().ok()?))
+				})
+				.collect();
+			for hz in CHECKED_HZ {
+				let above = written.iter().position(|(written_hz, _)| *written_hz >= hz).unwrap();
+				let ((low_hz, low_db), (high_hz, high_db)) = (written[above - 1], written[above]);
+				let held_db = low_db + (high_db - low_db) * (hz / low_hz).ln() / (high_hz / low_hz).ln();
+				let grid_hz = grid::frequency_at(grid::index_below(hz));
+				let read_db = on_grid[grid::index_below(hz)] as f64;
+				assert!((read_db - held_db).abs() < MOST_OFF_DB, "{name} reads {read_db:.1} dB at {grid_hz:.0} Hz but holds {held_db:.1} at {hz} Hz");
+			}
+		}
+	}
+
 	#[test]
 	fn bounds_drawn_with_another_df_move_onto_the_reference() {
 		let folder = std::env::temp_dir().join(format!("eq-db-pack-targets-{}", std::process::id()));
