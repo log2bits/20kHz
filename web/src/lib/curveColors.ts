@@ -8,8 +8,12 @@ import { theme, type Theme } from './theme.svelte';
 const FIRST_HUE = 25;
 /** Where the sweep ends, a violet. */
 const SWEEP_END_HUE = 305;
-/** Blue is the after-EQ line's and a preview's, so curves skip it. */
-const SKIPPED_HUES: [number, number] = [232, 278];
+/** Blue is the after-EQ line's and a preview's, and yellow is the EQ filters', so curves skip
+ *  both. */
+const SKIPPED_HUES: [number, number][] = [
+	[68, 112],
+	[232, 278],
+];
 const TONE: Record<Theme, { lightness: number; chroma: number }> = {
 	dark: { lightness: 0.8, chroma: 0.13 },
 	light: { lightness: 0.627, chroma: 0.172 },
@@ -69,8 +73,8 @@ function swatchAt(hue: number, theme_ = theme.current): Swatch {
 	return swatch;
 }
 
-/** Whole degrees a new curve's hue can be, blue left out. */
-const CANDIDATE_HUES = Array.from({ length: 360 }, (_, hue) => hue).filter((hue) => hue < SKIPPED_HUES[0] || hue > SKIPPED_HUES[1]);
+/** Whole degrees a new curve's hue can be, yellow and blue left out. */
+const CANDIDATE_HUES = Array.from({ length: 360 }, (_, hue) => hue).filter((hue) => SKIPPED_HUES.every(([low, high]) => hue < low || hue > high));
 
 /** The hue whose color is farthest in OKLab from the nearest of `taken`'s. */
 function farthestHue(taken: number[]): number {
@@ -85,13 +89,13 @@ function farthestHue(taken: number[]): number {
 	return best.hue;
 }
 
-/** Evenly through the hues from red at 0 to violet at 1, blue left out, for a fixed set of
+/** Evenly through the hues from red at 0 to violet at 1, yellow and blue left out, for a fixed set of
  *  curves shown side by side. */
 export function sweepColor(position: number): string {
 	const index = Math.round(Math.min(1, Math.max(0, position)) * (SWEEP_HUES.length - 1));
 	return swatchAt(SWEEP_HUES[index]).css;
 }
-/** Red round to violet, without blue. */
+/** Red round to violet, without yellow and blue. */
 const SWEEP_HUES = CANDIDATE_HUES.filter((hue) => hue >= FIRST_HUE && hue <= SWEEP_END_HUE);
 
 /** Colors that stay with their curves. A curve keeps its hue while it's there, and a new one

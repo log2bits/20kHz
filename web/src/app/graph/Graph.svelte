@@ -217,10 +217,10 @@
 	const FILTER_STUB_PX = 80;
 	/** How solid a curve's fill down to 0 dB is at its farthest from 0 dB. */
 	const CURVE_FILL = 0.35;
-	/** Every filter's line and handle are the color of the graph's dB and frequency labels, solid.
+	/** Every filter's line and handle are one yellow, solid, at the curves' lightness and chroma.
 	 *  A gap is cut around the line like the curves get; the curves are drawn after it, so they
 	 *  cut through it. The picked filter is only wider and drawn edge to edge. */
-	const FILTER_COLOR = 'var(--text-quiet)';
+	const FILTER_COLOR = 'var(--filter)';
 	const FILTER_OUTLINE_WIDTH = 1.5;
 	const PICKED_FILTER_OUTLINE_WIDTH = 2;
 	/** A handle is a solid disc in its filter's outline color, with a gap this wide around it. */

@@ -30,9 +30,12 @@
 	--edge-ring-hover: rgb(255 255 255 / 0.1);
 	/* The lit top: one see-through white line over whatever it's on, the same everywhere. */
 	--edge-light: rgb(255 255 255 / 0.07);
-	/* A filter handle's rim light: 1.5:1 against its disc (--text-quiet), a bit stronger than a
+	/* EQ filters: a yellow at the curves' OKLCH lightness and chroma (curveColors.ts), a hue
+	   curves skip. */
+	--filter: oklch(0.8 0.13 90);
+	/* A filter handle's rim light: 1.5:1 against its disc (--filter), a bit stronger than a
 	   button's, since a handle is small. */
-	--handle-rim: rgb(255 255 255 / 0.286);
+	--handle-rim: rgb(255 255 255 / 0.636);
 	--panel-1: var(--surface-1);
 	--text-main: #ededee;
 	--text-quiet: #8b8b92;
@@ -76,7 +79,9 @@
 	--panel-ring: #dbdbdd;
 	--edge-ring-hover: rgb(0 0 0 / 0.2);
 	--edge-light: rgb(255 255 255 / 0.9);
-	--handle-rim: rgb(255 255 255 / 0.18);
+	/* The light theme's curve lightness, with chroma pulled in to what sRGB fits at this hue. */
+	--filter: oklch(0.627 0.128 90);
+	--handle-rim: rgb(255 255 255 / 0.288);
 	--panel-1: var(--surface-1);
 	--text-main: #111114;
 	--text-quiet: #63636b;

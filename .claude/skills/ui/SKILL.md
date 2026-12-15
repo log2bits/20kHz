@@ -48,17 +48,18 @@ check your own work, and show a finished screen.
   not for a choice you couldn't make. Experiments and debug toggles are removed once decided.
 - A control fits what it holds: a "..." menu with one item becomes that item; a dropdown with two
   choices becomes a Segmented; a toggle that's always on is gone.
-- Filters on the graph, handles and their lines alike, are the color of the graph's dB and
-  frequency labels (`--text-quiet`), solid. Every filter is the same, with numbers in the
-  background color (`--surface-0`), black in dark mode and white in light. The picked filter only differs by being wider. They used to be the Library
-  preview's blue at 50%, and the owner asked for the labels' color instead. Never fade a
+- Filters on the graph, handles and their lines alike, are one yellow (`--filter`), solid, at
+  the curves' OKLCH lightness and chroma, the same way a new graph color has to fit the scheme.
+  Curves skip yellow's hues like they skip blue's. Every filter is the same, with numbers in the
+  background color (`--surface-0`), black in dark mode and white in light. The picked filter only differs by being wider. They were the preview blue
+  at 50%, then the axis labels' gray, before the owner settled on yellow. Never fade a
   handle. Reuse a color the app already has for a reason before inventing one.
 - Colors the graph's canvas draws must be plain tokens (`var(--x)`) or plain colors. It can't
   read `color-mix()` with variables inside, and silently draws the wrong color.
 - Rim light is one style everywhere: a 1px highlight at the top edge that thins to nothing down
   the sides, made by the shape shifted 1px down (`inset 0 1px 0`), never a gradient. Its alpha
   is worked out from a contrast against what it sits on, not copied: buttons use 1.23:1 dark,
-  1.27:1 light; filter handles, being small, 1.5:1 on their gray (`--handle-rim`), since the button's
+  1.27:1 light; filter handles, being small, 1.5:1 on their yellow (`--handle-rim`), since the button's
   contrast was too dim on them.
 - No faint or half states when on or off will do ("Get rid of the faint version. Visible or
   hidden").
