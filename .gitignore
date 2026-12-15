@@ -35,3 +35,7 @@ __pycache__/
 /tools/music/source
 /tools/music/.venv
 .venv/
+
+# Preference fit output
+/tools/preference-fit/out
+/tools/preference-fit/data
