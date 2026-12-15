@@ -1,6 +1,7 @@
 <script lang="ts">
 	// One setting in a panel or popover: its name on the left and its control on the right. An
-	// (i) after the name can say more about it.
+	// (i) after the name can say more about it. An on/off Switch sits at the row's end, where
+	// every other control ends.
 	import type { Snippet } from 'svelte';
 
 	let { label, title, info, children }: { label: string; title?: string; info?: Snippet; children: Snippet } = $props();
@@ -37,6 +38,9 @@
 		align-items: center;
 		gap: var(--gap);
 		min-width: 0;
+	}
+	.setting:has(> :global(.switch)) {
+		justify-content: flex-end;
 	}
 	.setting > :global(*) {
 		flex: 1;

@@ -158,7 +158,7 @@
 							<p>Off, each filter keeps its number. Moving a filter in the list turns this off, so the move sticks.</p>
 						</InfoButton>
 					{/snippet}
-					<span class="at-end"><Switch label="Sort filters by frequency" checked={!profile.keep_order} onchange={(sorted) => setup.editDevice({ keep_order: !sorted })} /></span>
+					<Switch label="Sort filters by frequency" checked={!profile.keep_order} onchange={(sorted) => setup.editDevice({ keep_order: !sorted })} />
 				</Field>
 				<div class="three">
 					{#each TYPE_LIMITS as { type, label } (type)}
@@ -227,7 +227,7 @@
 							<p>Turn it off if it doesn't. The filters alone then have to meet the Volume setting, so they cut more and boost less.</p>
 						</InfoButton>
 					{/snippet}
-					<span class="at-end"><Switch label="The software has a preamp" checked={profile.preamp} onchange={(preamp) => setup.editDevice({ preamp })} /></span>
+					<Switch label="The software has a preamp" checked={profile.preamp} onchange={(preamp) => setup.editDevice({ preamp })} />
 				</Field>
 				<Field label="Most boost" title="The highest the whole EQ may go. Empty is no limit.">
 					<NumberInput label="Most boost" unit="dB" placeholder="any" value={profile.max_boost ?? null} onchange={(text) => setup.editDevice({ max_boost: numberOrNull(text) ?? undefined })} />
@@ -243,7 +243,7 @@
 					<span class="to">to</span>
 					<NumberInput label="Fit up to" unit="Hz" value={studio.inputs.fitMaxHz} onchange={(text) => setFitEnd('fitMaxHz', text)} />
 				</Field>
-				<Field label="Seed" title="The same inputs and seed always give the same EQ. Re-solve picks a new one.">
+				<Field label="Seed" title="The same inputs and seed always give the same EQ. Change it for a different fit.">
 					<NumberInput label="Seed" value={studio.inputs.seed} onchange={(text) => studio.update({ seed: Math.max(0, Math.floor(numberOrNull(text) ?? 0)) })} />
 				</Field>
 			</Section>
@@ -261,10 +261,6 @@
 		flex-direction: column;
 		gap: var(--group);
 		--field-label-width: 108px;
-	}
-	.at-end {
-		display: flex;
-		justify-content: flex-end;
 	}
 	.three {
 		display: grid;

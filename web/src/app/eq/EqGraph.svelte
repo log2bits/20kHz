@@ -37,7 +37,8 @@
 		player,
 		editor,
 		shown = $bindable(),
-	}: { library: Library; studio: Studio; setup: Setup; player: Player; editor: PresetEditor; shown: ShownLines } = $props();
+		blank = false,
+	}: { library: Library; studio: Studio; setup: Setup; player: Player; editor: PresetEditor; shown: ShownLines; blank?: boolean } = $props();
 
 	const TYPING_TAGS = ['INPUT', 'TEXTAREA', 'SELECT'];
 
@@ -128,24 +129,25 @@
 
 <svelte:window onkeydown={keyDown} />
 
+<!-- Blank but for the spectrum while Blind ranking plays, so nothing says which preset is heard. -->
 <div class="eq-graph">
 	<Graph
 		{title}
 		frequencies={DISPLAY_GRID}
-		series={lines.series}
-		bands={lines.bands}
-		thinLines={lines.thinLines}
-		handles={lines.handles}
+		series={blank ? [] : lines.series}
+		bands={blank ? [] : lines.bands}
+		thinLines={blank ? [] : lines.thinLines}
+		handles={blank ? [] : lines.handles}
 		selectedSlot={studio.selectedSlot}
 		yDomain={domain.current}
 		handlePopover={filterPopover}
 		onHandleDrag={dragHandle}
 		onHandleWheel={(slot, factor) => studio.wheelQ(slot, factor)}
 		onSelect={(slot) => (studio.selectedSlot = slot)}
-		onPlotClick={(frequency, gain) => setup.addFilter({ frequency, gain })}
-		{keyRows}
+		onPlotClick={(frequency, gain) => (blank ? null : setup.addFilter({ frequency, gain }))}
+		keyRows={blank ? [] : keyRows}
 		onKeyName={toggleLine}
-		{notes}
+		notes={blank ? [] : notes}
 		liveSpectrum={player.liveSpectrum}
 		bind:plotElement={plot}
 	/>

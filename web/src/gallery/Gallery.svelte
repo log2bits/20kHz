@@ -36,7 +36,6 @@
 				</Section>
 				<Section title="Buttons">
 					<div class="inline">
-						<button class="control primary">Primary</button>
 						<button class="control">Control</button>
 						<button class="control quiet">Quiet</button>
 						<button class="control square" aria-label="Pin"><Icon name="pin" size={14} /></button>

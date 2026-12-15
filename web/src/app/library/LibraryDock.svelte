@@ -7,12 +7,13 @@
 	// The library: a search, and what it finds in the database, your files or your gear.
 	// Hovering a product previews it on the graph, and the + on any row adds it. Your files that
 	// match a search show above the database's.
+	import Section from '../ui/Section.svelte';
 	import BrandGroupView from './BrandGroup.svelte';
 	import BrowseList from './BrowseList.svelte';
 	import EntryRow from './EntryRow.svelte';
 	import FileRow from './FileRow.svelte';
 	import AddFileButton from './AddFileButton.svelte';
-	import SearchField from './SearchField.svelte';
+	import SearchField from '../ui/SearchField.svelte';
 	import UploadFingerprint from './UploadFingerprint.svelte';
 	import Segmented from '../ui/Segmented.svelte';
 	import Icon from '../ui/Icon.svelte';
@@ -111,12 +112,11 @@
 		<!-- Groups a group apart: the brands, then each section of a search. -->
 		<div class="results groups" role="list" onpointerleave={() => preview.clear()}>
 			{#if !browsing && matchingFiles.length > 0}
-				<section class="stack">
-					<h3 class="title-row">My files</h3>
+				<Section title="My files">
 					{#each matchingFiles as file (file.id)}
 						<FileRow {file} {library} {sources} />
 					{/each}
-				</section>
+				</Section>
 			{/if}
 			{#if !ready}
 				<p class="note">{database.status === 'loading' ? 'Loading the database...' : "The measurement database didn't load."}</p>
@@ -130,21 +130,19 @@
 				</div>
 			{/if}
 			{#if browsing && speakers}
-				<section class="stack">
-					<h3 class="title-row">Room targets</h3>
+				<Section title="Room targets">
 					{#each roomTargets as entry (entry.id)}
 						<EntryRow {entry} {library} {sources} onhover={() => preview.hoverEntry(entry)} />
 					{/each}
 					<p class="note">Drop a mic measurement on the graph to EQ it toward a room target. REW exports work, as does any text file of frequency and dB.</p>
-				</section>
+				</Section>
 			{/if}
 			{#each sections as section (section.kind)}
-				<section class="stack">
-					<h3 class="title-row">{section.label}</h3>
+				<Section title={section.label}>
 					{#each section.entries as entry (entry.id)}
 						<EntryRow {entry} {library} {sources} onhover={() => preview.hoverEntry(entry)} />
 					{/each}
-				</section>
+				</Section>
 			{/each}
 			{#if nothing}
 				<p class="note">Nothing matches "{query.trim()}".</p>
@@ -155,8 +153,7 @@
 <AddGearPopover bind:open={addingGear} anchor={addGearButton} control={gear} {library} {sources} />
 
 <style>
-	h2,
-	h3 {
+	h2 {
 		margin: 0;
 	}
 	.title-row h2 {

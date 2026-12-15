@@ -188,16 +188,17 @@ export class Sources {
 	}
 
 	/** A curve of yours with the DF its shape suggests taken off, the way it would be added, so
-	 *  it can be ranked off the graph. Null for a speaker, or when no DF can be told. */
-	scoredValuesOf(source: LoadedCurve): { values: number[]; kind: HeadphoneKind } | null {
+	 *  it can be ranked off the graph. When it can't be, why not, as a hover card says it. */
+	scoredValuesOf(source: LoadedCurve): { values: number[]; kind: HeadphoneKind } | string {
+		if (this.database.status !== 'ready') return 'Still loading the database to rank it against.';
 		const mode = this.guessMode(source);
-		if (mode === 'speakers' || this.database.status !== 'ready') return null;
+		if (mode === 'speakers') return "Its graph looks like a speaker's, and only headphones and in-ears are ranked. Put it on the graph as one to rank it.";
 		const kind: HeadphoneKind = mode === 'iem' ? 'iem' : 'over_ear';
 		const { frequencies, values } = source.curve;
 		const guessed = this.dfFromGuess(this.database.guessCurve(frequencies, values, mode).guesses[0]);
 		const copy: LoadedCurve = { ...source, curve: { ...source.curve, meta: { ...source.curve.meta, kind } } };
 		const compensated = this.library.compensatedPreviewOf({ kind: 'curve', name: source.curve.meta.name, source: copy, ...guessed });
-		return compensated && { values: compensated, kind };
+		return compensated ? { values: compensated, kind } : 'It needs a DF first. Put it on the graph to pick one.';
 	}
 
 	/** Saves a curve you made, measured or digitized, to My files, and puts it on the graph. */
@@ -205,9 +206,12 @@ export class Sources {
 		return this.addRawCurve(source, { origin: fileOrigin(this.myFiles.add(source, origin).id) });
 	}
 
-	/** The curve on the graph that's this file of yours, if it's on it. */
+	/** The curve on the graph that's this file of yours, if it's on it in the mode shown. One
+	 *  left in another mode, like a speaker's in Raw, doesn't count, so adding it here reads it
+	 *  again as this mode's kind. */
 	fileOnGraph(file: MyFile): LibraryItem | undefined {
-		return this.library.withKey(originKey(fileOrigin(file.id)));
+		const key = originKey(fileOrigin(file.id));
+		return this.library.items.find((item) => originKey(item.origin) === key && this.library.inMode(item));
 	}
 
 	/** Puts one of your files on the graph, or finds it there. A target goes on as one. */
@@ -237,15 +241,21 @@ export class Sources {
 			if (!detail || !kind) return undefined;
 			return await this.addAverage(detail, withDf(detail.measurement_list), kind === KIND_OF_CATEGORY[detail.category] ? null : kind);
 		}
-		if (upload) return this.addUpload(upload.source, true, origin);
-		return this.addRawCurve(item.source, { name: item.name, link: item.link, origin });
+		// Moving it says what it is, even a mic measurement.
+		const source = upload?.source ?? item.source;
+		source.curve.meta.kind = deviceMode.deviceKind;
+		if (upload) return this.addUpload(source, true, origin);
+		return this.addRawCurve(source, { name: item.name, link: item.link, origin });
 	}
 
 	/** Adds a raw curve to the workspace that's open and opens its settings, with its DF guessed
-	 *  as this workspace's kind of headphone. A curve measured with a mic stays a speaker's. */
+	 *  as this workspace's kind of headphone. A speaker measured with a mic stays a speaker's
+	 *  until it's moved. Any other curve takes the workspace's kind, so a file that came in as a
+	 *  speaker's isn't stuck as one. */
 	addRawCurve(source: LoadedCurve, keep: { name?: string; link?: LibraryItem['link']; origin?: ItemOrigin | null } = {}): LibraryItem {
 		const kind = deviceMode.deviceKind;
-		if (kind && source.curve.meta.kind !== 'speaker') source.curve.meta.kind = kind;
+		const micSpeaker = source.curve.meta.kind === 'speaker' && this.myFiles.find(fileIdOf(keep.origin ?? null))?.origin === 'measured';
+		if (!micSpeaker) source.curve.meta.kind = kind;
 		const category = deviceMode.category;
 		const guesses = this.database.status === 'ready' ? this.database.guessCurve(source.curve.frequencies, source.curve.values, category).guesses : [];
 		const guessed = category ? this.dfFromGuess(guesses[0]) : null;

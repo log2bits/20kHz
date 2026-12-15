@@ -40,19 +40,4 @@
 	.label {
 		flex: 1;
 	}
-	.add,
-	.add-space {
-		width: 16px;
-		flex: none;
-	}
-	.add {
-		color: var(--text-off);
-	}
-	.entry:hover .add {
-		color: var(--text-main);
-	}
-	/* + puts the curve on the graph, so it turns the accent under the pointer. */
-	.add:hover {
-		color: var(--accent);
-	}
 </style>

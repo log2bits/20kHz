@@ -30,3 +30,6 @@ keepErrors();
 const TOUCH_ONLY = '(pointer: coarse) and (hover: none)';
 
 mount(window.matchMedia(TOUCH_ONLY).matches ? DesktopOnly : App, { target: document.getElementById('app')! });
+
+// In the dev server, `uiAudit()` in the console lists what's off the UI system on screen.
+if (import.meta.env.DEV) void import('./ui/layoutAudit').then(({ uiAudit }) => Object.assign(window, { uiAudit }));

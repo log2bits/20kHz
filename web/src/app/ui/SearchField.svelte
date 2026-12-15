@@ -1,15 +1,26 @@
 <script lang="ts">
-	// The search box. "/" anywhere outside a text field jumps to it, and Escape clears it.
-	import Icon from '../ui/Icon.svelte';
+	// A search box, the one every list you can search uses. Escape clears it. The Library's also
+	// takes "/" from anywhere outside a text field; one in a popover is focused when it opens.
+	import Icon from './Icon.svelte';
 
-	let { query = $bindable(''), placeholder }: { query?: string; placeholder: string } = $props();
+	let {
+		query = $bindable(''),
+		placeholder,
+		label = 'Search the library',
+		shortcut = true,
+		autofocus = false,
+	}: { query?: string; placeholder: string; label?: string; shortcut?: boolean; autofocus?: boolean } = $props();
 	let input = $state<HTMLInputElement | null>(null);
 
 	function globalKey(event: KeyboardEvent) {
 		const target = event.target as HTMLElement;
-		if (event.key !== '/' || target.matches('input, textarea, select')) return;
+		if (!shortcut || event.key !== '/' || target.matches('input, textarea, select')) return;
 		event.preventDefault();
 		input?.focus();
+	}
+
+	function focusOnOpen(node: HTMLInputElement) {
+		if (autofocus) setTimeout(() => node.focus());
 	}
 
 	function key(event: KeyboardEvent) {
@@ -23,10 +34,10 @@
 
 <label class="field-box search">
 	<Icon name="search" />
-	<input bind:this={input} bind:value={query} {placeholder} aria-label="Search the library" spellcheck="false" autocomplete="off" onkeydown={key} />
+	<input bind:this={input} bind:value={query} {placeholder} aria-label={label} spellcheck="false" autocomplete="off" onkeydown={key} {@attach focusOnOpen} />
 	{#if query}
 		<button class="bare-icon" aria-label="Clear the search" onclick={() => (query = '')}><Icon name="close" size={14} /></button>
-	{:else}
+	{:else if shortcut}
 		<span class="numbers key">/</span>
 	{/if}
 </label>

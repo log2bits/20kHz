@@ -3,6 +3,7 @@
 	// headphone picker does. A search narrows those and finds products of every kind in the
 	// database. You can also upload a file, which is saved to My files too, or add gear by name with
 	// no curve, to EQ by hand.
+	import SearchField from '../ui/SearchField.svelte';
 	import Icon from '../ui/Icon.svelte';
 	import Popover from '../ui/Popover.svelte';
 	import Segmented from '../ui/Segmented.svelte';
@@ -89,7 +90,7 @@
 
 <Popover bind:open {anchor} side="right" label="Add gear" title={naming ? 'Add gear with no curve' : 'Add gear'} width={WIDTH}>
 	{#if !naming}
-		<input class="field-box" type="search" placeholder="Search the database and your files" spellcheck="false" autocomplete="off" bind:value={query} {@attach focus} />
+		<SearchField bind:query placeholder="Search the database and your files" label="Search for your gear" shortcut={false} autofocus />
 		<div class="results stack">
 			{#if files.length > 0}
 				<span class="caption-row">My files</span>
@@ -138,13 +139,13 @@
 		</div>
 		<div class="inline">
 			<button class="control quiet end" onclick={() => (naming = false)}>Back</button>
-			<button class="control primary" disabled={!name.trim()} onclick={() => adding(() => control.addNamed(name.trim(), mode))}>Add</button>
+			<button class="control" disabled={!name.trim()} onclick={() => adding(() => control.addNamed(name.trim(), mode))}>Add</button>
 		</div>
 	{/if}
 </Popover>
 
 <style>
-	.field-box {
+	#gear-name {
 		width: 100%;
 	}
 	/* A long list scrolls, so the upload and by-hand rows stay in view under it. */

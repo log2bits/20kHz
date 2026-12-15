@@ -14,7 +14,7 @@ import type { CatalogEntry } from '../../lib/catalog';
 
 export const NOTHING = '';
 /** A kind, as it's noted after a target of the other kind. */
-const KIND_SHORT: Record<string, string> = { over_ear: 'headphone', iem: 'IEM', speaker: 'speaker' };
+const KIND_SHORT: Record<string, string> = { over_ear: 'headphone', iem: 'in-ear', speaker: 'speaker' };
 /** Catalog entries in the target menu carry this before their id. */
 const CATALOG = 'catalog:';
 /** What Preference calls the middle of the bounds for the kind in use, since every curve there is

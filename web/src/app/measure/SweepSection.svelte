@@ -31,6 +31,6 @@
 	</Field>
 	<div class="inline">
 		<span class="note">{busy ? (measurer.phase === 'sweeping' ? 'Keep quiet for a few seconds' : 'Working it out') : `${measurer.nextName} next`}</span>
-		<button class="control primary end" disabled={busy} onclick={() => void measurer.measure()}>{buttonText}</button>
+		<button class="control end" disabled={busy} onclick={() => void measurer.measure()}>{buttonText}</button>
 	</div>
 </Section>

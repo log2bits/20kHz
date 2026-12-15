@@ -6,19 +6,17 @@
 	// files to files. Space plays and pauses, and the left and right arrows skip 5 seconds.
 	import { untrack } from 'svelte';
 	import Icon from '../ui/Icon.svelte';
-	import Slider from '../ui/Slider.svelte';
+	import Scrubber from '../ui/Scrubber.svelte';
 	import SoundPicker from './SoundPicker.svelte';
 	import OutputPicker from './OutputPicker.svelte';
 	import { keyOf, soundsOf, stepped } from '../../lib/audio/soundList';
 	import type { Player } from '../../lib/audio/player.svelte';
-	import { clock } from './clock';
 	import { playbackPosition, SKIP_SECONDS } from './playbackPosition.svelte';
 
 	let { player }: { player: Player } = $props();
 
 	const TYPING_TAGS = ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'];
 	/** Scrubbing steps in tenths of a second, fine enough to feel smooth. */
-	const SCRUB_STEP_SECONDS = 0.1;
 
 	let dock = $state<HTMLElement | null>(null);
 	let fileInput = $state<HTMLInputElement | null>(null);
@@ -62,13 +60,7 @@
 	</button>
 
 	{#if length}
-		<div class="scrubber">
-			<Slider value={Math.min(now, length)} min={0} max={length} step={SCRUB_STEP_SECONDS} label="Position" onchange={(seconds) => player.seek(seconds)} />
-			<div class="times numbers">
-				<span>{clock(now)}</span>
-				<span>{clock(length)}</span>
-			</div>
-		</div>
+		<Scrubber {now} {length} onseek={(seconds) => player.seek(seconds)} />
 	{/if}
 
 	<div class="controls inline">
@@ -141,15 +133,6 @@
 	.artist {
 		color: var(--text-quiet);
 		font-size: var(--size-small);
-	}
-	/* The times sit under each end of the bar, so they never wrap. */
-	.times {
-		display: flex;
-		justify-content: space-between;
-		padding: 0 var(--inset);
-		color: var(--text-quiet);
-		font-size: var(--size-small);
-		white-space: nowrap;
 	}
 	/* The spectrum switch and the output at the ends, the play buttons in the middle. */
 	.controls {

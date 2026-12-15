@@ -60,6 +60,8 @@ interface Engine {
 	master: GainNode;
 	/** What the live spectrum reads, after the EQ. */
 	tap: SpectrumTap;
+	/** The same, before the EQ, for Blind ranking. */
+	tapBefore: SpectrumTap;
 }
 
 export class Player {
@@ -73,6 +75,9 @@ export class Player {
 	eqOn = $state(true);
 	/** Draws what's playing on the graphs, after the EQ. */
 	spectrumShown = $state(true);
+	/** Draws the spectrum of the sound before the EQ, so it can't tell presets apart. Blind
+	 *  ranking turns it on while it plays. */
+	spectrumBeforeEq = $state(false);
 	outputs = $state<Output[]>([]);
 	/** Empty for the system's default output. */
 	outputId = $state('');
@@ -273,7 +278,7 @@ export class Player {
 	 *  the spectrum hears it. */
 	eqResponseDb(frequencies: Float64Array, out: Float32Array): void {
 		const eq = this.eq;
-		if (!eq) {
+		if (!eq || this.spectrumBeforeEq) {
 			out.fill(0);
 			return;
 		}
@@ -312,7 +317,7 @@ export class Player {
 			levels.fill(-Infinity);
 			return true;
 		}
-		this.ready.tap.read(frequencies, levels);
+		(this.spectrumBeforeEq ? this.ready.tapBefore : this.ready.tap).read(frequencies, levels);
 		return true;
 	}
 
@@ -357,7 +362,11 @@ export class Player {
 		const chains: [Chain, Chain] = [chain(), chain()];
 		mix.connect(analyser);
 		mix.connect(master).connect(context.destination);
-		return { context, input, chains, master, tap: new SpectrumTap(analyser) };
+		const analyserBefore = context.createAnalyser();
+		analyserBefore.fftSize = SPECTRUM_FFT_SIZE;
+		analyserBefore.smoothingTimeConstant = 0;
+		input.connect(analyserBefore);
+		return { context, input, chains, master, tap: new SpectrumTap(analyser), tapBefore: new SpectrumTap(analyserBefore) };
 	}
 
 	private chainGain(eq: PlayingEq | null): number {

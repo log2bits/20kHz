@@ -48,7 +48,7 @@
 		setup: Setup;
 		onimport: (anchor: HTMLElement) => void;
 		onexport: (anchor: HTMLElement) => void;
-		onblind: () => void;
+		onblind: (anchor: Element) => void;
 	} = $props();
 
 	/** Keys 1 to 9 play the presets, so only that many get numbers. */
@@ -263,7 +263,7 @@
 		<div class="after stack">
 			<AutoEqButton {studio} />
 			<button class="control quiet" disabled={!setup.profile} title="Put every filter back at 0 dB" onclick={() => studio.resetFilters()}><Icon name="reset" size={14} />Reset filters</button>
-			<button class="control quiet" disabled={editor.list.length === 0} title={editor.list.length === 0 ? 'Make a preset to rank first' : 'Rank the presets by ear without knowing which is which'} onclick={onblind}><Icon name="blind" size={14} />Blind ranking</button>
+			<button class="control quiet" disabled={editor.list.length === 0} title={editor.list.length === 0 ? 'Make a preset to rank first' : 'Rank the presets by ear without knowing which is which'} onclick={(event) => onblind(event.currentTarget)}><Icon name="blind" size={14} />Blind ranking</button>
 			{#if notYourGear}
 				<button class="control quiet" title="Keep this headphone and the preset you're on" onclick={() => void addToGear()}><Icon name="plus" size={14} />Add to my gear</button>
 				<p class="note">Presets aren't saved here. Add it to your gear to keep the one you're on.</p>
@@ -304,11 +304,6 @@
 	/* Full-width buttons, their words at the start like the rows above. */
 	.after .control {
 		justify-content: flex-start;
-	}
-	/* A section's title row is a control tall so its buttons fit, which puts its words 6px
-	 *  below the row's top. Taking that off the gap leaves a group's worth of space you can see. */
-	.scroll > :global(.section + .section) {
-		margin-top: calc((var(--line) - var(--control)) / 2);
 	}
 	.presets {
 		margin: 0;

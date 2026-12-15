@@ -91,7 +91,10 @@
 	const goals = new GoalChoices(library, sources);
 	const history = new History(studio, setup, library, editor);
 	const TYPING_TAGS = ['INPUT', 'TEXTAREA', 'SELECT'];
-	let blindComparing = $state(false);
+	/** The Blind ranking button, while Blind ranking is open beside it. */
+	let blindAnchor = $state<Element | null>(null);
+	/** The preset picked when Blind ranking started, which it unpicks while it plays. */
+	let blindStepAside = $state.raw<{ id: string | null } | null>(null);
 	let showingPerformance = $state(false);
 	/** What blind compare plays, which takes over from the picked preset while it's open. */
 	let blindEq = $state.raw<PlayingEq | null>(null);
@@ -146,7 +149,7 @@
 
 	/** The EQ picked on the EQ screen as it plays, or what blind compare plays while it's open. */
 	const pickedEq = $derived.by((): PlayingEq | null => {
-		if (blindComparing && blindEq) return blindEq;
+		if (blindAnchor && blindEq) return blindEq;
 		const heard = studio.heard;
 		return heard && { key: presets.selectedId ?? 'studio', filters: $state.snapshot(heard.filters), preamp: heard.preamp };
 	});
@@ -225,7 +228,7 @@
 				<LibraryDock {library} {sources} {preview} {workspaces} bind:query bind:view={libraryView} />
 				<CurvesView {library} {sources} {preview} {workspaces} compensations={setup.compensations} bind:hoveredId={hoveredCurve} />
 			{:else if workspace === 'eq'}
-				<EqWorkspace {studio} {setup} {library} {sources} {workspaces} {player} {editor} {goals} bind:shown={eqShown} onblind={() => (blindComparing = true)} />
+				<EqWorkspace {studio} {setup} {library} {sources} {workspaces} {player} {editor} {goals} bind:shown={eqShown} blank={blindStepAside !== null} onblind={(anchor) => (blindAnchor = anchor)} />
 			{:else if workspace === 'digitize'}
 				<DigitizeWorkspace {digitizer} {sources} />
 			{:else if workspace === 'updates'}
@@ -244,15 +247,19 @@
 	<PerformancePanel {player} {studio} {library} {workspace} onclose={() => (showingPerformance = false)} />
 {/if}
 
-{#if blindComparing}
+{#if blindAnchor}
 	<BlindCompare
+		anchor={blindAnchor}
 		presets={editor.list}
 		{player}
 		onplay={(eq) => (blindEq = eq)}
+		onstart={() => (blindStepAside = { id: editor.stepAside() })}
 		onclose={(pickedId) => {
-			blindComparing = false;
+			blindAnchor = null;
 			blindEq = null;
-			if (pickedId) editor.select(pickedId);
+			if (pickedId) editor.stepBack(pickedId);
+			else if (blindStepAside) editor.stepBack(blindStepAside.id);
+			blindStepAside = null;
 		}}
 	/>
 {/if}

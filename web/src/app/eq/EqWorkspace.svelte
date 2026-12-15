@@ -26,7 +26,8 @@
 		goals,
 		shown = $bindable(),
 		onblind,
-	}: { studio: Studio; setup: Setup; library: Library; sources: Sources; workspaces: Workspaces; player: Player; editor: PresetEditor; goals: GoalChoices; shown: ShownLines; onblind: () => void } = $props();
+		blank = false,
+	}: { studio: Studio; setup: Setup; library: Library; sources: Sources; workspaces: Workspaces; player: Player; editor: PresetEditor; goals: GoalChoices; shown: ShownLines; blank?: boolean; onblind: (anchor: Element) => void } = $props();
 
 	/** One floating panel at a time, beside the button that opened it. */
 	let panel = $state<{ kind: 'export' | 'import'; anchor: HTMLElement } | null>(null);
@@ -44,7 +45,7 @@
 <div class="eq-workspace">
 	<PresetColumn {library} {sources} {goals} {editor} {studio} {setup} {player} onimport={(anchor) => toggle('import', anchor)} onexport={(anchor) => toggle('export', anchor)} {onblind} />
 	<main class="center">
-		<EqGraph {library} {studio} {setup} {player} {editor} bind:shown />
+		<EqGraph {library} {studio} {setup} {player} {editor} {blank} bind:shown />
 	</main>
 </div>
 

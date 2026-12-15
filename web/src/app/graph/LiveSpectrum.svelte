@@ -63,10 +63,6 @@
 	 *  like the graph's curves. */
 	const CUTOUT_PX = 1.5;
 	const FILL_TOP_OPACITY = 0.6;
-	const CAPTION_LEFT = 44;
-	const CAPTION_ABOVE_BOTTOM = 26;
-	const CAPTION_OPACITY = 0.6;
-	const CAPTION_SIZE = 11;
 	/** Levels ease toward silence from far under the bottom, so a fade drops smoothly to the edge. */
 	const FLOOR_DBFS = -140;
 	/** A level above this anywhere means sound has reached the analyser. */
@@ -96,7 +92,6 @@
 		const style = getComputedStyle(canvas!);
 		const color = resolvedColor('var(--accent)', style);
 		const background = resolvedColor('var(--surface-0)', style);
-		const font = `${CAPTION_SIZE}px ${style.fontFamily}`;
 		let lastFrameAt = performance.now();
 		let hasLevels = false;
 		let heldFrame = false;
@@ -142,7 +137,7 @@
 		function repaint() {
 			context!.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
 			context!.clearRect(0, 0, width, height);
-			paint(context!, smoothAcross(shown, kernel, smoothed), color, background, font);
+			paint(context!, smoothAcross(shown, kernel, smoothed), color, background);
 		}
 		return () => cancelAnimationFrame(frame);
 	});
@@ -191,7 +186,7 @@
 		return out;
 	}
 
-	function paint(context: CanvasRenderingContext2D, levels: Float32Array, color: string, background: string, font: string) {
+	function paint(context: CanvasRenderingContext2D, levels: Float32Array, color: string, background: string) {
 		const step = 1 / pixelRatio;
 		const areaTop = height * (1 - HEIGHT_SHARE);
 		const levelY = (level: number) => Math.min(height, Math.max(areaTop, areaTop + ((height - areaTop) * (TOP_DBFS - level)) / RANGE_DB));
@@ -215,11 +210,6 @@
 		context.strokeStyle = color;
 		context.lineWidth = LINE_WIDTH;
 		context.stroke(line);
-		context.font = font;
-		context.fillStyle = color;
-		context.globalAlpha = CAPTION_OPACITY;
-		context.fillText(`Spectrum, ${TOP_DBFS} to ${TOP_DBFS - RANGE_DB} dBFS`, CAPTION_LEFT, height - CAPTION_ABOVE_BOTTOM);
-		context.globalAlpha = 1;
 	}
 </script>
 

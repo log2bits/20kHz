@@ -138,7 +138,7 @@
 						<span class="numbers value">{curve ? `${curve.frequencies.length}, ${frequencyText(curve.frequencies[0])} to ${frequencyText(curve.frequencies.at(-1)!)}` : '-'}</span>
 					</Field>
 					<div class="inline">
-						<button class="control primary end" disabled={!curve} title="Saves it to My files as a raw curve, so you pick its DF like any file" onclick={add}>Save to My files</button>
+						<button class="control end" disabled={!curve} title="Saves it to My files as a raw curve, so you pick its DF like any file" onclick={add}>Save to My files</button>
 					</div>
 					{#if saved}<p class="note" role="status">{saved}</p>{/if}
 				</Section>

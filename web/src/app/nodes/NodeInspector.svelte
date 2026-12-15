@@ -107,7 +107,7 @@
 		{:else if node.kind === 'export'}
 			<Section>
 				<div class="inline">
-					<button bind:this={exportButton} class="control primary" disabled={!studio.solution} onclick={() => (showExport = !showExport)}>Export</button>
+					<button bind:this={exportButton} class="control" disabled={!studio.solution} onclick={() => (showExport = !showExport)}>Export</button>
 				</div>
 				{#if !studio.solution}<p class="note">Solve the EQ first, in the Auto EQ node.</p>{/if}
 			</Section>

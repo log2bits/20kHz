@@ -15,7 +15,7 @@ export type GraphScale = 'preference' | HeadphoneKind | 'raw';
 export const GRAPH_SCALE_CHOICES: { value: GraphScale; label: string; hint: string }[] = [
 	{ value: 'preference', label: 'Preference', hint: 'Headphones and in-ears together, each against the middle of what most listeners like for its kind. The EQ can make one sound like the other' },
 	{ value: 'over_ear', label: 'Headphone', hint: 'Only headphones, with their DF off, against flat' },
-	{ value: 'iem', label: 'IEM', hint: 'Only in-ears, with their DF off, against flat' },
+	{ value: 'iem', label: 'In-ear', hint: 'Only in-ears, with their DF off, against flat' },
 	{ value: 'raw', label: 'Raw', hint: 'Everything as its rig measured it, with no DF taken off. Speakers too' },
 ];
 

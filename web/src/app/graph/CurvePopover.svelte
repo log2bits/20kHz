@@ -89,7 +89,7 @@
 		<p class="note">
 			Freezing keeps the current curve and stops following {inputs.length > 0 ? tagList(inputs.map((input) => input.tag)) : 'its inputs'}, so you can remove them. Removing one freezes it automatically.
 		</p>
-		<button class="list-row action" disabled={!!drawn?.error} onclick={() => library.freeze(expression.id)}><span class="label">Freeze</span></button>
+		<button class="control quiet" disabled={!!drawn?.error} onclick={() => library.freeze(expression.id)}>Freeze</button>
 	{/if}
 
 	<Field label="Show">
@@ -146,7 +146,6 @@
 		{/if}
 		<button bind:this={similarButton} class="control quiet square" class:open={showSimilar} disabled={!drawn || !!drawn.error || item.kind === 'bounds'} aria-label="Similar products" title="Products in the database that sound closest to this" onclick={() => (showSimilar = !showSimilar)}><Icon name="similar" size={14} /></button>
 		<button class="control quiet square" disabled={!drawn || !!drawn.error} aria-label="Download as .txt" title="Download the curve as drawn, as a .txt file" onclick={download}><Icon name="download" size={14} /></button>
-		<button class="control quiet square end" aria-label="Remove" title="Remove from the graph" onclick={() => library.remove(item.id)}><Icon name="trash" size={14} /></button>
 	</div>
 </div>
 

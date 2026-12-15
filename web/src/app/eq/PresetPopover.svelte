@@ -178,7 +178,7 @@
 		</span>
 	</div>
 
-	<div class="stack">
+	<div class="stack fields">
 		<Field label="Sound like">
 			<SearchPicker label="Sound like" value={targetValue === NOTHING ? null : targetValue} placeholder="Pick a target" groups={targetGroups} find={findProducts} browse actions={targetActions} onpick={(value) => void chooseTarget(value)} width={320} />
 		</Field>
@@ -209,6 +209,10 @@
 </HoverCard>
 
 <style>
+	/* Wide enough for "Approximate" and its (i). */
+	.fields {
+		--field-label-width: 112px;
+	}
 	.label {
 		min-width: 0;
 		overflow: hidden;
@@ -221,9 +225,6 @@
 		min-width: 0;
 		margin-left: calc(-1 * var(--inset));
 		font: inherit;
-	}
-	.value {
-		color: var(--text-main);
 	}
 	.curve-action {
 		justify-content: flex-start;

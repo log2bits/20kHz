@@ -35,6 +35,7 @@
 	let button = $state<HTMLButtonElement | null>(null);
 	let open = $state(false);
 	const picked = $derived(choices.find((choice) => choice.value === value));
+	const anyIcon = $derived(choices.some((choice) => choice.icon));
 </script>
 
 <button bind:this={button} class="control" class:open aria-haspopup="listbox" aria-expanded={open} aria-label="{label}: {picked?.label}" title={picked?.hint} onclick={() => (open = !open)}>
@@ -45,7 +46,7 @@
 </button>
 
 <Popover bind:open anchor={button} side="below" {label} {width} closable={false}>
-	<div class="stack" role="listbox" aria-label={label}>
+	<div class="stack" class:leads={anyIcon} role="listbox" aria-label={label}>
 		{#each choices as choice (choice.value)}
 			<button
 				class="list-row"
@@ -58,7 +59,8 @@
 					onchange(choice.value);
 				}}
 			>
-				{#if choice.icon}<Icon name={choice.icon} device size={15} />{/if}
+				<!-- When any choice has an icon, every row keeps its place, so the words line up. -->
+				{#if anyIcon}<span class="lead">{#if choice.icon}<Icon name={choice.icon} device size={15} />{/if}</span>{/if}
 				<span class="text">{choice.label}</span>
 			</button>
 		{/each}
@@ -76,13 +78,19 @@
 	.list-row {
 		align-items: flex-start;
 	}
-	.list-row :global(svg) {
+	.lead {
+		width: 16px;
 		flex: none;
+		display: flex;
 		margin-top: var(--pill-inset);
 		color: var(--text-quiet);
 	}
 	.text {
 		min-width: 0;
+	}
+	/* A row under the choices, like a switch, starts its words where theirs start, past the lead. */
+	.leads > :global(.foot ~ .list-row) {
+		padding-left: calc(var(--inset) + var(--indent) + var(--icon-gap));
 	}
 	.foot {
 		margin: var(--gap) var(--inset);

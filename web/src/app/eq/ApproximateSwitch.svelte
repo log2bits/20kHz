@@ -3,6 +3,7 @@
 	// as measured. It's one switch for both, since both reach the same listener's ears. Turning it
 	// on or off turns the graphs' ear-shift smoothing with it, so the lines show what's fit.
 	// Speakers have no kind of headphone to know whose ears to use, so the switch is grayed out there.
+	import Field from '../ui/Field.svelte';
 	import InfoButton from '../ui/InfoButton.svelte';
 	import Switch from '../ui/Switch.svelte';
 	import type { Library } from '../../lib/library.svelte';
@@ -21,31 +22,17 @@
 	const earKind = $derived(library.earKind());
 </script>
 
-<div class="list-row approximate" class:off={!earKind} title={earKind ? HELP : NO_EARS_REASON}>
-	<span class="label">{LABEL}</span>
-	<InfoButton title="Approximate or exact">
-		{#if earKind}
-			<p>Approximate fits the headphone and the target as most listeners hear them. Before the EQ fits them, both are {WHAT_IT_DOES[earKind]}. Then they're smoothed by 1 ERB, how finely the ear tells frequencies apart, from about 1/6 octave in the treble to an octave in the deep bass. So a sharp treble peak becomes the wider bump most people hear, and the EQ doesn't chase it.</p>
-			<p>Off, both are fit exactly as measured, every wiggle included. Use that for curves measured in your own ears, or to match two curves as closely as the filters can.</p>
-			<p>It turns ear-shift smoothing on the graph on and off with it, so the lines show what the EQ fits.</p>
-		{:else}
-			<p>{NO_EARS_REASON}</p>
-		{/if}
-	</InfoButton>
-	<span class="end toggle"><Switch label={LABEL} checked={library.approximate} disabled={!earKind} onchange={(on) => library.setApproximate(on)} /></span>
-</div>
-
-<style>
-	/* Its label lines up with the fields' labels, and its switch ends where their controls do. */
-	.approximate {
-		gap: var(--gap);
-		padding-right: 0;
-		color: var(--text-quiet);
-	}
-	.off .label {
-		color: var(--text-off);
-	}
-	.toggle {
-		display: flex;
-	}
-</style>
+<Field label={LABEL} title={earKind ? HELP : NO_EARS_REASON}>
+	{#snippet info()}
+		<InfoButton title="Approximate or exact">
+			{#if earKind}
+				<p>Approximate fits the headphone and the target as most listeners hear them. Before the EQ fits them, both are {WHAT_IT_DOES[earKind]}. Then they're smoothed by 1 ERB, how finely the ear tells frequencies apart, from about 1/6 octave in the treble to an octave in the deep bass. So a sharp treble peak becomes the wider bump most people hear, and the EQ doesn't chase it.</p>
+				<p>Off, both are fit exactly as measured, every wiggle included. Use that for curves measured in your own ears, or to match two curves as closely as the filters can.</p>
+				<p>It turns ear-shift smoothing on the graph on and off with it, so the lines show what the EQ fits.</p>
+			{:else}
+				<p>{NO_EARS_REASON}</p>
+			{/if}
+		</InfoButton>
+	{/snippet}
+	<Switch label={LABEL} checked={library.approximate} disabled={!earKind} onchange={(on) => library.setApproximate(on)} />
+</Field>

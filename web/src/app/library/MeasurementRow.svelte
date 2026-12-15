@@ -144,21 +144,6 @@
 		margin-left: var(--gap);
 		color: var(--text-quiet);
 	}
-	.add,
-	.add-space {
-		width: 16px;
-		flex: none;
-	}
-	.add {
-		color: var(--text-off);
-	}
-	.measurement:hover .add:enabled {
-		color: var(--text-main);
-	}
-	/* + puts the accent curve on the graph, so it turns the accent under the pointer. */
-	.add:enabled:hover {
-		color: var(--accent);
-	}
 	/* Name and value, the names quiet, in the note's column. */
 	.facts {
 		display: grid;

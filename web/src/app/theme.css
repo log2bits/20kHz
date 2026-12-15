@@ -30,6 +30,9 @@
 	--edge-ring-hover: rgb(255 255 255 / 0.1);
 	/* The lit top: one see-through white line over whatever it's on, the same everywhere. */
 	--edge-light: rgb(255 255 255 / 0.07);
+	/* A filter handle's rim light: 1.5:1 against its disc (the preview blue at 50%), a bit
+	   stronger than a button's, since a handle is small. */
+	--handle-rim: rgb(255 255 255 / 0.148);
 	--panel-1: var(--surface-1);
 	--text-main: #ededee;
 	--text-quiet: #8b8b92;
@@ -37,7 +40,6 @@
 	/* A filter at 0 dB, which does nothing, drawn this much fainter. */
 	--idle-opacity: 0.4;
 	--accent: #4f8cff;
-	--on-accent: #ffffff;
 	/* A box to type or pick in: a level 2 control with the lit edge. */
 	/* A sound percentile's color runs through these, worst to best, mixed in OKLab. */
 	--percentile-0: #ff6b6b;
@@ -55,6 +57,7 @@
 	--node-math: #2dd4bf;
 	--node-out: #f5d061;
 	--shadow-floating: 0 18px 48px rgb(0 0 0 / 0.75);
+	--backdrop: rgb(0 0 0 / 0.35);
 	color-scheme: dark;
 }
 
@@ -73,12 +76,12 @@
 	--panel-ring: #dbdbdd;
 	--edge-ring-hover: rgb(0 0 0 / 0.2);
 	--edge-light: rgb(255 255 255 / 0.9);
+	--handle-rim: rgb(255 255 255 / 0.506);
 	--panel-1: var(--surface-1);
 	--text-main: #111114;
 	--text-quiet: #63636b;
 	--text-off: #a6a6ae;
 	--accent: #2563eb;
-	--on-accent: #ffffff;
 	--percentile-0: #dc2626;
 	--percentile-1: #ea580c;
 	--percentile-2: #ca8a04;
@@ -93,6 +96,7 @@
 	--node-math: #0d9488;
 	--node-out: #ca8a04;
 	--shadow-floating: 0 8px 24px rgb(17 17 20 / 0.12);
+	--backdrop: rgb(17 17 20 / 0.25);
 	color-scheme: light;
 }
 
@@ -292,6 +296,12 @@ a {
 .panel > .title-row:first-child + * {
 	margin-top: calc(var(--gap) - var(--group));
 }
+/* A section's title row is a control tall so its buttons fit, which puts its words 6px below
+   the row's top. A section after another takes that off the group between them, so the space
+   you see above its title is a group. */
+.section + .section {
+	margin-top: calc((var(--line) - var(--control)) / 2);
+}
 /* A line between groups of rows, like a menu's. */
 .divider {
 	height: 1px;
@@ -377,6 +387,7 @@ button.list-row:hover:not(:disabled),
 	display: flex;
 	align-items: center;
 	padding-left: var(--inset);
+	color: var(--text-main);
 }
 /* A row's main text, which gives way when the row is narrow. */
 .list-row .label {
@@ -481,24 +492,6 @@ button.list-row:hover:not(:disabled),
 	color: var(--text-main);
 	background: var(--surface-hover);
 }
-/* The one main action in a place. */
-.control.primary {
-	min-height: var(--control);
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	gap: var(--icon-gap);
-	padding: 0 var(--inset);
-	border: 0;
-	border-radius: var(--radius-control);
-	background: var(--accent);
-	box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25);
-	color: var(--on-accent);
-	font-weight: 600;
-}
-.control.primary:hover:not(:disabled) {
-	background-image: var(--hover-layer);
-}
 /* A button that can't be used yet fades back, and its title says why. */
 .control:disabled,
 .bare-icon:disabled {
@@ -517,6 +510,37 @@ button.list-row:hover:not(:disabled),
 	color: var(--text-quiet);
 }
 .bare-icon:hover {
+	color: var(--text-main);
+}
+/* A row's + puts it on the graph: dim at rest, plain on the row under the pointer, and the
+   accent under the pointer itself, since the curve it adds is drawn in the accent first.
+   .add-space holds its place once it's added, so the names stay in one column. */
+:is(.list-row, .title-row) :is(.add, .add-space) {
+	width: 16px;
+	flex: none;
+}
+:is(.list-row, .title-row) .add {
+	color: var(--text-off);
+}
+:is(.list-row, .title-row):hover .add:enabled {
+	color: var(--text-main);
+}
+:is(.list-row, .title-row) .add:enabled:hover {
+	color: var(--accent);
+}
+/* A row's other icons, like its trash, show only on the row under the pointer, so a list
+   reads as names. */
+.list-row .on-hover {
+	width: 16px;
+	flex: none;
+	color: var(--text-off);
+	opacity: 0;
+}
+.list-row:hover .on-hover,
+.list-row .on-hover:focus-visible {
+	opacity: 1;
+}
+.list-row .on-hover:hover {
 	color: var(--text-main);
 }
 
@@ -593,4 +617,18 @@ button.list-row:hover:not(:disabled),
 .control.quiet.picked {
 	background: var(--surface-3);
 	box-shadow: var(--edge-picked);
+}
+
+/* Blind ranking blurs the presets, the graph and what floats over it, so it's plain the test is
+   blind. The Player stays clear to use. */
+:is(.frame .toolbar, .eq-workspace .center, .preset-column .scroll) {
+	transition:
+		filter 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+		opacity 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+body.blind-ranking :is(.frame .toolbar, .eq-workspace .center, .preset-column .scroll) {
+	filter: blur(8px);
+	opacity: 0.5;
+	pointer-events: none;
+	user-select: none;
 }

@@ -51,7 +51,7 @@
 		const source = curve.kind === 'saved' ? curve.source : file?.source;
 		if (!source) return { note: presetsNote, score: null, unranked: 'Its file was deleted from My files, so it has no curve now.' };
 		const from = file ? `From My files: ${file.name}.` : 'Its curve is saved with it.';
-		return { note: `${from} ${presetsNote}`, score: curveScore(library, sources, source, onGraph(item)), unranked: "It can't be ranked: no DF fits it, or it's a speaker's." };
+		return { note: `${from} ${presetsNote}`, ...curveScore(library, sources, source, onGraph(item)) };
 	}
 
 	function enter(id: string) {
@@ -121,19 +121,5 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-	}
-	.add,
-	.add-space {
-		width: 16px;
-		flex: none;
-	}
-	.add {
-		color: var(--text-off);
-	}
-	.gear:hover .add {
-		color: var(--text-main);
-	}
-	.add:hover {
-		color: var(--accent);
 	}
 </style>

@@ -150,16 +150,4 @@
 	.variations-toggle:hover {
 		color: var(--text-main);
 	}
-	.add {
-		width: 16px;
-		flex: none;
-		color: var(--text-off);
-	}
-	.product:hover .add:enabled {
-		color: var(--text-main);
-	}
-	/* + puts the accent curve on the graph, so it turns the accent under the pointer. */
-	.add:enabled:hover {
-		color: var(--accent);
-	}
 </style>

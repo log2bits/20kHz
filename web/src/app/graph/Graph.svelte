@@ -217,10 +217,15 @@
 	const FILTER_STUB_PX = 80;
 	/** How solid a curve's fill down to 0 dB is at its farthest from 0 dB. */
 	const CURVE_FILL = 0.35;
-	/** A filter's outline is solid, in the text color this strong over the plot, with a gap cut
-	 *  around it like the curves get. The curves are drawn after it, so they cut through it. */
-	const FILTER_OUTLINE = 0.45;
-	const PICKED_FILTER_OUTLINE = 1;
+	/** Every filter's line and handle look like a Library preview's measurements closest to its
+	 *  average. Those are drawn at about 0.7 but as thin, crowded lines, so on screen they read
+	 *  as the preview color at about half; the filters are drawn at that. A gap is cut around the line like the
+	 *  curves get; the curves are drawn after it, so they cut through it. The picked filter is
+	 *  only wider and drawn edge to edge. The canvas takes the color and opacity apart, since it
+	 *  can't read a color-mix of variables; the handles, drawn by the page, take the mix. */
+	const FILTER_COLOR = 'var(--preview)';
+	const FILTER_OPACITY = 0.5;
+	const FILTER_DISC = `color-mix(in srgb, ${FILTER_COLOR} ${FILTER_OPACITY * 100}%, var(--surface-0))`;
 	const FILTER_OUTLINE_WIDTH = 1.5;
 	const PICKED_FILTER_OUTLINE_WIDTH = 2;
 	/** A handle is a solid disc in its filter's outline color, with a gap this wide around it. */
@@ -368,14 +373,14 @@
 				const reach = uppers.reduce((most, upper) => (Number.isFinite(upper) ? Math.max(most, Math.abs(upper - zero)) : most), 0);
 				return { xs, uppers, lowers: uppers.map(() => zero), color: colorOf(each.color), opacity: (faded ? OTHERS_WHILE_HIGHLIGHTED : 1) * (each.opacity ?? 1) * CURVE_FILL, fade: { zero, reach } };
 			});
-		const text = colorOf('var(--text-main)');
+		const filterColor = colorOf(FILTER_COLOR);
 		const background = colorOf('var(--surface-0)');
 		// Filters sit over the bands and under the curves, each with a gap cut around it, the
 		// picked one's last so it's whole.
 		const ordered = [...filterShapes.filter((shape) => !shape.highlighted), ...filterShapes.filter((shape) => shape.highlighted)];
 		const filterOutlines: PlotLine[] = ordered.flatMap((shape) => {
 			const width = outlineWidth(shape.highlighted);
-			const outline = { xs: shape.xs, levels: shape.levels, color: text, opacity: shape.highlighted ? PICKED_FILTER_OUTLINE : FILTER_OUTLINE, width, dash: 0, stacked: false };
+			const outline = { xs: shape.xs, levels: shape.levels, color: filterColor, opacity: FILTER_OPACITY, width, dash: 0, stacked: false };
 			return [{ ...outline, color: background, opacity: 1, width: width + 2 * KNOCKOUT_PX }, outline];
 		});
 		return [
@@ -468,9 +473,6 @@
 	});
 	/** Set on each element rather than in CSS, so a saved image draws them the same. */
 	const outlineWidth = (picked: boolean) => (picked ? PICKED_FILTER_OUTLINE_WIDTH : FILTER_OUTLINE_WIDTH);
-	/** A handle's disc takes its filter's outline color, so the two read as one. */
-	const filterOutlineColor = (picked: boolean) =>
-		`color-mix(in srgb, var(--text-main) ${(picked ? PICKED_FILTER_OUTLINE : FILTER_OUTLINE) * 100}%, var(--surface-0))`;
 	const selectedHandle = $derived(handles.find((handle) => handle.slot === selectedSlot));
 	/** Right of the handle, or left of it near the right edge, kept inside the plot. It's placed
 	 *  when a filter is picked, a drag ends or the graph resizes, and stays put while knobs turn
@@ -850,6 +852,7 @@
 	>
 		<defs>
 			<clipPath id={clipId}><rect x="0" y="0" width={plotWidth} height={plotHeight} /></clipPath>
+			<clipPath id="{clipId}-disc"><circle r={HANDLE_RADIUS} /></clipPath>
 		</defs>
 		<g transform="translate(0,{plotTop})">
 			<g clip-path="url(#{clipId})">
@@ -883,12 +886,12 @@
 			{#each handles as handle (handle.slot)}
 				{@const hx = x(handle.frequency)}
 				{@const hy = y(Math.max(yDomain[0], Math.min(yDomain[1], handle.gain)))}
-				{@const outline = filterOutlineColor(selectedSlot === handle.slot)}
+				<!-- A handle's disc is its filter's line color, so the two read as one. -->
+				{@const outline = FILTER_DISC}
 				<g
 					class="handle"
 					data-slot={handle.slot}
 					class:selected={selectedSlot === handle.slot}
-					class:idle={handle.idle && selectedSlot !== handle.slot}
 					transform="translate({hx},{hy})"
 					role="slider"
 					tabindex="-1"
@@ -903,7 +906,13 @@
 				>
 					<circle r={HANDLE_RADIUS + 8} fill="transparent" />
 					<circle r={HANDLE_RADIUS + HANDLE_GAP / 2} stroke-width={HANDLE_GAP} style:fill={outline} style:stroke="var(--surface-0)" />
-					<text dy="0.35em" text-anchor="middle" style:fill="var(--surface-0)" font-size="9" font-weight="700">
+					<!-- A rim light like a picked button's: the disc in the rim color, then again 1px lower,
+					     leaving a crescent 1px thick at the top that thins away down the sides. -->
+					<g clip-path="url(#{clipId}-disc)">
+						<circle r={HANDLE_RADIUS} style:fill="var(--handle-rim)" />
+						<circle cy="1" r={HANDLE_RADIUS} style:fill={outline} />
+					</g>
+					<text dy="0.35em" text-anchor="middle" style:fill="var(--text-main)" font-size="9" font-weight="700">
 						{handle.label}
 					</text>
 				</g>
@@ -1006,12 +1015,6 @@
 	}
 	.handle:active {
 		cursor: grabbing;
-	}
-	.handle.idle {
-		opacity: var(--idle-opacity);
-	}
-	.handle.idle:hover {
-		opacity: 1;
 	}
 	/* Placed by the graph beside the picked handle. What's in it is the floating panel. As
 	   wide as its content needs, so nothing in it is ever cut off. */

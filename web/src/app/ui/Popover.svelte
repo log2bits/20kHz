@@ -32,6 +32,7 @@
 		heading,
 		actions,
 		closable = true,
+		stays = false,
 		children,
 	}: {
 		open?: boolean;
@@ -46,6 +47,9 @@
 		actions?: Snippet;
 		/** A menu closes on a pick, Escape or a click outside, so it has no close button. */
 		closable?: boolean;
+		/** A tool used alongside the rest of the app, like Blind ranking with the Player, stays open
+		 * through clicks elsewhere and closes only by its x or Escape. */
+		stays?: boolean;
 		children: Snippet;
 	} = $props();
 
@@ -93,7 +97,7 @@
 
 	function pointerDown(event: PointerEvent) {
 		const target = event.target as Element;
-		if (!open || element?.contains(target) || anchor?.contains(target)) return;
+		if (!open || stays || element?.contains(target) || anchor?.contains(target)) return;
 		// A popover opened from inside this one sits outside it on the page, but using it
 		// shouldn't close this one.
 		// A dropdown's list opens in the top layer, outside the popover it belongs to.
@@ -131,8 +135,9 @@
 		drag = null;
 	}
 
+	/** Escape closes it, unless something in it used the key already, like a search box clearing. */
 	function keyDown(event: KeyboardEvent) {
-		if (open && event.key === 'Escape') open = false;
+		if (open && event.key === 'Escape' && !event.defaultPrevented) open = false;
 	}
 </script>
 

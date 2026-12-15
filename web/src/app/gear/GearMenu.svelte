@@ -100,8 +100,4 @@
 	<input bind:this={fileInput} type="file" hidden onchange={(event) => void chooseFile(event.currentTarget.files)} />
 </Popover>
 
-<style>
-	.value {
-		color: var(--text-quiet);
-	}
-</style>
+

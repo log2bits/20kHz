@@ -136,6 +136,23 @@ export class PresetEditor {
 		if (preset) this.select(preset.id);
 	}
 
+	/** Unpicks the preset and clears the filters, for Blind ranking, so nothing on screen says which
+	 *  preset is playing. No preset is changed. Gives the one that was picked, to go back to. */
+	stepAside(): string | null {
+		const id = this.presets.selectedId;
+		this.makeFirstPreset = false;
+		this.presets.selectedId = null;
+		this.loadedId = null;
+		if (this.setup.profile) this.studio.loadPreset([]);
+		return id;
+	}
+
+	/** Picks `id` again after `stepAside`, loading its filters back. */
+	stepBack(id: string | null): void {
+		const preset = this.presets.find(id);
+		if (preset) void this.switchTo(preset);
+	}
+
 	selectPrevious(): void {
 		if (this.previousId) this.select(this.previousId);
 	}

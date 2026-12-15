@@ -9,6 +9,7 @@
 	import { drawingNotes } from './drawingNotes';
 	import Popover from '../ui/Popover.svelte';
 	import Swatch from '../ui/Swatch.svelte';
+	import Icon from '../ui/Icon.svelte';
 	import { BASE_DOMAIN_DB, compareScene, curveLooks, curveShapes, fittedDomain, flatReference, lookFadingIn, drawnAgainstPreference, previewCurveIndex, shownName, type Hearing, type ShownPreview } from './scene';
 	import { earShiftSmoothed, earShiftSmoothing } from '../../lib/earShiftSmoothing.svelte';
 	import { EasedNumbers } from '../../lib/eased.svelte';
@@ -274,6 +275,12 @@
 	<Popover bind:open={settingsOpen} anchor={settingsAnchor} side={settingsSide} label="Curve settings" width={SETTINGS_WIDTH}>
 		{#snippet heading()}
 			{#if settingsItem}<Swatch color={library.colorOf(settingsItem)} dashed={settingsItem.dashed} band={settingsItem.kind === 'bounds'} /><span class="label">{shownName(settingsItem, library)}</span>{/if}
+		{/snippet}
+		{#snippet actions()}
+			{#if settingsItem}
+				{@const item = settingsItem}
+				<button class="control quiet square" aria-label="Remove" title="Remove from the graph" onclick={() => library.remove(item.id)}><Icon name="trash" size={14} /></button>
+			{/if}
 		{/snippet}
 		{#if settingsItem}<CurvePopover item={settingsItem} {library} {sources} {compensations} {workspaces} />{/if}
 	</Popover>

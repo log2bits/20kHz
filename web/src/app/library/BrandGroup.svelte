@@ -173,22 +173,6 @@
 		padding-right: var(--inset);
 		border-radius: var(--radius-control);
 	}
-	.add,
-	.add-space {
-		width: 16px;
-		flex: none;
-	}
-	.add {
-		color: var(--text-off);
-	}
-	.brand-row:hover .add:enabled,
-	.heading:hover .add:enabled {
-		color: var(--text-main);
-	}
-	/* + puts the accent curve on the graph, so it turns the accent under the pointer. */
-	.add:enabled:hover {
-		color: var(--accent);
-	}
 	.chevron {
 		display: flex;
 		color: var(--text-quiet);
