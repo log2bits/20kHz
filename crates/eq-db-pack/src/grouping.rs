@@ -1,9 +1,9 @@
 //! Builds the catalog in stages: which product each curve is, what kind each product is,
 //! which DF each curve takes off, and what follows from those.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
-use eq_db::catalog::{self, Catalog, Category, Product};
+use eq_db::catalog::{self, Catalog, Category, Compensation, Product};
 
 use crate::brand_names;
 use crate::compensation::Measured;
@@ -49,7 +49,7 @@ pub struct Grouped {
 	/// trained on every stated DF got right on sites they never saw.
 	pub trust: Option<Trust>,
 	pub stated_accuracy: Option<f64>,
-	/// Measurements whose own guess wasn't sure but their run's was, so they took the run's.
+	/// Measurements whose DF, or lack of one, changed with their run's mix of rigs as the prior.
 	pub changed_by_run: usize,
 	/// Runs of sites without a stated rig whose dated curves split into more than one.
 	pub split_runs: Vec<df_guessing::RunSummary>,
@@ -197,10 +197,19 @@ pub fn group(
 	});
 	let measurement_families: Vec<u32> = measurements.product.iter().map(|&product| products[product as usize].family).collect();
 	let same_rig = df_guessing::same_rig_groups(&measurements.site, &measurements.measurer, &measurement_families);
-	let product_check = ProductCheck::new(&measured, &measurements.product, &products, &measurements.measurer, &columns, &fields);
-	let weigh = |measurement: usize, probabilities: &[f32], outputs: &[GuessOutput]| {
-		product_check.weighed(&measured, &measurements.product, &measurements.measurer, measurement, probabilities, outputs, &fields)
-	};
+	let product_check = product_check_references(
+		&measured,
+		&measurements.product,
+		&products,
+		&measurers,
+		&measurements.measurer,
+		aliases,
+		&columns,
+		trust.as_ref(),
+		&fields,
+	);
+	let weigh =
+		|measurement: usize, probabilities: &[f32], outputs: &[GuessOutput]| product_check.weighed(measurement, probabilities, outputs);
 	let guessing = training
 		.as_ref()
 		.map(|training| df_guessing::guess_unstated(training, &measured, &order, &same_rig, &weigh, &mut columns, catalog_sites.len()));
@@ -274,59 +283,43 @@ fn site_dfs(site_count: usize, measurement_sites: &[u16], measurement_df: &[Opti
 	site_df.into_iter().map(Option::flatten).collect()
 }
 
-/// Other people's measurements of each product from sites that state their rig, with the
-/// conversions those alone give, for weighing guesses.
-struct ProductCheck {
-	references: product_check::References,
-	conversions: Vec<Conversion>,
-	reference_dfs: Vec<(Category, u32)>,
-}
-
-impl ProductCheck {
-	fn new(
-		measured: &[Measured],
-		product: &[u32],
-		products: &[Product],
-		measurer: &[u16],
-		columns: &DfColumns,
-		fields: &DiffuseFields,
-	) -> ProductCheck {
-		let family_of: Vec<Option<u32>> = product
-			.iter()
-			.map(|&product| {
-				let product = &products[product as usize];
-				product.variant_of.is_none().then_some(product.family)
-			})
-			.collect();
-		let rig_columns =
-			rig_conversion::Measurements { measured, family: &family_of, df: &columns.df, compensation: &columns.compensation };
-		let conversions = rig_conversion::conversions(&rig_columns, &fields.list, &fields.curves);
-		let reference_dfs = product_check::reference_dfs(&fields.list);
-		let check_columns = product_check::Columns { measured, product, measurer, df: &columns.df, compensation: &columns.compensation };
-		let references = product_check::References::new(&check_columns, &conversions, &fields.curves, &reference_dfs);
-		ProductCheck { references, conversions, reference_dfs }
+/// Other people's measurements of each product, for weighing guesses. Runs that failed the label
+/// check count as unstated, as they will in the database, and so do the conversions built here.
+#[allow(clippy::too_many_arguments)]
+fn product_check_references<'a>(
+	measured: &'a [Measured<'a>],
+	measurement_products: &'a [u32],
+	products: &[Product],
+	measurers: &[String],
+	measurement_measurers: &[u16],
+	aliases: &Aliases,
+	columns: &DfColumns,
+	trust: Option<&Trust>,
+	fields: &'a DiffuseFields,
+) -> product_check::References<'a> {
+	let mut df = columns.df.clone();
+	let mut compensation = columns.compensation.clone();
+	for &(member, _, _) in trust.map_or(&[][..], |trust| trust.unverified.as_slice()) {
+		df[member] = None;
+		compensation[member] = Compensation::None;
 	}
-
-	#[allow(clippy::too_many_arguments)]
-	fn weighed(
-		&self,
-		measured: &[Measured],
-		product: &[u32],
-		measurer: &[u16],
-		measurement: usize,
-		probabilities: &[f32],
-		outputs: &[GuessOutput],
-		fields: &DiffuseFields,
-	) -> Vec<f32> {
-		self.references.weighed(
-			&measured[measurement],
-			product[measurement],
-			measurer[measurement],
-			probabilities,
-			outputs,
-			&self.conversions,
-			&fields.curves,
-			&self.reference_dfs,
-		)
-	}
+	let trusted = DfColumns { df, compensation, sureness: columns.sureness.clone() };
+	let family = rig_conversion::shipped_families(measurement_products, products);
+	let conversions = rig_conversion::conversions_for(measured, &family, &trusted, fields);
+	let mut people: HashMap<String, u32> = HashMap::new();
+	let person_of_measurer: Vec<u32> = measurers
+		.iter()
+		.map(|measurer| {
+			let next = people.len() as u32;
+			*people.entry(aliases.person(measurer)).or_insert(next)
+		})
+		.collect();
+	let columns = product_check::Columns {
+		measured,
+		product: measurement_products,
+		person: measurement_measurers.iter().map(|&measurer| person_of_measurer[measurer as usize]).collect(),
+		df: trusted.df,
+		compensation: trusted.compensation,
+	};
+	product_check::References::new(columns, conversions, &fields.curves, product_check::reference_dfs(&fields.list))
 }

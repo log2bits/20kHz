@@ -31,17 +31,8 @@ pub fn derive(
 	columns: &DfColumns,
 	fields: &DiffuseFields,
 ) -> Derived {
-	// Variations stay out of what's averaged over a family, so ANC off or other pads don't
-	// blur the product as it ships.
-	let family_of: Vec<Option<u32>> = measurement_products
-		.iter()
-		.map(|&product| {
-			let product = &products[product as usize];
-			product.variant_of.is_none().then_some(product.family)
-		})
-		.collect();
-	let rig_columns = rig_conversion::Measurements { measured, family: &family_of, df: &columns.df, compensation: &columns.compensation };
-	let conversions = rig_conversion::conversions(&rig_columns, &fields.list, &fields.curves);
+	let family_of = rig_conversion::shipped_families(measurement_products, products);
+	let conversions = rig_conversion::conversions_for(measured, &family_of, columns, fields);
 	// Shapes compare curves as the app draws them, converted to the 5128.
 	let converted_dfs: Vec<(Category, u32, Vec<f32>)> = conversions
 		.iter()

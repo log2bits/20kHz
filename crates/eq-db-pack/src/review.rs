@@ -34,7 +34,7 @@ pub fn review(grouped: &Grouped) -> String {
 			}
 		}
 	}
-	pairs.sort_by(|a, b| a.0.total_cmp(&b.0));
+	pairs.sort_by(|a, b| a.0.total_cmp(&b.0).then((a.1, a.2).cmp(&(b.1, b.2))));
 	let mut out = String::from(
 		"# Models that may be the same. Add a line to aliases.json to merge them.\n# rms dB | key (measurements) | key (measurements)\n",
 	);

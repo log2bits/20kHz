@@ -112,9 +112,10 @@ pub fn guess_unstated(
 	columns: &mut DfColumns,
 	site_count: usize,
 ) -> Guessing {
-	let flagged_sites = df_training::flag_sites(&training.guesser, measured, &columns.df, site_count);
 	let outputs = &training.guesser.outputs;
-	let own: Vec<Option<Vec<f32>>> = df_training::probabilities(&training.guesser, measured, &columns.df)
+	let curve_alone = df_training::probabilities(&training.guesser, measured, &columns.df);
+	let flagged_sites = df_training::flag_sites(outputs, measured, &curve_alone, site_count);
+	let own: Vec<Option<Vec<f32>>> = curve_alone
 		.into_par_iter()
 		.enumerate()
 		.map(|(measurement, probabilities)| probabilities.map(|probabilities| weigh(measurement, &probabilities, outputs)))

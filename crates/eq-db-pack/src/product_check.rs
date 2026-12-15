@@ -23,52 +23,60 @@ const COMPARED_HZ: (f64, f64) = (100.0, 10000.0);
 const LOG_ODDS_PER_DB: [(Category, f32); 1] = [(Category::Headphones, 2.1)];
 
 /// Curves of each product from sites that state their rig, as the app compares them.
-pub struct References {
-	by_product: HashMap<u32, Vec<(u16, Vec<f32>)>>,
+pub struct References<'a> {
+	columns: Columns<'a>,
+	field_curves: &'a [Vec<f32>],
+	conversions: Vec<Conversion>,
+	reference_dfs: Vec<(Category, u32)>,
+	by_product: HashMap<u32, Vec<(u32, Vec<f32>)>>,
 	compared: Vec<bool>,
 }
 
-/// One measurement as the check sees it.
+/// Every measurement as the check sees it, as columns parallel to `measured`.
 pub struct Columns<'a> {
 	pub measured: &'a [Measured<'a>],
 	pub product: &'a [u32],
-	pub measurer: &'a [u16],
-	pub df: &'a [Option<u32>],
-	pub compensation: &'a [Compensation],
+	/// Who measured it, with one person's other names as one.
+	pub person: Vec<u32>,
+	/// Only a DF from a stated rig that passed the label check counts.
+	pub df: Vec<Option<u32>>,
+	pub compensation: Vec<Compensation>,
 }
 
-impl References {
-	pub fn new(columns: &Columns, conversions: &[Conversion], field_curves: &[Vec<f32>], reference_dfs: &[(Category, u32)]) -> References {
+impl<'a> References<'a> {
+	pub fn new(
+		columns: Columns<'a>,
+		conversions: Vec<Conversion>,
+		field_curves: &'a [Vec<f32>],
+		reference_dfs: Vec<(Category, u32)>,
+	) -> References<'a> {
 		let compared: Vec<bool> = grid::frequencies().iter().map(|&hz| hz >= COMPARED_HZ.0 && hz <= COMPARED_HZ.1).collect();
-		let mut by_product: HashMap<u32, Vec<(u16, Vec<f32>)>> = HashMap::new();
+		let mut by_product: HashMap<u32, Vec<(u32, Vec<f32>)>> = HashMap::new();
 		for (index, entry) in columns.measured.iter().enumerate() {
 			let stated = matches!(columns.compensation[index], Compensation::Rig | Compensation::StandIn);
 			let Some(df) = columns.df[index].filter(|_| stated) else { continue };
-			let Some(curve) = comparable(entry, df, conversions, field_curves, reference_dfs, &compared) else { continue };
-			by_product.entry(columns.product[index]).or_default().push((columns.measurer[index], curve));
+			let Some(curve) = comparable(entry, df, &conversions, field_curves, &reference_dfs, &compared) else { continue };
+			by_product.entry(columns.product[index]).or_default().push((columns.person[index], curve));
 		}
-		References { by_product, compared }
+		References { columns, field_curves, conversions, reference_dfs, by_product, compared }
 	}
 
-	/// `probabilities` with each DF's raw-measurement output weighed by how close the curve
-	/// lands to other people's measurements of its product read through that DF. The share
-	/// that's a raw measurement at all stays the same. Unchanged when nobody else measured the
-	/// product or a DF can't be read on the reference rig.
-	#[allow(clippy::too_many_arguments)]
-	pub fn weighed(
-		&self,
-		entry: &Measured,
-		product: u32,
-		measurer: u16,
-		probabilities: &[f32],
-		outputs: &[GuessOutput],
-		conversions: &[Conversion],
-		field_curves: &[Vec<f32>],
-		reference_dfs: &[(Category, u32)],
-	) -> Vec<f32> {
+	/// `probabilities` of one measurement with each DF's raw-measurement output weighed by how
+	/// close the curve lands to other people's measurements of its product read through that DF.
+	/// The share that's a raw measurement at all stays the same. Unchanged when nobody else
+	/// measured the product or a DF can't be read on the reference rig.
+	pub fn weighed(&self, measurement: usize, probabilities: &[f32], outputs: &[GuessOutput]) -> Vec<f32> {
 		let unchanged = probabilities.to_vec();
-		let others: Vec<&Vec<f32>> =
-			self.by_product.get(&product).into_iter().flatten().filter(|(who, _)| *who != measurer).map(|(_, curve)| curve).collect();
+		let entry = &self.columns.measured[measurement];
+		let person = self.columns.person[measurement];
+		let others: Vec<&[f32]> = self
+			.by_product
+			.get(&self.columns.product[measurement])
+			.into_iter()
+			.flatten()
+			.filter(|(who, _)| *who != person)
+			.map(|(_, curve)| curve.as_slice())
+			.collect();
 		let Some(&(_, per_db)) = LOG_ODDS_PER_DB.iter().find(|(category, _)| *category == entry.category) else { return unchanged };
 		if others.is_empty() {
 			return unchanged;
@@ -80,7 +88,9 @@ impl References {
 			if category != entry.category || probabilities[output] <= 0.0 {
 				continue;
 			}
-			let Some(curve) = comparable(entry, df, conversions, field_curves, reference_dfs, &self.compared) else { return unchanged };
+			let Some(curve) = comparable(entry, df, &self.conversions, self.field_curves, &self.reference_dfs, &self.compared) else {
+				return unchanged;
+			};
 			gaps.push((output, leveled_rms(&curve, &reference, &self.compared)));
 		}
 		if gaps.len() < 2 {
@@ -138,18 +148,9 @@ fn leveled_rms(curve: &[f32], reference: &[f32], compared: &[bool]) -> f32 {
 	(sum / count.max(1) as f32).sqrt()
 }
 
-fn median(curves: &[&Vec<f32>]) -> Vec<f32> {
+fn median(curves: &[&[f32]]) -> Vec<f32> {
 	(0..curves[0].len())
-		.map(|point| {
-			let mut values: Vec<f32> = curves.iter().map(|curve| curve[point]).collect();
-			values.sort_by(f32::total_cmp);
-			let middle = values.len() / 2;
-			if values.len() % 2 == 1 {
-				values[middle]
-			} else {
-				(values[middle - 1] + values[middle]) / 2.0
-			}
-		})
+		.map(|point| rig_conversion::median_of(curves.iter().map(|curve| f64::from(curve[point])).collect()) as f32)
 		.collect()
 }
 
@@ -181,22 +182,22 @@ mod tests {
 		let columns = Columns {
 			measured: &measured,
 			product: &[7, 7],
-			measurer: &[1, 2],
-			df: &[Some(0), None],
-			compensation: &[Compensation::Rig, Compensation::None],
+			person: vec![1, 2],
+			df: vec![Some(0), None],
+			compensation: vec![Compensation::Rig, Compensation::None],
 		};
-		let reference_dfs = [(Category::Headphones, 0), (Category::Headphones, 1)];
-		let references = References::new(&columns, &[], &fields, &reference_dfs);
+		let reference_dfs = vec![(Category::Headphones, 0), (Category::Headphones, 1)];
 		let outputs = [
 			GuessOutput::Measurement { df: 0, category: Category::Headphones },
 			GuessOutput::Measurement { df: 1, category: Category::Headphones },
 			GuessOutput::Unknown,
 		];
-		let weighed = references.weighed(&measured[1], 7, 2, &[0.3, 0.6, 0.1], &outputs, &[], &fields, &reference_dfs);
+		let references = References::new(columns, Vec::new(), &fields, reference_dfs);
+		let weighed = references.weighed(1, &[0.3, 0.6, 0.1], &outputs);
 		assert!(weighed[0] > 0.6, "{weighed:?}");
 		assert!((weighed[0] + weighed[1] - 0.9).abs() < 1e-5);
 		assert!((weighed[2] - 0.1).abs() < 1e-6);
-		let alone = references.weighed(&measured[1], 8, 2, &[0.3, 0.6, 0.1], &outputs, &[], &fields, &reference_dfs);
-		assert_eq!(alone, vec![0.3, 0.6, 0.1]);
+		let alone = references.weighed(0, &[0.3, 0.6, 0.1], &outputs);
+		assert_eq!(alone, vec![0.3, 0.6, 0.1], "nobody else measured it on a stated rig");
 	}
 }

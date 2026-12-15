@@ -755,17 +755,12 @@ pub fn sure_df(outputs: &[GuessOutput], probabilities: &[f32]) -> Option<(u32, f
 /// The sites whose measurements without a DF mostly look like something other than raw
 /// measurements, with the guesser's probabilities summed over those measurements.
 pub fn flag_sites(
-	guesser: &DfGuesser,
+	outputs: &[GuessOutput],
 	measured: &[Measured],
-	measurement_df: &[Option<u32>],
+	probabilities: &[Option<Vec<f32>>],
 	site_count: usize,
 ) -> Vec<(usize, GuessOutput)> {
-	let guesses: Vec<(usize, Vec<f32>)> = measured
-		.par_iter()
-		.zip(measurement_df)
-		.filter(|(entry, df)| df.is_none() && is_on_grid(entry.curve))
-		.map(|(entry, _)| (entry.site, guesser.measurement_probabilities(entry.curve, entry.category)))
-		.collect();
+	let guesses = measured.iter().zip(probabilities).filter_map(|(entry, probabilities)| Some((entry.site, probabilities.as_ref()?)));
 	let mut sums: Vec<Vec<f32>> = vec![Vec::new(); site_count];
 	for (site, probabilities) in guesses {
 		let sum = &mut sums[site];
@@ -775,7 +770,7 @@ pub fn flag_sites(
 	sums.iter()
 		.enumerate()
 		.filter(|(_, sum)| !sum.is_empty())
-		.map(|(site, sum)| (site, guesser.outputs[highest(sum)]))
+		.map(|(site, sum)| (site, outputs[highest(sum)]))
 		.filter(|(_, likeliest)| !matches!(likeliest, GuessOutput::Measurement { .. }))
 		.collect()
 }

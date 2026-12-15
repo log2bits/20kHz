@@ -60,7 +60,7 @@ impl Aliases {
 
 	/// One key per person: the name without a note in brackets, like "(Headphones)", and with
 	/// another name of theirs swapped for their main one.
-	fn person(&self, measurer: &str) -> String {
+	pub fn person(&self, measurer: &str) -> String {
 		let key = measurer_key(measurer.split('(').next().unwrap_or(measurer));
 		self.measurers.get(&key).cloned().unwrap_or(key)
 	}
@@ -233,9 +233,9 @@ pub fn identify(records: &[Record], curves: &[[Option<Vec<f32>>; 3]], sites: &[S
 			}
 		}
 		measurements.product.push(product as u32);
-		measurements.site.push(site as u16);
-		measurements.measurer.push(measurer as u16);
-		measurements.rig.push(rig as u8);
+		measurements.site.push(u16::try_from(site).expect("over 65,536 sites"));
+		measurements.measurer.push(u16::try_from(measurer).expect("over 65,536 measurers"));
+		measurements.rig.push(u8::try_from(rig).expect("over 256 rigs"));
 		measurements.channels.push(channels);
 		measurements.sample.push(entry.name.sample.clone());
 		measurements.label.push(record.model.clone());

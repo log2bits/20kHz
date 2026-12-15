@@ -111,28 +111,21 @@ const SWITCH_STATES: &[&str] = &["on", "off", "up", "down", "u", "d", "0", "1"];
 /// Harman". A cable named for its plug is "analog", and USB is DSP. Switch states in a row keep
 /// their order, since "on-off" and "off-on" are different settings.
 pub fn variant_key(variant: &str) -> String {
-	let raw = variant_words(variant);
+	let words = variant_words(variant);
 	let mut kept: BTreeSet<String> = BTreeSet::new();
 	let is_switch_state = |word: &String| SWITCH_STATES.contains(&word.as_str());
+	let mut raw: Vec<String> = Vec::new();
 	let mut index = 0;
-	while index < raw.len() {
-		let run = raw[index..].iter().take_while(|word| is_switch_state(word)).count();
+	while index < words.len() {
+		let run = words[index..].iter().take_while(|word| is_switch_state(word)).count();
 		if run >= 2 {
-			kept.insert(raw[index..index + run].join("-"));
+			kept.insert(words[index..index + run].join("-"));
 			index += run;
 		} else {
+			raw.push(words[index].clone());
 			index += 1;
 		}
 	}
-	let raw: Vec<String> = raw
-		.iter()
-		.enumerate()
-		.filter(|(at, word)| {
-			let in_run = |at: usize| raw.get(at).is_some_and(is_switch_state);
-			!(is_switch_state(word) && (in_run(at + 1) || at.checked_sub(1).is_some_and(in_run)))
-		})
-		.map(|(_, word)| word.clone())
-		.collect();
 	let mut index = 0;
 	while index < raw.len() {
 		let word = raw[index].as_str();

@@ -8,10 +8,12 @@
 use std::collections::BTreeMap;
 
 use eq_core::compensation::BUILTIN_COMPENSATIONS;
-use eq_db::catalog::{Category, Compensation, DiffuseField};
+use eq_db::catalog::{Category, Compensation, DiffuseField, Product};
 use eq_db::grid::{self, GRID_POINTS};
 
 use crate::compensation::Measured;
+use crate::df_guessing::DfColumns;
+use crate::diffuse_fields::DiffuseFields;
 
 /// The DF of the rig everything converts to, per category, by built-in id. IEMs on a 5128
 /// take Headphones.com's 5128 IEM DF, and headphones their 5128 DF.
@@ -147,6 +149,24 @@ fn chained(found: &[Conversion], fields: &[DiffuseField], field_curves: &[Vec<f3
 	chained
 }
 
+/// Each measurement's family, or None for a variation, so ANC off or other pads don't blur the
+/// product as it ships in what's averaged over a family.
+pub fn shipped_families(measurement_products: &[u32], products: &[Product]) -> Vec<Option<u32>> {
+	measurement_products
+		.iter()
+		.map(|&product| {
+			let product = &products[product as usize];
+			product.variant_of.is_none().then_some(product.family)
+		})
+		.collect()
+}
+
+/// `conversions` from the DFs in `columns`.
+pub fn conversions_for(measured: &[Measured], family: &[Option<u32>], columns: &DfColumns, fields: &DiffuseFields) -> Vec<Conversion> {
+	let measurements = Measurements { measured, family, df: &columns.df, compensation: &columns.compensation };
+	conversions(&measurements, &fields.list, &fields.curves)
+}
+
 /// The DF everything of `category` converts to, as an index into `fields`.
 pub fn reference_df(category: Category, fields: &[DiffuseField]) -> Option<u32> {
 	let reference_id = reference_builtin(category)?;
@@ -256,7 +276,7 @@ fn aligned(values: &[f64]) -> Vec<f64> {
 	values.iter().map(|value| value - level).collect()
 }
 
-fn median_of(mut values: Vec<f64>) -> f64 {
+pub fn median_of(mut values: Vec<f64>) -> f64 {
 	values.sort_by(f64::total_cmp);
 	let middle = values.len() / 2;
 	if values.len().is_multiple_of(2) {
