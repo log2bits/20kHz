@@ -45,3 +45,12 @@ def harman_predicted_preference(error_db, trusted):
     error = error_db[in_range]
     slope = np.polyfit(np.log(GRID_HZ[in_range]), error, 1)[0]
     return 114.49 - 12.62 * np.std(error) - 15.52 * abs(slope)
+
+
+def olive_iem_predicted_preference(error_db, trusted):
+    """Olive, Welti and Khonsaripour's 2017 in-ear model (Part 2, Eq. 4): SD and slope against
+    ln Hz from 20 Hz, and mean absolute error from 40 Hz, up to 10 kHz."""
+    band = trusted & (GRID_HZ >= 20)
+    error_band = trusted & (GRID_HZ >= 40)
+    slope = np.polyfit(np.log(GRID_HZ[band]), error_db[band], 1)[0]
+    return 68.685 - 3.238 * np.std(error_db[band], ddof=1) - 4.473 * abs(slope) - 2.658 * np.mean(np.abs(error_db[error_band]))

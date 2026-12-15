@@ -15,6 +15,7 @@ REPO = Path(__file__).resolve().parents[2]
 RESEARCH = REPO / "docs" / "preference-research"
 SENSELAB = RESEARCH / "senselab-2023"
 HARMAN_2018 = RESEARCH / "olive_ae"
+OLIVE_2017_IEM = RESEARCH / "olive_ie2017"
 COMPENSATION = REPO / "crates" / "eq-core" / "assets" / "compensation"
 
 # SenseLab's graphic EQ bands, 31 Hz to 20 kHz. Their 25 kHz band is past what anyone rated.
@@ -178,6 +179,35 @@ def harman_2018_rated():
             trusted=trusted,
             rating=rating,
             standard_error=1.4 * CI_TO_STANDARD_ERROR,
+        ))
+    return rated
+
+
+def olive_2017_iem_rated():
+    """Olive, Welti and Khonsaripour's 2017 in-ear test: 29 in-ears, each test's hidden target and
+    low anchor, rated in five tests by 71 listeners. Errors are against Harman's 2017 in-ear target
+    on a 711 coupler, digitized from the paper and read to 10 kHz, where its plots stop."""
+    errors = {}
+    for row in markdown_rows(OLIVE_2017_IEM / "table_errors.md"):
+        if re.fullmatch(r"HP\d+|LA|Target2?", row[0]):
+            errors[row[0]] = np.array([table_number(cell) for cell in row[1:]])
+    trusted = GRID_HZ <= HARMAN_TRUSTED_UP_TO_HZ
+    rated = []
+    for row in markdown_rows(OLIVE_2017_IEM / "table_ratings.md"):
+        code = row[0]
+        if code not in errors:
+            continue
+        test = int(row[1])
+        error = errors[code]
+        known = ~np.isnan(error) & (HARMAN_TABLE_HZ <= HARMAN_TRUSTED_UP_TO_HZ)
+        rated.append(RatedCurve(
+            name=code if code.startswith("HP") else f"{code} (test {test})",
+            dataset="olive-2017-iem",
+            group=f"olive-2017-iem-test-{test}",
+            error_db=on_grid(HARMAN_TABLE_HZ[known], error[known]),
+            trusted=trusted,
+            rating=float(row[2]),
+            standard_error=float(row[3]) * CI_TO_STANDARD_ERROR,
         ))
     return rated
 

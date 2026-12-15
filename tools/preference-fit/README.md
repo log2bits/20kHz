@@ -108,5 +108,28 @@ clearly better. Ranked against Harman's ratings, today's score gets 0.61 with to
 way. The same headphone on Harman's rig and on a 5128 differs by 1 dB in the mids, 2.1 dB at
 5 kHz and 3.2 dB at 8 kHz, about as much as the studies' listeners disagree.
 
-The IEM side borrows the over-ear weights, and nothing here tests its bounds against ratings,
-since no study I could use rated whole IEM curves.
+In-ears are checked against Olive's 2017 in-ear test, 29 in-ears rated by 71 listeners on a 711
+coupler, digitized from the paper. Read back through Olive's own in-ear model, the digitized
+curves give r 0.905 against the paper's 0.91. Only the bounds' widths carry over, since the
+errors are against Harman's 2017 in-ear target:
+
+| In-ears, Olive 2017, each against its own test | r |
+| --- | --- |
+| Today's score, Headphones.com widths | 0.80 |
+| Today's score, 20kHz widths | 0.85 |
+| Olive's in-ear model (fit on this data) | 0.87 |
+| New model, fit only on over-ears | 0.84 |
+
+So the in-ear bounds borrowing the over-ear weights holds up. Fit on the in-ear ratings alone,
+29 in-ears were too few, and held out it got 0.68. Its weights came out close to the over-ear
+ones anyway, highest from 3 to 5 kHz.
+
+## What didn't help
+
+All held out on the over-ear studies, against 0.81 and 0.87:
+
+- Ridge regression on the band errors: 0.44 and -0.17. With their squares too: 0.75 and 0.78.
+- A squared cost, like Harman's model: 0.77 and 0.80.
+- Peaks costing more than dips, fit in each fold: 0.78 and 0.89. Each study alone fit it at about 1.
+- A penalty on the miss's tilt, or on its slope from band to band: 0.62 to 0.82 for SenseLab.
+- Moore and Tan's 2004 naturalness model, against an ideal fit without the curve: 0.74 and 0.81.
